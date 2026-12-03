@@ -12,7 +12,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { http, API_BASE_URL } from "@/lib/http";
 import { toast } from "@/components/ui/toaster";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
-import { InAppNavigator, NavDestination } from "@/components/InAppNavigator";
+import { InAppNavigator, NavDestination, requestCompassPermission } from "@/components/InAppNavigator";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
 import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
@@ -194,6 +194,20 @@ export default function MarketplaceGuideDetailPage() {
   // Map App Navigation dialog & built-in In-App Navigator
   const [navTarget, setNavTarget] = useState<{ title: string; lng: number; lat: number } | null>(null);
   const [activeNavDest, setActiveNavDest] = useState<NavDestination | null>(null);
+  const [isMobilePanelCollapsed, setIsMobilePanelCollapsed] = useState(false);
+
+  // Resize Mapbox when collapsing/expanding mobile upper panel
+  useEffect(() => {
+    if (!mapInstance) return;
+    const timer = setTimeout(() => {
+      try {
+        mapInstance.resize();
+      } catch {
+        // ignore
+      }
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [isMobilePanelCollapsed, mapInstance]);
 
   const markersRef = useRef<mapboxgl.Marker[]>([]);
   const routeAbortRef = useRef<AbortController | null>(null);
@@ -1000,11 +1014,36 @@ export default function MarketplaceGuideDetailPage() {
 
       {/* Main Split View */}
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-        {/* Left Sidebar (Desktop) / Upper Info Panel (Mobile) */}
-        <div className="w-full md:w-[420px] h-[55%] md:h-full bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col min-h-0 overflow-hidden">
+        {/* Left Sidebar (Desktop) / Upper Collapsible Info Panel (Mobile) */}
+        <div
+          className={cn(
+            "w-full md:w-[420px] md:h-full bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col min-h-0 overflow-hidden transition-[height] duration-250 ease-out",
+            isMobilePanelCollapsed ? "h-[44px]" : "h-[55%]"
+          )}
+        >
+          {/* Mobile Collapse/Expand Bar — always visible so user can maximize map anytime */}
+          <button
+            type="button"
+            onClick={() => setIsMobilePanelCollapsed((v) => !v)}
+            className="md:hidden h-[44px] px-4 flex items-center justify-between bg-purple-50/70 hover:bg-purple-50 border-b border-purple-100 flex-shrink-0 text-xs font-semibold text-purple-700"
+          >
+            <span className="truncate">
+              {isMobilePanelCollapsed
+                ? language === "zh"
+                  ? `展开路线与攻略（${guide.itineraryDays.length}天 · ${guide.totalStops}站）`
+                  : `Expand Itinerary (${guide.totalStops} stops)`
+                : language === "zh"
+                ? "收起路线面板，全屏看地图"
+                : "Collapse panel for full-screen map"}
+            </span>
+            <span className="ml-2 flex-shrink-0">
+              {isMobilePanelCollapsed ? "▼" : "▲"}
+            </span>
+          </button>
+
           {/* Mobile: when a spot is selected, switch the entire upper info panel into Spot Detail view with Back button */}
-          {selectedSpot && (
-            <div className="md:hidden h-full min-h-0">
+          {!isMobilePanelCollapsed && selectedSpot && (
+            <div className="md:hidden flex-1 min-h-0">
               <SpotDetailCard
                 variant="sheet"
                 spot={selectedSpot}
@@ -1014,7 +1053,16 @@ export default function MarketplaceGuideDetailPage() {
             </div>
           )}
 
-          <div className={cn("flex-1 min-h-0 flex flex-col overflow-hidden", selectedSpot ? "hidden md:flex" : "flex")}>
+          <div
+            className={cn(
+              "flex-1 min-h-0 flex-col overflow-hidden",
+              isMobilePanelCollapsed
+                ? "hidden md:flex"
+                : selectedSpot
+                ? "hidden md:flex"
+                : "flex"
+            )}
+          >
           {/* Sidebar Main Tabs: Itinerary vs Reviews (pinned at top) */}
           <div className="flex border-b border-gray-200 px-3 pt-1 bg-white flex-shrink-0">
             <button
@@ -1654,6 +1702,9 @@ export default function MarketplaceGuideDetailPage() {
             <button
               onClick={() => {
                 if (navTarget) {
+                  // Trigger iOS compass permission directly inside user click gesture
+                  requestCompassPermission();
+                  setIsMobilePanelCollapsed(true);
                   setActiveNavDest(navTarget);
                   setSelectedSpot(null);
                   setNavTarget(null);

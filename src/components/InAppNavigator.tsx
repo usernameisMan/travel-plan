@@ -26,6 +26,22 @@ export interface NavDestination {
   lat: number;
 }
 
+/** Call directly inside a user tap/click handler on iOS 13+ to unlock webkitCompassHeading */
+export async function requestCompassPermission(): Promise<"granted" | "denied" | "unsupported"> {
+  if (typeof window === "undefined") return "unsupported";
+  const DOE = window.DeviceOrientationEvent as any;
+  if (!DOE) return "unsupported";
+  if (typeof DOE.requestPermission === "function") {
+    try {
+      const res = await DOE.requestPermission();
+      return res === "granted" ? "granted" : "denied";
+    } catch {
+      return "denied";
+    }
+  }
+  return "granted";
+}
+
 interface NavStep {
   instruction: string;
   distance: number; // meters
@@ -122,13 +138,17 @@ export const InAppNavigator: React.FC<Props> = ({
   const [distanceToNext, setDistanceToNext] = useState<number | null>(null);
   const [speedKmh, setSpeedKmh] = useState<number | null>(null);
   const [isFollowing, setIsFollowing] = useState(true);
+  const [compassActive, setCompassActive] = useState(false);
+  const [needsCompassPerm, setNeedsCompassPerm] = useState(false);
   const [arrived, setArrived] = useState(false);
 
   const userPosRef = useRef<[number, number] | null>(null);
   const prevPosRef = useRef<[number, number] | null>(null);
   const headingRef = useRef<number>(0);
+  const lastCompassCamSyncRef = useRef<number>(0);
   const isFollowingRef = useRef<boolean>(true);
   const userMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const transitMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const watchIdRef = useRef<number | null>(null);
   const lastSpokenRef = useRef<string>("");
   const stepsRef = useRef<NavStep[]>([]);
@@ -157,15 +177,169 @@ export const InAppNavigator: React.FC<Props> = ({
   );
 
   const clearNavLayers = useCallback(() => {
+    transitMarkersRef.current.forEach((m) => {
+      try {
+        m.remove();
+      } catch {
+        // ignore
+      }
+    });
+    transitMarkersRef.current = [];
+
     if (!mapInstance) return;
     try {
-      if (mapInstance.getLayer(NAV_LINE_ID)) mapInstance.removeLayer(NAV_LINE_ID);
-      if (mapInstance.getLayer(NAV_CASING_ID)) mapInstance.removeLayer(NAV_CASING_ID);
-      if (mapInstance.getSource(NAV_SOURCE_ID)) mapInstance.removeSource(NAV_SOURCE_ID);
+      const style = mapInstance.getStyle();
+      const layers = style?.layers || [];
+      layers.forEach((l: any) => {
+        if (l.id.startsWith("planpingo-active-nav-")) {
+          if (mapInstance.getLayer(l.id)) mapInstance.removeLayer(l.id);
+        }
+      });
+      const sources = style?.sources || {};
+      Object.keys(sources).forEach((sid) => {
+        if (sid.startsWith("planpingo-active-nav-")) {
+          if (mapInstance.getSource(sid)) mapInstance.removeSource(sid);
+        }
+      });
     } catch {
       // ignore
     }
   }, [mapInstance]);
+
+  // Draw multi-segment transit route (dashed gray for walking, solid violet for subway, solid sky-blue for bus) + station badges
+  const drawTransitSegments = useCallback(
+    (
+      segments: Array<{
+        type: "walk" | "subway" | "bus" | "railway";
+        line?: string;
+        from?: string;
+        to?: string;
+        stops?: number;
+        fromLocation?: [number, number];
+        toLocation?: [number, number];
+        coordinates: Array<[number, number]>;
+      }>
+    ) => {
+      if (!mapInstance || !Array.isArray(segments) || segments.length === 0) return;
+      clearNavLayers();
+
+      const addStationPin = (
+        lngLat: [number, number],
+        segType: "subway" | "bus" | "railway",
+        action: "board" | "alight",
+        stationName: string,
+        lineName?: string,
+        stops?: number
+      ) => {
+        const bg =
+          segType === "subway" ? "#7C3AED" : segType === "bus" ? "#0EA5E9" : "#F59E0B";
+        const iconSvg =
+          segType === "subway"
+            ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16"/><path d="M12 3v8"/><circle cx="8" cy="15" r="1"/><circle cx="16" cy="15" r="1"/><path d="m8 18-2 3"/><path d="m16 18 2 3"/></svg>`
+            : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>`;
+
+        const actionLabel =
+          action === "board"
+            ? language === "zh"
+              ? "上车"
+              : "Board"
+            : language === "zh"
+            ? "下车"
+            : "Exit";
+
+        const el = document.createElement("div");
+        el.style.cursor = "pointer";
+        el.style.zIndex = "35";
+        el.innerHTML = `
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="display:flex;align-items:center;gap:5px;background:${bg};color:#fff;padding:4px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.28);white-space:nowrap;font-size:11px;font-weight:700;">
+              <span style="display:inline-flex;align-items:center;">${iconSvg}</span>
+              <span>${actionLabel}·${stationName}</span>
+            </div>
+            ${
+              action === "board" && lineName
+                ? `<div style="margin-top:2px;background:rgba(17,24,39,0.88);color:#fff;padding:1px 7px;border-radius:9999px;font-size:10px;font-weight:600;white-space:nowrap;">${lineName}${stops ? ` · ${stops}${language === "zh" ? "站" : " stops"}` : ""}</div>`
+                : ""
+            }
+            <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${bg};margin-top:-1px;"></div>
+          </div>
+        `;
+        el.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          setIsFollowing(false);
+          mapInstance.flyTo({ center: lngLat, zoom: 16.5, duration: 600 });
+        });
+
+        const marker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
+          .setLngLat(lngLat)
+          .addTo(mapInstance);
+        transitMarkersRef.current.push(marker);
+      };
+
+      segments.forEach((seg, idx) => {
+        if (!Array.isArray(seg.coordinates) || seg.coordinates.length < 2) return;
+        const srcId = `planpingo-active-nav-seg-${idx}`;
+        const casingId = `planpingo-active-nav-seg-casing-${idx}`;
+        const lineId = `planpingo-active-nav-seg-line-${idx}`;
+        const isWalk = seg.type === "walk";
+        const color =
+          seg.type === "subway"
+            ? "#7C3AED"
+            : seg.type === "bus"
+            ? "#0EA5E9"
+            : seg.type === "railway"
+            ? "#F59E0B"
+            : "#64748B";
+
+        try {
+          mapInstance.addSource(srcId, {
+            type: "geojson",
+            data: {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "LineString", coordinates: seg.coordinates },
+            },
+          });
+          mapInstance.addLayer({
+            id: casingId,
+            type: "line",
+            source: srcId,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": "#ffffff",
+              "line-width": isWalk ? 7 : 10,
+              "line-opacity": 0.9,
+            },
+          });
+          mapInstance.addLayer({
+            id: lineId,
+            type: "line",
+            source: srcId,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": color,
+              "line-width": isWalk ? 4 : 6.5,
+              "line-opacity": 0.95,
+              ...(isWalk ? { "line-dasharray": [1.5, 1.5] } : {}),
+            },
+          });
+        } catch (err) {
+          console.warn("Failed to draw transit segment:", idx, err);
+        }
+
+        // Place boarding & alighting station pins for subway/bus/railway segments
+        if (seg.type !== "walk") {
+          if (seg.fromLocation && seg.from) {
+            addStationPin(seg.fromLocation, seg.type, "board", seg.from, seg.line, seg.stops);
+          }
+          if (seg.toLocation && seg.to) {
+            addStationPin(seg.toLocation, seg.type, "alight", seg.to);
+          }
+        }
+      });
+    },
+    [mapInstance, clearNavLayers, language]
+  );
 
   const drawNavGeometry = useCallback(
     (geometry: any, isTransit: boolean) => {
@@ -288,6 +462,7 @@ export const InAppNavigator: React.FC<Props> = ({
               instruction: s.text,
               distance: s.distance || 0,
               duration: s.duration || 0,
+              maneuverLocation: s.fromLocation || s.toLocation,
               type: s.type,
             }));
             parsedSteps.push({
@@ -303,7 +478,11 @@ export const InAppNavigator: React.FC<Props> = ({
             setSteps(parsedSteps);
             setTotalDistance(td.distance || 0);
             setTotalDuration(td.duration || 0);
-            drawNavGeometry(td.geometry, true);
+            if (Array.isArray(td.segments) && td.segments.length > 0) {
+              drawTransitSegments(td.segments);
+            } else {
+              drawNavGeometry(td.geometry, true);
+            }
             const firstCoords = td.geometry?.coordinates;
             if (Array.isArray(firstCoords) && firstCoords.length >= 2) {
               const initBearing = computeBearing(firstCoords[0], firstCoords[1]);
@@ -378,6 +557,88 @@ export const InAppNavigator: React.FC<Props> = ({
     },
     [destination, language, drawNavGeometry, speak]
   );
+
+  // Real-time mobile compass (iOS webkitCompassHeading + Android deviceorientationabsolute)
+  useEffect(() => {
+    if (!destination || !mapInstance || typeof window === "undefined") return;
+
+    const DOE = window.DeviceOrientationEvent as any;
+    const requiresIOSPerm = Boolean(DOE && typeof DOE.requestPermission === "function");
+
+    const handleOrientation = (e: DeviceOrientationEvent) => {
+      const anyE = e as any;
+      let compassHeading: number | null = null;
+      if (typeof anyE.webkitCompassHeading === "number" && !Number.isNaN(anyE.webkitCompassHeading)) {
+        // iOS Safari gives true magnetic compass heading directly (0 = North, 90 = East)
+        compassHeading = anyE.webkitCompassHeading;
+      } else if (typeof e.alpha === "number" && !Number.isNaN(e.alpha)) {
+        // Android / standard absolute orientation
+        compassHeading = (360 - e.alpha) % 360;
+      }
+
+      if (compassHeading === null) return;
+
+      setCompassActive(true);
+      setNeedsCompassPerm(false);
+
+      // Smooth angle wrap-around to prevent 359° -> 1° jitter
+      const prev = headingRef.current;
+      let diff = ((compassHeading - prev + 540) % 360) - 180;
+      if (Math.abs(diff) < 1.5) return; // ignore micro sensor noise
+      const smoothed = (prev + diff * 0.45 + 360) % 360;
+      headingRef.current = smoothed;
+
+      if (userMarkerRef.current) {
+        userMarkerRef.current.setRotation(smoothed);
+      }
+
+      // Smoothly rotate 3D camera bearing in follow mode (throttled to ~120ms for 60fps fluidity)
+      const now = Date.now();
+      if (isFollowingRef.current && now - lastCompassCamSyncRef.current > 120) {
+        lastCompassCamSyncRef.current = now;
+        try {
+          mapInstance.easeTo({
+            bearing: smoothed,
+            duration: 180,
+          });
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener("deviceorientationabsolute", handleOrientation as EventListener, true);
+    window.addEventListener("deviceorientation", handleOrientation as EventListener, true);
+
+    // If on iOS and no compass events arrive within 800ms, show 1-tap "Enable Compass" button
+    const permCheckTimer = requiresIOSPerm
+      ? setTimeout(() => {
+          setNeedsCompassPerm((prev) => (!compassActive ? true : prev));
+        }, 800)
+      : null;
+
+    return () => {
+      if (permCheckTimer) clearTimeout(permCheckTimer);
+      window.removeEventListener("deviceorientationabsolute", handleOrientation as EventListener, true);
+      window.removeEventListener("deviceorientation", handleOrientation as EventListener, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destination, mapInstance]);
+
+  const handleEnableCompass = async () => {
+    const status = await requestCompassPermission();
+    if (status === "granted") {
+      setNeedsCompassPerm(false);
+      setCompassActive(true);
+      toast.success(language === "zh" ? "罗盘已开启，旋转手机即可同步朝向" : "Compass enabled!");
+    } else {
+      toast.error(
+        language === "zh"
+          ? "请在系统设置中允许 Safari 访问动作与方向权限"
+          : "Please allow Motion & Orientation access in Settings"
+      );
+    }
+  };
 
   // Start live GPS tracking when destination opens
   useEffect(() => {
@@ -598,6 +859,15 @@ export const InAppNavigator: React.FC<Props> = ({
             </div>
 
             <div className="flex items-center gap-1.5">
+              {needsCompassPerm && !compassActive && (
+                <button
+                  onClick={handleEnableCompass}
+                  className="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 font-semibold text-xs flex items-center gap-1 transition shadow-sm"
+                >
+                  <Compass className="w-3 h-3" />
+                  <span>{language === "zh" ? "开启罗盘" : "Compass"}</span>
+                </button>
+              )}
               <button
                 onClick={() => userPosRef.current && calculateRoute(userPosRef.current, mode)}
                 className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs flex items-center gap-1 transition"
