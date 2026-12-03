@@ -22,6 +22,7 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { LanguageInitializer } from "@/components/language-initializer";
 import { LanguageDetectionStatus } from "@/components/language-detection-status";
 import { Toaster } from "@/components/ui/toaster";
+import { InstallPwaPrompt } from "@/components/InstallPwaPrompt";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { Analytics } from "@vercel/analytics/react";
@@ -190,10 +191,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={cn("w-full", poppins.variable)}>
+    <html lang="zh-CN" className={cn("w-full", poppins.variable)}>
+      <head>
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#9333ea" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="PlanPinGo" />
+        <link rel="apple-touch-icon" href="/markers/studio.png" />
+      </head>
       <body className={cn(poppins.className, "flex flex-col w-full min-h-screen font-poppins relative")}>
-        {/* Decorative floating elements */}
-        <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        {/* Decorative floating elements — Desktop only to prevent iOS Safari WebGL/Retina GPU throttling */}
+        <div className="hidden md:block fixed inset-0 pointer-events-none overflow-hidden z-0">
           <div className="absolute top-20 left-10 w-32 h-32 bg-purple-300/20 rounded-full blur-3xl animate-float"></div>
           <div className="absolute top-40 right-20 w-40 h-40 bg-pink-300/20 rounded-full blur-3xl animate-float-slow animation-delay-2000"></div>
           <div className="absolute bottom-32 left-1/4 w-36 h-36 bg-blue-300/20 rounded-full blur-3xl animate-pulse-glow"></div>
@@ -206,6 +215,7 @@ export default function RootLayout({
           <AuthProvider>
             <LanguageInitializer />
             <NavigationBar />
+            <InstallPwaPrompt />
             <main className="w-full flex-1 relative z-10 overflow-y-auto">{children}</main>
             <Toaster />
             <LanguageDetectionStatus />

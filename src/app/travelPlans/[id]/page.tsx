@@ -486,7 +486,6 @@ export default function MarketplaceGuideDetailPage() {
       iconWrap.style.position = "relative";
       iconWrap.style.width = "44px";
       iconWrap.style.height = "44px";
-      iconWrap.style.filter = "drop-shadow(0 3px 6px rgba(0,0,0,0.3))";
 
       const img = document.createElement("img");
       img.src = `/markers/resized/${m.type || "star"}.png`;
@@ -865,16 +864,15 @@ export default function MarketplaceGuideDetailPage() {
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-3 text-xs text-gray-400">
-              <span className="inline-flex items-center gap-1">
+            <div className="flex items-center gap-2.5 text-xs text-gray-400 whitespace-nowrap overflow-hidden">
+              <span className="inline-flex items-center gap-1 flex-shrink-0">
                 <Eye className="w-3 h-3" /> {guide.views}
               </span>
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 flex-shrink-0">
                 <Heart className="w-3 h-3" /> {guide.favoritesCount}
               </span>
-              <span>
-                {guide.itineraryDays.length} {language === "zh" ? "天" : "days"} · {guide.totalStops}{" "}
-                {language === "zh" ? "个地点" : "stops"}
+              <span className="truncate">
+                {guide.itineraryDays.length}{language === "zh" ? "天" : "d"} · {guide.totalStops}{language === "zh" ? "站" : " stops"}
               </span>
             </div>
           </div>
@@ -1002,28 +1000,22 @@ export default function MarketplaceGuideDetailPage() {
 
       {/* Main Split View */}
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-        {/* Left Sidebar */}
-        <div className="w-full md:w-[420px] h-1/2 md:h-full bg-white border-r border-gray-200 flex flex-col overflow-hidden">
-          {/* Guide Summary + Value Highlights */}
-          <div className="px-4 py-3 bg-gradient-to-br from-purple-50/70 via-pink-50/40 to-white border-b border-purple-100 space-y-2">
-            {guide.description && (
-              <p className="text-xs text-gray-700 leading-relaxed">{guide.description}</p>
-            )}
-            <div className="flex flex-wrap gap-1.5 text-[11px] text-purple-700">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
-                <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                {language === "zh" ? "精准地图打点" : "Verified Map Pins"}
-              </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
-                🚌 {language === "zh" ? "支持公交/地铁换乘" : "Transit Routes"}
-              </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
-                🧭 {language === "zh" ? "高德/百度一键导航" : "1-Tap Navigation"}
-              </span>
+        {/* Left Sidebar (Desktop) / Upper Info Panel (Mobile) */}
+        <div className="w-full md:w-[420px] h-[55%] md:h-full bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col min-h-0 overflow-hidden">
+          {/* Mobile: when a spot is selected, switch the entire upper info panel into Spot Detail view with Back button */}
+          {selectedSpot && (
+            <div className="md:hidden h-full min-h-0">
+              <SpotDetailCard
+                variant="sheet"
+                spot={selectedSpot}
+                onClose={() => setSelectedSpot(null)}
+                onNavigate={(spot) => setNavTarget({ title: spot.title, lng: spot.lng, lat: spot.lat })}
+              />
             </div>
-          </div>
+          )}
 
-          {/* Sidebar Main Tabs: Itinerary vs Reviews */}
+          <div className={cn("flex-1 min-h-0 flex flex-col overflow-hidden", selectedSpot ? "hidden md:flex" : "flex")}>
+          {/* Sidebar Main Tabs: Itinerary vs Reviews (pinned at top) */}
           <div className="flex border-b border-gray-200 px-3 pt-1 bg-white flex-shrink-0">
             <button
               onClick={() => setSidebarTab("itinerary")}
@@ -1058,7 +1050,7 @@ export default function MarketplaceGuideDetailPage() {
           </div>
 
           {sidebarTab === "reviews" ? (
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
               {/* Creator Profile Card */}
               <div className="rounded-2xl bg-gradient-to-br from-purple-50 to-pink-50 border border-purple-100 p-3.5 space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -1164,9 +1156,28 @@ export default function MarketplaceGuideDetailPage() {
               )}
             </div>
           ) : (
-          <>
-          {/* Day Tabs + Transport Mode Selector */}
-          <div className="px-3 py-2.5 border-b border-gray-100 space-y-2 flex-shrink-0">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          {/* Guide Summary + Value Highlights (scrolls naturally with itinerary on mobile) */}
+          <div className="px-4 py-2.5 bg-gradient-to-br from-purple-50/70 via-pink-50/40 to-white border-b border-purple-100 space-y-1.5">
+            {guide.description && (
+              <p className="text-xs text-gray-700 leading-relaxed">{guide.description}</p>
+            )}
+            <div className="flex flex-wrap gap-1.5 text-[11px] text-purple-700">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
+                <ShieldCheck className="w-3 h-3 text-emerald-500" />
+                {language === "zh" ? "精准地图打点" : "Verified Map Pins"}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
+                🚌 {language === "zh" ? "公交/地铁换乘" : "Transit Routes"}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
+                🧭 {language === "zh" ? "站内实时导航" : "1-Tap Navigation"}
+              </span>
+            </div>
+          </div>
+
+          {/* Day Tabs + Transport Mode Selector (sticky inside scrollable pane) */}
+          <div className="sticky top-0 z-10 bg-white/95 backdrop-blur px-3 py-2 border-b border-gray-100 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 overflow-x-auto">
                 {guide.itineraryDays.map((d, idx) => (
@@ -1201,41 +1212,39 @@ export default function MarketplaceGuideDetailPage() {
               </Select>
             </div>
 
-            {/* Day description + Route Summary */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
-                  <MapPin className="w-3 h-3 text-purple-500" />
-                  {visibleMarkers.length} {language === "zh" ? "站" : "stops"}
+            {/* Route Summary Pills */}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
+                <MapPin className="w-3 h-3 text-purple-500" />
+                {visibleMarkers.length} {language === "zh" ? "站" : "stops"}
+              </span>
+              {isRouting ? (
+                <span className="inline-flex items-center gap-1 text-purple-600">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  {language === "zh" ? "规划路线中…" : "Routing…"}
                 </span>
-                {isRouting ? (
-                  <span className="inline-flex items-center gap-1 text-purple-600">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    {language === "zh" ? "规划路线中…" : "Routing…"}
-                  </span>
-                ) : (
-                  hasStats && (
-                    <>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
-                        <Route className="w-3 h-3 text-sky-500" />
-                        {formatDistance(dayTotalDist, language)}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
-                        <Clock className="w-3 h-3 text-emerald-500" />
-                        {formatDuration(dayTotalDur, language)}
-                      </span>
-                    </>
-                  )
-                )}
-              </div>
+              ) : (
+                hasStats && (
+                  <>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
+                      <Route className="w-3 h-3 text-sky-500" />
+                      {formatDistance(dayTotalDist, language)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
+                      <Clock className="w-3 h-3 text-emerald-500" />
+                      {formatDuration(dayTotalDur, language)}
+                    </span>
+                  </>
+                )
+              )}
             </div>
-            {currentDay?.description && (
-              <p className="text-xs text-gray-500 leading-relaxed">{currentDay.description}</p>
-            )}
           </div>
 
           {/* Stops Timeline */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-1">
+          <div className="p-3 space-y-1">
+            {currentDay?.description && (
+              <p className="text-xs text-gray-500 leading-relaxed pb-2 px-1">{currentDay.description}</p>
+            )}
             {!effectiveUnlocked && (
               <div className="mb-3 rounded-2xl bg-gradient-to-br from-amber-50 via-pink-50 to-purple-50 border border-amber-200 p-4 space-y-2.5">
                 <div className="flex items-center gap-2 text-amber-800 font-bold text-sm">
@@ -1479,14 +1488,15 @@ export default function MarketplaceGuideDetailPage() {
             })}
 
             {effectiveUnlocked && (
-              <div className="flex items-center justify-center gap-1.5 text-xs text-emerald-600 pt-3 pb-2">
+              <div className="flex items-center justify-center gap-1.5 text-xs text-emerald-600 pt-3 pb-4">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 {language === "zh" ? "已展示全部完整攻略内容 · 点击地图标记可查看详情" : "Showing complete guide"}
               </div>
             )}
           </div>
-          </>
+          </div>
           )}
+          </div>
         </div>
 
         {/* Right Interactive Map */}
@@ -1522,6 +1532,7 @@ export default function MarketplaceGuideDetailPage() {
           <SpotDetailCard
             spot={selectedSpot}
             mapInstance={mapInstance}
+            hideOnMobile={true}
             onClose={() => setSelectedSpot(null)}
             onNavigate={(spot) => setNavTarget({ title: spot.title, lng: spot.lng, lat: spot.lat })}
           />

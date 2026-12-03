@@ -54,6 +54,17 @@ function haversineMeters(a: [number, number], b: [number, number]): number {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+function computeBearing(from: [number, number], to: [number, number]): number {
+  const lat1 = (from[1] * Math.PI) / 180;
+  const lat2 = (to[1] * Math.PI) / 180;
+  const dLng = ((to[0] - from[0]) * Math.PI) / 180;
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
 function formatDist(m: number, lang: string): string {
   if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)} ${lang === "zh" ? "米" : "m"}`;
   return `${(m / 1000).toFixed(1)} ${lang === "zh" ? "公里" : "km"}`;
@@ -109,9 +120,14 @@ export const InAppNavigator: React.FC<Props> = ({
   const [totalDistance, setTotalDistance] = useState(0);
   const [totalDuration, setTotalDuration] = useState(0);
   const [distanceToNext, setDistanceToNext] = useState<number | null>(null);
+  const [speedKmh, setSpeedKmh] = useState<number | null>(null);
+  const [isFollowing, setIsFollowing] = useState(true);
   const [arrived, setArrived] = useState(false);
 
   const userPosRef = useRef<[number, number] | null>(null);
+  const prevPosRef = useRef<[number, number] | null>(null);
+  const headingRef = useRef<number>(0);
+  const isFollowingRef = useRef<boolean>(true);
   const userMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const lastSpokenRef = useRef<string>("");
@@ -120,6 +136,7 @@ export const InAppNavigator: React.FC<Props> = ({
 
   stepsRef.current = steps;
   currentStepIdxRef.current = currentStepIdx;
+  isFollowingRef.current = isFollowing;
 
   const speak = useCallback(
     (text: string) => {
@@ -186,30 +203,62 @@ export const InAppNavigator: React.FC<Props> = ({
   );
 
   const updateUserPuck = useCallback(
-    (lngLat: [number, number], heading?: number | null) => {
+    (lngLat: [number, number], heading?: number | null, forceFollow = false) => {
       if (!mapInstance) return;
+
+      // Determine best bearing: GPS heading -> movement vector -> keep current
+      let nextBearing = headingRef.current;
+      if (typeof heading === "number" && !Number.isNaN(heading) && heading >= 0) {
+        nextBearing = heading;
+      } else if (prevPosRef.current && haversineMeters(prevPosRef.current, lngLat) >= 3) {
+        nextBearing = computeBearing(prevPosRef.current, lngLat);
+      }
+      headingRef.current = nextBearing;
+      prevPosRef.current = lngLat;
+
       if (!userMarkerRef.current) {
+        // 3D flat-on-road directional navigation arrow + forward vision cone
         const el = document.createElement("div");
         el.innerHTML = `
-          <div style="position:relative;width:24px;height:24px;display:flex;align-items:center;justify-content:center;">
-            <div style="position:absolute;inset:-6px;border-radius:9999px;background:rgba(16,185,129,0.28);animation:ping 1.5s cubic-bezier(0,0,0.2,1) infinite;"></div>
-            <div style="width:18px;height:18px;border-radius:9999px;background:#10B981;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>
+          <div style="position:relative;width:54px;height:54px;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+            <svg width="54" height="54" viewBox="0 0 54 54" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="ppgNavBeam" cx="50%" cy="62%" r="50%">
+                  <stop offset="0%" stop-color="#10B981" stop-opacity="0.55"/>
+                  <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
+              <path d="M27 3 L48 30 A24 24 0 0 1 6 30 Z" fill="url(#ppgNavBeam)"/>
+              <circle cx="27" cy="31" r="15" fill="rgba(16,185,129,0.22)"/>
+              <path d="M27 11 L39 39 L27 33 L15 39 Z" fill="#10B981" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
           </div>
         `;
-        userMarkerRef.current = new mapboxgl.Marker({ element: el, anchor: "center" })
+        userMarkerRef.current = new mapboxgl.Marker({
+          element: el,
+          anchor: "center",
+          rotationAlignment: "map",
+          pitchAlignment: "map",
+        })
           .setLngLat(lngLat)
+          .setRotation(nextBearing)
           .addTo(mapInstance);
       } else {
         userMarkerRef.current.setLngLat(lngLat);
+        userMarkerRef.current.setRotation(nextBearing);
       }
 
-      mapInstance.easeTo({
-        center: lngLat,
-        zoom: Math.max(mapInstance.getZoom(), 16),
-        pitch: 52,
-        bearing: typeof heading === "number" && !Number.isNaN(heading) ? heading : mapInstance.getBearing(),
-        duration: 700,
-      });
+      // Third-person camera: arrow sits in lower 1/3 so 2/3 of screen shows the road ahead
+      if (forceFollow || isFollowingRef.current) {
+        mapInstance.easeTo({
+          center: lngLat,
+          zoom: 17,
+          pitch: 60,
+          bearing: nextBearing,
+          padding: { top: 220, bottom: 30, left: 0, right: 0 },
+          duration: 700,
+        });
+      }
     },
     [mapInstance]
   );
@@ -255,6 +304,11 @@ export const InAppNavigator: React.FC<Props> = ({
             setTotalDistance(td.distance || 0);
             setTotalDuration(td.duration || 0);
             drawNavGeometry(td.geometry, true);
+            const firstCoords = td.geometry?.coordinates;
+            if (Array.isArray(firstCoords) && firstCoords.length >= 2) {
+              const initBearing = computeBearing(firstCoords[0], firstCoords[1]);
+              updateUserPuck(origin, initBearing, true);
+            }
             if (parsedSteps[0]) {
               speak(
                 language === "zh"
@@ -301,6 +355,13 @@ export const InAppNavigator: React.FC<Props> = ({
         setDistanceToNext(parsedSteps[0]?.distance ?? null);
         drawNavGeometry(route.geometry, false);
 
+        // Immediately snap 3rd-person camera to face the initial road direction
+        const routeCoords = route.geometry?.coordinates;
+        if (Array.isArray(routeCoords) && routeCoords.length >= 2) {
+          const initBearing = computeBearing(routeCoords[0], routeCoords[1]);
+          updateUserPuck(origin, initBearing, true);
+        }
+
         if (parsedSteps[0]?.instruction) {
           speak(
             language === "zh"
@@ -324,10 +385,18 @@ export const InAppNavigator: React.FC<Props> = ({
 
     let hasInitialRoute = false;
 
+    const handleDragStart = () => {
+      setIsFollowing(false);
+    };
+    mapInstance.on("dragstart", handleDragStart);
+
     const handlePosition = (pos: GeolocationPosition) => {
       const coords: [number, number] = [pos.coords.longitude, pos.coords.latitude];
       userPosRef.current = coords;
       setGpsStatus("tracking");
+      if (typeof pos.coords.speed === "number" && !Number.isNaN(pos.coords.speed) && pos.coords.speed >= 0) {
+        setSpeedKmh(Math.round(pos.coords.speed * 3.6));
+      }
       updateUserPuck(coords, pos.coords.heading);
 
       if (!hasInitialRoute) {
@@ -336,10 +405,11 @@ export const InAppNavigator: React.FC<Props> = ({
         return;
       }
 
-      // Check arrival (< 30m from destination)
+      // Live remaining distance update
       const distToDest = haversineMeters(coords, [destination.lng, destination.lat]);
       if (distToDest < 30) {
         setArrived(true);
+        setTotalDistance(0);
         speak(
           language === "zh"
             ? `您已到达目的地${destination.title}附近，本次导航结束`
@@ -393,6 +463,7 @@ export const InAppNavigator: React.FC<Props> = ({
     }
 
     return () => {
+      mapInstance.off("dragstart", handleDragStart);
       if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
@@ -404,7 +475,12 @@ export const InAppNavigator: React.FC<Props> = ({
       userMarkerRef.current = null;
       clearNavLayers();
       try {
-        mapInstance.easeTo({ pitch: 0, bearing: 0, duration: 500 });
+        mapInstance.easeTo({
+          pitch: 0,
+          bearing: 0,
+          padding: { top: 0, bottom: 0, left: 0, right: 0 },
+          duration: 500,
+        });
       } catch {
         // ignore
       }
@@ -462,11 +538,18 @@ export const InAppNavigator: React.FC<Props> = ({
                       (language === "zh" ? "沿高亮路线前进" : "Follow highlighted route")}
                 </p>
                 {!loading && !arrived && (
-                  <p className="text-xs text-emerald-100 mt-1">
-                    {distanceToNext !== null && mode !== "transit"
-                      ? `${formatDist(distanceToNext, language)} · `
-                      : ""}
-                    {formatDist(totalDistance, language)} · {formatEta(totalDuration, language)}
+                  <p className="text-xs text-emerald-100 mt-1 flex flex-wrap items-center gap-1.5">
+                    {distanceToNext !== null && mode !== "transit" && (
+                      <span>{formatDist(distanceToNext, language)} ·</span>
+                    )}
+                    <span>{formatDist(totalDistance, language)}</span>
+                    <span>·</span>
+                    <span>{formatEta(totalDuration, language)}</span>
+                    {speedKmh !== null && speedKmh > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-bold">
+                        {speedKmh} km/h
+                      </span>
+                    )}
                   </p>
                 )}
               </div>
@@ -568,6 +651,25 @@ export const InAppNavigator: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {/* Recenter / Back to 3rd-Person Follow Pill when user panned the map */}
+      {!isFollowing && !arrived && userPosRef.current && (
+        <div className="mt-2 flex justify-center">
+          <Button
+            size="sm"
+            onClick={() => {
+              setIsFollowing(true);
+              if (userPosRef.current) {
+                updateUserPuck(userPosRef.current, headingRef.current, true);
+              }
+            }}
+            className="rounded-full bg-white/95 hover:bg-white text-emerald-700 border border-emerald-200 shadow-lg px-4 text-xs font-semibold"
+          >
+            <Navigation className="w-3.5 h-3.5 mr-1.5 fill-emerald-500 text-emerald-500" />
+            {language === "zh" ? "回到 3D 跟随视角" : "Recenter 3D View"}
+          </Button>
+        </div>
+      )}
 
       {/* Quick Exit Pill */}
       {arrived && (

@@ -63,15 +63,24 @@ export const SpotDetailCard: React.FC<Props> = ({
     placeBelow: boolean;
   } | null>(null);
 
-  // Project marker coordinates to screen position inside map container (for desktop marker-anchored popover)
+  // Project marker coordinates to screen position inside map container (desktop md+ only)
   useEffect(() => {
-    if (variant !== "floating" || !spot || !mapInstance) {
+    if (
+      variant !== "floating" ||
+      !spot ||
+      !mapInstance ||
+      (typeof window !== "undefined" && window.innerWidth < 768)
+    ) {
       setAnchorPos(null);
       return;
     }
 
     const updatePosition = () => {
       try {
+        if (typeof window !== "undefined" && window.innerWidth < 768) {
+          setAnchorPos(null);
+          return;
+        }
         const container = mapInstance.getContainer();
         if (!container) return;
         const rect = container.getBoundingClientRect();
