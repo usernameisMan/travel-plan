@@ -16,8 +16,10 @@ import { useEffect, useState } from "react";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { markers } from "@/constant";
+import { parseMarkerDescription, serializeMarkerDescription } from "@/lib/markerMeta";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
+import { Ticket, DoorOpen, Clock, Lightbulb, ImageIcon, Link2 } from "lucide-react";
 
 interface Props {
   className?: string;
@@ -34,16 +36,31 @@ interface Props {
 const CreateMarkerDialog: React.FC<Props> = (props) => {
   const { language } = useLanguageStore();
   const t = useTranslation(language);
-  const [title, setTitle] = useState(props.initialTitle || "");
-  const [description, setDescription] = useState(props.initialDescription || "");
-  const [selectedType, setSelectedType] = useState(props.initialType || "");
+  const [title, setTitle] = useState("");
+  const [summary, setSummary] = useState("");
+  const [ticket, setTicket] = useState("");
+  const [entrance, setEntrance] = useState("");
+  const [duration, setDuration] = useState("");
+  const [tips, setTips] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [refUrl, setRefUrl] = useState("");
+  const [selectedType, setSelectedType] = useState("");
+  const [activeTab, setActiveTab] = useState<"basic" | "guide">("basic");
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (props.open) {
+      const parsed = parseMarkerDescription(props.initialDescription);
       setTitle(props.initialTitle || "");
-      setDescription(props.initialDescription || "");
+      setSummary(parsed.summary || "");
+      setTicket(parsed.ticket || "");
+      setEntrance(parsed.entrance || "");
+      setDuration(parsed.duration || "");
+      setTips(parsed.tips || "");
+      setImageUrl(parsed.imageUrl || "");
+      setRefUrl(parsed.refUrl || "");
       setSelectedType(props.initialType || "");
+      setActiveTab("basic");
       setError("");
     }
   }, [props.open, props.initialTitle, props.initialDescription, props.initialType]);
@@ -52,11 +69,19 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
     e.preventDefault();
     if (!title.trim()) {
       setError(language === "zh" ? "请输入地点名称" : "Please enter a stop title");
+      setActiveTab("basic");
       return;
     }
-    props.onconfirm(title.trim(), description.trim(), selectedType || undefined);
-    setTitle("");
-    setDescription("");
+    const serialized = serializeMarkerDescription({
+      summary,
+      ticket,
+      entrance,
+      duration,
+      tips,
+      imageUrl,
+      refUrl,
+    });
+    props.onconfirm(title.trim(), serialized, selectedType || undefined);
     setError("");
     props.setCreateMarkerDialogDisplayStatus(false);
   };
@@ -71,83 +96,217 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
         props.onOpenChange(open);
       }}
     >
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
               {isEdit
                 ? language === "zh"
-                  ? "编辑行程点"
-                  : "Edit Stop"
+                  ? "编辑景点攻略详情"
+                  : "Edit Spot Guide"
                 : t.createMarker}
             </DialogTitle>
             <DialogDescription>
-              {isEdit
-                ? language === "zh"
-                  ? "修改该地点的名称、分类或备注说明"
-                  : "Update the title, category, or notes for this stop"
-                : t.markerDescription}
+              {language === "zh"
+                ? "完善基础介绍、门票预约、入口交通与避坑贴士，点击地图标记即可展开查看"
+                : "Add practical guide details like tickets, entrance tips, and duration for readers"}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="marker-title">{t.title} *</Label>
-              <Input
-                id="marker-title"
-                value={title}
-                autoFocus
-                placeholder={language === "zh" ? "例如：宽窄巷子" : "e.g., Senso-ji Temple"}
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                  if (error) setError("");
-                }}
-              />
-              {error && <p className="text-xs text-red-500">{error}</p>}
-            </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="marker-desc">{t.description}</Label>
-              <Textarea
-                id="marker-desc"
-                value={description}
-                rows={3}
-                placeholder={language === "zh" ? "添加游玩建议、美食推荐或注意事项…" : "Add tips, notes, or highlights…"}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
+          {/* Creator Editor Tabs */}
+          <div className="flex gap-1.5 bg-gray-100 p-1 rounded-xl mt-3">
+            <button
+              type="button"
+              onClick={() => setActiveTab("basic")}
+              className={cn(
+                "flex-1 py-1.5 text-xs font-semibold rounded-lg transition",
+                activeTab === "basic"
+                  ? "bg-white text-purple-700 shadow-sm"
+                  : "text-gray-500 hover:text-gray-800"
+              )}
+            >
+              {language === "zh" ? "基础信息 & 攻略正文" : "Basic & Guide"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("guide")}
+              className={cn(
+                "flex-1 py-1.5 text-xs font-semibold rounded-lg transition",
+                activeTab === "guide"
+                  ? "bg-white text-purple-700 shadow-sm"
+                  : "text-gray-500 hover:text-gray-800"
+              )}
+            >
+              {language === "zh" ? "门票 / 入口 / 避坑拓展" : "Tickets / Entrance / Tips"}
+            </button>
+          </div>
 
-            {(isEdit || props.initialType) && (
+          {activeTab === "basic" ? (
+            <div className="grid gap-3.5 py-4">
               <div className="space-y-1.5">
-                <Label>{language === "zh" ? "地点分类" : "Category"}</Label>
-                <div className="grid grid-cols-5 gap-1.5 max-h-32 overflow-y-auto p-1">
-                  {markers.map((m) => (
-                    <button
-                      type="button"
-                      key={m.fileName}
-                      onClick={() => setSelectedType(m.fileName)}
-                      title={language === "zh" ? m.zhName : m.name}
-                      className={cn(
-                        "flex flex-col items-center p-1.5 rounded-lg border text-[10px] transition",
-                        selectedType === m.fileName
-                          ? "border-purple-500 bg-purple-50 ring-1 ring-purple-300"
-                          : "border-gray-200 hover:border-purple-300"
-                      )}
-                    >
-                      <Image
-                        src={`/markers/resized/${m.fileName}.png`}
-                        alt={m.name}
-                        width={22}
-                        height={22}
-                      />
-                      <span className="truncate w-full text-center mt-0.5 text-gray-600">
-                        {language === "zh" ? m.zhName : m.name}
-                      </span>
-                    </button>
-                  ))}
+                <Label htmlFor="marker-title">{t.title} *</Label>
+                <Input
+                  id="marker-title"
+                  value={title}
+                  autoFocus
+                  placeholder={language === "zh" ? "例如：成都大熊猫繁育研究基地" : "e.g., Senso-ji Temple"}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (error) setError("");
+                  }}
+                />
+                {error && <p className="text-xs text-red-500">{error}</p>}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="marker-desc">
+                  {language === "zh" ? "攻略正文 / 亮点介绍" : t.description}
+                </Label>
+                <Textarea
+                  id="marker-desc"
+                  value={summary}
+                  rows={4}
+                  placeholder={
+                    language === "zh"
+                      ? "写下你的游玩路线建议、必看亮点、拍照机位或美食推荐…"
+                      : "Share highlights, photo spots, or food recommendations…"
+                  }
+                  onChange={(e) => setSummary(e.target.value)}
+                />
+              </div>
+
+              {(isEdit || props.initialType) && (
+                <div className="space-y-1.5">
+                  <Label>{language === "zh" ? "标记图标分类" : "Category Icon"}</Label>
+                  <div className="grid grid-cols-5 gap-1.5 max-h-32 overflow-y-auto p-1">
+                    {markers.map((m) => (
+                      <button
+                        type="button"
+                        key={m.fileName}
+                        onClick={() => setSelectedType(m.fileName)}
+                        title={language === "zh" ? m.zhName : m.name}
+                        className={cn(
+                          "flex flex-col items-center p-1.5 rounded-lg border text-[10px] transition",
+                          selectedType === m.fileName
+                            ? "border-purple-500 bg-purple-50 ring-1 ring-purple-300"
+                            : "border-gray-200 hover:border-purple-300"
+                        )}
+                      >
+                        <Image
+                          src={`/markers/resized/${m.fileName}.png`}
+                          alt={m.name}
+                          width={22}
+                          height={22}
+                        />
+                        <span className="truncate w-full text-center mt-0.5 text-gray-600">
+                          {language === "zh" ? m.zhName : m.name}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-3 py-4">
+              <div className="space-y-1">
+                <Label htmlFor="marker-ticket" className="flex items-center gap-1.5 text-xs">
+                  <Ticket className="w-3.5 h-3.5 text-pink-500" />
+                  {language === "zh" ? "门票与预约信息" : "Tickets & Booking"}
+                </Label>
+                <Input
+                  id="marker-ticket"
+                  value={ticket}
+                  placeholder={
+                    language === "zh"
+                      ? "例如：门票 55 元，需提前 1 天在官方公众号预约"
+                      : "e.g., ¥55, advance booking required"
+                  }
+                  onChange={(e) => setTicket(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="marker-entrance" className="flex items-center gap-1.5 text-xs">
+                  <DoorOpen className="w-3.5 h-3.5 text-sky-500" />
+                  {language === "zh" ? "推荐入口 / 停车 / 地铁口" : "Entrance & Access"}
+                </Label>
+                <Input
+                  id="marker-entrance"
+                  value={entrance}
+                  placeholder={
+                    language === "zh"
+                      ? "例如：南门进西门出，地铁3号线熊猫大道A口转摆渡车"
+                      : "e.g., Enter via South Gate, Exit C of Metro Line 3"
+                  }
+                  onChange={(e) => setEntrance(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="marker-duration" className="flex items-center gap-1.5 text-xs">
+                  <Clock className="w-3.5 h-3.5 text-emerald-500" />
+                  {language === "zh" ? "建议游玩时长 / 最佳时段" : "Recommended Duration & Best Time"}
+                </Label>
+                <Input
+                  id="marker-duration"
+                  value={duration}
+                  placeholder={
+                    language === "zh"
+                      ? "例如：2.5~3 小时 · 建议 7:30 开园即入"
+                      : "e.g., 2-3 hours · Arrive before 8 AM"
+                  }
+                  onChange={(e) => setDuration(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="marker-tips" className="flex items-center gap-1.5 text-xs">
+                  <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
+                  {language === "zh" ? "避坑指南 / 独家贴士" : "Pitfalls & Pro Tips"}
+                </Label>
+                <Textarea
+                  id="marker-tips"
+                  value={tips}
+                  rows={2}
+                  placeholder={
+                    language === "zh"
+                      ? "例如：园区很大建议买10元观光车；不要在门口买高价纪念品"
+                      : "e.g., Buy the shuttle pass to save 6km of walking"
+                  }
+                  onChange={(e) => setTips(e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <Label htmlFor="marker-img" className="flex items-center gap-1.5 text-xs">
+                    <ImageIcon className="w-3.5 h-3.5 text-purple-500" />
+                    {language === "zh" ? "攻略配图 URL（可选）" : "Photo URL (optional)"}
+                  </Label>
+                  <Input
+                    id="marker-img"
+                    value={imageUrl}
+                    placeholder="https://..."
+                    onChange={(e) => setImageUrl(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="marker-ref" className="flex items-center gap-1.5 text-xs">
+                    <Link2 className="w-3.5 h-3.5 text-purple-500" />
+                    {language === "zh" ? "购票/参考链接（可选）" : "Reference Link (optional)"}
+                  </Label>
+                  <Input
+                    id="marker-ref"
+                    value={refUrl}
+                    placeholder="https://..."
+                    onChange={(e) => setRefUrl(e.target.value)}
+                  />
                 </div>
               </div>
-            )}
-          </div>
+            </div>
+          )}
+
           <DialogFooter>
             <Button
               type="button"

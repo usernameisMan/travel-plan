@@ -1,3 +1,5 @@
+import { parseMarkerDescription } from "@/lib/markerMeta";
+
 export interface ExportableMarker {
   title: string;
   description?: string;
@@ -38,8 +40,21 @@ export function buildItineraryMarkdown(
       lines.push(language === "zh" ? "- （暂无地点）" : "- (No stops)");
     } else {
       markers.forEach((m, idx) => {
-        const desc = m.description ? ` — ${m.description}` : "";
+        const meta = parseMarkerDescription(m.description);
+        const desc = meta.summary ? ` — ${meta.summary}` : "";
         lines.push(`${idx + 1}. **${m.title}**${desc}`);
+        if (meta.ticket) {
+          lines.push(`   - 🎫 ${language === "zh" ? "门票/预约" : "Tickets"}: ${meta.ticket}`);
+        }
+        if (meta.entrance) {
+          lines.push(`   - 🚪 ${language === "zh" ? "入口/交通" : "Entrance"}: ${meta.entrance}`);
+        }
+        if (meta.duration) {
+          lines.push(`   - ⏰ ${language === "zh" ? "建议时长" : "Duration"}: ${meta.duration}`);
+        }
+        if (meta.tips) {
+          lines.push(`   - 💡 ${language === "zh" ? "避坑贴士" : "Pro Tip"}: ${meta.tips}`);
+        }
       });
     }
     lines.push("");

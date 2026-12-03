@@ -12,12 +12,15 @@ import _ from "lodash";
 import { DayTrack } from "@/components/traveTracks/Track";
 import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
-import { http } from "@/lib/http";
+import { http, API_BASE_URL } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useSearchParams } from "next/navigation";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import AiPlanner from "@/components/AiPlanner";
+import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
+import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
+import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
 import { Crosshair } from "lucide-react";
 
@@ -111,6 +114,7 @@ const TravelPlanWithSearchParams = () => {
   const [showAllDaysOnMap, setShowAllDaysOnMap] = useState<boolean>(false);
   const [activeMarkerKey, setActiveMarkerKey] = useState<string | null>(null);
   const [hoveredMarkerKey, setHoveredMarkerKey] = useState<string | null>(null);
+  const [selectedSpot, setSelectedSpot] = useState<SpotDetailData | null>(null);
 
   const [isInitialized, setIsInitialized] = useState(false);
   const [isMobileView, setIsMobileView] = useState<"tracks" | "map">("map");
@@ -347,104 +351,108 @@ const TravelPlanWithSearchParams = () => {
         if (Number.isNaN(lng) || Number.isNaN(lat)) return;
 
         const key = `${dayIndex}-${idx}`;
+        const meta = parseMarkerDescription(track.description);
+        const hasGuide = hasRichGuideMeta(meta);
+
+        // IMPORTANT: Do NOT set `position: relative` on the root element passed to mapboxgl.Marker,
+        // because Mapbox relies on `.mapboxgl-marker { position: absolute }` to place it on the map!
         const el = document.createElement("div");
         el.className = "planpingo-marker";
-        el.style.position = "relative";
         el.style.cursor = "pointer";
-        el.style.display = "flex";
-        el.style.flexDirection = "column";
-        el.style.alignItems = "center";
-        el.style.transition = "transform 160ms ease, opacity 160ms ease";
-        el.style.opacity = isCurrentDay ? "1" : "0.55";
+        el.style.opacity = isCurrentDay ? "1" : "0.6";
         el.style.zIndex = isCurrentDay ? "10" : "2";
 
-        // Pin body with icon + numbered badge
-        const pinWrap = document.createElement("div");
-        pinWrap.style.position = "relative";
-        pinWrap.style.width = isCurrentDay ? "40px" : "30px";
-        pinWrap.style.height = isCurrentDay ? "40px" : "30px";
-        pinWrap.style.borderRadius = "9999px";
-        pinWrap.style.background = "#ffffff";
-        pinWrap.style.border = `3px solid ${dayColor}`;
-        pinWrap.style.boxShadow = "0 4px 12px rgba(0,0,0,0.22)";
-        pinWrap.style.display = "flex";
-        pinWrap.style.alignItems = "center";
-        pinWrap.style.justifyContent = "center";
+        const inner = document.createElement("div");
+        inner.style.position = "relative";
+        inner.style.display = "flex";
+        inner.style.flexDirection = "column";
+        inner.style.alignItems = "center";
+        inner.style.transition = "transform 160ms ease";
+
+        // Original unmistakable marker icon + crisp numbered badge
+        const iconWrap = document.createElement("div");
+        iconWrap.style.position = "relative";
+        iconWrap.style.width = isCurrentDay ? "46px" : "34px";
+        iconWrap.style.height = isCurrentDay ? "46px" : "34px";
+        iconWrap.style.filter = "drop-shadow(0 3px 6px rgba(0,0,0,0.3))";
 
         const iconImg = document.createElement("img");
         iconImg.src = `/markers/resized/${track.type || "star"}.png`;
         iconImg.alt = track.title || "";
-        iconImg.style.width = isCurrentDay ? "22px" : "16px";
-        iconImg.style.height = isCurrentDay ? "22px" : "16px";
+        iconImg.style.width = "100%";
+        iconImg.style.height = "100%";
         iconImg.style.objectFit = "contain";
         iconImg.style.pointerEvents = "none";
-        pinWrap.appendChild(iconImg);
+        iconWrap.appendChild(iconImg);
 
-        // Step number badge
+        // Day-colored numbered badge on top-right
         const badge = document.createElement("div");
         badge.innerText = isCurrentDay ? String(idx + 1) : `D${dayIndex + 1}·${idx + 1}`;
         badge.style.position = "absolute";
-        badge.style.top = "-6px";
+        badge.style.top = "-4px";
         badge.style.right = "-6px";
-        badge.style.minWidth = "18px";
-        badge.style.height = "18px";
-        badge.style.padding = "0 4px";
+        badge.style.minWidth = "20px";
+        badge.style.height = "20px";
+        badge.style.padding = "0 5px";
         badge.style.borderRadius = "9999px";
         badge.style.background = dayColor;
         badge.style.color = "#ffffff";
-        badge.style.fontSize = "10px";
+        badge.style.fontSize = "11px";
         badge.style.fontWeight = "700";
         badge.style.display = "flex";
         badge.style.alignItems = "center";
         badge.style.justifyContent = "center";
-        badge.style.border = "1.5px solid #ffffff";
-        badge.style.boxShadow = "0 1px 4px rgba(0,0,0,0.25)";
-        pinWrap.appendChild(badge);
+        badge.style.border = "2px solid #ffffff";
+        badge.style.boxShadow = "0 2px 5px rgba(0,0,0,0.28)";
+        iconWrap.appendChild(badge);
 
-        el.appendChild(pinWrap);
+        // Rich guide indicator dot if creator added ticket/entrance/tips
+        if (hasGuide) {
+          const guideDot = document.createElement("div");
+          guideDot.innerText = "📝";
+          guideDot.style.position = "absolute";
+          guideDot.style.bottom = "0px";
+          guideDot.style.left = "-4px";
+          guideDot.style.fontSize = "11px";
+          guideDot.style.background = "#ffffff";
+          guideDot.style.borderRadius = "9999px";
+          guideDot.style.padding = "1px";
+          guideDot.style.boxShadow = "0 1px 4px rgba(0,0,0,0.2)";
+          iconWrap.appendChild(guideDot);
+        }
 
-        // Pointer triangle
-        const tail = document.createElement("div");
-        tail.style.width = "0";
-        tail.style.height = "0";
-        tail.style.borderLeft = "6px solid transparent";
-        tail.style.borderRight = "6px solid transparent";
-        tail.style.borderTop = `7px solid ${dayColor}`;
-        tail.style.marginTop = "-1px";
-        el.appendChild(tail);
+        inner.appendChild(iconWrap);
 
-        // Clean hover/active tooltip (prevents permanent label overlap!)
+        // Always-visible compact pill title for current day (muted on other days)
         const labelEl = document.createElement("div");
         labelEl.innerText = track.title || "";
-        labelEl.style.position = "absolute";
-        labelEl.style.bottom = "calc(100% + 6px)";
-        labelEl.style.left = "50%";
-        labelEl.style.transform = "translateX(-50%)";
-        labelEl.style.background = "rgba(17, 24, 39, 0.92)";
+        labelEl.style.marginTop = "2px";
+        labelEl.style.background = isCurrentDay ? "rgba(17, 24, 39, 0.86)" : "rgba(17, 24, 39, 0.62)";
         labelEl.style.color = "#ffffff";
-        labelEl.style.fontSize = "12px";
-        labelEl.style.fontWeight = "500";
-        labelEl.style.padding = "3px 8px";
-        labelEl.style.borderRadius = "8px";
+        labelEl.style.fontSize = "11px";
+        labelEl.style.fontWeight = "600";
+        labelEl.style.padding = "2px 7px";
+        labelEl.style.borderRadius = "9999px";
         labelEl.style.whiteSpace = "nowrap";
-        labelEl.style.maxWidth = "180px";
+        labelEl.style.maxWidth = "130px";
         labelEl.style.overflow = "hidden";
         labelEl.style.textOverflow = "ellipsis";
+        labelEl.style.border = "1px solid rgba(255,255,255,0.25)";
+        labelEl.style.boxShadow = "0 2px 6px rgba(0,0,0,0.2)";
         labelEl.style.pointerEvents = "none";
-        labelEl.style.boxShadow = "0 4px 10px rgba(0,0,0,0.2)";
-        labelEl.style.opacity = "0";
-        labelEl.style.transition = "opacity 140ms ease";
-        el.appendChild(labelEl);
+        inner.appendChild(labelEl);
+
+        el.appendChild(inner);
 
         el.addEventListener("mouseenter", () => {
           el.style.zIndex = "50";
-          el.style.transform = "scale(1.12)";
-          labelEl.style.opacity = "1";
+          inner.style.transform = "scale(1.12)";
+          labelEl.style.maxWidth = "220px";
         });
         el.addEventListener("mouseleave", () => {
           el.style.zIndex = isCurrentDay ? "10" : "2";
-          el.style.transform = "scale(1)";
-          labelEl.style.opacity = "0";
+          inner.style.transform = "scale(1)";
+          labelEl.style.maxWidth = "130px";
         });
         el.addEventListener("click", (ev) => {
           ev.stopPropagation();
@@ -452,6 +460,16 @@ const TravelPlanWithSearchParams = () => {
             setCurrentDayIndex(dayIndex);
           }
           setActiveMarkerKey(key);
+          setSelectedSpot({
+            dayIndex,
+            trackIndex: idx,
+            title: track.title,
+            type: track.type,
+            description: track.description,
+            lng,
+            lat,
+            dayColor,
+          });
           mapInstance.flyTo({ center: [lng, lat], zoom: Math.max(mapInstance.getZoom(), 14), duration: 700 });
           setTimeout(() => {
             const cardEl = document.getElementById(`stop-card-${idx}`);
@@ -466,26 +484,27 @@ const TravelPlanWithSearchParams = () => {
           .setLngLat([lng, lat])
           .addTo(mapInstance);
 
-        markersMapRef.current.set(key, { marker, el, labelEl });
+        markersMapRef.current.set(key, { marker, el: inner, labelEl });
       });
     });
   }, [mapInstance, tracks, currentDayIndex, showAllDaysOnMap, clearMapMarkers]);
 
   // Sync hover/active highlight from sidebar to map marker
   useEffect(() => {
-    markersMapRef.current.forEach(({ el, labelEl }, key) => {
+    markersMapRef.current.forEach(({ marker, el, labelEl }, key) => {
+      const rootEl = marker.getElement();
       const isHighlighted = key === hoveredMarkerKey || key === activeMarkerKey;
       const isCurrentDay = key.startsWith(`${currentDayIndex}-`);
       if (isHighlighted) {
         el.style.transform = "scale(1.18)";
-        el.style.zIndex = "60";
-        el.style.opacity = "1";
-        labelEl.style.opacity = "1";
+        rootEl.style.zIndex = "60";
+        rootEl.style.opacity = "1";
+        labelEl.style.maxWidth = "220px";
       } else {
         el.style.transform = "scale(1)";
-        el.style.zIndex = isCurrentDay ? "10" : "2";
-        el.style.opacity = isCurrentDay ? "1" : "0.55";
-        labelEl.style.opacity = "0";
+        rootEl.style.zIndex = isCurrentDay ? "10" : "2";
+        rootEl.style.opacity = isCurrentDay ? "1" : "0.6";
+        labelEl.style.maxWidth = "130px";
       }
     });
   }, [hoveredMarkerKey, activeMarkerKey, currentDayIndex]);
@@ -609,17 +628,12 @@ const TravelPlanWithSearchParams = () => {
     };
   }, []);
 
-  // Unified route drawer for either single day or all days (with AbortController & leg stats!)
+  // Unified route drawer for either single day or all days (supports Gaode Transit + Mapbox Driving/Walking/Cycling!)
   const drawRoutes = useCallback(
     async (mode: string, scope: "current" | "all") => {
       if (!mapInstance) return;
 
-      let effectiveProfile = mode;
-      if (mode === "transit") {
-        toast.info(t.transitNotSupported);
-        effectiveProfile = "walking";
-      }
-
+      const isTransit = mode === "transit";
       const dayIndices =
         scope === "current"
           ? [Math.min(currentDayIndex, Math.max(0, tracks.length - 1))]
@@ -642,6 +656,7 @@ const TravelPlanWithSearchParams = () => {
       clearRouteLayers();
 
       const nextStats: Record<string, RouteLegStat> = scope === "all" ? {} : { ...routeLegStats };
+      let transitFallbackCount = 0;
 
       try {
         for (const dayIndex of dayIndices) {
@@ -655,45 +670,103 @@ const TravelPlanWithSearchParams = () => {
             const to = dayTracks[i + 1];
             if (!from?.location || !to?.location) continue;
 
-            const waypoints = `${parseFloat(from.location.lng)},${parseFloat(
-              from.location.lat
-            )};${parseFloat(to.location.lng)},${parseFloat(to.location.lat)}`;
-
             try {
-              const response = await fetch(
-                `https://api.mapbox.com/directions/v5/mapbox/${effectiveProfile}/${waypoints}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
-                { signal: controller.signal }
-              );
-              const data = await response.json();
-              if (controller.signal.aborted) return;
-              if (!data.routes || data.routes.length === 0) continue;
+              let geometry: any = null;
 
-              const route = data.routes[0];
-              nextStats[`${dayIndex}-${i}`] = {
-                distance: route.distance || 0,
-                duration: route.duration || 0,
-              };
+              if (isTransit) {
+                // Call our backend Gaode Integrated Transit API (supports bus, subway, transfer & fare!)
+                const resp = await fetch(`${API_BASE_URL}/api/route/transit`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    origin: { lng: from.location.lng, lat: from.location.lat },
+                    destination: { lng: to.location.lng, lat: to.location.lat },
+                  }),
+                  signal: controller.signal,
+                });
+                const transitRes = await resp.json();
+                if (controller.signal.aborted) return;
+
+                if (transitRes?.success && transitRes?.data?.geometry) {
+                  const td = transitRes.data;
+                  geometry = td.geometry;
+                  nextStats[`${dayIndex}-${i}`] = {
+                    distance: td.distance || 0,
+                    duration: td.duration || 0,
+                    mode: "transit",
+                    transitSummary: td.summary,
+                    transitCost: td.cost,
+                    transitWalkingDistance: td.walkingDistance,
+                    transitSteps: td.steps || [],
+                  };
+                } else {
+                  // Fallback to Mapbox walking if Gaode transit has no coverage (e.g., outside China)
+                  transitFallbackCount += 1;
+                  const waypoints = `${parseFloat(from.location.lng)},${parseFloat(
+                    from.location.lat
+                  )};${parseFloat(to.location.lng)},${parseFloat(to.location.lat)}`;
+                  const fbResp = await fetch(
+                    `https://api.mapbox.com/directions/v5/mapbox/walking/${waypoints}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
+                    { signal: controller.signal }
+                  );
+                  const fbData = await fbResp.json();
+                  if (fbData.routes?.[0]) {
+                    geometry = fbData.routes[0].geometry;
+                    nextStats[`${dayIndex}-${i}`] = {
+                      distance: fbData.routes[0].distance || 0,
+                      duration: fbData.routes[0].duration || 0,
+                      mode: "walking",
+                    };
+                  }
+                }
+              } else {
+                const waypoints = `${parseFloat(from.location.lng)},${parseFloat(
+                  from.location.lat
+                )};${parseFloat(to.location.lng)},${parseFloat(to.location.lat)}`;
+                const response = await fetch(
+                  `https://api.mapbox.com/directions/v5/mapbox/${mode}/${waypoints}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
+                  { signal: controller.signal }
+                );
+                const data = await response.json();
+                if (controller.signal.aborted) return;
+                if (!data.routes || data.routes.length === 0) continue;
+
+                const route = data.routes[0];
+                geometry = route.geometry;
+                nextStats[`${dayIndex}-${i}`] = {
+                  distance: route.distance || 0,
+                  duration: route.duration || 0,
+                  mode,
+                };
+              }
+
+              if (!geometry) continue;
 
               const segmentSourceId = `route-segment-${dayIndex}-${i}`;
               if (mapInstance.getSource(segmentSourceId)) continue;
 
               mapInstance.addSource(segmentSourceId, {
                 type: "geojson",
-                data: { type: "Feature", properties: {}, geometry: route.geometry },
+                data: { type: "Feature", properties: {}, geometry },
               });
               mapInstance.addLayer({
                 id: `route-segment-casing-${dayIndex}-${i}`,
                 type: "line",
                 source: segmentSourceId,
                 layout: { "line-join": "round", "line-cap": "round" },
-                paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.6 },
+                paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.65 },
               });
               mapInstance.addLayer({
                 id: segmentSourceId,
                 type: "line",
                 source: segmentSourceId,
                 layout: { "line-join": "round", "line-cap": "round" },
-                paint: { "line-color": color, "line-width": 4.5, "line-opacity": 0.92 },
+                paint: {
+                  "line-color": color,
+                  "line-width": 4.5,
+                  "line-opacity": 0.92,
+                  ...(isTransit ? { "line-dasharray": [2, 1.2] } : {}),
+                },
               });
               mapInstance.addLayer({
                 id: `route-arrows-${dayIndex}-${i}`,
@@ -725,6 +798,19 @@ const TravelPlanWithSearchParams = () => {
         if (!controller.signal.aborted) {
           setRouteLegStats(nextStats);
           if (scope === "all") setShowAllDaysOnMap(true);
+          if (isTransit && transitFallbackCount === 0) {
+            toast.success(
+              language === "zh"
+                ? "已生成公共交通方案，点击站点间徽章可查看详细换乘"
+                : "Transit routes ready! Click badges between stops for transfer details"
+            );
+          } else if (isTransit && transitFallbackCount > 0) {
+            toast.info(
+              language === "zh"
+                ? "部分路段无公交覆盖，已自动切换步行路线"
+                : "Some segments had no transit coverage and used walking"
+            );
+          }
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -732,7 +818,7 @@ const TravelPlanWithSearchParams = () => {
         }
       }
     },
-    [mapInstance, tracks, currentDayIndex, clearRouteLayers, routeLegStats, t.transitNotSupported, t.needTwoMarkers]
+    [mapInstance, tracks, currentDayIndex, clearRouteLayers, routeLegStats, language, t.needTwoMarkers]
   );
 
   const createTracksPath = useCallback((mode: string) => drawRoutes(mode, "current"), [drawRoutes]);
@@ -1065,6 +1151,27 @@ const TravelPlanWithSearchParams = () => {
             openCreateMarkerDialog={openCreateMarkerDialogHandle}
             autoGeolocate={!packetId}
             onSelectSearchPlace={handleSelectSearchPlace}
+          />
+
+          {/* Rich Spot Guide Popover Card when clicking a map marker */}
+          <SpotDetailCard
+            spot={selectedSpot}
+            onClose={() => setSelectedSpot(null)}
+            onEdit={
+              selectedSpot
+                ? () => {
+                    handleEditTrack(selectedSpot.dayIndex, selectedSpot.trackIndex);
+                    setSelectedSpot(null);
+                  }
+                : undefined
+            }
+            onNavigate={(spot) => {
+              const apps = getAvailableMapApps();
+              const preferred = apps.find((a) => a.name === "高德地图") || apps[0];
+              if (preferred) {
+                openInMapApp(preferred, { lng: spot.lng, lat: spot.lat, title: spot.title });
+              }
+            }}
           />
 
           {/* Bottom-left Map Controls: Day Focus Toggle + Fit View */}

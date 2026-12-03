@@ -9,8 +9,9 @@ import {
 import { cn } from "@/lib/utils";
 import { getMarkerLabel } from "../../../constant";
 import { Button } from "@/components/ui/button";
-import { Pencil, Trash2, ArrowRightLeft } from "lucide-react";
+import { Pencil, Trash2, ArrowRightLeft, Ticket, Clock, DoorOpen } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
+import { parseMarkerDescription } from "@/lib/markerMeta";
 import { useMapStore } from "@/app/store/mapStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
@@ -84,6 +85,7 @@ const Track: React.FC<Props> = ({
 
   const { lng, lat } = location;
   const categoryLabel = getMarkerLabel(type, language);
+  const meta = parseMarkerDescription(description);
   const mapInstance = useMapStore((state) => state.mapboxInstance);
 
   const onClick = () => {
@@ -202,10 +204,32 @@ const Track: React.FC<Props> = ({
             </Button>
           </div>
         </div>
-        {description && (
+        {meta.summary && (
           <CardDescription className="line-clamp-2 mt-1.5 pl-8 text-xs text-gray-500">
-            {description}
+            {meta.summary}
           </CardDescription>
+        )}
+        {(meta.ticket || meta.duration || meta.entrance) && (
+          <div className="flex flex-wrap gap-1 mt-1.5 pl-8">
+            {meta.ticket && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-pink-700 bg-pink-50 border border-pink-100 rounded-md px-1.5 py-0.5 max-w-[160px] truncate">
+                <Ticket className="w-2.5 h-2.5 flex-shrink-0" />
+                {meta.ticket}
+              </span>
+            )}
+            {meta.duration && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-md px-1.5 py-0.5 max-w-[130px] truncate">
+                <Clock className="w-2.5 h-2.5 flex-shrink-0" />
+                {meta.duration}
+              </span>
+            )}
+            {meta.entrance && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-700 bg-sky-50 border border-sky-100 rounded-md px-1.5 py-0.5 max-w-[150px] truncate">
+                <DoorOpen className="w-2.5 h-2.5 flex-shrink-0" />
+                {meta.entrance}
+              </span>
+            )}
+          </div>
         )}
       </CardHeader>
     </Card>

@@ -68,18 +68,18 @@ function NavigationBar() {
                   </NavigationMenuLink>
                 </Link>
               </NavigationMenuItem>
-              {/* <NavigationMenuItem>
+              <NavigationMenuItem>
                 <Link href="/travelPlans" legacyBehavior passHref>
                   <NavigationMenuLink
                     className={cn(
                       navigationMenuTriggerStyle(),
-                      passName === "/travelPlans" && "text-purple-600"
+                      passName?.startsWith("/travelPlans") && "text-purple-600"
                     )}
                   >
-                    Travel Plan Repository
+                    {language === "zh" ? "攻略市场" : "Marketplace"}
                   </NavigationMenuLink>
                 </Link>
-              </NavigationMenuItem> */}
+              </NavigationMenuItem>
               {isAuthenticated && (
                 <NavigationMenuItem>
                   <Link href="/packets" legacyBehavior passHref>
@@ -151,18 +151,18 @@ function NavigationBar() {
             >
               {t.home}
             </Link>
-            {/* <Link
+            <Link
               href="/travelPlans"
               className={cn(
                 "block px-3 py-2.5 rounded-xl text-base font-medium transition-all duration-200 active:scale-95",
-                passName === "/travelPlans"
+                passName?.startsWith("/travelPlans")
                   ? "text-purple-600 bg-purple-100"
                   : "text-gray-700 hover:text-purple-600 hover:bg-purple-50"
               )}
               onClick={() => setIsMobileMenuOpen(false)}
             >
-              Travel Plans
-            </Link> */}
+              {language === "zh" ? "攻略市场" : "Marketplace"}
+            </Link>
             {isAuthenticated && (
               <Link
                 href="/packets"

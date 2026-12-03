@@ -10,6 +10,7 @@ export const API_BASE_URL = USE_LOCAL_API
 
 interface RequestOptions extends RequestInit {
   requiresAuth?: boolean;
+  optionalAuth?: boolean;
 }
 
 export class HttpError extends Error {
@@ -23,7 +24,7 @@ export async function httpRequest<T>(
   endpoint: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const { requiresAuth = true, ...fetchOptions } = options;
+  const { requiresAuth = true, optionalAuth = false, ...fetchOptions } = options;
   
   const headers = new Headers({
     'Content-Type': 'application/json',
@@ -37,6 +38,11 @@ export async function httpRequest<T>(
       throw new HttpError(401, 'No authentication token available');
     }
     headers.set('Authorization', `Bearer ${token}`);
+  } else if (optionalAuth) {
+    const token = useAuthStore.getState().token;
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
   }
 
   try {
@@ -102,6 +108,13 @@ export const http = {
     httpRequest<T>(endpoint, {
       ...options,
       method: 'PUT',
+      body: body ? JSON.stringify(body) : undefined,
+    }),
+
+  patch: <T>(endpoint: string, body?: any, options?: RequestOptions) =>
+    httpRequest<T>(endpoint, {
+      ...options,
+      method: 'PATCH',
       body: body ? JSON.stringify(body) : undefined,
     }),
 
