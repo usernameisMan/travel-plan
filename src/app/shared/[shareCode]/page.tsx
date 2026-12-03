@@ -139,9 +139,12 @@ const SharedPacketPage = () => {
   const t = useTranslation(language);
 
   const mapInstance = useMapStore((state) => state.mapboxInstance);
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const [styleVersion, setStyleVersion] = useState(0);
   const [packet, setPacket] = useState<SharedPacket | null>(null);
   const [tracks, setTracks] = useState<DayTrack[]>([]);
-  const [selectedDay, setSelectedDay] = useState<number>(0);
+  // -1 = Overview (All Days), 0+ = specific day index
+  const [selectedDay, setSelectedDay] = useState<number>(-1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -208,6 +211,8 @@ const SharedPacketPage = () => {
               .filter((m: SharedMarker) => !(m.lng === 0 && m.lat === 0)),
           }));
           setTracks(processedTracks);
+          // Default to Overview (-1) for multi-day trips, Day 1 (0) for single-day trips
+          setSelectedDay(processedTracks.length > 1 ? -1 : 0);
         }
       } else {
         setError(t.sharedPlanNotFound);
@@ -228,9 +233,37 @@ const SharedPacketPage = () => {
     setAvailableMapApps(getAvailableMapApps());
   }, []);
 
-  const currentTrack = tracks[selectedDay];
+  const isOverview = selectedDay === -1;
+  const currentTrack = isOverview ? undefined : tracks[selectedDay];
   const currentMarkers = useMemo(() => currentTrack?.markers || [], [currentTrack]);
-  const dayColor = DAY_COLORS[selectedDay % DAY_COLORS.length];
+  const totalStopsCount = useMemo(
+    () => tracks.reduce((sum, tr) => sum + tr.markers.length, 0),
+    [tracks]
+  );
+  const visibleMarkers = useMemo(
+    () => (isOverview ? tracks.flatMap((tr) => tr.markers) : currentMarkers),
+    [isOverview, tracks, currentMarkers]
+  );
+  const dayColor = DAY_COLORS[(isOverview ? 0 : selectedDay) % DAY_COLORS.length];
+
+  // Track Mapbox load & style.load events reliably (never rely on isStyleLoaded() alone!)
+  useEffect(() => {
+    if (!mapInstance) return;
+    if (mapInstance.loaded() || Boolean(mapInstance.getStyle())) {
+      setMapLoaded(true);
+    }
+    const onLoad = () => setMapLoaded(true);
+    const onStyleLoad = () => {
+      setMapLoaded(true);
+      setStyleVersion((v) => v + 1);
+    };
+    mapInstance.on("load", onLoad);
+    mapInstance.on("style.load", onStyleLoad);
+    return () => {
+      mapInstance.off("load", onLoad);
+      mapInstance.off("style.load", onStyleLoad);
+    };
+  }, [mapInstance]);
 
   const totalDistanceMeters = useMemo(
     () => routeLegs.reduce((sum, l) => sum + (l.distanceMeters || 0), 0),
@@ -297,23 +330,23 @@ const SharedPacketPage = () => {
 
   // Fit bounds helper
   const fitMapToDay = useCallback(() => {
-    if (!mapInstance || currentMarkers.length === 0) return;
-    if (currentMarkers.length === 1) {
+    if (!mapInstance || visibleMarkers.length === 0) return;
+    if (visibleMarkers.length === 1) {
       mapInstance.flyTo({
-        center: [currentMarkers[0].lng, currentMarkers[0].lat],
+        center: [visibleMarkers[0].lng, visibleMarkers[0].lat],
         zoom: 14,
         duration: 700,
       });
       return;
     }
     const bounds = new mapboxgl.LngLatBounds();
-    currentMarkers.forEach((m) => bounds.extend([m.lng, m.lat]));
+    visibleMarkers.forEach((m) => bounds.extend([m.lng, m.lat]));
     mapInstance.fitBounds(bounds, {
       padding: { top: 64, bottom: 64, left: 48, right: 48 },
       maxZoom: 15,
       duration: 700,
     });
-  }, [mapInstance, currentMarkers]);
+  }, [mapInstance, visibleMarkers]);
 
   // Clear markers & route layers
   const clearMapOverlay = useCallback(() => {
@@ -340,20 +373,20 @@ const SharedPacketPage = () => {
 
   // Select a spot (syncs map camera & opens SpotDetailCard)
   const handleSelectSpot = useCallback(
-    (marker: SharedMarker, idx: number, shouldFly = true) => {
+    (marker: SharedMarker, idx: number, shouldFly = true, explicitDayIdx?: number) => {
+      const dIdx = explicitDayIdx !== undefined ? explicitDayIdx : selectedDay >= 0 ? selectedDay : 0;
+      const color = DAY_COLORS[dIdx % DAY_COLORS.length];
       setActiveSpot({
-        dayIndex: selectedDay,
+        dayIndex: dIdx,
         trackIndex: idx,
         title: marker.title,
         type: marker.type,
         description: marker.description,
         lng: marker.lng,
         lat: marker.lat,
-        dayColor,
+        dayColor: color,
       });
-      if (mobilePanelCollapsed) {
-        setMobilePanelCollapsed(false);
-      }
+      setMobilePanelCollapsed(false);
       if (shouldFly && mapInstance) {
         mapInstance.flyTo({
           center: [marker.lng, marker.lat],
@@ -362,8 +395,11 @@ const SharedPacketPage = () => {
         });
       }
     },
-    [selectedDay, dayColor, mapInstance, mobilePanelCollapsed]
+    [selectedDay, mapInstance]
   );
+
+  const handleSelectSpotRef = useRef(handleSelectSpot);
+  handleSelectSpotRef.current = handleSelectSpot;
 
   // Trigger navigation chooser
   const openNavChooser = useCallback((spot: SpotDetailData) => {
@@ -379,14 +415,142 @@ const SharedPacketPage = () => {
     setMobilePanelCollapsed(true);
   }, []);
 
-  // Render markers & draw routes when day or travelProfile changes
+  // Render markers & draw routes when day, travelProfile, or map style changes
   useEffect(() => {
-    if (!mapInstance || tracks.length === 0) return;
+    if (!mapInstance || !mapLoaded || tracks.length === 0) return;
 
     let cancelled = false;
     routeAbortRef.current?.abort();
     const controller = new AbortController();
     routeAbortRef.current = controller;
+
+    const addPin = (marker: SharedMarker, dIdx: number, mIdx: number, color: string) => {
+      const el = document.createElement("div");
+      el.style.cursor = "pointer";
+      el.style.zIndex = "10";
+
+      const wrapper = document.createElement("div");
+      wrapper.style.position = "relative";
+      wrapper.style.display = "flex";
+      wrapper.style.flexDirection = "column";
+      wrapper.style.alignItems = "center";
+
+      const iconWrap = document.createElement("div");
+      iconWrap.style.position = "relative";
+      iconWrap.style.width = "38px";
+      iconWrap.style.height = "38px";
+
+      const img = document.createElement("img");
+      img.src = `/markers/resized/${marker.type || "scenic"}.png`;
+      img.alt = marker.title;
+      img.style.width = "38px";
+      img.style.height = "38px";
+      img.style.objectFit = "contain";
+      img.style.filter = "drop-shadow(0 3px 6px rgba(0,0,0,0.28))";
+      iconWrap.appendChild(img);
+
+      const badge = document.createElement("span");
+      badge.textContent = isOverview ? `D${dIdx + 1}·${mIdx + 1}` : String(mIdx + 1);
+      badge.style.position = "absolute";
+      badge.style.top = "-4px";
+      badge.style.right = isOverview ? "-14px" : "-6px";
+      badge.style.minWidth = "20px";
+      badge.style.height = "20px";
+      badge.style.padding = "0 5px";
+      badge.style.borderRadius = "9999px";
+      badge.style.backgroundColor = color;
+      badge.style.color = "#ffffff";
+      badge.style.fontSize = "10px";
+      badge.style.fontWeight = "700";
+      badge.style.display = "flex";
+      badge.style.alignItems = "center";
+      badge.style.justifyContent = "center";
+      badge.style.border = "2px solid #ffffff";
+      badge.style.boxShadow = "0 2px 4px rgba(0,0,0,0.25)";
+      iconWrap.appendChild(badge);
+
+      const label = document.createElement("div");
+      label.textContent = marker.title;
+      label.style.marginTop = "2px";
+      label.style.maxWidth = "130px";
+      label.style.overflow = "hidden";
+      label.style.textOverflow = "ellipsis";
+      label.style.whiteSpace = "nowrap";
+      label.style.padding = "2px 7px";
+      label.style.borderRadius = "9999px";
+      label.style.background = "rgba(17, 24, 39, 0.85)";
+      label.style.color = "#ffffff";
+      label.style.fontSize = "11px";
+      label.style.fontWeight = "600";
+      label.style.boxShadow = "0 2px 6px rgba(0,0,0,0.22)";
+
+      wrapper.appendChild(iconWrap);
+      wrapper.appendChild(label);
+      el.appendChild(wrapper);
+
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        handleSelectSpotRef.current(marker, mIdx, false, dIdx);
+      });
+
+      const mbMarker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
+        .setLngLat([marker.lng, marker.lat])
+        .addTo(mapInstance);
+      markersRef.current.push(mbMarker);
+    };
+
+    const drawRouteLayer = (
+      srcId: string,
+      geometry: any,
+      color: string,
+      dashed: boolean
+    ) => {
+      if (!geometry || !mapInstance.getStyle()) return;
+      try {
+        if (!mapInstance.getSource(srcId)) {
+          mapInstance.addSource(srcId, {
+            type: "geojson",
+            data: { type: "Feature", properties: {}, geometry },
+          });
+          mapInstance.addLayer({
+            id: `${srcId}-casing`,
+            type: "line",
+            source: srcId,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.75 },
+          });
+          mapInstance.addLayer({
+            id: `${srcId}-line`,
+            type: "line",
+            source: srcId,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": color,
+              "line-width": 4.5,
+              "line-opacity": 0.92,
+              ...(dashed ? { "line-dasharray": [2, 1.5] } : {}),
+            },
+          });
+          mapInstance.addLayer({
+            id: `${srcId}-arrow`,
+            type: "symbol",
+            source: srcId,
+            layout: {
+              "symbol-placement": "line",
+              "text-field": "▶",
+              "text-size": 10,
+              "symbol-spacing": 110,
+              "text-keep-upright": false,
+            },
+            paint: {
+              "text-color": "#ffffff",
+              "text-halo-color": color,
+              "text-halo-width": 1.5,
+            },
+          });
+        }
+      } catch {}
+    };
 
     const renderDayOnMap = async () => {
       if (cancelled) return;
@@ -395,206 +559,129 @@ const SharedPacketPage = () => {
       setOverseasTransitNote(false);
       setExpandedTransitLegs({});
 
-      // 1. Add numbered custom markers (never set position: relative on Mapbox root!)
-      currentMarkers.forEach((marker, idx) => {
-        const el = document.createElement("div");
-        el.style.cursor = "pointer";
-        el.style.zIndex = "10";
+      const dayIndices = isOverview
+        ? tracks.map((_, idx) => idx)
+        : tracks[selectedDay]
+        ? [selectedDay]
+        : [];
 
-        const wrapper = document.createElement("div");
-        wrapper.style.position = "relative";
-        wrapper.style.display = "flex";
-        wrapper.style.flexDirection = "column";
-        wrapper.style.alignItems = "center";
-
-        const iconWrap = document.createElement("div");
-        iconWrap.style.position = "relative";
-        iconWrap.style.width = "38px";
-        iconWrap.style.height = "38px";
-
-        const img = document.createElement("img");
-        img.src = `/markers/resized/${marker.type || "scenic"}.png`;
-        img.alt = marker.title;
-        img.style.width = "38px";
-        img.style.height = "38px";
-        img.style.objectFit = "contain";
-        img.style.filter = "drop-shadow(0 3px 6px rgba(0,0,0,0.28))";
-        iconWrap.appendChild(img);
-
-        const badge = document.createElement("span");
-        badge.textContent = String(idx + 1);
-        badge.style.position = "absolute";
-        badge.style.top = "-4px";
-        badge.style.right = "-6px";
-        badge.style.minWidth = "20px";
-        badge.style.height = "20px";
-        badge.style.padding = "0 5px";
-        badge.style.borderRadius = "9999px";
-        badge.style.backgroundColor = dayColor;
-        badge.style.color = "#ffffff";
-        badge.style.fontSize = "11px";
-        badge.style.fontWeight = "700";
-        badge.style.display = "flex";
-        badge.style.alignItems = "center";
-        badge.style.justifyContent = "center";
-        badge.style.border = "2px solid #ffffff";
-        badge.style.boxShadow = "0 2px 4px rgba(0,0,0,0.25)";
-        iconWrap.appendChild(badge);
-
-        const label = document.createElement("div");
-        label.textContent = marker.title;
-        label.style.marginTop = "2px";
-        label.style.maxWidth = "130px";
-        label.style.overflow = "hidden";
-        label.style.textOverflow = "ellipsis";
-        label.style.whiteSpace = "nowrap";
-        label.style.padding = "2px 7px";
-        label.style.borderRadius = "9999px";
-        label.style.background = "rgba(17, 24, 39, 0.85)";
-        label.style.color = "#ffffff";
-        label.style.fontSize = "11px";
-        label.style.fontWeight = "600";
-        label.style.boxShadow = "0 2px 6px rgba(0,0,0,0.22)";
-
-        wrapper.appendChild(iconWrap);
-        wrapper.appendChild(label);
-        el.appendChild(wrapper);
-
-        el.addEventListener("click", (e) => {
-          e.stopPropagation();
-          handleSelectSpot(marker, idx, false);
+      // 1. Add markers for target day(s)
+      dayIndices.forEach((dIdx) => {
+        const color = DAY_COLORS[dIdx % DAY_COLORS.length];
+        tracks[dIdx].markers.forEach((marker, mIdx) => {
+          addPin(marker, dIdx, mIdx, color);
         });
-
-        const mbMarker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
-          .setLngLat([marker.lng, marker.lat])
-          .addTo(mapInstance);
-        markersRef.current.push(mbMarker);
       });
 
       // Fit bounds immediately so user sees the pins right away
       fitMapToDay();
 
-      if (currentMarkers.length < 2) return;
-
       // 2. Fetch route segments
+      const hasAnyLegs = dayIndices.some((dIdx) => tracks[dIdx].markers.length >= 2);
+      if (!hasAnyLegs) return;
+
       setRouteLoading(true);
       const legs: RouteLegInfo[] = [];
       let sawOverseasTransit = false;
 
       try {
-        for (let i = 0; i < currentMarkers.length - 1; i++) {
-          if (cancelled || controller.signal.aborted) return;
-          const from = currentMarkers[i];
-          const to = currentMarkers[i + 1];
-          let geometry: any = null;
-          let dist = 0;
-          let dur = 0;
-          let summary: string | undefined;
-          let transitSteps: RouteLegInfo["transitSteps"];
-          let overseasFallback = false;
+        for (const dIdx of dayIndices) {
+          const dayMarkers = tracks[dIdx].markers;
+          const color = DAY_COLORS[dIdx % DAY_COLORS.length];
+          if (dayMarkers.length < 2) continue;
 
-          if (travelProfile === "transit") {
-            try {
-              const resp = await fetch(`${API_BASE_URL}/api/route/transit`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  origin: { lng: from.lng, lat: from.lat },
-                  destination: { lng: to.lng, lat: to.lat },
-                }),
-                signal: controller.signal,
-              });
-              const data = await resp.json();
-              if (data?.success && data?.data?.coordinates?.length >= 2) {
-                geometry = { type: "LineString", coordinates: data.data.coordinates };
-                dist = data.data.distance || 0;
-                dur = data.data.duration || 0;
-                summary = data.data.summary;
-                transitSteps = data.data.steps;
-              } else if (data?.overseas) {
-                sawOverseasTransit = true;
-                overseasFallback = true;
-              }
-            } catch {
-              // Fall back to Mapbox driving below
-            }
-          }
-
-          if (!geometry) {
-            const mbProfile = travelProfile === "transit" ? "driving" : travelProfile;
+          // In Overview mode, batch all waypoints per day in 1 Mapbox request for speed
+          if (isOverview && travelProfile !== "transit" && dayMarkers.length <= 25) {
+            if (cancelled || controller.signal.aborted) return;
+            const coordsStr = dayMarkers.map((m) => `${m.lng},${m.lat}`).join(";");
             try {
               const resp = await fetch(
-                `https://api.mapbox.com/directions/v5/mapbox/${mbProfile}/${from.lng},${from.lat};${to.lng},${to.lat}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
+                `https://api.mapbox.com/directions/v5/mapbox/${travelProfile}/${coordsStr}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
                 { signal: controller.signal }
               );
               const data = await resp.json();
-              if (data?.routes?.[0]) {
-                geometry = data.routes[0].geometry;
-                dist = data.routes[0].distance || 0;
-                dur = data.routes[0].duration || 0;
-              }
-            } catch {}
-          }
-
-          if (cancelled || controller.signal.aborted) return;
-
-          if (geometry && mapInstance.getStyle()) {
-            const srcId = `shared-route-seg-${selectedDay}-${i}`;
-            try {
-              if (!mapInstance.getSource(srcId)) {
-                mapInstance.addSource(srcId, {
-                  type: "geojson",
-                  data: { type: "Feature", properties: {}, geometry },
-                });
-                mapInstance.addLayer({
-                  id: `shared-route-casing-${selectedDay}-${i}`,
-                  type: "line",
-                  source: srcId,
-                  layout: { "line-join": "round", "line-cap": "round" },
-                  paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.75 },
-                });
-                mapInstance.addLayer({
-                  id: `shared-route-line-${selectedDay}-${i}`,
-                  type: "line",
-                  source: srcId,
-                  layout: { "line-join": "round", "line-cap": "round" },
-                  paint: {
-                    "line-color": dayColor,
-                    "line-width": 4.5,
-                    "line-opacity": 0.92,
-                    ...(overseasFallback ? { "line-dasharray": [2, 1.5] } : {}),
-                  },
-                });
-                mapInstance.addLayer({
-                  id: `shared-route-arrow-${selectedDay}-${i}`,
-                  type: "symbol",
-                  source: srcId,
-                  layout: {
-                    "symbol-placement": "line",
-                    "text-field": "▶",
-                    "text-size": 10,
-                    "symbol-spacing": 110,
-                    "text-keep-upright": false,
-                  },
-                  paint: {
-                    "text-color": "#ffffff",
-                    "text-halo-color": dayColor,
-                    "text-halo-width": 1.5,
-                  },
+              const route = data?.routes?.[0];
+              if (cancelled || controller.signal.aborted) return;
+              if (route?.geometry) {
+                drawRouteLayer(`shared-route-day-${dIdx}`, route.geometry, color, false);
+                legs.push({
+                  fromIndex: dIdx,
+                  toIndex: dIdx,
+                  distanceMeters: route.distance || 0,
+                  durationSeconds: route.duration || 0,
                 });
               }
             } catch {}
+            continue;
           }
 
-          legs.push({
-            fromIndex: i,
-            toIndex: i + 1,
-            distanceMeters: dist,
-            durationSeconds: dur,
-            summary,
-            transitSteps,
-            overseasFallback,
-          });
+          for (let i = 0; i < dayMarkers.length - 1; i++) {
+            if (cancelled || controller.signal.aborted) return;
+            const from = dayMarkers[i];
+            const to = dayMarkers[i + 1];
+            let geometry: any = null;
+            let dist = 0;
+            let dur = 0;
+            let summary: string | undefined;
+            let transitSteps: RouteLegInfo["transitSteps"];
+            let overseasFallback = false;
+
+            if (travelProfile === "transit") {
+              try {
+                const resp = await fetch(`${API_BASE_URL}/api/route/transit`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    origin: { lng: from.lng, lat: from.lat },
+                    destination: { lng: to.lng, lat: to.lat },
+                  }),
+                  signal: controller.signal,
+                });
+                const data = await resp.json();
+                if (data?.success && data?.data?.coordinates?.length >= 2) {
+                  geometry = { type: "LineString", coordinates: data.data.coordinates };
+                  dist = data.data.distance || 0;
+                  dur = data.data.duration || 0;
+                  summary = data.data.summary;
+                  transitSteps = data.data.steps;
+                } else if (data?.overseas) {
+                  sawOverseasTransit = true;
+                  overseasFallback = true;
+                }
+              } catch {
+                // Fall back to Mapbox driving below
+              }
+            }
+
+            if (!geometry) {
+              const mbProfile = travelProfile === "transit" ? "driving" : travelProfile;
+              try {
+                const resp = await fetch(
+                  `https://api.mapbox.com/directions/v5/mapbox/${mbProfile}/${from.lng},${from.lat};${to.lng},${to.lat}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
+                  { signal: controller.signal }
+                );
+                const data = await resp.json();
+                if (data?.routes?.[0]) {
+                  geometry = data.routes[0].geometry;
+                  dist = data.routes[0].distance || 0;
+                  dur = data.routes[0].duration || 0;
+                }
+              } catch {}
+            }
+
+            if (cancelled || controller.signal.aborted) return;
+            drawRouteLayer(`shared-route-seg-${dIdx}-${i}`, geometry, color, overseasFallback);
+
+            legs.push({
+              fromIndex: i,
+              toIndex: i + 1,
+              distanceMeters: dist,
+              durationSeconds: dur,
+              summary,
+              transitSteps,
+              overseasFallback,
+            });
+          }
         }
       } finally {
         if (!cancelled) {
@@ -605,17 +692,7 @@ const SharedPacketPage = () => {
       }
     };
 
-    if (mapInstance.isStyleLoaded()) {
-      renderDayOnMap();
-    } else {
-      const onLoad = () => renderDayOnMap();
-      mapInstance.once("load", onLoad);
-      return () => {
-        cancelled = true;
-        controller.abort();
-        mapInstance.off("load", onLoad);
-      };
-    }
+    renderDayOnMap();
 
     return () => {
       cancelled = true;
@@ -623,14 +700,14 @@ const SharedPacketPage = () => {
     };
   }, [
     mapInstance,
+    mapLoaded,
+    styleVersion,
     tracks,
     selectedDay,
+    isOverview,
     travelProfile,
-    currentMarkers,
-    dayColor,
     clearMapOverlay,
     fitMapToDay,
-    handleSelectSpot,
   ]);
 
   const formatDate = (dateString: string) =>
@@ -795,6 +872,10 @@ const SharedPacketPage = () => {
               <span className="truncate">
                 {activeSpot
                   ? activeSpot.title
+                  : isOverview
+                  ? `${language === "zh" ? "行程总览" : "Overview"} · ${tracks.length}${
+                      language === "zh" ? "天" : "d"
+                    } ${totalStopsCount} ${t.stopsLabel}`
                   : `${currentTrack?.dayText || ""} · ${currentMarkers.length} ${t.stopsLabel}`}
               </span>
             </span>
@@ -837,10 +918,35 @@ const SharedPacketPage = () => {
                   activeSpot ? "hidden md:block" : "block"
                 )}
               >
-                {/* Sticky Day Tabs */}
+                {/* Sticky Day Tabs (Overview + Each Day) */}
                 {tracks.length > 0 && (
                   <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm border-b border-gray-100 px-3 py-2.5">
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                      {tracks.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedDay(-1);
+                            setActiveSpot(null);
+                          }}
+                          className={cn(
+                            "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
+                            isOverview
+                              ? "bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-sm"
+                              : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
+                          )}
+                        >
+                          <span>{language === "zh" ? "总览" : "All"}</span>
+                          <span
+                            className={cn(
+                              "text-[10px] px-1.5 py-0.2 rounded-full",
+                              isOverview ? "bg-white/25 text-white" : "bg-white text-gray-500"
+                            )}
+                          >
+                            {totalStopsCount}
+                          </span>
+                        </button>
+                      )}
                       {tracks.map((track, idx) => {
                         const active = idx === selectedDay;
                         const c = DAY_COLORS[idx % DAY_COLORS.length];
@@ -875,6 +981,67 @@ const SharedPacketPage = () => {
                     </div>
                   </div>
                 )}
+
+                {/* Overview Summary & Transport Mode Bar */}
+                {isOverview ? (
+                  <div className="px-4 pt-3 pb-2.5 border-b border-gray-100 space-y-2.5">
+                    <div>
+                      <h2 className="text-sm font-bold text-gray-900">
+                        {language === "zh"
+                          ? `行程总览（共 ${tracks.length} 天 · ${totalStopsCount} 个地点）`
+                          : `Trip Overview (${tracks.length} Days · ${totalStopsCount} Stops)`}
+                      </h2>
+                      {packet.description && (
+                        <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                          {packet.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex bg-gray-100 p-0.5 rounded-xl">
+                        {(
+                          [
+                            { id: "driving", labelZh: "驾车", labelEn: "Drive", icon: "🚗" },
+                            { id: "walking", labelZh: "步行", labelEn: "Walk", icon: "🚶" },
+                            { id: "cycling", labelZh: "骑行", labelEn: "Bike", icon: "🚲" },
+                            { id: "transit", labelZh: "公交", labelEn: "Transit", icon: "🚇" },
+                          ] as const
+                        ).map((mode) => (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            onClick={() => setTravelProfile(mode.id)}
+                            className={cn(
+                              "px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all",
+                              travelProfile === mode.id
+                                ? "bg-white text-purple-700 shadow-sm"
+                                : "text-gray-600 hover:text-gray-900"
+                            )}
+                          >
+                            {mode.icon} {language === "zh" ? mode.labelZh : mode.labelEn}
+                          </button>
+                        ))}
+                      </div>
+
+                      {routeLoading ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-purple-600">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          {language === "zh" ? "算路中…" : "Routing…"}
+                        </span>
+                      ) : totalDistanceMeters > 0 ? (
+                        <div className="flex items-center gap-1.5 text-[11px] text-gray-600">
+                          <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium">
+                            {formatDistance(totalDistanceMeters, language)}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                            {formatDuration(totalDurationSeconds, language)}
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
 
                 {/* Day Summary & Transport Mode Bar */}
                 {currentTrack && (
@@ -946,7 +1113,73 @@ const SharedPacketPage = () => {
                   </div>
                 )}
 
-                {/* Stops List */}
+                {/* Stops List (Overview grouped by day OR Single Day detailed list) */}
+                {isOverview ? (
+                  <div className="p-3 sm:p-4 space-y-4">
+                    {tracks.map((track, dIdx) => {
+                      const c = DAY_COLORS[dIdx % DAY_COLORS.length];
+                      return (
+                        <div
+                          key={track.id || dIdx}
+                          className="rounded-2xl border border-gray-100 bg-gray-50/40 overflow-hidden"
+                        >
+                          <div
+                            onClick={() => {
+                              setSelectedDay(dIdx);
+                              setActiveSpot(null);
+                            }}
+                            className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white border-b border-gray-100 cursor-pointer hover:bg-purple-50/40 transition-colors"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                                style={{ backgroundColor: c }}
+                              />
+                              <span className="text-xs font-bold text-gray-900 truncate">
+                                {track.dayText}
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-medium text-purple-600 flex-shrink-0">
+                              {track.markers.length} {t.stopsLabel} →
+                            </span>
+                          </div>
+                          {track.description && (
+                            <p className="px-3.5 pt-2 text-[11px] text-gray-500 line-clamp-2">
+                              {track.description}
+                            </p>
+                          )}
+                          <div className="p-2.5 space-y-1.5">
+                            {track.markers.map((marker, mIdx) => (
+                              <div
+                                key={marker.id || mIdx}
+                                onClick={() => handleSelectSpot(marker, mIdx, true, dIdx)}
+                                className={cn(
+                                  "flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-white border cursor-pointer transition-all",
+                                  activeSpot?.dayIndex === dIdx && activeSpot?.trackIndex === mIdx
+                                    ? "border-purple-400 ring-1 ring-purple-200"
+                                    : "border-gray-100 hover:border-purple-200"
+                                )}
+                              >
+                                <span
+                                  className="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0"
+                                  style={{ backgroundColor: c }}
+                                >
+                                  {mIdx + 1}
+                                </span>
+                                <span className="text-xs font-medium text-gray-800 truncate flex-1">
+                                  {marker.title}
+                                </span>
+                                <span className="text-[10px] text-gray-400 flex-shrink-0">
+                                  {getMarkerLabel(marker.type, language)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
                 <div className="p-3 sm:p-4 space-y-2.5">
                   {currentMarkers.length === 0 ? (
                     <div className="text-center py-10 text-gray-400">
@@ -1116,6 +1349,7 @@ const SharedPacketPage = () => {
                     })
                   )}
                 </div>
+                )}
               </div>
             </div>
           )}
@@ -1126,7 +1360,7 @@ const SharedPacketPage = () => {
           <MapboxMap
             className="w-full h-full"
             onAddOneMarker={() => {}}
-            onLoadMap={() => {}}
+            onLoadMap={() => setMapLoaded(true)}
             createMarkerDialogIsOpen={false}
             openCreateMarkerDialog={() => {}}
             readOnly={true}
@@ -1156,7 +1390,7 @@ const SharedPacketPage = () => {
           )}
 
           {/* Fit Bounds Floating Button */}
-          {!activeNav && currentMarkers.length > 0 && (
+          {!activeNav && visibleMarkers.length > 0 && (
             <button
               type="button"
               onClick={fitMapToDay}
