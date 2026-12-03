@@ -345,13 +345,27 @@ const PacketsPage = () => {
   const handleCopyLink = useCallback(async () => {
     if (!shareUrl) return;
     try {
-      await navigator.clipboard.writeText(shareUrl);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = shareUrl;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
       setCopied(true);
+      toast.success(language === "zh" ? "分享链接已复制！" : "Share link copied!");
       setTimeout(() => setCopied(false), 2000);
     } catch (error) {
       console.error('Failed to copy link:', error);
+      toast.error(language === "zh" ? "复制失败，请手动选中链接复制" : "Copy failed, please copy manually");
     }
-  }, [shareUrl]);
+  }, [shareUrl, language]);
 
   const handleDisableShare = useCallback(async () => {
     if (!sharingPacket?.shareCode) return;
