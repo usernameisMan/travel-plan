@@ -65,9 +65,25 @@ export const DAY_COLORS = [
   "#14B8A6", // teal
 ];
 
+export interface TransitStep {
+  type: "walk" | "subway" | "bus" | "railway";
+  line?: string;
+  from?: string;
+  to?: string;
+  stops?: number;
+  distance?: number;
+  duration?: number;
+  text: string;
+}
+
 export interface RouteLegStat {
   distance: number; // meters
   duration: number; // seconds
+  mode?: string;
+  transitSummary?: string;
+  transitCost?: number | null;
+  transitWalkingDistance?: number;
+  transitSteps?: TransitStep[];
 }
 
 function formatDistance(meters: number, lang: string): string {
@@ -155,6 +171,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   const [tempPacketDescription, setTempPacketDescription] = useState(packetDescription);
   const [isSaving, setIsSaving] = useState(false);
   const [dayPendingDelete, setDayPendingDelete] = useState<number | null>(null);
+  const [expandedTransitLegs, setExpandedTransitLegs] = useState<Record<string, boolean>>({});
   const { getAccessTokenSilently } = useAuth0();
   const router = useRouter();
 
@@ -717,28 +734,94 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                               onSelect={() => onSelectMarker?.(safeDayIndex, index)}
                               onHover={(hovering) => onHoverMarker?.(hovering ? key : null)}
                             />
-                            {/* Per-leg travel time & distance connector */}
+                            {/* Per-leg travel time, distance & expandable transit plan */}
                             {index < currentDay.markers.length - 1 && (
-                              <div className="flex items-center gap-2 pl-10 py-1">
-                                <div className="w-0.5 h-5 bg-purple-200 rounded-full" />
-                                {legStat ? (
-                                  <span className="inline-flex items-center gap-1.5 text-[11px] text-gray-500 bg-gray-50 border border-gray-100 rounded-full px-2.5 py-0.5">
-                                    <span>
-                                      {transportMode === "walking"
-                                        ? "🚶"
-                                        : transportMode === "cycling"
-                                        ? "🚲"
-                                        : "🚗"}
-                                    </span>
-                                    <span className="font-medium text-gray-700">
-                                      {formatDuration(legStat.duration, language)}
-                                    </span>
-                                    <span className="text-gray-300">·</span>
-                                    <span>{formatDistance(legStat.distance, language)}</span>
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] text-gray-300">↓</span>
-                                )}
+                              <div className="pl-10 py-1">
+                                <div className="flex items-start gap-2">
+                                  <div className="w-0.5 self-stretch min-h-[20px] bg-purple-200 rounded-full mt-0.5" />
+                                  {legStat ? (
+                                    <div className="flex-1 min-w-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (legStat.transitSteps && legStat.transitSteps.length > 0) {
+                                            setExpandedTransitLegs((prev) => ({
+                                              ...prev,
+                                              [key]: !prev[key],
+                                            }));
+                                          }
+                                        }}
+                                        className={`inline-flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1 text-left transition ${
+                                          legStat.transitSteps?.length
+                                            ? "hover:bg-purple-50 hover:border-purple-200 cursor-pointer"
+                                            : "cursor-default"
+                                        }`}
+                                      >
+                                        <span>
+                                          {legStat.mode === "transit"
+                                            ? "🚌"
+                                            : transportMode === "walking"
+                                            ? "🚶"
+                                            : transportMode === "cycling"
+                                            ? "🚲"
+                                            : "🚗"}
+                                        </span>
+                                        {legStat.transitSummary && (
+                                          <span className="font-semibold text-purple-700">
+                                            {legStat.transitSummary}
+                                          </span>
+                                        )}
+                                        <span className="font-medium text-gray-800">
+                                          {formatDuration(legStat.duration, language)}
+                                        </span>
+                                        <span className="text-gray-300">·</span>
+                                        <span>{formatDistance(legStat.distance, language)}</span>
+                                        {legStat.transitCost ? (
+                                          <>
+                                            <span className="text-gray-300">·</span>
+                                            <span className="font-semibold text-amber-600">
+                                              ¥{legStat.transitCost}
+                                            </span>
+                                          </>
+                                        ) : null}
+                                        {legStat.transitSteps && legStat.transitSteps.length > 0 && (
+                                          <span className="text-[10px] text-purple-500 ml-0.5">
+                                            {expandedTransitLegs[key]
+                                              ? language === "zh"
+                                                ? "收起"
+                                                : "Hide"
+                                              : language === "zh"
+                                              ? "详情 ▾"
+                                              : "Details ▾"}
+                                          </span>
+                                        )}
+                                      </button>
+
+                                      {expandedTransitLegs[key] &&
+                                        legStat.transitSteps &&
+                                        legStat.transitSteps.length > 0 && (
+                                          <div className="mt-1.5 p-2.5 rounded-xl bg-purple-50/70 border border-purple-100 space-y-1.5 text-[11px] text-gray-700">
+                                            {legStat.transitSteps.map((st, sIdx) => (
+                                              <div key={sIdx} className="flex items-start gap-1.5">
+                                                <span className="flex-shrink-0">
+                                                  {st.type === "subway"
+                                                    ? "🚇"
+                                                    : st.type === "bus"
+                                                    ? "🚌"
+                                                    : st.type === "railway"
+                                                    ? "🚄"
+                                                    : "🚶"}
+                                                </span>
+                                                <span className="leading-snug">{st.text}</span>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        )}
+                                    </div>
+                                  ) : (
+                                    <span className="text-[10px] text-gray-300">↓</span>
+                                  )}
+                                </div>
                               </div>
                             )}
                           </div>
