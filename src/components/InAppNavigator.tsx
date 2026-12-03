@@ -1,0 +1,587 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import mapboxgl from "mapbox-gl";
+import { API_BASE_URL } from "@/lib/http";
+import { useLanguageStore } from "@/store/languageStore";
+import { toast } from "@/components/ui/toaster";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import {
+  Navigation,
+  Volume2,
+  VolumeX,
+  X,
+  RotateCcw,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  Compass,
+  Flag,
+} from "lucide-react";
+
+export interface NavDestination {
+  title: string;
+  lng: number;
+  lat: number;
+}
+
+interface NavStep {
+  instruction: string;
+  distance: number; // meters
+  duration: number; // seconds
+  maneuverLocation?: [number, number]; // [lng, lat]
+  type?: string; // turn / depart / arrive / subway / bus / walk
+  modifier?: string; // left / right / straight / uturn
+}
+
+interface Props {
+  mapInstance: mapboxgl.Map | null;
+  destination: NavDestination | null;
+  initialMode?: "walking" | "driving" | "cycling" | "transit";
+  onClose: () => void;
+}
+
+function haversineMeters(a: [number, number], b: [number, number]): number {
+  const R = 6371000;
+  const lat1 = (a[1] * Math.PI) / 180;
+  const lat2 = (b[1] * Math.PI) / 180;
+  const dLat = lat2 - lat1;
+  const dLng = ((b[0] - a[0]) * Math.PI) / 180;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function formatDist(m: number, lang: string): string {
+  if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)} ${lang === "zh" ? "米" : "m"}`;
+  return `${(m / 1000).toFixed(1)} ${lang === "zh" ? "公里" : "km"}`;
+}
+
+function formatEta(seconds: number, lang: string): string {
+  const mins = Math.max(1, Math.round(seconds / 60));
+  const arrival = new Date(Date.now() + seconds * 1000);
+  const hh = String(arrival.getHours()).padStart(2, "0");
+  const mm = String(arrival.getMinutes()).padStart(2, "0");
+  if (mins < 60) {
+    return lang === "zh" ? `${mins} 分钟 · 预计 ${hh}:${mm} 到达` : `${mins} min · ETA ${hh}:${mm}`;
+  }
+  const h = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return lang === "zh"
+    ? `${h}小时${rem > 0 ? `${rem}分` : ""} · 预计 ${hh}:${mm} 到达`
+    : `${h}h ${rem}m · ETA ${hh}:${mm}`;
+}
+
+function getManeuverEmoji(step?: NavStep): string {
+  if (!step) return "🧭";
+  if (step.type === "subway") return "🚇";
+  if (step.type === "bus") return "🚌";
+  if (step.type === "walk") return "🚶";
+  if (step.type === "arrive") return "🏁";
+  const mod = (step.modifier || "").toLowerCase();
+  if (mod.includes("left")) return "↰";
+  if (mod.includes("right")) return "↱";
+  if (mod.includes("uturn")) return "↩";
+  return "↑";
+}
+
+const NAV_SOURCE_ID = "planpingo-active-nav-route";
+const NAV_CASING_ID = "planpingo-active-nav-casing";
+const NAV_LINE_ID = "planpingo-active-nav-line";
+
+export const InAppNavigator: React.FC<Props> = ({
+  mapInstance,
+  destination,
+  initialMode = "walking",
+  onClose,
+}) => {
+  const { language } = useLanguageStore();
+  const [mode, setMode] = useState<"walking" | "driving" | "cycling" | "transit">(initialMode);
+  const [loading, setLoading] = useState(true);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [showSteps, setShowSteps] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<"locating" | "tracking" | "fallback">("locating");
+
+  const [steps, setSteps] = useState<NavStep[]>([]);
+  const [currentStepIdx, setCurrentStepIdx] = useState(0);
+  const [totalDistance, setTotalDistance] = useState(0);
+  const [totalDuration, setTotalDuration] = useState(0);
+  const [distanceToNext, setDistanceToNext] = useState<number | null>(null);
+  const [arrived, setArrived] = useState(false);
+
+  const userPosRef = useRef<[number, number] | null>(null);
+  const userMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const watchIdRef = useRef<number | null>(null);
+  const lastSpokenRef = useRef<string>("");
+  const stepsRef = useRef<NavStep[]>([]);
+  const currentStepIdxRef = useRef<number>(0);
+
+  stepsRef.current = steps;
+  currentStepIdxRef.current = currentStepIdx;
+
+  const speak = useCallback(
+    (text: string) => {
+      if (!voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      if (!text || text === lastSpokenRef.current) return;
+      lastSpokenRef.current = text;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = language === "zh" ? "zh-CN" : "en-US";
+        utter.rate = 1.05;
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // ignore speech synthesis errors on restricted browsers
+      }
+    },
+    [voiceEnabled, language]
+  );
+
+  const clearNavLayers = useCallback(() => {
+    if (!mapInstance) return;
+    try {
+      if (mapInstance.getLayer(NAV_LINE_ID)) mapInstance.removeLayer(NAV_LINE_ID);
+      if (mapInstance.getLayer(NAV_CASING_ID)) mapInstance.removeLayer(NAV_CASING_ID);
+      if (mapInstance.getSource(NAV_SOURCE_ID)) mapInstance.removeSource(NAV_SOURCE_ID);
+    } catch {
+      // ignore
+    }
+  }, [mapInstance]);
+
+  const drawNavGeometry = useCallback(
+    (geometry: any, isTransit: boolean) => {
+      if (!mapInstance || !geometry) return;
+      clearNavLayers();
+      try {
+        mapInstance.addSource(NAV_SOURCE_ID, {
+          type: "geojson",
+          data: { type: "Feature", properties: {}, geometry },
+        });
+        mapInstance.addLayer({
+          id: NAV_CASING_ID,
+          type: "line",
+          source: NAV_SOURCE_ID,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": "#ffffff", "line-width": 10, "line-opacity": 0.9 },
+        });
+        mapInstance.addLayer({
+          id: NAV_LINE_ID,
+          type: "line",
+          source: NAV_SOURCE_ID,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#10B981",
+            "line-width": 6,
+            "line-opacity": 0.95,
+            ...(isTransit ? { "line-dasharray": [2, 1.2] } : {}),
+          },
+        });
+      } catch (e) {
+        console.warn("Failed to draw nav geometry:", e);
+      }
+    },
+    [mapInstance, clearNavLayers]
+  );
+
+  const updateUserPuck = useCallback(
+    (lngLat: [number, number], heading?: number | null) => {
+      if (!mapInstance) return;
+      if (!userMarkerRef.current) {
+        const el = document.createElement("div");
+        el.innerHTML = `
+          <div style="position:relative;width:24px;height:24px;display:flex;align-items:center;justify-content:center;">
+            <div style="position:absolute;inset:-6px;border-radius:9999px;background:rgba(16,185,129,0.28);animation:ping 1.5s cubic-bezier(0,0,0.2,1) infinite;"></div>
+            <div style="width:18px;height:18px;border-radius:9999px;background:#10B981;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>
+          </div>
+        `;
+        userMarkerRef.current = new mapboxgl.Marker({ element: el, anchor: "center" })
+          .setLngLat(lngLat)
+          .addTo(mapInstance);
+      } else {
+        userMarkerRef.current.setLngLat(lngLat);
+      }
+
+      mapInstance.easeTo({
+        center: lngLat,
+        zoom: Math.max(mapInstance.getZoom(), 16),
+        pitch: 52,
+        bearing: typeof heading === "number" && !Number.isNaN(heading) ? heading : mapInstance.getBearing(),
+        duration: 700,
+      });
+    },
+    [mapInstance]
+  );
+
+  const calculateRoute = useCallback(
+    async (origin: [number, number], navMode: "walking" | "driving" | "cycling" | "transit") => {
+      if (!destination) return;
+      setLoading(true);
+      setArrived(false);
+      setCurrentStepIdx(0);
+      lastSpokenRef.current = "";
+
+      try {
+        if (navMode === "transit") {
+          const resp = await fetch(`${API_BASE_URL}/api/route/transit`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              origin: { lng: origin[0], lat: origin[1] },
+              destination: { lng: destination.lng, lat: destination.lat },
+            }),
+          });
+          const res = await resp.json();
+          if (res?.success && res?.data) {
+            const td = res.data;
+            const parsedSteps: NavStep[] = (td.steps || []).map((s: any) => ({
+              instruction: s.text,
+              distance: s.distance || 0,
+              duration: s.duration || 0,
+              type: s.type,
+            }));
+            parsedSteps.push({
+              instruction:
+                language === "zh"
+                  ? `到达目的地：${destination.title}`
+                  : `Arrive at ${destination.title}`,
+              distance: 0,
+              duration: 0,
+              maneuverLocation: [destination.lng, destination.lat],
+              type: "arrive",
+            });
+            setSteps(parsedSteps);
+            setTotalDistance(td.distance || 0);
+            setTotalDuration(td.duration || 0);
+            drawNavGeometry(td.geometry, true);
+            if (parsedSteps[0]) {
+              speak(
+                language === "zh"
+                  ? `开始公交导航前往${destination.title}。${parsedSteps[0].instruction}`
+                  : `Starting transit navigation to ${destination.title}. ${parsedSteps[0].instruction}`
+              );
+            }
+            return;
+          }
+          toast.info(
+            language === "zh"
+              ? "当前区域暂无公交方案，已自动切换为步行导航"
+              : "No transit route found, switching to walking"
+          );
+          setMode("walking");
+          return;
+        }
+
+        // Mapbox Directions API with full turn-by-turn steps
+        const lang = language === "zh" ? "zh-Hans" : "en";
+        const waypoints = `${origin[0]},${origin[1]};${destination.lng},${destination.lat}`;
+        const url = `https://api.mapbox.com/directions/v5/mapbox/${navMode}/${waypoints}?geometries=geojson&steps=true&language=${lang}&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+        const route = data?.routes?.[0];
+        if (!route) {
+          toast.error(language === "zh" ? "暂时无法规划到达该点的路线" : "Could not calculate route");
+          return;
+        }
+
+        const leg = route.legs?.[0];
+        const parsedSteps: NavStep[] = (leg?.steps || []).map((st: any) => ({
+          instruction: st.maneuver?.instruction || "",
+          distance: st.distance || 0,
+          duration: st.duration || 0,
+          maneuverLocation: st.maneuver?.location,
+          type: st.maneuver?.type,
+          modifier: st.maneuver?.modifier,
+        }));
+
+        setSteps(parsedSteps);
+        setTotalDistance(route.distance || 0);
+        setTotalDuration(route.duration || 0);
+        setDistanceToNext(parsedSteps[0]?.distance ?? null);
+        drawNavGeometry(route.geometry, false);
+
+        if (parsedSteps[0]?.instruction) {
+          speak(
+            language === "zh"
+              ? `开始导航前往${destination.title}，全程${formatDist(route.distance || 0, "zh")}。${parsedSteps[0].instruction}`
+              : `Starting navigation to ${destination.title}. ${parsedSteps[0].instruction}`
+          );
+        }
+      } catch (err) {
+        console.error("Navigation route error:", err);
+        toast.error(language === "zh" ? "路线规划失败，请稍后重试" : "Failed to plan navigation route");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [destination, language, drawNavGeometry, speak]
+  );
+
+  // Start live GPS tracking when destination opens
+  useEffect(() => {
+    if (!destination || !mapInstance) return;
+
+    let hasInitialRoute = false;
+
+    const handlePosition = (pos: GeolocationPosition) => {
+      const coords: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+      userPosRef.current = coords;
+      setGpsStatus("tracking");
+      updateUserPuck(coords, pos.coords.heading);
+
+      if (!hasInitialRoute) {
+        hasInitialRoute = true;
+        calculateRoute(coords, mode);
+        return;
+      }
+
+      // Check arrival (< 30m from destination)
+      const distToDest = haversineMeters(coords, [destination.lng, destination.lat]);
+      if (distToDest < 30) {
+        setArrived(true);
+        speak(
+          language === "zh"
+            ? `您已到达目的地${destination.title}附近，本次导航结束`
+            : `You have arrived at ${destination.title}`
+        );
+        return;
+      }
+
+      // Advance step if within 25m of next maneuver
+      const curSteps = stepsRef.current;
+      const idx = currentStepIdxRef.current;
+      const nextStep = curSteps[idx + 1];
+      if (nextStep?.maneuverLocation) {
+        const d = haversineMeters(coords, nextStep.maneuverLocation);
+        setDistanceToNext(d);
+        if (d < 25 && idx + 1 < curSteps.length) {
+          const newIdx = idx + 1;
+          setCurrentStepIdx(newIdx);
+          if (curSteps[newIdx]?.instruction) {
+            speak(curSteps[newIdx].instruction);
+          }
+        }
+      }
+    };
+
+    const handleGpsError = () => {
+      setGpsStatus("fallback");
+      if (!hasInitialRoute) {
+        hasInitialRoute = true;
+        // Fallback to current map center as starting point so user can still preview route
+        const c = mapInstance.getCenter();
+        const fallbackCoords: [number, number] = [c.lng, c.lat];
+        userPosRef.current = fallbackCoords;
+        calculateRoute(fallbackCoords, mode);
+        toast.info(
+          language === "zh"
+            ? "未获取到定位权限，已以当前地图中心作为起点规划导航"
+            : "GPS unavailable; routing from current map center"
+        );
+      }
+    };
+
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      watchIdRef.current = navigator.geolocation.watchPosition(handlePosition, handleGpsError, {
+        enableHighAccuracy: true,
+        maximumAge: 3000,
+        timeout: 10000,
+      });
+    } else {
+      handleGpsError();
+    }
+
+    return () => {
+      if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
+      clearNavLayers();
+      try {
+        mapInstance.easeTo({ pitch: 0, bearing: 0, duration: 500 });
+      } catch {
+        // ignore
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destination, mapInstance]);
+
+  // Recalculate when user switches transport mode inside navigator
+  const handleModeSwitch = (nextMode: "walking" | "driving" | "cycling" | "transit") => {
+    setMode(nextMode);
+    if (userPosRef.current) {
+      calculateRoute(userPosRef.current, nextMode);
+    }
+  };
+
+  if (!destination) return null;
+
+  const activeStep = steps[currentStepIdx];
+
+  return (
+    <div className="absolute top-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[440px] z-50 animate-in fade-in slide-in-from-top-3 duration-200">
+      {/* Main Turn-by-Turn HUD Banner */}
+      <div className="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-2xl border border-emerald-400/40 overflow-hidden">
+        <div className="p-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center text-2xl font-bold flex-shrink-0">
+                {loading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : arrived ? (
+                  <Flag className="w-5 h-5" />
+                ) : (
+                  getManeuverEmoji(activeStep)
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] text-emerald-100 font-medium truncate">
+                  {language === "zh" ? `导航前往：${destination.title}` : `To: ${destination.title}`}
+                  {gpsStatus === "tracking" && (
+                    <span className="ml-1.5 inline-flex items-center gap-1 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full">
+                      ● GPS
+                    </span>
+                  )}
+                </p>
+                <p className="text-sm sm:text-base font-bold leading-snug mt-0.5">
+                  {loading
+                    ? language === "zh"
+                      ? "正在规划实时路线…"
+                      : "Calculating route…"
+                    : arrived
+                    ? language === "zh"
+                      ? "已到达目的地附近 🎉"
+                      : "You have arrived 🎉"
+                    : activeStep?.instruction ||
+                      (language === "zh" ? "沿高亮路线前进" : "Follow highlighted route")}
+                </p>
+                {!loading && !arrived && (
+                  <p className="text-xs text-emerald-100 mt-1">
+                    {distanceToNext !== null && mode !== "transit"
+                      ? `${formatDist(distanceToNext, language)} · `
+                      : ""}
+                    {formatDist(totalDistance, language)} · {formatEta(totalDuration, language)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <button
+                onClick={() => setVoiceEnabled((v) => !v)}
+                className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition"
+                title={voiceEnabled ? "Mute voice" : "Enable voice"}
+              >
+                {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              </button>
+              <button
+                onClick={onClose}
+                className="w-8 h-8 rounded-xl bg-white/15 hover:bg-red-500/80 flex items-center justify-center transition"
+                title={language === "zh" ? "退出导航" : "Exit navigation"}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Mode Switcher + Reroute + Expand Steps */}
+          <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-white/15">
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: "walking", label: "🚶" },
+                  { id: "driving", label: "🚗" },
+                  { id: "transit", label: "🚌" },
+                  { id: "cycling", label: "🚲" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => handleModeSwitch(m.id)}
+                  className={cn(
+                    "px-2.5 py-1 rounded-lg text-xs font-semibold transition",
+                    mode === m.id ? "bg-white text-emerald-700 shadow-sm" : "bg-white/15 hover:bg-white/25 text-white"
+                  )}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => userPosRef.current && calculateRoute(userPosRef.current, mode)}
+                className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs flex items-center gap-1 transition"
+                title={language === "zh" ? "重新规划" : "Reroute"}
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span className="hidden sm:inline">{language === "zh" ? "重算" : "Reroute"}</span>
+              </button>
+              <button
+                onClick={() => setShowSteps((v) => !v)}
+                className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs flex items-center gap-1 transition"
+              >
+                <Compass className="w-3 h-3" />
+                <span>
+                  {language === "zh" ? `步骤 (${steps.length})` : `Steps (${steps.length})`}
+                </span>
+                {showSteps ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Expandable Turn-by-Turn Steps Drawer */}
+        {showSteps && steps.length > 0 && (
+          <div className="bg-white text-gray-800 max-h-56 overflow-y-auto divide-y divide-gray-100">
+            {steps.map((st, idx) => (
+              <div
+                key={idx}
+                onClick={() => {
+                  setCurrentStepIdx(idx);
+                  if (st.maneuverLocation && mapInstance) {
+                    mapInstance.flyTo({ center: st.maneuverLocation, zoom: 16, duration: 600 });
+                  }
+                }}
+                className={cn(
+                  "px-3.5 py-2.5 flex items-center gap-2.5 text-xs cursor-pointer transition",
+                  idx === currentStepIdx ? "bg-emerald-50 font-semibold text-emerald-900" : "hover:bg-gray-50"
+                )}
+              >
+                <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0 text-sm">
+                  {getManeuverEmoji(st)}
+                </span>
+                <span className="flex-1 leading-snug">{st.instruction}</span>
+                {st.distance > 0 && (
+                  <span className="text-[11px] text-gray-400 flex-shrink-0">
+                    {formatDist(st.distance, language)}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Quick Exit Pill */}
+      {arrived && (
+        <div className="mt-2 flex justify-center">
+          <Button
+            size="sm"
+            onClick={onClose}
+            className="rounded-full bg-gray-900/90 text-white shadow-lg px-5 text-xs"
+          >
+            <Navigation className="w-3.5 h-3.5 mr-1.5" />
+            {language === "zh" ? "结束本次导航" : "Finish Navigation"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+};

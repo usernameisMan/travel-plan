@@ -19,7 +19,10 @@ import { markers } from "@/constant";
 import { parseMarkerDescription, serializeMarkerDescription } from "@/lib/markerMeta";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import { Ticket, DoorOpen, Clock, Lightbulb, ImageIcon, Link2 } from "lucide-react";
+import { Ticket, DoorOpen, Clock, Lightbulb, ImageIcon, Link2, Tag } from "lucide-react";
+
+const PRESET_TAGS_ZH = ["必打卡", "免费", "需预约", "美食推荐", "拍照机位", "夜游推荐", "亲子友好", "小众秘境"];
+const PRESET_TAGS_EN = ["Must-Visit", "Free", "Booking Req.", "Food", "Photo Spot", "Night View", "Family", "Hidden Gem"];
 
 interface Props {
   className?: string;
@@ -42,7 +45,8 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
   const [entrance, setEntrance] = useState("");
   const [duration, setDuration] = useState("");
   const [tips, setTips] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const [imagesText, setImagesText] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [refUrl, setRefUrl] = useState("");
   const [selectedType, setSelectedType] = useState("");
   const [activeTab, setActiveTab] = useState<"basic" | "guide">("basic");
@@ -57,7 +61,8 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
       setEntrance(parsed.entrance || "");
       setDuration(parsed.duration || "");
       setTips(parsed.tips || "");
-      setImageUrl(parsed.imageUrl || "");
+      setImagesText((parsed.images && parsed.images.length > 0 ? parsed.images : parsed.imageUrl ? [parsed.imageUrl] : []).join("\n"));
+      setSelectedTags(parsed.tags || []);
       setRefUrl(parsed.refUrl || "");
       setSelectedType(props.initialType || "");
       setActiveTab("basic");
@@ -72,13 +77,18 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
       setActiveTab("basic");
       return;
     }
+    const parsedImages = imagesText
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
     const serialized = serializeMarkerDescription({
       summary,
       ticket,
       entrance,
       duration,
       tips,
-      imageUrl,
+      images: parsedImages,
+      tags: selectedTags,
       refUrl,
     });
     props.onconfirm(title.trim(), serialized, selectedType || undefined);
@@ -278,31 +288,62 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <Label htmlFor="marker-img" className="flex items-center gap-1.5 text-xs">
-                    <ImageIcon className="w-3.5 h-3.5 text-purple-500" />
-                    {language === "zh" ? "攻略配图 URL（可选）" : "Photo URL (optional)"}
-                  </Label>
-                  <Input
-                    id="marker-img"
-                    value={imageUrl}
-                    placeholder="https://..."
-                    onChange={(e) => setImageUrl(e.target.value)}
-                  />
+              <div className="space-y-1.5">
+                <Label className="flex items-center gap-1.5 text-xs">
+                  <Tag className="w-3.5 h-3.5 text-purple-500" />
+                  {language === "zh" ? "亮点标签（可多选）" : "Highlight Tags"}
+                </Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(language === "zh" ? PRESET_TAGS_ZH : PRESET_TAGS_EN).map((tag) => {
+                    const active = selectedTags.includes(tag);
+                    return (
+                      <button
+                        type="button"
+                        key={tag}
+                        onClick={() =>
+                          setSelectedTags((prev) =>
+                            active ? prev.filter((t) => t !== tag) : [...prev, tag]
+                          )
+                        }
+                        className={cn(
+                          "px-2.5 py-1 rounded-full text-[11px] font-medium border transition",
+                          active
+                            ? "border-purple-500 bg-purple-500 text-white"
+                            : "border-gray-200 bg-white text-gray-600 hover:border-purple-300"
+                        )}
+                      >
+                        {tag}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="marker-ref" className="flex items-center gap-1.5 text-xs">
-                    <Link2 className="w-3.5 h-3.5 text-purple-500" />
-                    {language === "zh" ? "购票/参考链接（可选）" : "Reference Link (optional)"}
-                  </Label>
-                  <Input
-                    id="marker-ref"
-                    value={refUrl}
-                    placeholder="https://..."
-                    onChange={(e) => setRefUrl(e.target.value)}
-                  />
-                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="marker-img" className="flex items-center gap-1.5 text-xs">
+                  <ImageIcon className="w-3.5 h-3.5 text-purple-500" />
+                  {language === "zh" ? "攻略配图 URL（支持多张，每行一个）" : "Photo URLs (one per line)"}
+                </Label>
+                <Textarea
+                  id="marker-img"
+                  rows={2}
+                  value={imagesText}
+                  placeholder={"https://example.com/photo1.jpg\nhttps://example.com/photo2.jpg"}
+                  onChange={(e) => setImagesText(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="marker-ref" className="flex items-center gap-1.5 text-xs">
+                  <Link2 className="w-3.5 h-3.5 text-purple-500" />
+                  {language === "zh" ? "购票/参考链接（可选）" : "Reference Link (optional)"}
+                </Label>
+                <Input
+                  id="marker-ref"
+                  value={refUrl}
+                  placeholder="https://..."
+                  onChange={(e) => setRefUrl(e.target.value)}
+                />
               </div>
             </div>
           )}

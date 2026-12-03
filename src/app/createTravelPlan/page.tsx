@@ -19,10 +19,11 @@ import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import AiPlanner from "@/components/AiPlanner";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
+import { InAppNavigator, NavDestination } from "@/components/InAppNavigator";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
-import { Crosshair } from "lucide-react";
+import { Crosshair, ChevronUp, ChevronDown } from "lucide-react";
 
 function haversineKm(a: { lng: string; lat: string }, b: { lng: string; lat: string }): number {
   const R = 6371;
@@ -115,9 +116,11 @@ const TravelPlanWithSearchParams = () => {
   const [activeMarkerKey, setActiveMarkerKey] = useState<string | null>(null);
   const [hoveredMarkerKey, setHoveredMarkerKey] = useState<string | null>(null);
   const [selectedSpot, setSelectedSpot] = useState<SpotDetailData | null>(null);
+  const [activeNavDest, setActiveNavDest] = useState<NavDestination | null>(null);
 
   const [isInitialized, setIsInitialized] = useState(false);
-  const [isMobileView, setIsMobileView] = useState<"tracks" | "map">("map");
+  const [mobileSheetSnap, setMobileSheetSnap] = useState<"peek" | "half" | "full">("half");
+  const sheetDragStartY = useRef<number | null>(null);
   const [hasInitializedMap, setHasInitializedMap] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
@@ -140,19 +143,42 @@ const TravelPlanWithSearchParams = () => {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  // Resize Mapbox canvas when toggling back to map view on mobile
+  // Resize Mapbox canvas smoothly when mobile bottom sheet snaps
   useEffect(() => {
-    if (isMobileView === "map" && mapInstance) {
-      const timer = setTimeout(() => {
-        try {
-          mapInstance.resize();
-        } catch {
-          // ignore
-        }
-      }, 60);
-      return () => clearTimeout(timer);
+    if (!mapInstance) return;
+    const timer = setTimeout(() => {
+      try {
+        mapInstance.resize();
+      } catch {
+        // ignore
+      }
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [mobileSheetSnap, mapInstance]);
+
+  const cycleSheetSnap = () => {
+    setMobileSheetSnap((prev) =>
+      prev === "peek" ? "half" : prev === "half" ? "full" : "peek"
+    );
+  };
+
+  const handleSheetTouchStart = (e: React.TouchEvent) => {
+    sheetDragStartY.current = e.touches[0].clientY;
+  };
+
+  const handleSheetTouchEnd = (e: React.TouchEvent) => {
+    if (sheetDragStartY.current === null) return;
+    const deltaY = e.changedTouches[0].clientY - sheetDragStartY.current;
+    sheetDragStartY.current = null;
+    if (Math.abs(deltaY) < 28) return;
+    if (deltaY < 0) {
+      // Swiped up -> expand
+      setMobileSheetSnap((prev) => (prev === "peek" ? "half" : "full"));
+    } else {
+      // Swiped down -> collapse
+      setMobileSheetSnap((prev) => (prev === "full" ? "half" : "peek"));
     }
-  }, [isMobileView, mapInstance]);
+  };
 
   // Sync tracks when packet is saved/updated
   const handlePacketUpdate = (newPacket: any) => {
@@ -470,6 +496,8 @@ const TravelPlanWithSearchParams = () => {
             lat,
             dayColor,
           });
+          // On mobile, if bottom sheet was collapsed to peek, open it to half so the spot card fuses right below the map
+          setMobileSheetSnap((prev) => (prev === "peek" ? "half" : prev));
           mapInstance.flyTo({ center: [lng, lat], zoom: Math.max(mapInstance.getZoom(), 14), duration: 700 });
           setTimeout(() => {
             const cardEl = document.getElementById(`stop-card-${idx}`);
@@ -1063,86 +1091,129 @@ const TravelPlanWithSearchParams = () => {
         initialType={dialogPreset.type}
       />
 
-      {/* Mobile Toggle Buttons */}
-      <div className="md:hidden flex bg-white border-b border-gray-200 px-3 py-2 gap-2 flex-shrink-0">
-        <button
-          onClick={() => setIsMobileView("tracks")}
-          className={cn(
-            "flex-1 min-h-[42px] px-4 rounded-xl font-semibold text-sm transition-all duration-200 active:scale-95",
-            isMobileView === "tracks"
-              ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-md shadow-purple-500/25"
-              : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-          )}
-        >
-          {t.itineraryPlanning}
-        </button>
-        <button
-          onClick={() => setIsMobileView("map")}
-          className={cn(
-            "flex-1 min-h-[42px] px-4 rounded-xl font-semibold text-sm transition-all duration-200 active:scale-95",
-            isMobileView === "map"
-              ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-md shadow-purple-500/25"
-              : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-          )}
-        >
-          {t.mapView}
-        </button>
-      </div>
-
-      {/* Content Area */}
-      <div className="flex-1 flex md:flex-row overflow-hidden">
-        {/* Travel Tracks Panel */}
+      {/* Content Area: Desktop Split View | Mobile Unified Full Map + Draggable Bottom Sheet */}
+      <div className="flex-1 relative flex md:flex-row overflow-hidden">
+        {/* Travel Tracks Panel — Desktop Left Sidebar / Mobile Draggable Bottom Sheet */}
         <div
           className={cn(
-            "md:block md:flex-shrink-0 overflow-hidden",
-            isMobileView === "tracks" ? "flex-1" : "hidden"
+            "md:static md:block md:flex-shrink-0 md:h-full md:w-[400px] md:rounded-none md:shadow-none md:z-auto",
+            "absolute bottom-0 inset-x-0 z-30 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.14)] border-t border-purple-100 md:border-t-0 flex flex-col overflow-hidden transition-[height] duration-300 ease-out",
+            mobileSheetSnap === "peek" && "h-[74px]",
+            mobileSheetSnap === "half" && "h-[48%]",
+            mobileSheetSnap === "full" && "h-[88%]"
           )}
         >
-          <TravelTracks
-            createTracksPath={createTracksPath}
-            createAllTracksPath={createAllTracksPath}
-            isRouting={isRouting}
-            routeLegStats={routeLegStats}
-            tracks={tracks}
-            onTracksChange={handleTracksChange}
-            onDeleteTrack={handleDeleteTrack}
-            onEditTrack={handleEditTrack}
-            onMoveTrackToDay={handleMoveTrackToDay}
-            onOptimizeDay={handleOptimizeDay}
-            currentDayIndex={currentDayIndex}
-            onDaySelect={(idx) => {
-              setCurrentDayIndex(idx);
-              setActiveMarkerKey(null);
-            }}
-            activeMarkerKey={activeMarkerKey}
-            onSelectMarker={(dayIdx, trackIdx) => setActiveMarkerKey(`${dayIdx}-${trackIdx}`)}
-            onHoverMarker={setHoveredMarkerKey}
-            hasUnsavedChanges={hasUnsavedChanges}
-            onMarkSaved={() => setHasUnsavedChanges(false)}
-            transportMode={transportMode}
-            onTransportModeChange={setTransportMode}
-            currentPacket={currentPacket}
-            onPacketUpdate={handlePacketUpdate}
-            packetName={packetName}
-            packetDescription={packetDescription}
-            onPacketNameChange={(name) => {
-              setPacketName(name);
-              setHasUnsavedChanges(true);
-            }}
-            onPacketDescriptionChange={(desc) => {
-              setPacketDescription(desc);
-              setHasUnsavedChanges(true);
-            }}
-          />
+          {/* Mobile Bottom Sheet Drag Handle Bar */}
+          <div
+            className="md:hidden flex flex-col items-center pt-2 pb-2 px-4 border-b border-gray-100 bg-white flex-shrink-0 select-none touch-none cursor-grab active:cursor-grabbing"
+            onTouchStart={handleSheetTouchStart}
+            onTouchEnd={handleSheetTouchEnd}
+            onClick={cycleSheetSnap}
+          >
+            <div className="w-10 h-1 rounded-full bg-gray-300 mb-2" />
+            <div className="w-full flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-bold text-sm text-gray-900 truncate">{packetName}</span>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 flex-shrink-0">
+                  {tracks[currentDayIndex]?.dayText || (language === "zh" ? `第${currentDayIndex + 1}天` : `Day ${currentDayIndex + 1}`)}
+                  {" · "}
+                  {tracks[currentDayIndex]?.markers?.length || 0}
+                  {language === "zh" ? "站" : ""}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 text-xs text-purple-600 font-medium flex-shrink-0">
+                <span>
+                  {mobileSheetSnap === "peek"
+                    ? language === "zh"
+                      ? "展开"
+                      : "Expand"
+                    : mobileSheetSnap === "half"
+                    ? language === "zh"
+                      ? "全屏"
+                      : "Full"
+                    : language === "zh"
+                    ? "收起"
+                    : "Map"}
+                </span>
+                {mobileSheetSnap === "full" ? (
+                  <ChevronDown className="w-4 h-4" />
+                ) : (
+                  <ChevronUp className="w-4 h-4" />
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile Bottom Sheet Content: seamlessly switches between Spot Detail and Itinerary List */}
+          <div className={cn("flex-1 min-h-0 overflow-hidden", mobileSheetSnap === "peek" && "hidden md:block")}>
+            {/* Mobile-only Spot Detail inside Bottom Sheet */}
+            {selectedSpot && (
+              <div className="md:hidden h-full">
+                <SpotDetailCard
+                  variant="sheet"
+                  spot={selectedSpot}
+                  onClose={() => setSelectedSpot(null)}
+                  onEdit={() => {
+                    handleEditTrack(selectedSpot.dayIndex, selectedSpot.trackIndex);
+                    setSelectedSpot(null);
+                  }}
+                  onNavigate={(spot) => {
+                    setSelectedSpot(null);
+                    setMobileSheetSnap("peek");
+                    setActiveNavDest({ title: spot.title, lng: spot.lng, lat: spot.lat });
+                  }}
+                />
+              </div>
+            )}
+
+            <div className={cn("h-full", selectedSpot ? "hidden md:block" : "block")}>
+            <TravelTracks
+              createTracksPath={createTracksPath}
+              createAllTracksPath={createAllTracksPath}
+              isRouting={isRouting}
+              routeLegStats={routeLegStats}
+              tracks={tracks}
+              onTracksChange={handleTracksChange}
+              onDeleteTrack={handleDeleteTrack}
+              onEditTrack={handleEditTrack}
+              onMoveTrackToDay={handleMoveTrackToDay}
+              onOptimizeDay={handleOptimizeDay}
+              currentDayIndex={currentDayIndex}
+              onDaySelect={(idx) => {
+                setCurrentDayIndex(idx);
+                setActiveMarkerKey(null);
+              }}
+              activeMarkerKey={activeMarkerKey}
+              onSelectMarker={(dayIdx, trackIdx) => {
+                setActiveMarkerKey(`${dayIdx}-${trackIdx}`);
+                if (mobileSheetSnap === "full") {
+                  setMobileSheetSnap("half");
+                }
+              }}
+              onHoverMarker={setHoveredMarkerKey}
+              hasUnsavedChanges={hasUnsavedChanges}
+              onMarkSaved={() => setHasUnsavedChanges(false)}
+              transportMode={transportMode}
+              onTransportModeChange={setTransportMode}
+              currentPacket={currentPacket}
+              onPacketUpdate={handlePacketUpdate}
+              packetName={packetName}
+              packetDescription={packetDescription}
+              onPacketNameChange={(name) => {
+                setPacketName(name);
+                setHasUnsavedChanges(true);
+              }}
+              onPacketDescriptionChange={(desc) => {
+                setPacketDescription(desc);
+                setHasUnsavedChanges(true);
+              }}
+            />
+            </div>
+          </div>
         </div>
 
-        {/* Map Panel */}
-        <div
-          className={cn(
-            "md:flex-1 overflow-hidden relative",
-            isMobileView === "map" ? "flex-1" : "hidden"
-          )}
-        >
+        {/* Map Panel — Always Live Full-Bleed on Mobile & Right Flex on Desktop */}
+        <div className="flex-1 h-full overflow-hidden relative">
           <MapboxMap
             className="w-full h-full"
             onAddOneMarker={onAddOneMarker}
@@ -1153,9 +1224,19 @@ const TravelPlanWithSearchParams = () => {
             onSelectSearchPlace={handleSelectSearchPlace}
           />
 
-          {/* Rich Spot Guide Popover Card when clicking a map marker */}
+          {/* Built-in 3D Turn-by-Turn In-App Navigator */}
+          <InAppNavigator
+            mapInstance={mapInstance}
+            destination={activeNavDest}
+            initialMode={(transportMode as "walking" | "driving" | "cycling" | "transit") || "walking"}
+            onClose={() => setActiveNavDest(null)}
+          />
+
+          {/* Desktop Marker-Anchored Composite Spot Guide Popover (hidden on mobile where Bottom Sheet shows it) */}
           <SpotDetailCard
             spot={selectedSpot}
+            mapInstance={mapInstance}
+            hideOnMobile={true}
             onClose={() => setSelectedSpot(null)}
             onEdit={
               selectedSpot
@@ -1166,46 +1247,44 @@ const TravelPlanWithSearchParams = () => {
                 : undefined
             }
             onNavigate={(spot) => {
-              const apps = getAvailableMapApps();
-              const preferred = apps.find((a) => a.name === "高德地图") || apps[0];
-              if (preferred) {
-                openInMapApp(preferred, { lng: spot.lng, lat: spot.lat, title: spot.title });
-              }
+              setSelectedSpot(null);
+              setMobileSheetSnap("peek");
+              setActiveNavDest({ title: spot.title, lng: spot.lng, lat: spot.lat });
             }}
           />
 
-          {/* Bottom-left Map Controls: Day Focus Toggle + Fit View */}
-          <div className="absolute bottom-6 left-4 z-30 flex items-center gap-2">
+          {/* Map Controls: Day Focus Toggle + Fit View (positioned above mobile peek bar) */}
+          <div className="absolute top-16 left-3 md:top-auto md:bottom-6 md:left-4 z-20 flex items-center gap-2">
             {tracks.length > 1 && (
               <div className="flex items-center bg-white/95 backdrop-blur-md rounded-full p-1 shadow-lg border border-purple-100 text-xs font-medium">
                 <button
                   onClick={() => setShowAllDaysOnMap(false)}
                   className={cn(
-                    "px-3 py-1.5 rounded-full transition-all",
+                    "px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full transition-all",
                     !showAllDaysOnMap
                       ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-sm"
                       : "text-gray-600 hover:text-gray-900"
                   )}
                 >
-                  {language === "zh" ? `仅看第${currentDayIndex + 1}天` : `Day ${currentDayIndex + 1} Only`}
+                  {language === "zh" ? `仅看第${currentDayIndex + 1}天` : `Day ${currentDayIndex + 1}`}
                 </button>
                 <button
                   onClick={() => setShowAllDaysOnMap(true)}
                   className={cn(
-                    "px-3 py-1.5 rounded-full transition-all",
+                    "px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full transition-all",
                     showAllDaysOnMap
                       ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-sm"
                       : "text-gray-600 hover:text-gray-900"
                   )}
                 >
-                  {language === "zh" ? `全部 ${tracks.length} 天` : `All ${tracks.length} Days`}
+                  {language === "zh" ? `全部 ${tracks.length} 天` : `All ${tracks.length}d`}
                 </button>
               </div>
             )}
             {tracks.some((d) => (d.markers?.length || 0) > 0) && (
               <button
                 onClick={handleFitView}
-                className="h-9 px-3 rounded-full bg-white/95 backdrop-blur-md shadow-lg border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1.5 text-xs font-medium transition"
+                className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-full bg-white/95 backdrop-blur-md shadow-lg border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1.5 text-xs font-medium transition"
                 title={language === "zh" ? "一键居中显示全部标记" : "Fit all markers in view"}
               >
                 <Crosshair className="w-3.5 h-3.5 text-purple-500" />
