@@ -400,7 +400,6 @@ const TravelPlanWithSearchParams = () => {
         iconWrap.style.position = "relative";
         iconWrap.style.width = isCurrentDay ? "46px" : "34px";
         iconWrap.style.height = isCurrentDay ? "46px" : "34px";
-        iconWrap.style.filter = "drop-shadow(0 3px 6px rgba(0,0,0,0.3))";
 
         const iconImg = document.createElement("img");
         iconImg.src = `/markers/resized/${track.type || "star"}.png`;

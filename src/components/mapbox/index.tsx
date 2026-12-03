@@ -217,9 +217,9 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
         handleTouchMove
       };
 
-      canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
-      canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
-      canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+      canvas.addEventListener('touchstart', handleTouchStart, { passive: true });
+      canvas.addEventListener('touchend', handleTouchEnd, { passive: true });
+      canvas.addEventListener('touchmove', handleTouchMove, { passive: true });
     }
 
     return () => {
