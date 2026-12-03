@@ -9,15 +9,30 @@ import MapboxMap from "@/components/mapbox";
 import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
-import { http } from "@/lib/http";
+import { http, API_BASE_URL } from "@/lib/http";
 import { toast } from "@/components/ui/toaster";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
-import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
+import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
 import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
-import { DAY_COLORS } from "@/components/traveTracks";
+import { DAY_COLORS, RouteLegStat } from "@/components/traveTracks";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
@@ -33,7 +48,37 @@ import {
   CheckCircle2,
   Loader2,
   Sparkles,
+  Navigation,
+  Share2,
+  Pencil,
+  Route,
+  Crosshair,
+  MapPin,
+  ShieldCheck,
+  Star,
+  MessageSquare,
+  KeyRound,
+  CreditCard,
+  QrCode,
+  Send,
 } from "lucide-react";
+
+interface GuideReview {
+  id: number;
+  userId: string;
+  userName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+interface CreatorPublicProfile {
+  displayName?: string;
+  bio?: string;
+  paymentQrUrl?: string;
+  paymentNote?: string;
+  contactInfo?: string;
+}
 
 interface MarketMarker {
   id: string;
@@ -75,12 +120,40 @@ interface MarketGuideDetail {
   itineraryDays: MarketDay[];
 }
 
+function formatDistance(meters: number, lang: string): string {
+  if (meters < 1000) return `${Math.round(meters)}m`;
+  const km = (meters / 1000).toFixed(1);
+  return lang === "zh" ? `${km} 公里` : `${km} km`;
+}
+
+function formatDuration(seconds: number, lang: string): string {
+  const mins = Math.max(1, Math.round(seconds / 60));
+  if (mins < 60) return lang === "zh" ? `${mins} 分钟` : `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return lang === "zh"
+    ? m > 0
+      ? `${h} 小时 ${m} 分`
+      : `${h} 小时`
+    : m > 0
+    ? `${h}h ${m}m`
+    : `${h}h`;
+}
+
+function formatDayTabLabel(day: MarketDay, idx: number, lang: string): string {
+  const raw = (day.name || "").trim();
+  if (!raw || /^\d+$/.test(raw)) {
+    return lang === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`;
+  }
+  return raw;
+}
+
 export default function MarketplaceGuideDetailPage() {
   const params = useParams();
   const router = useRouter();
   const guideId = params?.id as string;
 
-  const { isAuthenticated, getAccessTokenSilently, loginWithRedirect } = useAuth0();
+  const { isAuthenticated, user, getAccessTokenSilently, loginWithRedirect } = useAuth0();
   const { language } = useLanguageStore();
   const mapInstance = useMapStore((state) => state.mapboxInstance);
 
@@ -91,7 +164,37 @@ export default function MarketplaceGuideDetailPage() {
   const [selectedSpot, setSelectedSpot] = useState<SpotDetailData | null>(null);
   const [acquiring, setAcquiring] = useState(false);
   const [cloning, setCloning] = useState(false);
+
+  // Sidebar tab: itinerary vs reviews
+  const [sidebarTab, setSidebarTab] = useState<"itinerary" | "reviews">("itinerary");
+  const [reviews, setReviews] = useState<GuideReview[]>([]);
+  const [avgRating, setAvgRating] = useState<number>(0);
+  const [creatorProfile, setCreatorProfile] = useState<CreatorPublicProfile | null>(null);
+  const [stripeEnabled, setStripeEnabled] = useState(false);
+  const [newRating, setNewRating] = useState(5);
+  const [newComment, setNewComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  // Checkout / Redeem dialog
+  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [redeemCodeInput, setRedeemCodeInput] = useState("");
+  const [redeeming, setRedeeming] = useState(false);
+  const [stripeLoading, setStripeLoading] = useState(false);
+
+  // Owner preview toggle: lets creator preview what an unpaid buyer sees
+  const [previewAsBuyer, setPreviewAsBuyer] = useState(false);
+
+  // Route drawing & transit state
+  const [transportMode, setTransportMode] = useState<string>("driving");
+  const [isRouting, setIsRouting] = useState(false);
+  const [routeLegStats, setRouteLegStats] = useState<Record<string, RouteLegStat>>({});
+  const [expandedTransitLegs, setExpandedTransitLegs] = useState<Record<string, boolean>>({});
+
+  // Map App Navigation dialog
+  const [navTarget, setNavTarget] = useState<{ title: string; lng: number; lat: number } | null>(null);
+
   const markersRef = useRef<mapboxgl.Marker[]>([]);
+  const routeAbortRef = useRef<AbortController | null>(null);
 
   const ensureToken = useCallback(async () => {
     if (!isAuthenticated) return null;
@@ -129,9 +232,34 @@ export default function MarketplaceGuideDetailPage() {
     }
   }, [guideId, ensureToken, language]);
 
+  const fetchExtras = useCallback(async () => {
+    if (!guideId) return;
+    try {
+      const res = (await http.get(`/api/marketplace/${guideId}/extras`, {
+        requiresAuth: false,
+      })) as any;
+      if (res?.data) {
+        setReviews(res.data.reviews || []);
+        setAvgRating(res.data.avgRating || 0);
+        setCreatorProfile(res.data.creatorProfile || null);
+        setStripeEnabled(Boolean(res.data.stripeEnabled));
+      }
+    } catch {
+      // non-fatal
+    }
+  }, [guideId]);
+
   useEffect(() => {
     fetchGuide();
-  }, [fetchGuide]);
+    fetchExtras();
+  }, [fetchGuide, fetchExtras]);
+
+  // Effective unlocked state (supports creator's "Preview as Buyer" mode)
+  const effectiveUnlocked = guide
+    ? guide.isOwner && guide.isPaid && previewAsBuyer
+      ? false
+      : guide.unlocked
+    : false;
 
   const clearMarkers = useCallback(() => {
     markersRef.current.forEach((m) => {
@@ -144,18 +272,193 @@ export default function MarketplaceGuideDetailPage() {
     markersRef.current = [];
   }, []);
 
+  const clearRouteLayers = useCallback(() => {
+    if (!mapInstance) return;
+    try {
+      const layers = mapInstance.getStyle()?.layers || [];
+      layers.forEach((layer: any) => {
+        if (layer.id.startsWith("mp-route-")) {
+          if (mapInstance.getLayer(layer.id)) mapInstance.removeLayer(layer.id);
+        }
+      });
+      const sources = mapInstance.getStyle()?.sources || {};
+      Object.keys(sources).forEach((sid) => {
+        if (sid.startsWith("mp-route-")) {
+          if (mapInstance.getSource(sid)) mapInstance.removeSource(sid);
+        }
+      });
+    } catch {
+      // style not ready
+    }
+  }, [mapInstance]);
+
+  // Compute visible markers for the selected day (respecting previewAsBuyer)
+  const getVisibleDayMarkers = useCallback((): MarketMarker[] => {
+    if (!guide) return [];
+    const day = guide.itineraryDays[selectedDay];
+    if (!day) return [];
+    if (effectiveUnlocked) return day.markers;
+    return day.markers.map((m, idx) => {
+      if (selectedDay === 0 && idx < 2 && !m.locked) return m;
+      return { ...m, locked: true, lng: null, lat: null };
+    });
+  }, [guide, selectedDay, effectiveUnlocked]);
+
+  const drawDayRoute = useCallback(
+    async (visibleMarkers: MarketMarker[], mode: string) => {
+      if (!mapInstance) return;
+      const unlockedPts = visibleMarkers.filter((m) => !m.locked && m.lng && m.lat);
+      clearRouteLayers();
+      setRouteLegStats({});
+      if (unlockedPts.length < 2) return;
+
+      routeAbortRef.current?.abort();
+      const controller = new AbortController();
+      routeAbortRef.current = controller;
+
+      setIsRouting(true);
+      const isTransit = mode === "transit";
+      const dayColor = DAY_COLORS[selectedDay % DAY_COLORS.length];
+      const nextStats: Record<string, RouteLegStat> = {};
+
+      try {
+        for (let i = 0; i < unlockedPts.length - 1; i++) {
+          if (controller.signal.aborted) return;
+          const from = unlockedPts[i];
+          const to = unlockedPts[i + 1];
+
+          try {
+            let geometry: any = null;
+
+            if (isTransit) {
+              const resp = await fetch(`${API_BASE_URL}/api/route/transit`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  origin: { lng: from.lng, lat: from.lat },
+                  destination: { lng: to.lng, lat: to.lat },
+                }),
+                signal: controller.signal,
+              });
+              const transitRes = await resp.json();
+              if (controller.signal.aborted) return;
+
+              if (transitRes?.success && transitRes?.data?.geometry) {
+                const td = transitRes.data;
+                geometry = td.geometry;
+                nextStats[`${selectedDay}-${i}`] = {
+                  distance: td.distance || 0,
+                  duration: td.duration || 0,
+                  mode: "transit",
+                  transitSummary: td.summary,
+                  transitCost: td.cost,
+                  transitWalkingDistance: td.walkingDistance,
+                  transitSteps: td.steps || [],
+                };
+              } else {
+                const waypoints = `${parseFloat(from.lng!)},${parseFloat(from.lat!)};${parseFloat(to.lng!)},${parseFloat(to.lat!)}`;
+                const fbResp = await fetch(
+                  `https://api.mapbox.com/directions/v5/mapbox/walking/${waypoints}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
+                  { signal: controller.signal }
+                );
+                const fbData = await fbResp.json();
+                if (fbData.routes?.[0]) {
+                  geometry = fbData.routes[0].geometry;
+                  nextStats[`${selectedDay}-${i}`] = {
+                    distance: fbData.routes[0].distance || 0,
+                    duration: fbData.routes[0].duration || 0,
+                    mode: "walking",
+                  };
+                }
+              }
+            } else {
+              const waypoints = `${parseFloat(from.lng!)},${parseFloat(from.lat!)};${parseFloat(to.lng!)},${parseFloat(to.lat!)}`;
+              const resp = await fetch(
+                `https://api.mapbox.com/directions/v5/mapbox/${mode}/${waypoints}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
+                { signal: controller.signal }
+              );
+              const data = await resp.json();
+              if (controller.signal.aborted) return;
+              if (data.routes?.[0]) {
+                geometry = data.routes[0].geometry;
+                nextStats[`${selectedDay}-${i}`] = {
+                  distance: data.routes[0].distance || 0,
+                  duration: data.routes[0].duration || 0,
+                  mode,
+                };
+              }
+            }
+
+            if (!geometry || controller.signal.aborted) continue;
+
+            const srcId = `mp-route-seg-${selectedDay}-${i}`;
+            if (mapInstance.getSource(srcId)) continue;
+
+            mapInstance.addSource(srcId, {
+              type: "geojson",
+              data: { type: "Feature", properties: {}, geometry },
+            });
+            mapInstance.addLayer({
+              id: `mp-route-casing-${selectedDay}-${i}`,
+              type: "line",
+              source: srcId,
+              layout: { "line-join": "round", "line-cap": "round" },
+              paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.65 },
+            });
+            mapInstance.addLayer({
+              id: srcId,
+              type: "line",
+              source: srcId,
+              layout: { "line-join": "round", "line-cap": "round" },
+              paint: {
+                "line-color": dayColor,
+                "line-width": 4.5,
+                "line-opacity": 0.92,
+                ...(isTransit ? { "line-dasharray": [2, 1.2] } : {}),
+              },
+            });
+            mapInstance.addLayer({
+              id: `mp-route-arrows-${selectedDay}-${i}`,
+              type: "symbol",
+              source: srcId,
+              layout: {
+                "symbol-placement": "line",
+                "text-field": "▶",
+                "text-size": 11,
+                "symbol-spacing": 120,
+              },
+              paint: {
+                "text-color": "#ffffff",
+                "text-halo-color": dayColor,
+                "text-halo-width": 1.5,
+              },
+            });
+          } catch (err: any) {
+            if (err?.name === "AbortError") return;
+          }
+        }
+        if (!controller.signal.aborted) {
+          setRouteLegStats(nextStats);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsRouting(false);
+        }
+      }
+    },
+    [mapInstance, selectedDay, clearRouteLayers]
+  );
+
   const renderDayOnMap = useCallback(() => {
     if (!mapInstance || !guide) return;
     clearMarkers();
 
-    const day = guide.itineraryDays[selectedDay];
-    if (!day) return;
-
+    const visibleMarkers = getVisibleDayMarkers();
     const dayColor = DAY_COLORS[selectedDay % DAY_COLORS.length];
     const bounds = new mapboxgl.LngLatBounds();
     let hasValid = false;
 
-    day.markers.forEach((m, idx) => {
+    visibleMarkers.forEach((m, idx) => {
       if (m.locked || !m.lng || !m.lat) return;
       const lng = parseFloat(m.lng);
       const lat = parseFloat(m.lat);
@@ -175,6 +478,7 @@ export default function MarketplaceGuideDetailPage() {
       inner.style.display = "flex";
       inner.style.flexDirection = "column";
       inner.style.alignItems = "center";
+      inner.style.transition = "transform 160ms ease";
 
       const iconWrap = document.createElement("div");
       iconWrap.style.position = "relative";
@@ -240,6 +544,14 @@ export default function MarketplaceGuideDetailPage() {
 
       el.appendChild(inner);
 
+      el.addEventListener("mouseenter", () => {
+        el.style.zIndex = "50";
+        inner.style.transform = "scale(1.12)";
+      });
+      el.addEventListener("mouseleave", () => {
+        el.style.zIndex = "10";
+        inner.style.transform = "scale(1)";
+      });
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
         setSelectedSpot({
@@ -268,15 +580,51 @@ export default function MarketplaceGuideDetailPage() {
         duration: 900,
       });
     }
-  }, [mapInstance, guide, selectedDay, clearMarkers]);
+
+    // Automatically draw connecting route for the selected day
+    drawDayRoute(visibleMarkers, transportMode);
+  }, [mapInstance, guide, selectedDay, getVisibleDayMarkers, clearMarkers, drawDayRoute, transportMode]);
 
   useEffect(() => {
     renderDayOnMap();
   }, [renderDayOnMap]);
 
   useEffect(() => {
-    return () => clearMarkers();
+    return () => {
+      clearMarkers();
+      routeAbortRef.current?.abort();
+    };
   }, [clearMarkers]);
+
+  const handleFitView = () => {
+    if (!mapInstance) return;
+    const visibleMarkers = getVisibleDayMarkers().filter((m) => !m.locked && m.lng && m.lat);
+    if (visibleMarkers.length === 0) return;
+    if (visibleMarkers.length === 1) {
+      mapInstance.flyTo({
+        center: [parseFloat(visibleMarkers[0].lng!), parseFloat(visibleMarkers[0].lat!)],
+        zoom: 14,
+        duration: 800,
+      });
+      return;
+    }
+    const bounds = new mapboxgl.LngLatBounds();
+    visibleMarkers.forEach((m) => bounds.extend([parseFloat(m.lng!), parseFloat(m.lat!)]));
+    mapInstance.fitBounds(bounds, {
+      padding: { top: 80, bottom: 80, left: 60, right: 60 },
+      maxZoom: 14,
+      duration: 800,
+    });
+  };
+
+  const handleCopyShareUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success(language === "zh" ? "已复制攻略链接，快去分享吧！" : "Guide link copied!");
+    } catch {
+      toast.error(language === "zh" ? "复制失败" : "Copy failed");
+    }
+  };
 
   const handleToggleFavorite = async () => {
     if (!guide) return;
@@ -309,20 +657,116 @@ export default function MarketplaceGuideDetailPage() {
       loginWithRedirect();
       return;
     }
+    if (guide.isOwner && previewAsBuyer) {
+      setPreviewAsBuyer(false);
+      toast.info(language === "zh" ? "已切回创作者完整视角" : "Returned to creator view");
+      return;
+    }
+    if (guide.isPaid) {
+      setShowCheckoutModal(true);
+      return;
+    }
     setAcquiring(true);
     try {
       await ensureToken();
       await http.post(`/api/marketplace/${guide.id}/acquire`, {});
-      toast.success(
-        language === "zh"
-          ? "已成功解锁完整攻略！全部地点与避坑贴士已开放"
-          : "Full guide unlocked!"
-      );
+      toast.success(language === "zh" ? "已成功解锁完整攻略！" : "Full guide unlocked!");
       await fetchGuide();
     } catch {
       toast.error(language === "zh" ? "解锁失败，请重试" : "Failed to unlock guide");
     } finally {
       setAcquiring(false);
+    }
+  };
+
+  const handleRedeemCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guide || !redeemCodeInput.trim()) return;
+    setRedeeming(true);
+    try {
+      await ensureToken();
+      await http.post(`/api/marketplace/${guide.id}/redeem`, {
+        code: redeemCodeInput.trim().toUpperCase(),
+      });
+      toast.success(language === "zh" ? "兑换成功！已解锁全部完整攻略 🎉" : "Redeemed! Full guide unlocked 🎉");
+      setRedeemCodeInput("");
+      setShowCheckoutModal(false);
+      await fetchGuide();
+    } catch (err: any) {
+      toast.error(
+        language === "zh"
+          ? "兑换码无效或已被使用，请检查后重试"
+          : "Invalid or already used redeem code"
+      );
+    } finally {
+      setRedeeming(false);
+    }
+  };
+
+  const handleStripeCheckout = async () => {
+    if (!guide) return;
+    setStripeLoading(true);
+    try {
+      await ensureToken();
+      const res = (await http.post(`/api/marketplace/${guide.id}/stripe-checkout`, {
+        successUrl: `${window.location.origin}/travelPlans/${guide.id}?paid=1`,
+        cancelUrl: `${window.location.origin}/travelPlans/${guide.id}`,
+      })) as any;
+      if (res?.data?.checkoutUrl) {
+        window.location.href = res.data.checkoutUrl;
+      } else {
+        toast.error(language === "zh" ? "创建支付会话失败" : "Failed to create checkout");
+      }
+    } catch {
+      toast.error(language === "zh" ? "Stripe 支付暂未配置，请使用兑换码解锁" : "Stripe not configured");
+    } finally {
+      setStripeLoading(false);
+    }
+  };
+
+  const handleSandboxUnlock = async () => {
+    if (!guide) return;
+    setAcquiring(true);
+    try {
+      await ensureToken();
+      await http.post(`/api/marketplace/${guide.id}/acquire`, {});
+      toast.success(language === "zh" ? "演示通道已解锁完整攻略！" : "Unlocked via demo mode!");
+      setShowCheckoutModal(false);
+      await fetchGuide();
+    } catch {
+      toast.error(language === "zh" ? "解锁失败" : "Failed to unlock");
+    } finally {
+      setAcquiring(false);
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guide) return;
+    if (!isAuthenticated) {
+      loginWithRedirect();
+      return;
+    }
+    if (newComment.trim().length < 2) {
+      toast.error(language === "zh" ? "请至少输入 2 个字的评价" : "Please enter at least 2 characters");
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      await ensureToken();
+      await http.post(`/api/marketplace/${guide.id}/reviews`, {
+        rating: newRating,
+        comment: newComment.trim(),
+        userName: user?.name || user?.nickname || "旅行者",
+      });
+      setNewComment("");
+      setNewRating(5);
+      toast.success(language === "zh" ? "评价发布成功！" : "Review posted!");
+      await fetchExtras();
+    } catch {
+      toast.error(language === "zh" ? "发布评价失败" : "Failed to post review");
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
@@ -371,7 +815,25 @@ export default function MarketplaceGuideDetailPage() {
   }
 
   const currentDay = guide.itineraryDays[selectedDay];
+  const visibleMarkers = getVisibleDayMarkers();
   const dayColor = DAY_COLORS[selectedDay % DAY_COLORS.length];
+
+  // Daily route totals
+  let dayTotalDist = 0;
+  let dayTotalDur = 0;
+  let hasStats = false;
+  for (let i = 0; i < Math.max(0, visibleMarkers.length - 1); i++) {
+    const st = routeLegStats[`${selectedDay}-${i}`];
+    if (st) {
+      dayTotalDist += st.distance;
+      dayTotalDur += st.duration;
+      hasStats = true;
+    }
+  }
+
+  const lockedCount = guide.isOwner && previewAsBuyer
+    ? Math.max(0, guide.totalStops - 2)
+    : guide.lockedStops;
 
   return (
     <div className="w-full h-[calc(100vh-4rem)] flex flex-col bg-gray-50 overflow-hidden">
@@ -395,6 +857,11 @@ export default function MarketplaceGuideDetailPage() {
                   {language === "zh" ? "免费" : "FREE"}
                 </span>
               )}
+              {guide.isOwner && (
+                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-semibold">
+                  {language === "zh" ? "我的攻略" : "Owner"}
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-3 text-xs text-gray-400">
               <span className="inline-flex items-center gap-1">
@@ -411,16 +878,58 @@ export default function MarketplaceGuideDetailPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {/* Creator quick controls: Preview as Buyer + Edit */}
+          {guide.isOwner && guide.isPaid && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPreviewAsBuyer((v) => !v)}
+              className={cn(
+                "h-9 px-2.5 rounded-xl text-xs hidden lg:flex items-center gap-1.5",
+                previewAsBuyer
+                  ? "border-amber-400 bg-amber-50 text-amber-800"
+                  : "border-gray-200 text-gray-600"
+              )}
+            >
+              <Lock className="w-3.5 h-3.5" />
+              {previewAsBuyer
+                ? language === "zh"
+                  ? "退出买家试看"
+                  : "Exit Preview"
+                : language === "zh"
+                ? "预览买家视角"
+                : "Buyer Preview"}
+            </Button>
+          )}
+          {guide.isOwner && (
+            <Link href={`/createTravelPlan?packetId=${guide.id}`}>
+              <Button variant="outline" size="sm" className="h-9 px-2.5 rounded-xl text-xs hidden sm:flex items-center gap-1">
+                <Pencil className="w-3.5 h-3.5" />
+                {language === "zh" ? "编辑" : "Edit"}
+              </Button>
+            </Link>
+          )}
+
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={handleCopyShareUrl}
+            className="w-9 h-9 rounded-xl text-gray-600"
+            title={language === "zh" ? "复制攻略链接" : "Copy guide link"}
+          >
+            <Share2 className="w-4 h-4" />
+          </Button>
+
           <Button
             variant="outline"
             size="sm"
             onClick={handleToggleFavorite}
-            className="h-9 px-3 rounded-xl"
+            className="h-9 px-2.5 rounded-xl"
           >
             <Heart
               className={cn(
-                "w-4 h-4 sm:mr-1.5",
+                "w-4 h-4 sm:mr-1",
                 guide.isFavorited ? "fill-pink-500 text-pink-500" : "text-gray-500"
               )}
             />
@@ -435,7 +944,7 @@ export default function MarketplaceGuideDetailPage() {
             </span>
           </Button>
 
-          {guide.unlocked ? (
+          {effectiveUnlocked ? (
             <>
               <Button
                 variant="outline"
@@ -444,9 +953,9 @@ export default function MarketplaceGuideDetailPage() {
                   downloadItineraryMarkdown(guide.name, guide.description, guide.itineraryDays, language);
                   toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Exported (.md)");
                 }}
-                className="h-9 px-3 rounded-xl"
+                className="h-9 px-2.5 rounded-xl"
               >
-                <Download className="w-4 h-4 sm:mr-1.5" />
+                <Download className="w-4 h-4 sm:mr-1" />
                 <span className="hidden md:inline text-xs">
                   {language === "zh" ? "导出" : "Export"}
                 </span>
@@ -455,7 +964,7 @@ export default function MarketplaceGuideDetailPage() {
                 size="sm"
                 disabled={cloning}
                 onClick={handleClone}
-                className="h-9 px-4 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 shadow-sm"
+                className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 shadow-sm"
               >
                 {cloning ? (
                   <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
@@ -463,7 +972,7 @@ export default function MarketplaceGuideDetailPage() {
                   <BookmarkPlus className="w-4 h-4 mr-1.5" />
                 )}
                 <span className="text-xs font-semibold">
-                  {language === "zh" ? "克隆到我的行程" : "Clone to My Trips"}
+                  {language === "zh" ? "克隆到我的行程" : "Clone"}
                 </span>
               </Button>
             </>
@@ -482,7 +991,7 @@ export default function MarketplaceGuideDetailPage() {
               <span className="text-xs font-semibold">
                 {language === "zh"
                   ? `解锁完整攻略 (¥${guide.price})`
-                  : `Unlock Full Guide (¥${guide.price})`}
+                  : `Unlock (¥${guide.price})`}
               </span>
             </Button>
           )}
@@ -492,43 +1001,246 @@ export default function MarketplaceGuideDetailPage() {
       {/* Main Split View */}
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Left Sidebar */}
-        <div className="w-full md:w-[400px] h-1/2 md:h-full bg-white border-r border-gray-200 flex flex-col overflow-hidden">
-          {guide.description && (
-            <div className="px-4 py-3 bg-purple-50/50 border-b border-purple-100 text-xs text-gray-600 leading-relaxed">
-              {guide.description}
+        <div className="w-full md:w-[420px] h-1/2 md:h-full bg-white border-r border-gray-200 flex flex-col overflow-hidden">
+          {/* Guide Summary + Value Highlights */}
+          <div className="px-4 py-3 bg-gradient-to-br from-purple-50/70 via-pink-50/40 to-white border-b border-purple-100 space-y-2">
+            {guide.description && (
+              <p className="text-xs text-gray-700 leading-relaxed">{guide.description}</p>
+            )}
+            <div className="flex flex-wrap gap-1.5 text-[11px] text-purple-700">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
+                <ShieldCheck className="w-3 h-3 text-emerald-500" />
+                {language === "zh" ? "精准地图打点" : "Verified Map Pins"}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
+                🚌 {language === "zh" ? "支持公交/地铁换乘" : "Transit Routes"}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
+                🧭 {language === "zh" ? "高德/百度一键导航" : "1-Tap Navigation"}
+              </span>
             </div>
-          )}
-
-          {/* Day Tabs */}
-          <div className="flex items-center gap-1.5 px-3 py-2.5 border-b border-gray-100 overflow-x-auto flex-shrink-0">
-            {guide.itineraryDays.map((d, idx) => (
-              <button
-                key={d.id}
-                onClick={() => {
-                  setSelectedDay(idx);
-                  setSelectedSpot(null);
-                }}
-                className={cn(
-                  "px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition",
-                  selectedDay === idx
-                    ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-sm"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                )}
-              >
-                {d.name || (language === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`)}
-              </button>
-            ))}
           </div>
 
-          {/* Stops List */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
-            {!guide.unlocked && (
-              <div className="rounded-2xl bg-gradient-to-br from-amber-50 via-pink-50 to-purple-50 border border-amber-200 p-4 space-y-2.5">
+          {/* Sidebar Main Tabs: Itinerary vs Reviews */}
+          <div className="flex border-b border-gray-200 px-3 pt-1 bg-white flex-shrink-0">
+            <button
+              onClick={() => setSidebarTab("itinerary")}
+              className={cn(
+                "flex-1 py-2 text-xs font-semibold border-b-2 transition",
+                sidebarTab === "itinerary"
+                  ? "border-purple-600 text-purple-700"
+                  : "border-transparent text-gray-500 hover:text-gray-800"
+              )}
+            >
+              {language === "zh" ? "路线与攻略" : "Itinerary"}
+            </button>
+            <button
+              onClick={() => setSidebarTab("reviews")}
+              className={cn(
+                "flex-1 py-2 text-xs font-semibold border-b-2 transition flex items-center justify-center gap-1.5",
+                sidebarTab === "reviews"
+                  ? "border-purple-600 text-purple-700"
+                  : "border-transparent text-gray-500 hover:text-gray-800"
+              )}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>
+                {language === "zh" ? "评价与作者" : "Reviews"} ({reviews.length})
+              </span>
+              {avgRating > 0 && (
+                <span className="inline-flex items-center text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full">
+                  ★ {avgRating}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {sidebarTab === "reviews" ? (
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {/* Creator Profile Card */}
+              <div className="rounded-2xl bg-gradient-to-br from-purple-50 to-pink-50 border border-purple-100 p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-bold text-gray-900">
+                    {creatorProfile?.displayName || (language === "zh" ? "攻略创作者" : "Guide Creator")}
+                  </p>
+                  {avgRating > 0 && (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      {avgRating} ({reviews.length})
+                    </span>
+                  )}
+                </div>
+                {creatorProfile?.bio && (
+                  <p className="text-xs text-gray-600 leading-relaxed">{creatorProfile.bio}</p>
+                )}
+                {creatorProfile?.contactInfo && (
+                  <p className="text-[11px] text-purple-700 font-medium">
+                    {language === "zh" ? "联系作者：" : "Contact: "}
+                    {creatorProfile.contactInfo}
+                  </p>
+                )}
+              </div>
+
+              {/* Write a Review Form */}
+              <form onSubmit={handleSubmitReview} className="rounded-2xl border border-gray-200 p-3 space-y-2.5 bg-white">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-gray-700">
+                    {language === "zh" ? "写下你的真实体验" : "Leave a review"}
+                  </span>
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        type="button"
+                        key={star}
+                        onClick={() => setNewRating(star)}
+                        className="p-0.5"
+                      >
+                        <Star
+                          className={cn(
+                            "w-4 h-4 transition",
+                            star <= newRating
+                              ? "fill-amber-400 text-amber-400"
+                              : "text-gray-300"
+                          )}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <Textarea
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  rows={2}
+                  placeholder={
+                    language === "zh"
+                      ? "路线合理吗？门票和避坑信息实用吗？分享给其他旅行者…"
+                      : "Share how helpful this guide was…"
+                  }
+                  className="text-xs"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={submittingReview}
+                  className="w-full h-8 rounded-xl text-xs bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0"
+                >
+                  {submittingReview ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5 mr-1" />
+                  )}
+                  {language === "zh" ? "发布评价" : "Post Review"}
+                </Button>
+              </form>
+
+              {/* Review List */}
+              {reviews.length === 0 ? (
+                <div className="text-center py-8 text-xs text-gray-400">
+                  {language === "zh" ? "还没有人评价，来抢沙发吧 ✨" : "No reviews yet. Be the first!"}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {reviews.map((rev) => (
+                    <div key={rev.id} className="rounded-xl border border-gray-100 bg-gray-50/60 p-3 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-gray-800">{rev.userName}</span>
+                        <div className="flex items-center gap-0.5">
+                          {Array.from({ length: rev.rating }).map((_, idx) => (
+                            <Star key={idx} className="w-3 h-3 fill-amber-400 text-amber-400" />
+                          ))}
+                        </div>
+                      </div>
+                      <p className="text-xs text-gray-600 leading-relaxed whitespace-pre-wrap">
+                        {rev.comment}
+                      </p>
+                      <p className="text-[10px] text-gray-400">
+                        {new Date(rev.createdAt).toLocaleDateString(language === "zh" ? "zh-CN" : "en-US")}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+          <>
+          {/* Day Tabs + Transport Mode Selector */}
+          <div className="px-3 py-2.5 border-b border-gray-100 space-y-2 flex-shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                {guide.itineraryDays.map((d, idx) => (
+                  <button
+                    key={d.id}
+                    onClick={() => {
+                      setSelectedDay(idx);
+                      setSelectedSpot(null);
+                    }}
+                    className={cn(
+                      "px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition",
+                      selectedDay === idx
+                        ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-sm"
+                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    )}
+                  >
+                    {formatDayTabLabel(d, idx, language)}
+                  </button>
+                ))}
+              </div>
+
+              <Select value={transportMode} onValueChange={setTransportMode}>
+                <SelectTrigger className="w-[106px] h-8 rounded-xl text-xs flex-shrink-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="driving">{language === "zh" ? "🚗 驾车" : "Driving"}</SelectItem>
+                  <SelectItem value="transit">{language === "zh" ? "🚌 公交地铁" : "Transit"}</SelectItem>
+                  <SelectItem value="walking">{language === "zh" ? "🚶 步行" : "Walking"}</SelectItem>
+                  <SelectItem value="cycling">{language === "zh" ? "🚲 骑行" : "Cycling"}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Day description + Route Summary */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
+                  <MapPin className="w-3 h-3 text-purple-500" />
+                  {visibleMarkers.length} {language === "zh" ? "站" : "stops"}
+                </span>
+                {isRouting ? (
+                  <span className="inline-flex items-center gap-1 text-purple-600">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    {language === "zh" ? "规划路线中…" : "Routing…"}
+                  </span>
+                ) : (
+                  hasStats && (
+                    <>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
+                        <Route className="w-3 h-3 text-sky-500" />
+                        {formatDistance(dayTotalDist, language)}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
+                        <Clock className="w-3 h-3 text-emerald-500" />
+                        {formatDuration(dayTotalDur, language)}
+                      </span>
+                    </>
+                  )
+                )}
+              </div>
+            </div>
+            {currentDay?.description && (
+              <p className="text-xs text-gray-500 leading-relaxed">{currentDay.description}</p>
+            )}
+          </div>
+
+          {/* Stops Timeline */}
+          <div className="flex-1 overflow-y-auto p-3 space-y-1">
+            {!effectiveUnlocked && (
+              <div className="mb-3 rounded-2xl bg-gradient-to-br from-amber-50 via-pink-50 to-purple-50 border border-amber-200 p-4 space-y-2.5">
                 <div className="flex items-center gap-2 text-amber-800 font-bold text-sm">
                   <Sparkles className="w-4 h-4 text-amber-500" />
                   {language === "zh"
-                    ? `免费试看前 2 站 · 还有 ${guide.lockedStops} 站待解锁`
-                    : `Free preview · ${guide.lockedStops} more stops locked`}
+                    ? `免费试看前 2 站 · 还有 ${lockedCount} 站待解锁`
+                    : `Free preview · ${lockedCount} more stops locked`}
                 </div>
                 <p className="text-xs text-gray-600 leading-relaxed">
                   {language === "zh"
@@ -546,20 +1258,27 @@ export default function MarketplaceGuideDetailPage() {
                   ) : (
                     <Unlock className="w-3.5 h-3.5 mr-1.5" />
                   )}
-                  {language === "zh"
+                  {guide.isOwner && previewAsBuyer
+                    ? language === "zh"
+                      ? "退出买家试看，切回完整视角"
+                      : "Return to Creator View"
+                    : language === "zh"
                     ? `立即解锁全部 ${guide.totalStops} 个地点（测试通道直通）`
                     : `Unlock All ${guide.totalStops} Stops`}
                 </Button>
               </div>
             )}
 
-            {currentDay?.markers.map((m, idx) => {
+            {visibleMarkers.map((m, idx) => {
+              const legKey = `${selectedDay}-${idx}`;
+              const legStat = routeLegStats[legKey];
+
               if (m.locked) {
                 return (
                   <div
                     key={m.id}
                     onClick={handleUnlock}
-                    className="cursor-pointer rounded-xl border border-dashed border-amber-300 bg-amber-50/40 p-3 flex items-center gap-3 hover:bg-amber-50 transition"
+                    className="cursor-pointer rounded-xl border border-dashed border-amber-300 bg-amber-50/40 p-3 flex items-center gap-3 hover:bg-amber-50 transition mb-2"
                   >
                     <div className="w-7 h-7 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center flex-shrink-0">
                       <Lock className="w-3.5 h-3.5" />
@@ -583,74 +1302,189 @@ export default function MarketplaceGuideDetailPage() {
               const lat = parseFloat(m.lat || "0");
 
               return (
-                <div
-                  key={m.id}
-                  onClick={() => {
-                    setSelectedSpot({
-                      dayIndex: selectedDay,
-                      trackIndex: idx,
-                      title: m.title,
-                      type: m.type,
-                      description: m.description,
-                      lng,
-                      lat,
-                      dayColor,
-                    });
-                    if (mapInstance && !Number.isNaN(lng) && !Number.isNaN(lat)) {
-                      mapInstance.flyTo({ center: [lng, lat], zoom: 15, duration: 700 });
-                    }
-                  }}
-                  className="cursor-pointer rounded-xl border border-gray-100 hover:border-purple-300 hover:shadow-md bg-white p-3 transition"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <div
-                      className="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5"
-                      style={{ backgroundColor: dayColor }}
-                    >
-                      {idx + 1}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <h4 className="font-semibold text-sm text-gray-900 truncate">{m.title}</h4>
-                        <span className="text-[10px] font-medium text-purple-700 bg-purple-50 rounded-full px-2 py-0.5 flex-shrink-0">
-                          {getMarkerLabel(m.type, language)}
-                        </span>
+                <div key={m.id}>
+                  <div
+                    onClick={() => {
+                      setSelectedSpot({
+                        dayIndex: selectedDay,
+                        trackIndex: idx,
+                        title: m.title,
+                        type: m.type,
+                        description: m.description,
+                        lng,
+                        lat,
+                        dayColor,
+                      });
+                      if (mapInstance && !Number.isNaN(lng) && !Number.isNaN(lat)) {
+                        mapInstance.flyTo({ center: [lng, lat], zoom: 15, duration: 700 });
+                      }
+                    }}
+                    className={cn(
+                      "cursor-pointer rounded-xl border bg-white p-3 transition",
+                      selectedSpot?.trackIndex === idx && selectedSpot?.dayIndex === selectedDay
+                        ? "border-purple-400 ring-2 ring-purple-100 shadow-md"
+                        : "border-gray-100 hover:border-purple-300 hover:shadow-md"
+                    )}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div
+                        className="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5"
+                        style={{ backgroundColor: dayColor }}
+                      >
+                        {idx + 1}
                       </div>
-                      {meta.summary && (
-                        <p className="text-xs text-gray-500 line-clamp-2 mt-1">{meta.summary}</p>
-                      )}
-                      {(meta.ticket || meta.duration || meta.entrance) && (
-                        <div className="flex flex-wrap gap-1 mt-1.5">
-                          {meta.ticket && (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-pink-700 bg-pink-50 rounded px-1.5 py-0.5">
-                              <Ticket className="w-2.5 h-2.5" /> {meta.ticket}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-semibold text-sm text-gray-900 truncate">{m.title}</h4>
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <span className="text-[10px] font-medium text-purple-700 bg-purple-50 rounded-full px-2 py-0.5">
+                              {getMarkerLabel(m.type, language)}
                             </span>
-                          )}
-                          {meta.duration && (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">
-                              <Clock className="w-2.5 h-2.5" /> {meta.duration}
-                            </span>
-                          )}
-                          {meta.entrance && (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-sky-700 bg-sky-50 rounded px-1.5 py-0.5">
-                              <DoorOpen className="w-2.5 h-2.5" /> {meta.entrance}
-                            </span>
-                          )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setNavTarget({ title: m.title, lng, lat });
+                              }}
+                              className="w-6 h-6 rounded-lg hover:bg-purple-50 text-gray-400 hover:text-purple-600 flex items-center justify-center transition"
+                              title={language === "zh" ? "导航前往" : "Navigate"}
+                            >
+                              <Navigation className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                      )}
+                        {meta.summary && (
+                          <p className="text-xs text-gray-500 line-clamp-2 mt-1 leading-relaxed">
+                            {meta.summary}
+                          </p>
+                        )}
+                        {(meta.ticket || meta.duration || meta.entrance) && (
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {meta.ticket && (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-pink-700 bg-pink-50 rounded px-1.5 py-0.5">
+                                <Ticket className="w-2.5 h-2.5" /> {meta.ticket}
+                              </span>
+                            )}
+                            {meta.duration && (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">
+                                <Clock className="w-2.5 h-2.5" /> {meta.duration}
+                              </span>
+                            )}
+                            {meta.entrance && (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-sky-700 bg-sky-50 rounded px-1.5 py-0.5">
+                                <DoorOpen className="w-2.5 h-2.5" /> {meta.entrance}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
+
+                  {/* Per-leg travel time, distance & expandable transit plan */}
+                  {idx < visibleMarkers.length - 1 && !visibleMarkers[idx + 1]?.locked && (
+                    <div className="pl-5 py-1">
+                      <div className="flex items-start gap-2">
+                        <div className="w-0.5 self-stretch min-h-[18px] bg-purple-200 rounded-full mt-0.5" />
+                        {legStat ? (
+                          <div className="flex-1 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (legStat.transitSteps?.length) {
+                                  setExpandedTransitLegs((prev) => ({
+                                    ...prev,
+                                    [legKey]: !prev[legKey],
+                                  }));
+                                }
+                              }}
+                              className={cn(
+                                "inline-flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1 text-left transition",
+                                legStat.transitSteps?.length
+                                  ? "hover:bg-purple-50 hover:border-purple-200 cursor-pointer"
+                                  : "cursor-default"
+                              )}
+                            >
+                              <span>
+                                {legStat.mode === "transit"
+                                  ? "🚌"
+                                  : transportMode === "walking"
+                                  ? "🚶"
+                                  : transportMode === "cycling"
+                                  ? "🚲"
+                                  : "🚗"}
+                              </span>
+                              {legStat.transitSummary && (
+                                <span className="font-semibold text-purple-700">
+                                  {legStat.transitSummary}
+                                </span>
+                              )}
+                              <span className="font-medium text-gray-800">
+                                {formatDuration(legStat.duration, language)}
+                              </span>
+                              <span className="text-gray-300">·</span>
+                              <span>{formatDistance(legStat.distance, language)}</span>
+                              {legStat.transitCost ? (
+                                <>
+                                  <span className="text-gray-300">·</span>
+                                  <span className="font-semibold text-amber-600">
+                                    ¥{legStat.transitCost}
+                                  </span>
+                                </>
+                              ) : null}
+                              {legStat.transitSteps && legStat.transitSteps.length > 0 && (
+                                <span className="text-[10px] text-purple-500 ml-0.5">
+                                  {expandedTransitLegs[legKey]
+                                    ? language === "zh"
+                                      ? "收起"
+                                      : "Hide"
+                                    : language === "zh"
+                                    ? "换乘详情 ▾"
+                                    : "Details ▾"}
+                                </span>
+                              )}
+                            </button>
+
+                            {expandedTransitLegs[legKey] &&
+                              legStat.transitSteps &&
+                              legStat.transitSteps.length > 0 && (
+                                <div className="mt-1.5 p-2.5 rounded-xl bg-purple-50/70 border border-purple-100 space-y-1.5 text-[11px] text-gray-700">
+                                  {legStat.transitSteps.map((st, sIdx) => (
+                                    <div key={sIdx} className="flex items-start gap-1.5">
+                                      <span className="flex-shrink-0">
+                                        {st.type === "subway"
+                                          ? "🚇"
+                                          : st.type === "bus"
+                                          ? "🚌"
+                                          : st.type === "railway"
+                                          ? "🚄"
+                                          : "🚶"}
+                                      </span>
+                                      <span className="leading-snug">{st.text}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-gray-300">↓</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
 
-            {guide.unlocked && (
-              <div className="flex items-center justify-center gap-1.5 text-xs text-emerald-600 pt-2">
+            {effectiveUnlocked && (
+              <div className="flex items-center justify-center gap-1.5 text-xs text-emerald-600 pt-3 pb-2">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                {language === "zh" ? "已展示全部完整攻略内容" : "Showing complete guide"}
+                {language === "zh" ? "已展示全部完整攻略内容 · 点击地图标记可查看详情" : "Showing complete guide"}
               </div>
             )}
           </div>
+          </>
+          )}
         </div>
 
         {/* Right Interactive Map */}
@@ -664,19 +1498,154 @@ export default function MarketplaceGuideDetailPage() {
             openCreateMarkerDialog={() => {}}
             createMarkerDialogIsOpen={false}
           />
+
+          {/* Fit View Button */}
+          <button
+            onClick={handleFitView}
+            className="absolute bottom-6 left-4 z-30 h-9 px-3 rounded-full bg-white/95 backdrop-blur-md shadow-lg border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1.5 text-xs font-medium transition"
+            title={language === "zh" ? "一键居中显示全部标记" : "Fit all markers"}
+          >
+            <Crosshair className="w-3.5 h-3.5 text-purple-500" />
+            <span>{language === "zh" ? "居中" : "Fit"}</span>
+          </button>
+
           <SpotDetailCard
             spot={selectedSpot}
             onClose={() => setSelectedSpot(null)}
-            onNavigate={(spot) => {
-              const apps = getAvailableMapApps();
-              const preferred = apps.find((a) => a.name === "高德地图") || apps[0];
-              if (preferred) {
-                openInMapApp(preferred, { lng: spot.lng, lat: spot.lat, title: spot.title });
-              }
-            }}
+            onNavigate={(spot) => setNavTarget({ title: spot.title, lng: spot.lng, lat: spot.lat })}
           />
         </div>
       </div>
+
+      {/* Checkout & Redeem Code Unlock Modal */}
+      <Dialog open={showCheckoutModal} onOpenChange={setShowCheckoutModal}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Unlock className="w-5 h-5 text-amber-500" />
+              {language === "zh"
+                ? `解锁完整攻略 · ¥${guide.price.toFixed(guide.price % 1 === 0 ? 0 : 2)}`
+                : `Unlock Full Guide · ¥${guide.price}`}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* Option 1: Real Stripe Checkout (auto-shown when STRIPE_SECRET_KEY is configured) */}
+            {stripeEnabled && (
+              <div className="rounded-2xl border border-purple-200 bg-purple-50/50 p-3.5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-purple-900">
+                  <CreditCard className="w-4 h-4 text-purple-600" />
+                  {language === "zh" ? "在线直付（自动即时解锁）" : "Instant Online Checkout"}
+                </div>
+                <Button
+                  disabled={stripeLoading}
+                  onClick={handleStripeCheckout}
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0 font-semibold text-sm"
+                >
+                  {stripeLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
+                  ) : (
+                    <CreditCard className="w-4 h-4 mr-1.5" />
+                  )}
+                  {language === "zh" ? `前往支付 ¥${guide.price}` : `Pay ¥${guide.price} via Stripe`}
+                </Button>
+              </div>
+            )}
+
+            {/* Option 2: Creator Payment QR + One-Time Redeem Code */}
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+                <QrCode className="w-4 h-4 text-amber-600" />
+                {language === "zh" ? "扫码联系作者获取兑换码解锁" : "Redeem Unlock Code"}
+              </div>
+
+              {creatorProfile?.paymentQrUrl && (
+                <div className="flex flex-col items-center bg-white rounded-xl p-3 border border-amber-100">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={creatorProfile.paymentQrUrl}
+                    alt="Payment QR"
+                    className="w-40 h-40 object-contain rounded-lg"
+                  />
+                </div>
+              )}
+
+              {(creatorProfile?.paymentNote || creatorProfile?.contactInfo) && (
+                <div className="text-xs text-gray-600 space-y-1 bg-white/80 rounded-xl p-2.5 border border-amber-100">
+                  {creatorProfile.paymentNote && <p>{creatorProfile.paymentNote}</p>}
+                  {creatorProfile.contactInfo && (
+                    <p className="font-semibold text-purple-700">
+                      {language === "zh" ? "联系方式：" : "Contact: "}
+                      {creatorProfile.contactInfo}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <form onSubmit={handleRedeemCode} className="flex gap-2">
+                <div className="relative flex-1">
+                  <KeyRound className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Input
+                    value={redeemCodeInput}
+                    onChange={(e) => setRedeemCodeInput(e.target.value)}
+                    placeholder="PPG-XXXX-XXXX"
+                    className="pl-9 uppercase font-mono text-xs bg-white rounded-xl"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  disabled={redeeming || !redeemCodeInput.trim()}
+                  className="rounded-xl bg-amber-500 hover:bg-amber-600 text-white border-0 text-xs font-semibold px-4"
+                >
+                  {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : language === "zh" ? "兑换解锁" : "Redeem"}
+                </Button>
+              </form>
+            </div>
+
+            {/* Demo fallback for testing */}
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                disabled={acquiring}
+                onClick={handleSandboxUnlock}
+                className="text-[11px] text-gray-400 hover:text-purple-600 underline transition"
+              >
+                {language === "zh"
+                  ? "（开发测试模式：跳过支付直接体验解锁）"
+                  : "(Demo mode: unlock without payment)"}
+              </button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Navigation App Selector Dialog */}
+      <Dialog open={!!navTarget} onOpenChange={(open) => !open && setNavTarget(null)}>
+        <DialogContent className="sm:max-w-[360px]">
+          <DialogHeader>
+            <DialogTitle className="text-base">
+              {language === "zh" ? `导航前往：${navTarget?.title}` : `Navigate to ${navTarget?.title}`}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-2 py-2">
+            {getAvailableMapApps().map((app: MapApp) => (
+              <button
+                key={app.name}
+                onClick={() => {
+                  if (navTarget) {
+                    openInMapApp(app, navTarget);
+                    setNavTarget(null);
+                  }
+                }}
+                className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-purple-300 hover:bg-purple-50/50 transition text-left"
+              >
+                <span className="text-xl">{app.icon}</span>
+                <span className="text-sm font-semibold text-gray-800">{app.name}</span>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

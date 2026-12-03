@@ -51,18 +51,22 @@ interface MarketplaceGuide {
   createdAt: string;
 }
 
-function getStaticMapCoverUrl(coords?: Array<[number, number]>): string | null {
+function getStaticMapCoverUrl(
+  coords?: Array<[number, number]>,
+  isLockedPaid = false
+): string | null {
   const token = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
   if (!token || !Array.isArray(coords) || coords.length === 0) return null;
-  const valid = coords.slice(0, 8);
+  const valid = coords.slice(0, isLockedPaid ? 2 : 8);
+  const pinColor = isLockedPaid ? "F59E0B" : "7C3AED";
   const pins = valid
-    .map(([lng, lat], idx) => `pin-s-${idx + 1}+7C3AED(${lng.toFixed(5)},${lat.toFixed(5)})`)
+    .map(([lng, lat], idx) => `pin-s-${idx + 1}+${pinColor}(${lng.toFixed(5)},${lat.toFixed(5)})`)
     .join(",");
   const viewport =
     valid.length === 1
-      ? `${valid[0][0].toFixed(5)},${valid[0][1].toFixed(5)},12,0`
+      ? `${valid[0][0].toFixed(5)},${valid[0][1].toFixed(5)},${isLockedPaid ? 11 : 12},0`
       : "auto";
-  const padding = valid.length > 1 ? "&padding=36" : "";
+  const padding = valid.length > 1 ? "&padding=44" : "";
   return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${pins}/${viewport}/600x260@2x?access_token=${token}${padding}`;
 }
 
@@ -366,7 +370,12 @@ export default function MarketplacePage() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {displayedList.map((guide) => {
-              const coverUrl = guide.coverImgUrl || getStaticMapCoverUrl(guide.previewCoords);
+              const isLockedPaid = guide.isPaid && !guide.isPurchased;
+              const hasCustomCover = Boolean(guide.coverImgUrl && guide.coverImgUrl.trim());
+              const coverUrl = hasCustomCover
+                ? guide.coverImgUrl!
+                : getStaticMapCoverUrl(guide.previewCoords, isLockedPaid);
+              const hiddenStopsCount = Math.max(0, guide.places - 2);
               return (
                 <Link key={guide.id} href={`/travelPlans/${guide.id}`} className="group block">
                   <Card className="h-full overflow-hidden bg-white rounded-2xl border border-purple-100/80 hover:border-purple-300 hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 flex flex-col">
@@ -429,7 +438,7 @@ export default function MarketplacePage() {
                             {guide.places} {language === "zh" ? "站" : "stops"}
                           </span>
                         </div>
-                        {guide.isPurchased && guide.isPaid && (
+                        {guide.isPurchased && guide.isPaid ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/90 text-white">
                             <CheckCircle2 className="w-3 h-3" />
                             {guide.isOwner
@@ -440,7 +449,11 @@ export default function MarketplacePage() {
                               ? "已解锁"
                               : "Unlocked"}
                           </span>
-                        )}
+                        ) : isLockedPaid && hiddenStopsCount > 0 && !hasCustomCover ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/90 backdrop-blur-sm text-white">
+                            🔒 {language === "zh" ? `+${hiddenStopsCount}站待解锁` : `+${hiddenStopsCount} locked`}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
 
