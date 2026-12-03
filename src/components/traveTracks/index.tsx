@@ -1,9 +1,7 @@
 "use client";
 
-import { useState, Suspense, useEffect } from "react";
-import Track, { DayTrack } from "./Track";
-import { cn } from "@/lib/utils";
-import { ScrollArea, Viewport } from "@radix-ui/react-scroll-area";
+import { useState, Suspense, useEffect, useRef } from "react";
+import { DayTrack } from "./Track";
 import { Button } from "../ui/button";
 import _ from "lodash";
 import {
@@ -13,12 +11,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../ui/select";
-import { Plus, Pencil, Trash2, Map, Save } from "lucide-react";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Map as MapIcon,
+  Save,
+  Loader2,
+  Navigation,
+  Clock,
+  Route,
+  Sparkles,
+} from "lucide-react";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -34,25 +44,72 @@ import {
 import {
   SortableContext,
   verticalListSortingStrategy,
-  arrayMove,
 } from "@dnd-kit/sortable";
 import { SortableTrack } from "./SortableTrack";
 import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useAuth0 } from "@auth0/auth0-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
+import { toast } from "@/components/ui/toaster";
+
+export const DAY_COLORS = [
+  "#7C3AED", // violet
+  "#0EA5E9", // sky
+  "#10B981", // emerald
+  "#F59E0B", // amber
+  "#EF4444", // red
+  "#EC4899", // pink
+  "#6366F1", // indigo
+  "#14B8A6", // teal
+];
+
+export interface RouteLegStat {
+  distance: number; // meters
+  duration: number; // seconds
+}
+
+function formatDistance(meters: number, lang: string): string {
+  if (meters < 1000) return `${Math.round(meters)}m`;
+  const km = (meters / 1000).toFixed(1);
+  return lang === "zh" ? `${km} 公里` : `${km} km`;
+}
+
+function formatDuration(seconds: number, lang: string): string {
+  const mins = Math.max(1, Math.round(seconds / 60));
+  if (mins < 60) {
+    return lang === "zh" ? `${mins} 分钟` : `${mins} min`;
+  }
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (lang === "zh") {
+    return m > 0 ? `${h} 小时 ${m} 分` : `${h} 小时`;
+  }
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
 
 interface Props {
   className?: string;
   tracks: DayTrack[];
   createTracksPath?: (mode: string) => void;
+  createAllTracksPath?: (mode: string) => void;
+  isRouting?: boolean;
+  routeLegStats?: Record<string, RouteLegStat>;
   onTracksChange?: (newTracks: DayTrack[]) => void;
   onDeleteTrack?: (dayIndex: number, trackIndex: number) => void;
+  onEditTrack?: (dayIndex: number, trackIndex: number) => void;
+  onMoveTrackToDay?: (fromDayIndex: number, trackIndex: number, toDayIndex: number) => void;
+  onOptimizeDay?: (dayIndex: number) => void;
   currentDayIndex: number;
   onDaySelect: (dayIndex: number) => void;
-  createAllTracksPath?: (mode: string) => void;
+  activeMarkerKey?: string | null;
+  onSelectMarker?: (dayIndex: number, trackIndex: number) => void;
+  onHoverMarker?: (key: string | null) => void;
+  hasUnsavedChanges?: boolean;
+  onMarkSaved?: () => void;
+  transportMode?: string;
+  onTransportModeChange?: (mode: string) => void;
   currentPacket?: any;
   onPacketUpdate?: (packet: any) => void;
   packetName?: string;
@@ -62,36 +119,49 @@ interface Props {
 }
 
 const TravelTracksWithSearchParams: React.FC<Props> = ({
-  className,
   tracks,
   onTracksChange,
   onDeleteTrack,
+  onEditTrack,
+  onMoveTrackToDay,
+  onOptimizeDay,
   currentDayIndex,
   onDaySelect,
+  createTracksPath,
   createAllTracksPath,
+  isRouting = false,
+  routeLegStats = {},
+  activeMarkerKey = null,
+  onSelectMarker,
+  onHoverMarker,
+  hasUnsavedChanges = false,
+  onMarkSaved,
+  transportMode = "driving",
+  onTransportModeChange,
   currentPacket,
   onPacketUpdate,
   packetName = "My Travel Plan",
   packetDescription = "Carefully planned travel route",
   onPacketNameChange,
   onPacketDescriptionChange,
-  ...props
 }) => {
   const { language } = useLanguageStore();
   const t = useTranslation(language);
-  const [transportMode, setTransportMode] = useState<string>("driving");
   const [editingDay, setEditingDay] = useState<number | null>(null);
   const [dayTitle, setDayTitle] = useState("");
   const [dayDescription, setDayDescription] = useState("");
   const [isEditingPacket, setIsEditingPacket] = useState(false);
   const [tempPacketName, setTempPacketName] = useState(packetName);
-  const [tempPacketDescription, setTempPacketDescription] =
-    useState(packetDescription);
+  const [tempPacketDescription, setTempPacketDescription] = useState(packetDescription);
+  const [isSaving, setIsSaving] = useState(false);
+  const [dayPendingDelete, setDayPendingDelete] = useState<number | null>(null);
   const { getAccessTokenSilently } = useAuth0();
   const router = useRouter();
-  const searchParams = useSearchParams();
 
-  // Sync temporary edit state
+  const safeDayIndex = Math.min(Math.max(0, currentDayIndex), Math.max(0, tracks.length - 1));
+  const currentDay = tracks[safeDayIndex];
+  const dayColor = DAY_COLORS[safeDayIndex % DAY_COLORS.length];
+
   useEffect(() => {
     setTempPacketName(packetName);
     setTempPacketDescription(packetDescription);
@@ -107,58 +177,41 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
+    if (!over || active.id === over.id) return;
 
-    if (!over || active.id === over.id) {
-      return;
-    }
-
-    const oldIndex = active.id as number;
-    const newIndex = over.id as number;
+    const oldIndex = Number(String(active.id).replace("stop-", ""));
+    const newIndex = Number(String(over.id).replace("stop-", ""));
+    if (Number.isNaN(oldIndex) || Number.isNaN(newIndex)) return;
 
     const newTracks = _.cloneDeep(tracks);
-    if (
-      !newTracks[currentDayIndex] ||
-      !Array.isArray(newTracks[currentDayIndex].markers)
-    ) {
+    if (!newTracks[safeDayIndex] || !Array.isArray(newTracks[safeDayIndex].markers)) {
       return;
     }
 
-    const currentDayTracks = newTracks[currentDayIndex].markers;
-
-    // Use array methods to move element directly
+    const currentDayTracks = newTracks[safeDayIndex].markers;
     const [movedItem] = currentDayTracks.splice(oldIndex, 1);
     currentDayTracks.splice(newIndex, 0, movedItem);
 
-    // Ensure parent component update triggers
     onTracksChange?.(newTracks);
-
-    // Log for debugging
-    console.log("Track moved:", { oldIndex, newIndex, currentDayIndex });
-    console.log(
-      "New tracks order:",
-      newTracks[currentDayIndex].markers.map((t) => t.title)
-    );
   };
 
   const addNewDay = () => {
+    const dayNum = tracks.length + 1;
     const newDay: DayTrack = {
-      day: `Day ${tracks.length + 1}`,
-      dayText: `Day ${tracks.length + 1}`,
+      day: `Day ${dayNum}`,
+      dayText: language === "zh" ? `第${dayNum}天` : `Day ${dayNum}`,
       description: "",
       markers: [],
     };
-    onTracksChange?.([...tracks, newDay]);
+    const nextTracks = [...tracks, newDay];
+    onTracksChange?.(nextTracks);
+    onDaySelect(nextTracks.length - 1);
   };
 
-  // Data mapping function: Convert frontend data structure to backend required structure
-  const mapToBackendFormat = (
-    tracks: DayTrack[],
-    isUpdate: boolean = false
-  ) => {
+  // Convert frontend tracks to backend payload — match IDs by actual record ID, never by array index!
+  const mapToBackendFormat = (tracksData: DayTrack[], isUpdate: boolean = false) => {
     if (isUpdate && currentPacket) {
-      // Update mode: Preserve original structure and update data
       return {
-        ...currentPacket,
         name: packetName || currentPacket.name || "My Travel Plan",
         description:
           packetDescription ||
@@ -166,46 +219,17 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
           "Carefully planned travel route",
         cost: currentPacket.cost || "0.00",
         currencyCode: currentPacket.currencyCode || "CNY",
-        updatedAt: new Date().toISOString(),
-        itineraryDays: tracks.map((track, index) => {
-          const existingDay = currentPacket.itineraryDays?.[index];
-          return {
-            ...existingDay,
-            name: track.dayText || track.day,
-            description: track.description || "",
-            dayNumber: String(index + 1),
-            sortOrder: index,
-            markers:
-              track.markers?.map((marker, markerIndex) => {
-                const existingMarker = existingDay?.markers?.[markerIndex];
-                return {
-                  ...existingMarker,
-                  type: marker.type,
-                  location: {
-                    lng: String(marker.location.lng),
-                    lat: String(marker.location.lat),
-                  },
-                  title: marker.title,
-                  description: marker.description || "",
-                  sortOrder: markerIndex,
-                };
-              }) || [],
-          };
-        }),
-      };
-    } else {
-      // Create mode: Clean data structure
-      return {
-        name: packetName || "My Travel Plan",
-        description: packetDescription || "Carefully planned travel route",
-        cost: "0.00",
-        currencyCode: "CNY",
-        itineraryDays: tracks.map((track, index) => ({
-          day: track.day,
-          dayText: track.dayText || track.day,
+        itineraryDays: tracksData.map((track, index) => ({
+          ...(track.id ? { id: track.id } : {}),
+          day: track.day || `Day ${index + 1}`,
+          dayText: track.dayText || track.day || `Day ${index + 1}`,
+          name: track.dayText || track.day || `Day ${index + 1}`,
           description: track.description || "",
+          dayNumber: String(index + 1),
+          sortOrder: index,
           markers:
             track.markers?.map((marker, markerIndex) => ({
+              ...(marker.id ? { id: marker.id } : {}),
               type: marker.type,
               location: {
                 lng: String(marker.location.lng),
@@ -213,139 +237,157 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
               },
               title: marker.title,
               description: marker.description || "",
+              sortOrder: markerIndex,
             })) || [],
         })),
       };
     }
+
+    return {
+      name: packetName || "My Travel Plan",
+      description: packetDescription || "Carefully planned travel route",
+      cost: "0.00",
+      currencyCode: "CNY",
+      itineraryDays: tracksData.map((track, index) => ({
+        day: track.day || `Day ${index + 1}`,
+        dayText: track.dayText || track.day || `Day ${index + 1}`,
+        description: track.description || "",
+        markers:
+          track.markers?.map((marker) => ({
+            type: marker.type,
+            location: {
+              lng: String(marker.location.lng),
+              lat: String(marker.location.lat),
+            },
+            title: marker.title,
+            description: marker.description || "",
+          })) || [],
+      })),
+    };
   };
 
   const saveAllItinerary = async () => {
+    if (isSaving) return;
+
+    if (!Array.isArray(tracks) || tracks.length === 0) {
+      toast.error(language === "zh" ? "请先添加至少一个行程点再保存" : "Add at least one stop before saving");
+      return;
+    }
+
+    const hasValidMarkers = tracks.some(
+      (track) => track && Array.isArray(track.markers) && track.markers.length > 0
+    );
+
+    if (!hasValidMarkers) {
+      toast.error(language === "zh" ? "请先在地图上添加至少一个地点" : "Please add at least one stop on the map");
+      return;
+    }
+
+    setIsSaving(true);
     try {
-      // Validate data
-      if (!Array.isArray(tracks) || tracks.length === 0) {
-        alert(t.errorSaving);
-        return;
-      }
-
-      // Check if there are valid markers
-      const hasValidMarkers = tracks.some(
-        (track) =>
-          track && Array.isArray(track.markers) && track.markers.length > 0
-      );
-
-      if (!hasValidMarkers) {
-        alert(t.errorSaving);
-        return;
-      }
-
-      // Ensure token exists
       let token = useAuthStore.getState().token;
       if (!token) {
         token = await getAccessTokenSilently();
         useAuthStore.getState().setToken(token);
       }
 
-      console.log("Saving itinerary:", tracks);
-
       const isUpdate = !!currentPacket?.id;
       const payload = mapToBackendFormat(tracks, isUpdate);
 
-      let response;
       if (isUpdate) {
-        // Update existing packet
-        response = await http.put(`/api/packets/${currentPacket.id}`, payload);
-        console.log("Update response:", response);
-        alert(t.updateSuccess);
-      } else {
-        // Create new packet
-        response = await http.post("/api/packets", payload);
-        console.log("Create response:", response);
-
-        if (response && (response as any).data?.id) {
-          const newPacketId = (response as any).data.id;
-
-          try {
-            // After successful creation, refetch complete packet data to ensure all IDs are correct
-            const fullPacketResponse = await http.get(
-              `/api/packets/${newPacketId}`
-            );
-            console.log("Full packet data:", fullPacketResponse);
-
-            if (fullPacketResponse && (fullPacketResponse as any).data) {
-              // Update current packet state to complete data
-              onPacketUpdate?.((fullPacketResponse as any).data);
-
-              // Update URL, add packetId parameter
-              const newUrl = `${window.location.pathname}?packetId=${newPacketId}`;
-              router.push(newUrl);
-
-              alert(t.createSuccess);
-            } else {
-              // If fetching complete data fails, at least update basic info
-              onPacketUpdate?.((response as any).data);
-              const newUrl = `${window.location.pathname}?packetId=${newPacketId}`;
-              router.push(newUrl);
-              alert(t.createSuccess);
-            }
-          } catch (getError) {
-            console.error("Error fetching full packet data:", getError);
-            // If fetching complete data fails, at least update basic info
-            onPacketUpdate?.((response as any).data);
-            const newUrl = `${window.location.pathname}?packetId=${newPacketId}`;
-            router.push(newUrl);
-            alert(t.createSuccess);
+        await http.put(`/api/packets/${currentPacket.id}`, payload);
+        // Refresh full packet so newly created day/marker IDs stay synced
+        try {
+          const refreshed = (await http.get(`/api/packets/${currentPacket.id}`)) as any;
+          if (refreshed?.data) {
+            onPacketUpdate?.(refreshed.data);
           }
-        } else {
-          alert(t.createSuccess);
+        } catch {
+          // non-fatal
         }
+        onMarkSaved?.();
+        toast.success(t.updateSuccess);
+      } else {
+        const response = (await http.post("/api/packets", payload)) as any;
+
+        if (response?.data?.id) {
+          const newPacketId = response.data.id;
+          try {
+            const fullPacketResponse = (await http.get(`/api/packets/${newPacketId}`)) as any;
+            onPacketUpdate?.(fullPacketResponse?.data || response.data);
+          } catch {
+            onPacketUpdate?.(response.data);
+          }
+          const newUrl = `${window.location.pathname}?packetId=${newPacketId}`;
+          router.replace(newUrl);
+        }
+        onMarkSaved?.();
+        toast.success(t.createSuccess);
       }
     } catch (error) {
       console.error("Error saving itinerary:", error);
-
       if (error instanceof Error) {
-        if (error.message.includes("non-JSON response")) {
-          alert(t.errorSaving);
-        } else if (error.message.includes("Network error")) {
-          alert(t.networkError);
+        if (error.message.includes("Network error")) {
+          toast.error(t.networkError);
         } else if (error.message.includes("401")) {
-          alert(t.authenticationFailed);
+          toast.error(t.authenticationFailed);
         } else {
-          alert(t.errorSaving);
+          toast.error(t.errorSaving);
         }
       } else {
-        alert(t.errorSaving);
+        toast.error(t.errorSaving);
       }
+    } finally {
+      setIsSaving(false);
     }
   };
 
+  // Cmd/Ctrl + S keyboard shortcut to save itinerary (bound once via ref)
+  const saveRef = useRef(saveAllItinerary);
+  saveRef.current = saveAllItinerary;
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        saveRef.current();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   const startEditingDay = (dayIndex: number) => {
     setEditingDay(dayIndex);
-    setDayTitle(tracks[dayIndex].dayText);
-    setDayDescription(tracks[dayIndex].description);
+    setDayTitle(tracks[dayIndex]?.dayText || "");
+    setDayDescription(tracks[dayIndex]?.description || "");
   };
 
   const saveDayEdit = () => {
     if (editingDay === null) return;
-
     const newTracks = _.cloneDeep(tracks);
-    newTracks[editingDay].dayText = dayTitle;
+    newTracks[editingDay].dayText = dayTitle.trim() || newTracks[editingDay].dayText;
     newTracks[editingDay].description = dayDescription;
-
     onTracksChange?.(newTracks);
     setEditingDay(null);
   };
 
-  const deleteDay = (dayIndex: number) => {
+  const confirmDeleteDay = () => {
+    if (dayPendingDelete === null) return;
+    const idx = dayPendingDelete;
     const newTracks = _.cloneDeep(tracks);
-    newTracks.splice(dayIndex, 1);
+    newTracks.splice(idx, 1);
     onTracksChange?.(newTracks);
-    if (currentDayIndex === dayIndex) {
-      onDaySelect(Math.max(0, dayIndex - 1));
+    if (safeDayIndex >= newTracks.length) {
+      onDaySelect(Math.max(0, newTracks.length - 1));
+    } else if (safeDayIndex === idx) {
+      onDaySelect(Math.max(0, idx - 1));
     }
+    setDayPendingDelete(null);
+    toast.info(language === "zh" ? "已删除该天行程" : "Day removed");
   };
 
   const handleSavePacketEdit = () => {
-    onPacketNameChange?.(tempPacketName);
+    onPacketNameChange?.(tempPacketName.trim() || packetName);
     onPacketDescriptionChange?.(tempPacketDescription);
     setIsEditingPacket(false);
   };
@@ -356,267 +398,368 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     setIsEditingPacket(false);
   };
 
+  // Compute daily totals from routeLegStats
+  const markersCount = currentDay?.markers?.length || 0;
+  let dayTotalDistance = 0;
+  let dayTotalDuration = 0;
+  let hasDayRouteStats = false;
+  for (let i = 0; i < Math.max(0, markersCount - 1); i++) {
+    const stat = routeLegStats[`${safeDayIndex}-${i}`];
+    if (stat) {
+      dayTotalDistance += stat.distance;
+      dayTotalDuration += stat.duration;
+      hasDayRouteStats = true;
+    }
+  }
+
   return (
     <div className="w-full md:w-[400px] h-full flex flex-col bg-white border-r border-gray-200">
-      <div className="p-3 md:p-4 border-b border-gray-200">
-        <div className="flex flex-col gap-3 mb-4">
-          {/* Title Section */}
+      {/* Header */}
+      <div className="p-3 md:p-4 border-b border-gray-200 space-y-3">
+        <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-semibold truncate">{packetName}</h2>
-            <p className="text-sm text-gray-600 truncate">
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold text-gray-900 truncate">{packetName}</h2>
+              {hasUnsavedChanges && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 flex-shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  {language === "zh" ? "未保存" : "Unsaved"}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-gray-500 truncate mt-0.5">
               {packetDescription}
             </p>
           </div>
-          
-          {/* Action Buttons */}
-          <div className="flex gap-2 w-full">
-            <Button
-              variant="outline"
-              size="default"
-              onClick={() => {
-                setTempPacketName(packetName);
-                setTempPacketDescription(packetDescription);
-                setIsEditingPacket(true);
-              }}
-              className="flex items-center gap-1.5 flex-1 min-w-0 min-h-[44px] rounded-xl transition-all duration-200 active:scale-95"
-            >
-              <Pencil className="h-4 w-4 flex-shrink-0" />
-              <span className="hidden lg:inline truncate">{t.editPlanName}</span>
-              <span className="lg:hidden truncate">{t.edit}</span>
-            </Button>
-            <Button
-              variant="default"
-              size="default"
-              onClick={saveAllItinerary}
-              className="flex items-center gap-1.5 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 flex-1 min-w-0 min-h-[44px] rounded-xl transition-all duration-200 active:scale-95 shadow-md shadow-purple-500/20"
-            >
-              <Save className="h-4 w-4 flex-shrink-0" />
-              <span className="truncate">{t.save}</span>
-            </Button>
-          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              setTempPacketName(packetName);
+              setTempPacketDescription(packetDescription);
+              setIsEditingPacket(true);
+            }}
+            className="w-8 h-8 rounded-lg text-gray-400 hover:text-purple-600 hover:bg-purple-50 flex-shrink-0"
+            title={t.editPlanName}
+          >
+            <Pencil className="h-4 w-4" />
+          </Button>
         </div>
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2 w-full">
-            <Select value={transportMode} onValueChange={setTransportMode}>
-              <SelectTrigger className="flex-1 min-w-[100px] min-h-[44px] rounded-xl">
-                <SelectValue placeholder={t.transportMode} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="driving">{t.driving}</SelectItem>
-                <SelectItem value="walking">{t.walking}</SelectItem>
-                <SelectItem value="cycling">{t.cycling}</SelectItem>
-                <SelectItem value="transit">{t.transit}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button
-              variant="outline"
-              size="default"
-              onClick={() => createAllTracksPath?.(transportMode)}
-              className="flex items-center gap-1.5 flex-shrink-0 min-h-[44px] rounded-xl transition-all duration-200 active:scale-95"
-            >
-              <Map className="h-4 w-4 flex-shrink-0" />
-              <span className="truncate">{t.generateRoute}</span>
-            </Button>
-          </div>
-        </div>
-        <div className="flex flex-col gap-3 mt-3">
+
+        {/* Save + Add Day Row */}
+        <div className="flex gap-2">
+          <Button
+            variant="default"
+            size="default"
+            disabled={isSaving}
+            onClick={saveAllItinerary}
+            className="flex items-center justify-center gap-1.5 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white flex-1 min-h-[40px] rounded-xl transition-all duration-200 active:scale-95 shadow-md shadow-purple-500/20 border-0"
+          >
+            {isSaving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4" />
+            )}
+            <span className="truncate text-sm font-semibold">
+              {isSaving ? (language === "zh" ? "保存中…" : "Saving…") : t.save}
+            </span>
+          </Button>
           <Button
             variant="outline"
             size="default"
             onClick={addNewDay}
-            className="flex items-center justify-center gap-1.5 w-full min-h-[44px] rounded-xl border-dashed border-purple-200 text-purple-600 hover:bg-purple-50 hover:border-purple-400 transition-all duration-200 active:scale-95"
+            className="flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl border-dashed border-purple-300 text-purple-600 hover:bg-purple-50 hover:border-purple-400 transition-all duration-200 active:scale-95"
           >
-            <Plus className="h-4 w-4 flex-shrink-0" />
-            <span className="truncate">{t.addNewDay}</span>
+            <Plus className="h-4 w-4" />
+            <span className="text-sm">{t.addNewDay}</span>
           </Button>
         </div>
 
-        <div className="flex items-center gap-2 mt-3">
+        {/* Day Selector Bar */}
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => onDaySelect(Math.max(0, currentDayIndex - 1))}
-            disabled={currentDayIndex === 0}
+            onClick={() => onDaySelect(Math.max(0, safeDayIndex - 1))}
+            disabled={safeDayIndex === 0}
             className="flex-shrink-0 w-9 h-9 rounded-xl bg-gray-100 hover:bg-gray-200 disabled:opacity-30 flex items-center justify-center transition-all duration-200 active:scale-95"
           >
-            <svg className="w-4 h-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
+            <svg className="w-4 h-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
           </button>
 
           <Select
-            value={String(currentDayIndex)}
+            value={String(safeDayIndex)}
             onValueChange={(v) => onDaySelect(Number(v))}
           >
-            <SelectTrigger className="flex-1 min-h-[40px] rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0 font-medium shadow-md shadow-purple-500/25 [&>svg]:text-white focus:ring-purple-300">
+            <SelectTrigger
+              className="flex-1 min-h-[38px] rounded-xl text-white border-0 font-medium shadow-sm [&>svg]:text-white focus:ring-purple-300"
+              style={{
+                background: `linear-gradient(135deg, ${dayColor}, #EC4899)`,
+              }}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {Array.isArray(tracks) && tracks.map((dayTrack, index) => (
-                <SelectItem key={index} value={String(index)}>
-                  {dayTrack.dayText}
-                </SelectItem>
-              ))}
+              {Array.isArray(tracks) &&
+                tracks.map((dayTrack, index) => (
+                  <SelectItem key={index} value={String(index)}>
+                    {dayTrack.dayText} ({dayTrack.markers?.length || 0})
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
 
           <button
-            onClick={() => onDaySelect(Math.min(tracks.length - 1, currentDayIndex + 1))}
-            disabled={currentDayIndex === tracks.length - 1}
+            onClick={() => onDaySelect(Math.min(tracks.length - 1, safeDayIndex + 1))}
+            disabled={safeDayIndex >= tracks.length - 1}
             className="flex-shrink-0 w-9 h-9 rounded-xl bg-gray-100 hover:bg-gray-200 disabled:opacity-30 flex items-center justify-center transition-all duration-200 active:scale-95"
           >
-            <svg className="w-4 h-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
+            <svg className="w-4 h-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
           </button>
 
-          <span className="flex-shrink-0 text-xs text-gray-400 font-medium">
-            {currentDayIndex + 1}/{tracks.length}
+          <span className="flex-shrink-0 text-xs text-gray-400 font-semibold tabular-nums">
+            {safeDayIndex + 1}/{tracks.length}
           </span>
         </div>
       </div>
 
+      {/* Scrollable Day Content */}
       <div className="flex-1 overflow-hidden flex flex-col">
-        {tracks.length > 0 && (
+        {currentDay && (
           <div className="flex-1 overflow-y-auto">
-            <div className="p-3 md:p-4 border-b border-gray-200">
-              <div className="flex items-center justify-between mb-2">
-                {editingDay === currentDayIndex ? (
-                  <div className="flex-1 mr-2">
-                    <Input
-                      value={dayTitle}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                        setDayTitle(e.target.value)
-                      }
-                      className="mb-2"
-                      placeholder={t.planName}
-                    />
-                    <Textarea
-                      value={dayDescription}
-                      onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-                        setDayDescription(e.target.value)
-                      }
-                      placeholder={t.planDescription}
-                      className="mb-2"
-                    />
-                    <div className="flex gap-2">
-                      <Button
-                        size="default"
-                        onClick={() => saveDayEdit()}
-                        className="flex-1 min-h-[44px] rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 border-0 active:scale-95 transition-all duration-200"
-                      >
-                        {t.save}
-                      </Button>
-                      <Button
-                        size="default"
-                        variant="outline"
-                        onClick={() => setEditingDay(null)}
-                        className="flex-1 min-h-[44px] rounded-xl active:scale-95 transition-all duration-200"
-                      >
-                        {t.cancel}
-                      </Button>
-                    </div>
+            {/* Current Day Info */}
+            <div className="p-3 md:p-4 border-b border-gray-100 bg-gray-50/50">
+              {editingDay === safeDayIndex ? (
+                <div className="space-y-2">
+                  <Input
+                    value={dayTitle}
+                    onChange={(e) => setDayTitle(e.target.value)}
+                    placeholder={t.planName}
+                  />
+                  <Textarea
+                    value={dayDescription}
+                    onChange={(e) => setDayDescription(e.target.value)}
+                    placeholder={t.planDescription}
+                    rows={2}
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      onClick={saveDayEdit}
+                      className="flex-1 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0"
+                    >
+                      {t.save}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditingDay(null)}
+                      className="flex-1 rounded-xl"
+                    >
+                      {t.cancel}
+                    </Button>
                   </div>
-                ) : (
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between mb-2">
-                      <h3 className="text-lg font-medium truncate">
-                        {tracks[currentDayIndex].dayText}
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: dayColor }}
+                      />
+                      <h3 className="text-base font-semibold text-gray-900 truncate">
+                        {currentDay.dayText}
                       </h3>
-                      <div className="flex gap-1 flex-shrink-0">
+                    </div>
+                    <div className="flex gap-0.5 flex-shrink-0">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => startEditingDay(safeDayIndex)}
+                        className="w-8 h-8 rounded-lg text-gray-400 hover:text-purple-600 hover:bg-purple-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      {tracks.length > 1 && (
                         <Button
                           size="icon"
                           variant="ghost"
-                          onClick={() => startEditingDay(currentDayIndex)}
-                          className="min-w-[40px] min-h-[40px] rounded-xl text-gray-500 hover:text-purple-600 hover:bg-purple-50 transition-all duration-200 active:scale-95"
+                          onClick={() => setDayPendingDelete(safeDayIndex)}
+                          className="w-8 h-8 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50"
                         >
-                          <Pencil className="h-4 w-4" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </Button>
-                        {tracks.length > 1 && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => deleteDay(currentDayIndex)}
-                            className="min-w-[40px] min-h-[40px] rounded-xl text-gray-400 hover:text-red-500 hover:bg-red-50 transition-all duration-200 active:scale-95"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
+                      )}
                     </div>
-                    {tracks[currentDayIndex].description && (
-                      <p className="text-sm text-gray-600 mb-4">
-                        {tracks[currentDayIndex].description}
-                      </p>
+                  </div>
+                  {currentDay.description && (
+                    <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
+                      {currentDay.description}
+                    </p>
+                  )}
+
+                  {/* Daily Route Summary Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
+                      <MapIcon className="w-3 h-3 text-purple-500" />
+                      {language === "zh" ? `${markersCount} 个地点` : `${markersCount} stops`}
+                    </span>
+                    {hasDayRouteStats && (
+                      <>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
+                          <Route className="w-3 h-3 text-sky-500" />
+                          {formatDistance(dayTotalDistance, language)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
+                          <Clock className="w-3 h-3 text-emerald-500" />
+                          {formatDuration(dayTotalDuration, language)}
+                        </span>
+                      </>
                     )}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
+            {/* Unified Route Toolbar (no duplicate!) */}
             <div className="p-3 md:p-4">
-              <div className="flex flex-col gap-3 mb-4">
-                <h4 className="font-medium">{t.itineraryPoints}</h4>
-                <div className="flex items-center gap-2 w-full">
-                  <Select
-                    value={transportMode}
-                    onValueChange={setTransportMode}
-                  >
-                    <SelectTrigger className="flex-1 min-w-[100px] min-h-[44px] rounded-xl">
-                      <SelectValue placeholder={t.selectTransportation} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="driving">{t.driving}</SelectItem>
-                      <SelectItem value="walking">{t.walking}</SelectItem>
-                      <SelectItem value="cycling">{t.cycling}</SelectItem>
-                      <SelectItem value="transit">{t.transit}</SelectItem>
-                    </SelectContent>
-                  </Select>
+              <div className="flex items-center gap-1.5 mb-3">
+                <Select
+                  value={transportMode}
+                  onValueChange={(v) => onTransportModeChange?.(v)}
+                >
+                  <SelectTrigger className="w-[105px] h-9 rounded-xl text-xs">
+                    <SelectValue placeholder={t.transportMode} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="driving">{t.driving}</SelectItem>
+                    <SelectItem value="walking">{t.walking}</SelectItem>
+                    <SelectItem value="cycling">{t.cycling}</SelectItem>
+                    <SelectItem value="transit">{t.transit}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isRouting}
+                  onClick={() => createTracksPath?.(transportMode)}
+                  className="flex-1 h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-purple-50 hover:text-purple-700 hover:border-purple-300"
+                >
+                  {isRouting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Navigation className="h-3.5 w-3.5 text-purple-500" />
+                  )}
+                  <span className="truncate">
+                    {language === "zh" ? "生成路线" : "Route"}
+                  </span>
+                </Button>
+                {markersCount >= 3 && onOptimizeDay && (
                   <Button
                     variant="outline"
-                    size="default"
-                    onClick={() => props.createTracksPath?.(transportMode)}
-                    className="flex items-center gap-1.5 flex-shrink-0 min-h-[44px] rounded-xl transition-all duration-200 active:scale-95"
+                    size="sm"
+                    disabled={isRouting}
+                    onClick={() => onOptimizeDay(safeDayIndex)}
+                    className="h-9 px-2.5 rounded-xl text-xs font-medium text-amber-700 border-amber-200 bg-amber-50/60 hover:bg-amber-100/70 flex items-center gap-1"
+                    title={language === "zh" ? "按地理距离智能优化当天游览顺序" : "Optimize stop order to minimize backtracking"}
                   >
-                    <Map className="h-4 w-4 flex-shrink-0" />
-                    <span className="truncate">{t.generateRoute}</span>
+                    <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                    <span>{language === "zh" ? "优化" : "Opt"}</span>
                   </Button>
-                </div>
+                )}
+                {tracks.length > 1 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isRouting}
+                    onClick={() => createAllTracksPath?.(transportMode)}
+                    className="h-9 px-2 rounded-xl text-xs font-medium text-gray-600 hover:bg-purple-50 hover:text-purple-700"
+                    title={t.generateAllRoutes}
+                  >
+                    {language === "zh" ? "全部" : "All"}
+                  </Button>
+                )}
               </div>
 
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-              >
-                <SortableContext
-                  items={
-                    tracks[currentDayIndex] &&
-                    Array.isArray(tracks[currentDayIndex].markers)
-                      ? tracks[currentDayIndex].markers.map((_, index) => index)
-                      : []
-                  }
-                  strategy={verticalListSortingStrategy}
+              {/* Stops List with Timeline Connectors */}
+              {Array.isArray(currentDay.markers) && currentDay.markers.length > 0 ? (
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
                 >
-                  <div className="space-y-2">
-                    {tracks[currentDayIndex] &&
-                    Array.isArray(tracks[currentDayIndex].markers) ? (
-                      tracks[currentDayIndex].markers.map((track, index) => (
-                        <SortableTrack
-                          key={index}
-                          id={index}
-                          track={track}
-                          onDelete={() =>
-                            onDeleteTrack?.(currentDayIndex, index)
-                          }
-                        />
-                      ))
-                    ) : (
-                      <div className="flex flex-col items-center justify-center py-10 text-center">
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center mb-3 shadow-sm">
-                          <Map className="h-7 w-7 text-purple-400" />
-                        </div>
-                        <p className="font-medium text-gray-700 text-sm">{t.noTracksAvailable}</p>
-                        <p className="text-xs text-gray-400 mt-1">{t.tapToAddMarker}</p>
-                      </div>
-                    )}
+                  <SortableContext
+                    items={currentDay.markers.map((_, index) => `stop-${index}`)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <div className="space-y-1">
+                      {currentDay.markers.map((track, index) => {
+                        const legStat = routeLegStats[`${safeDayIndex}-${index}`];
+                        const key = `${safeDayIndex}-${index}`;
+                        return (
+                          <div key={`stop-${index}`}>
+                            <SortableTrack
+                              id={`stop-${index}`}
+                              step={index}
+                              dayColor={dayColor}
+                              isActive={activeMarkerKey === key}
+                              dayLabels={tracks.map((d) => d.dayText)}
+                              currentDayIndex={safeDayIndex}
+                              track={track}
+                              onDelete={() => onDeleteTrack?.(safeDayIndex, index)}
+                              onEdit={() => onEditTrack?.(safeDayIndex, index)}
+                              onMoveToDay={(toDayIdx) =>
+                                onMoveTrackToDay?.(safeDayIndex, index, toDayIdx)
+                              }
+                              onSelect={() => onSelectMarker?.(safeDayIndex, index)}
+                              onHover={(hovering) => onHoverMarker?.(hovering ? key : null)}
+                            />
+                            {/* Per-leg travel time & distance connector */}
+                            {index < currentDay.markers.length - 1 && (
+                              <div className="flex items-center gap-2 pl-10 py-1">
+                                <div className="w-0.5 h-5 bg-purple-200 rounded-full" />
+                                {legStat ? (
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] text-gray-500 bg-gray-50 border border-gray-100 rounded-full px-2.5 py-0.5">
+                                    <span>
+                                      {transportMode === "walking"
+                                        ? "🚶"
+                                        : transportMode === "cycling"
+                                        ? "🚲"
+                                        : "🚗"}
+                                    </span>
+                                    <span className="font-medium text-gray-700">
+                                      {formatDuration(legStat.duration, language)}
+                                    </span>
+                                    <span className="text-gray-300">·</span>
+                                    <span>{formatDistance(legStat.distance, language)}</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-gray-300">↓</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </SortableContext>
+                </DndContext>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-10 text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center mb-3 shadow-sm">
+                    <MapIcon className="h-7 w-7 text-purple-400" />
                   </div>
-                </SortableContext>
-              </DndContext>
+                  <p className="font-medium text-gray-700 text-sm">{t.noTracksAvailable}</p>
+                  <p className="text-xs text-gray-400 mt-1 max-w-[240px]">
+                    {language === "zh"
+                      ? "在地图顶部搜索地点、点击右上角「添加地点」，或让右下角 AI 助手帮你规划"
+                      : t.tapToAddMarker}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -641,10 +784,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
               />
             </div>
             <div className="space-y-2">
-              <label
-                htmlFor="packet-description"
-                className="text-sm font-medium"
-              >
+              <label htmlFor="packet-description" className="text-sm font-medium">
                 {t.planDescription}
               </label>
               <Textarea
@@ -660,7 +800,42 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             <Button variant="outline" onClick={handleCancelPacketEdit}>
               {t.cancel}
             </Button>
-            <Button onClick={handleSavePacketEdit}>{t.save}</Button>
+            <Button
+              onClick={handleSavePacketEdit}
+              className="bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0"
+            >
+              {t.save}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Day Confirmation Dialog */}
+      <Dialog open={dayPendingDelete !== null} onOpenChange={(open) => !open && setDayPendingDelete(null)}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>
+              {language === "zh" ? "确认删除该天行程？" : "Delete this day?"}
+            </DialogTitle>
+            <DialogDescription>
+              {dayPendingDelete !== null && tracks[dayPendingDelete]
+                ? language === "zh"
+                  ? `将删除「${tracks[dayPendingDelete].dayText}」及其包含的 ${tracks[dayPendingDelete].markers?.length || 0} 个地点。`
+                  : `This will remove "${tracks[dayPendingDelete].dayText}" and its ${tracks[dayPendingDelete].markers?.length || 0} stop(s).`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDayPendingDelete(null)}>
+              {t.cancel}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmDeleteDay}
+              className="bg-red-500 hover:bg-red-600 text-white"
+            >
+              {t.delete}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -671,7 +846,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
 const TravelTracksLoading: React.FC = () => {
   const { language } = useLanguageStore();
   const t = useTranslation(language);
-  
+
   return (
     <div className="w-full md:w-[400px] h-full flex items-center justify-center bg-white border-r border-gray-200">
       <div className="text-center">

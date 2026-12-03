@@ -4,12 +4,34 @@ import Track from "./Track";
 import { GripVertical } from "lucide-react";
 
 interface SortableTrackProps {
-  id: number;
+  id: string;
+  step: number;
+  dayColor?: string;
+  isActive?: boolean;
+  dayLabels?: string[];
+  currentDayIndex?: number;
   track: any;
   onDelete: () => void;
+  onEdit?: () => void;
+  onMoveToDay?: (targetDayIndex: number) => void;
+  onSelect?: () => void;
+  onHover?: (hovering: boolean) => void;
 }
 
-export function SortableTrack({ id, track, onDelete }: SortableTrackProps) {
+export function SortableTrack({
+  id,
+  step,
+  dayColor,
+  isActive,
+  dayLabels,
+  currentDayIndex,
+  track,
+  onDelete,
+  onEdit,
+  onMoveToDay,
+  onSelect,
+  onHover,
+}: SortableTrackProps) {
   const {
     attributes,
     listeners,
@@ -17,7 +39,7 @@ export function SortableTrack({ id, track, onDelete }: SortableTrackProps) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ 
+  } = useSortable({
     id,
     transition: {
       duration: 150,
@@ -32,22 +54,34 @@ export function SortableTrack({ id, track, onDelete }: SortableTrackProps) {
 
   return (
     <div
+      id={`stop-card-${step}`}
       ref={setNodeRef}
       style={style}
-      className={`relative group ${isDragging ? 'shadow-xl shadow-purple-500/20 opacity-60 scale-[1.02]' : ''} transition-shadow duration-200`}
+      className={`relative group ${isDragging ? 'shadow-xl shadow-purple-500/20 opacity-60 scale-[1.02] z-10' : ''} transition-shadow duration-200`}
     >
-      <div className="flex items-stretch gap-1.5">
-        {/* Drag handle — visible on mobile, fade-in on hover for desktop */}
+      <div className="flex items-stretch gap-1">
         <div
           {...attributes}
           {...listeners}
-          className="flex items-center justify-center min-w-[36px] cursor-grab active:cursor-grabbing rounded-xl hover:bg-gray-100 transition-colors duration-150 opacity-30 group-hover:opacity-80 touch:opacity-60"
+          className="flex items-center justify-center w-7 cursor-grab active:cursor-grabbing rounded-xl hover:bg-gray-100 transition-colors duration-150 opacity-35 group-hover:opacity-85"
           aria-label="Drag to reorder"
         >
-          <GripVertical className="h-5 w-5 text-gray-400" />
+          <GripVertical className="h-4 w-4 text-gray-400" />
         </div>
         <div className="flex-1 min-w-0">
-          <Track track={track} step={id} onDelete={onDelete} />
+          <Track
+            track={track}
+            step={step}
+            dayColor={dayColor}
+            isActive={isActive}
+            dayLabels={dayLabels}
+            currentDayIndex={currentDayIndex}
+            onDelete={onDelete}
+            onEdit={onEdit}
+            onMoveToDay={onMoveToDay}
+            onSelect={onSelect}
+            onHover={onHover}
+          />
         </div>
       </div>
     </div>

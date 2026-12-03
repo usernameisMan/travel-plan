@@ -10,7 +10,7 @@ import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
-import { Plus, MapPin, Calendar, Eye, Edit3, Trash2, Share2, Copy, Check, Sparkles } from "lucide-react";
+import { Plus, MapPin, Calendar, Eye, Edit3, Trash2, Share2, Copy, Check, Sparkles, Search, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -36,6 +36,22 @@ interface Packet {
   shareViews?: number;
   days?: number;
   places?: number;
+  previewCoords?: Array<[number, number]>;
+}
+
+function getStaticMapCoverUrl(coords?: Array<[number, number]>): string | null {
+  const token = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
+  if (!token || !Array.isArray(coords) || coords.length === 0) return null;
+  const valid = coords.slice(0, 8);
+  const pins = valid
+    .map(([lng, lat], idx) => `pin-s-${idx + 1}+7C3AED(${lng.toFixed(5)},${lat.toFixed(5)})`)
+    .join(",");
+  const viewport =
+    valid.length === 1
+      ? `${valid[0][0].toFixed(5)},${valid[0][1].toFixed(5)},12,0`
+      : "auto";
+  const padding = valid.length > 1 ? "&padding=36" : "";
+  return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${pins}/${viewport}/600x260@2x?access_token=${token}${padding}`;
 }
 
 const PacketsPage = () => {
@@ -43,6 +59,8 @@ const PacketsPage = () => {
   const { language } = useLanguageStore();
   const t = useTranslation(language);
   const [packets, setPackets] = useState<Packet[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingPacket, setDeletingPacket] = useState<Packet | null>(null);
@@ -115,11 +133,14 @@ const PacketsPage = () => {
 
   const formatDate = (dateString?: string) => {
     if (!dateString) return "";
-    return new Date(dateString).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
+    return new Date(dateString).toLocaleDateString(
+      language === "zh" ? "zh-CN" : "en-US",
+      {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }
+    );
   };
 
   const getDaysCount = (packet: Packet) => {
@@ -338,12 +359,33 @@ const PacketsPage = () => {
               <h1 className="text-3xl font-bold text-gray-900">{t.myTravelPlans}</h1>
               <p className="text-gray-600 mt-2">{t.managePlansSubtitle}</p>
             </div>
-            <Link href="/createTravelPlan">
-              <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-6 py-3 rounded-lg font-semibold transition-all duration-300 flex items-center gap-2 border-0 shadow-lg hover:shadow-xl">
-                <Plus className="h-5 w-5" />
-                {t.createNewPlan}
-              </Button>
-            </Link>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              {packets.length > 0 && (
+                <div className="relative flex-1 sm:w-64">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={language === "zh" ? "搜索行程名称或简介…" : "Search plans…"}
+                    className="pl-9 pr-8 bg-white/90 border-purple-200 rounded-xl"
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+              <Link href="/createTravelPlan">
+                <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-5 py-2.5 rounded-xl font-semibold transition-all duration-300 flex items-center gap-2 border-0 shadow-lg hover:shadow-xl shrink-0">
+                  <Plus className="h-5 w-5" />
+                  {t.createNewPlan}
+                </Button>
+              </Link>
+            </div>
           </div>
         </div>
 
@@ -365,7 +407,9 @@ const PacketsPage = () => {
             </div>
             <div className="text-center">
               <p className="font-semibold text-gray-800">{t.failedToFetch}</p>
-              <p className="text-sm text-red-500 mt-1">{error}</p>
+              {error !== t.failedToFetch && (
+                <p className="text-sm text-red-500 mt-1">{error}</p>
+              )}
             </div>
             <Button
               onClick={fetchPackets}
@@ -389,156 +433,139 @@ const PacketsPage = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-            {packets.map((packet) => (
-              <Card 
-                key={packet.id} 
-                className="group relative overflow-hidden bg-gradient-to-br from-white to-purple-50/30 hover:shadow-2xl transition-all duration-300 hover:scale-[1.02] border-2 border-transparent hover:border-purple-200"
+            {packets
+              .filter((p) => {
+                if (!searchQuery.trim()) return true;
+                const q = searchQuery.trim().toLowerCase();
+                return (
+                  (p.title || "").toLowerCase().includes(q) ||
+                  (p.description || "").toLowerCase().includes(q) ||
+                  (p.destination || "").toLowerCase().includes(q)
+                );
+              })
+              .map((packet) => {
+                const mapCoverUrl = getStaticMapCoverUrl(packet.previewCoords);
+                return (
+              <Card
+                key={packet.id}
+                className="group relative overflow-hidden bg-white hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 border border-purple-100/80 hover:border-purple-300 rounded-2xl flex flex-col"
               >
-                {/* Decorative gradient overlay */}
-                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-purple-500/10 to-pink-500/10 rounded-bl-[100px] opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-                
-                {/* Status badge */}
-                {packet.shareCode && (
-                  <div className="absolute top-3 right-3 z-10">
-                    <div className="relative">
-                      <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-md opacity-50 animate-pulse"></div>
-                      <div className="relative px-3 py-1 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold rounded-full flex items-center gap-1">
+                {/* Mapbox Static Map Cover Thumbnail */}
+                <Link href={`/createTravelPlan?packetId=${packet.id}`} className="block relative h-36 w-full overflow-hidden bg-gradient-to-br from-purple-100 via-pink-50 to-sky-100">
+                  {mapCoverUrl && !failedCovers[packet.id] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={mapCoverUrl}
+                      alt={packet.title || t.untitledPlan}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      loading="lazy"
+                      onError={() =>
+                        setFailedCovers((prev) => ({ ...prev, [packet.id]: true }))
+                      }
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-lg">
+                        <MapPin className="h-6 w-6 text-white" />
+                      </div>
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
+                  {/* Status badge */}
+                  {packet.shareCode && (
+                    <div className="absolute top-2.5 right-2.5 z-10">
+                      <div className="px-2.5 py-1 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1">
                         <Sparkles className="h-3 w-3" />
                         {t.publicBadge}
                       </div>
                     </div>
-                  </div>
-                )}
-                
-                <CardHeader className="pb-3 relative z-10">
-                  <div className="flex items-start gap-3 mb-2">
-                    <div className="flex-shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform duration-300">
-                      <MapPin className="h-6 w-6 text-white" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <CardTitle className="text-lg font-bold text-gray-900 overflow-hidden mb-1">
-                        <div className="line-clamp-2 group-hover:text-purple-600 transition-colors duration-300">
-                          {packet.title || t.untitledPlan}
-                        </div>
-                      </CardTitle>
-                      {packet.destination && (
-                        <div className="flex items-center text-sm font-medium text-purple-600 bg-purple-50 rounded-full px-2 py-1 w-fit">
-                          <span className="truncate">{packet.destination}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </CardHeader>
-                
-                <CardContent className="pt-0 relative z-10 space-y-4">
-                  {packet.description && (
-                    <div className="text-sm text-gray-600 bg-white/50 rounded-lg p-3 border border-purple-100">
-                      <p className="line-clamp-2">{packet.description}</p>
-                    </div>
                   )}
-                  
-                  {/* Stats section with enhanced design */}
-                  <div className="grid grid-cols-2 gap-2">
-                    {(packet.startDate || packet.endDate) && (
-                      <div className="col-span-2 flex items-center gap-2 text-sm bg-gradient-to-r from-blue-50 to-cyan-50 rounded-lg p-2 border border-blue-100">
-                        <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center">
-                          <Calendar className="h-4 w-4 text-white" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-xs text-gray-500 font-medium">{t.travelDates}</div>
-                          <div className="text-xs font-semibold text-gray-700 truncate">
-                            {formatDate(packet.startDate)} - {formatDate(packet.endDate)}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    
-                    <div className="flex items-center gap-2 bg-gradient-to-br from-purple-50 to-pink-50 rounded-lg p-2 border border-purple-100">
-                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center">
-                        <Calendar className="h-4 w-4 text-white" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs text-gray-500 font-medium">{t.days}</div>
-                        <div className="text-sm font-bold text-purple-600">{getDaysCount(packet)}</div>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-2 bg-gradient-to-br from-orange-50 to-yellow-50 rounded-lg p-2 border border-orange-100">
-                      <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-yellow-500 flex items-center justify-center">
-                        <MapPin className="h-4 w-4 text-white" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs text-gray-500 font-medium">{t.places}</div>
-                        <div className="text-sm font-bold text-orange-600">{getMarkersCount(packet)}</div>
-                      </div>
+                  {/* Compact stats overlay on cover */}
+                  <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-xs font-semibold">
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-sm">
+                        {getDaysCount(packet)} {t.days}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-sm">
+                        {getMarkersCount(packet)} {t.places}
+                      </span>
                     </div>
                   </div>
-                  
+                </Link>
+
+                <CardHeader className="pb-2 pt-3.5 relative z-10">
+                  <CardTitle className="text-base font-bold text-gray-900 overflow-hidden">
+                    <Link
+                      href={`/createTravelPlan?packetId=${packet.id}`}
+                      className="line-clamp-1 group-hover:text-purple-600 transition-colors duration-200"
+                    >
+                      {packet.title || t.untitledPlan}
+                    </Link>
+                  </CardTitle>
+                  {packet.description && (
+                    <p className="text-xs text-gray-500 line-clamp-2 mt-1 leading-relaxed">
+                      {packet.description}
+                    </p>
+                  )}
+                </CardHeader>
+
+                <CardContent className="pt-1 pb-3.5 relative z-10 flex-1 flex flex-col justify-end space-y-3">
                   {packet.createdAt && (
-                    <div className="text-xs text-gray-400 flex items-center gap-1 pt-1">
-                      <div className="w-1 h-1 bg-gray-400 rounded-full"></div>
+                    <div className="text-[11px] text-gray-400 flex items-center gap-1">
+                      <Calendar className="w-3 h-3" />
                       {t.createdOn} {formatDate(packet.createdAt)}
                     </div>
                   )}
 
-                  {/* Action buttons with enhanced design */}
-                  <div className="flex flex-col gap-2 pt-2 border-t border-purple-100">
-                    <div className="grid grid-cols-2 gap-2">
-                      <Link href={`/createTravelPlan?packetId=${packet.id}`} className="col-span-1">
-                        <Button
-                          variant="outline"
-                          className="w-full min-h-[44px] rounded-xl hover:bg-purple-500 hover:text-white transition-all duration-200 active:scale-95 border-purple-200"
-                        >
-                          <Edit3 className="h-4 w-4 mr-1" />
-                          {t.edit}
-                        </Button>
-                      </Link>
-                      <Link href={`/packets/${packet.id}/view`} className="col-span-1">
-                        <Button
-                          variant="outline"
-                          className="w-full min-h-[44px] rounded-xl hover:bg-blue-500 hover:text-white transition-all duration-200 active:scale-95 border-blue-200"
-                        >
-                          <Eye className="h-4 w-4 mr-1" />
-                          {t.view}
-                        </Button>
-                      </Link>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
+                  {/* Streamlined Action Bar: Primary Edit + Compact Icon Actions */}
+                  <div className="flex items-center gap-1.5 pt-2.5 border-t border-gray-100">
+                    <Link href={`/createTravelPlan?packetId=${packet.id}`} className="flex-1">
+                      <Button
+                        size="sm"
+                        className="w-full h-9 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 shadow-sm font-medium text-xs transition-all active:scale-95"
+                      >
+                        <Edit3 className="h-3.5 w-3.5 mr-1.5" />
+                        {t.edit}
+                      </Button>
+                    </Link>
+                    <Link href={`/packets/${packet.id}/view`}>
                       <Button
                         variant="outline"
-                        onClick={() => handleShare(packet)}
-                        className={cn(
-                          "w-full min-h-[44px] rounded-xl transition-all duration-200 active:scale-95",
-                          packet.shareCode
-                            ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0 hover:from-purple-600 hover:to-pink-600 shadow-lg"
-                            : "hover:bg-purple-500 hover:text-white border-purple-200"
-                        )}
+                        size="icon"
+                        className="w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-colors"
+                        title={t.view}
                       >
-                        {packet.shareCode ? (
-                          <>
-                            <Sparkles className="h-4 w-4 mr-1 animate-pulse" />
-                            {t.shared}
-                          </>
-                        ) : (
-                          <>
-                            <Share2 className="h-4 w-4 mr-1" />
-                            {t.shareAction}
-                          </>
-                        )}
+                        <Eye className="h-4 w-4" />
                       </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => setDeletingPacket(packet)}
-                        className="w-full min-h-[44px] rounded-xl hover:bg-red-500 hover:text-white transition-all duration-200 active:scale-95 border-red-200"
-                      >
-                        <Trash2 className="h-4 w-4 mr-1" />
-                        {t.delete}
-                      </Button>
-                    </div>
+                    </Link>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => handleShare(packet)}
+                      className={cn(
+                        "w-9 h-9 rounded-xl transition-colors",
+                        packet.shareCode
+                          ? "border-purple-300 bg-purple-50 text-purple-600 hover:bg-purple-100"
+                          : "border-gray-200 text-gray-600 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200"
+                      )}
+                      title={packet.shareCode ? t.shared : t.shareAction}
+                    >
+                      <Share2 className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setDeletingPacket(packet)}
+                      className="w-9 h-9 rounded-xl border-gray-200 text-gray-400 hover:bg-red-50 hover:text-red-500 hover:border-red-200 transition-colors"
+                      title={t.delete}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
-            ))}
+                );
+              })}
           </div>
         )}
       </div>

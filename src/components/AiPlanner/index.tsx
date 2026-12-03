@@ -11,7 +11,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Sparkles, Send, X, ChevronDown, ChevronUp, MapPin, Bot, User, ImageIcon, Trash2 } from "lucide-react";
+import { Sparkles, Send, X, ChevronDown, ChevronUp, MapPin, Bot, User, ImageIcon, Trash2, Square } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { API_BASE_URL, HttpError } from "@/lib/http";
@@ -48,8 +48,12 @@ interface RouteSuggestion {
 }
 
 interface Props {
-  onApplyRoute: (tracks: DayTrack[]) => void;
+  onApplyRoute: (tracks: DayTrack[], mode?: "replace" | "append") => void;
   currentTracksCount: number;
+  /** 当前画布上的行程，供 AI 进行上下文局部微调 */
+  currentItinerary?: DayTrack[];
+  /** 是否默认展开（如从首页「体验 AI 规划」跳转而来） */
+  defaultOpen?: boolean;
   /** 当前规划 ID（编辑已有计划时存在）；用于按规划隔离聊天记录 */
   packetId?: string | null;
 }
@@ -199,13 +203,19 @@ const RouteSuggestionCard: React.FC<{
   );
 };
 
-const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId }) => {
+const AiPlanner: React.FC<Props> = ({
+  onApplyRoute,
+  currentTracksCount,
+  currentItinerary,
+  defaultOpen = false,
+  packetId,
+}) => {
   const { language } = useLanguageStore();
   const t = useTranslation(language);
 
   const storageKey = chatStorageKey(packetId);
 
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
     buildInitialMessages(storageKey, t.aiPlannerWelcome)
   );
@@ -220,6 +230,17 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (defaultOpen) setIsOpen(true);
+  }, [defaultOpen]);
+
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -227,11 +248,13 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
     }
   }, [messages, isOpen]);
 
-  // 切换到另一个规划（packetId 变化）时，加载该规划的历史对话
+  // 切换到另一个规划（packetId 变化）时，中断旧流并加载该规划的历史对话
   useEffect(() => {
+    streamAbortRef.current?.abort();
+    setIsLoading(false);
+    setProgressLog([]);
     setMessages(buildInitialMessages(storageKey, t.aiPlannerWelcome));
     setDismissedRoutes(new Set());
-    // 仅在 storageKey 变化时重载；t/welcome 文案变化不应清空对话
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
 
@@ -277,8 +300,8 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
     img.src = objectUrl;
   };
 
-  const sendMessage = async () => {
-    const content = input.trim();
+  const sendMessage = async (overrideContent?: string) => {
+    const content = (overrideContent ?? input).trim();
     if (!content && !pendingImage) return;
     if (isLoading) return;
 
@@ -290,10 +313,14 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
     };
     const nextMessages = [...messages, userMessage];
     setMessages([...nextMessages, { role: "assistant", content: "", isStreaming: true }]);
-    setInput("");
+    if (!overrideContent) setInput("");
     setPendingImage(null);
     setIsLoading(true);
     setProgressLog([]);
+
+    streamAbortRef.current?.abort();
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
 
     const payload = {
       messages: nextMessages
@@ -301,9 +328,7 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
         .map((m) => {
           if (m.role === "user" && m.imageBase64) {
             const parts: object[] = [];
-            if (m.content && m.content !== "请根据图片内容规划旅行路线") {
-              parts.push({ type: "text", text: m.content });
-            } else if (m.content) {
+            if (m.content) {
               parts.push({ type: "text", text: m.content });
             }
             parts.push({ type: "image_url", image_url: { url: m.imageBase64 } });
@@ -311,6 +336,19 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
           }
           return { role: m.role, content: m.content };
         }),
+      ...(currentItinerary && currentTracksCount > 0
+        ? {
+            currentItinerary: currentItinerary.map((d) => ({
+              dayText: d.dayText,
+              description: d.description,
+              markers: (d.markers || []).map((m) => ({
+                title: m.title,
+                type: m.type,
+                description: m.description,
+              })),
+            })),
+          }
+        : {}),
     };
 
     try {
@@ -322,7 +360,13 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
+
+      if (response.status === 401) {
+        window.dispatchEvent(new Event("auth-unauthorized"));
+        throw new HttpError(401, "Unauthorized");
+      }
 
       if (!response.ok) {
         throw new HttpError(response.status, `HTTP error! status: ${response.status}`);
@@ -336,10 +380,9 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
 
       outer: while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done || controller.signal.aborted) break;
 
         buffer += decoder.decode(value, { stream: true });
-        // SSE blocks are separated by \n\n
         const blocks = buffer.split("\n\n");
         buffer = blocks.pop() ?? "";
 
@@ -366,7 +409,6 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
               };
               return updated;
             });
-            // Auto-scroll as text streams in
             messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
           } else if (event.type === "stage" || event.type === "progress") {
             setProgressLog((prev) => [...prev, event.message].slice(-8));
@@ -381,7 +423,8 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
         }
       }
 
-      // Finalise the streaming message
+      if (controller.signal.aborted) return;
+
       setMessages((prev) => {
         const updated = [...prev];
         updated[updated.length - 1] = {
@@ -393,10 +436,13 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
         return updated;
       });
     } catch (err: any) {
+      if (err?.name === "AbortError" || controller.signal.aborted) return;
       const errStatus = (err as any)?.status;
       const errMessage =
-        errStatus && errStatus >= 500
+        errStatus === 503
           ? t.aiPlannerConfigMissing
+          : errStatus === 401
+          ? t.authenticationFailed
           : t.aiPlannerError;
       setMessages((prev) => {
         const updated = [...prev];
@@ -409,9 +455,31 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
         return updated;
       });
     } finally {
-      setIsLoading(false);
-      setProgressLog([]);
+      if (!controller.signal.aborted) {
+        setIsLoading(false);
+        setProgressLog([]);
+      }
     }
+  };
+
+  const handleStopStream = () => {
+    streamAbortRef.current?.abort();
+    setIsLoading(false);
+    setProgressLog([]);
+    setMessages((prev) => {
+      const updated = [...prev];
+      const last = updated[updated.length - 1];
+      if (last?.isStreaming) {
+        updated[updated.length - 1] = {
+          ...last,
+          content:
+            last.content ||
+            (language === "zh" ? "已停止生成。" : "Generation stopped."),
+          isStreaming: false,
+        };
+      }
+      return updated;
+    });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -426,10 +494,10 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
     setShowConfirm(true);
   };
 
-  const handleConfirmApply = () => {
+  const handleConfirmApply = (mode: "replace" | "append" = "replace") => {
     if (!pendingRoute) return;
     const tracks = routeToTracks(pendingRoute);
-    onApplyRoute(tracks);
+    onApplyRoute(tracks, mode);
     setShowConfirm(false);
     setPendingRoute(null);
     setIsOpen(false);
@@ -648,6 +716,44 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
                 </div>
               ))}
 
+              {/* Quick-start prompt chips when chat is fresh */}
+              {messages.length === 1 && !isLoading && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {(currentTracksCount > 0
+                    ? language === "zh"
+                      ? [
+                          "优化当前行程顺序，少走回头路",
+                          "给第1天补充一家附近口碑川菜/特色餐厅",
+                          "帮我把行程扩充为3天深度游",
+                        ]
+                      : [
+                          "Optimize my current itinerary order",
+                          "Suggest a great local dinner spot for Day 1",
+                          "Extend this trip by 1 more day",
+                        ]
+                    : language === "zh"
+                    ? [
+                        "规划成都2日美食与文化游（驾车）",
+                        "规划北京3日历史经典游（公共交通）",
+                        "规划杭州周末西湖漫步（步行）",
+                      ]
+                    : [
+                        "2-day Chengdu food & culture trip (driving)",
+                        "3-day Beijing classic history trip (transit)",
+                        "Weekend Hangzhou West Lake walk (walking)",
+                      ]
+                  ).map((promptText, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => sendMessage(promptText)}
+                      className="text-left text-xs px-3 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200/80 transition-colors"
+                    >
+                      ✨ {promptText}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div ref={messagesEndRef} />
             </div>
 
@@ -706,13 +812,23 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
                   className="flex-1 resize-none text-sm rounded-xl border-gray-200 focus:border-purple-300 focus:ring-purple-200 min-h-[52px] max-h-[120px] transition-all duration-200"
                   disabled={isLoading}
                 />
-                <Button
-                  onClick={sendMessage}
-                  disabled={(!input.trim() && !pendingImage) || isLoading}
-                  className="h-10 w-10 rounded-xl p-0 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
+                {isLoading ? (
+                  <Button
+                    onClick={handleStopStream}
+                    className="h-10 w-10 rounded-xl p-0 bg-red-500 hover:bg-red-600 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
+                    title={language === "zh" ? "停止生成" : "Stop generating"}
+                  >
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() => sendMessage()}
+                    disabled={!input.trim() && !pendingImage}
+                    className="h-10 w-10 rounded-xl p-0 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
+                  >
+                    <Send className="h-4 w-4" />
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -753,11 +869,24 @@ const AiPlanner: React.FC<Props> = ({ onApplyRoute, currentTracksCount, packetId
             >
               {t.cancel}
             </Button>
+            {currentTracksCount > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => handleConfirmApply("append")}
+                className="flex-1 border-purple-300 text-purple-700 hover:bg-purple-50"
+              >
+                {language === "zh" ? "追加到末尾" : "Append Days"}
+              </Button>
+            )}
             <Button
-              onClick={handleConfirmApply}
-              className="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 border-0"
+              onClick={() => handleConfirmApply("replace")}
+              className="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0"
             >
-              {t.aiPlannerConfirmBtn}
+              {currentTracksCount > 0
+                ? language === "zh"
+                  ? "覆盖当前行程"
+                  : "Replace Current"
+                : t.aiPlannerConfirmBtn}
             </Button>
           </DialogFooter>
         </DialogContent>

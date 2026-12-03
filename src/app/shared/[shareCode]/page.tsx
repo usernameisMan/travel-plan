@@ -24,6 +24,8 @@ import { http } from "@/lib/http";
 import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
+import { toast } from "@/components/ui/toaster";
+import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
 import { useTranslation } from "@/lib/i18n";
 import MapboxMap from "@/components/mapbox";
 import {
@@ -40,6 +42,7 @@ import {
   Share2,
   BookmarkPlus,
   CheckCircle,
+  Download,
 } from "lucide-react";
 import Link from "next/link";
 import mapboxgl from "mapbox-gl";
@@ -157,41 +160,31 @@ const SharedPacketPage = () => {
         useAuthStore.getState().setToken(token);
       }
 
-      const importData = {
-        name: `${packet.name} (Copy)`,
-        description: packet.description,
-        itinerary: tracks.map((track, index) => ({
-          dayText: track.dayText,
-          day: index + 1,
-          description: track.description,
-          tracks: track.markers.map((marker, markerIndex) => ({
-            title: marker.title,
-            description: marker.description,
-            type: marker.type,
-            location: {
-              lng: marker.location.lng,
-              lat: marker.location.lat,
-            },
-            sortOrder: markerIndex,
-          })),
-        })),
-      };
-
-      const response = await http.post('/api/packets/with-itinerary', importData) as any;
+      const response = (await http.post(`/api/packets/clone/${shareCode}`, {})) as any;
 
       if (response && response.data) {
         setImportSuccess(true);
+        toast.success(
+          language === "zh"
+            ? "已成功复制到「我的旅行计划」！"
+            : "Cloned to My Travel Plans!"
+        );
         setTimeout(() => {
           setShowImportDialog(false);
-          router.push(`/packets/${response.data.id}/view`);
-        }, 1500);
+          router.push(`/createTravelPlan?packetId=${response.data.id}`);
+        }, 1200);
       }
     } catch (error) {
       console.error('Error importing travel plan:', error);
+      toast.error(
+        language === "zh"
+          ? "复制行程失败，请稍后重试"
+          : "Failed to clone travel plan"
+      );
     } finally {
       setImportLoading(false);
     }
-  }, [packet, isAuthenticated, tracks, getAccessTokenSilently, router]);
+  }, [packet, isAuthenticated, shareCode, language, getAccessTokenSilently, router]);
 
   // Add markers to map
   const addMarkerToMap = useCallback((type: string, lng: number, lat: number, title: string) => {
@@ -205,9 +198,12 @@ const SharedPacketPage = () => {
     markerElement.style.backgroundRepeat = "no-repeat";
     markerElement.style.cursor = "pointer";
 
-    const popup = new mapboxgl.Popup({ offset: 25 }).setHTML(
-      `<div class="p-2"><strong>${title}</strong></div>`
-    );
+    const popupNode = document.createElement("div");
+    popupNode.className = "p-2";
+    const strongEl = document.createElement("strong");
+    strongEl.textContent = title || "";
+    popupNode.appendChild(strongEl);
+    const popup = new mapboxgl.Popup({ offset: 25 }).setDOMContent(popupNode);
 
     const marker = new mapboxgl.Marker(markerElement)
       .setLngLat([lng, lat])
@@ -368,8 +364,9 @@ const SharedPacketPage = () => {
           bounds.extend([marker.location.lng, marker.location.lat]);
         }
       });
+      const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768;
       mapInstance.fitBounds(bounds, {
-        padding: { top: 50, bottom: 50, left: 50, right: 350 },
+        padding: { top: 50, bottom: 50, left: 50, right: isDesktop ? 350 : 50 },
         maxZoom: 15,
       });
     }
@@ -450,7 +447,7 @@ const SharedPacketPage = () => {
             <div className="flex items-center gap-3 text-xs text-gray-500 mt-0.5 flex-wrap">
               <div className="flex items-center gap-1">
                 <User className="h-3 w-3" />
-                <span>{packet.author.name}</span>
+                <span>{packet.author?.name || "Travel Planner"}</span>
               </div>
               <div className="flex items-center gap-1">
                 <Calendar className="h-3 w-3" />
@@ -462,6 +459,21 @@ const SharedPacketPage = () => {
               </div>
             </div>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              downloadItineraryMarkdown(packet.name, packet.description, tracks, language);
+              toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Itinerary exported (.md)");
+            }}
+            className="flex-shrink-0 h-9 px-2.5 flex items-center gap-1.5 text-gray-600 hover:text-purple-700 hover:border-purple-300"
+            title={language === "zh" ? "导出行程单 (.md)" : "Export itinerary (.md)"}
+          >
+            <Download className="h-4 w-4" />
+            <span className="hidden md:inline text-xs">
+              {language === "zh" ? "导出" : "Export"}
+            </span>
+          </Button>
           <Button
             variant="default"
             size="sm"

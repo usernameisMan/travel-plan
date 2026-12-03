@@ -51,11 +51,13 @@ const ToolsMenu: React.FC<Props> = ({ className, onClickMenu = (fileName: string
         "p-3",
         isMobile ? "grid grid-cols-4 gap-2" : "grid grid-cols-3 gap-2"
       )}>
-        {Array.isArray(markers) && markers.map((marker) => (
+        {Array.isArray(markers) && markers.map((marker) => {
+          const displayName = language === 'zh' ? marker.zhName : marker.name;
+          return (
           <button
-            key={marker.name}
+            key={marker.fileName}
             onClick={() => onClickMenu(marker.fileName)}
-            title={marker.name}
+            title={displayName}
             className={cn(
               "flex flex-col items-center gap-1.5 p-2 rounded-xl min-h-[60px]",
               "bg-gradient-to-br from-purple-50 to-pink-50",
@@ -67,7 +69,7 @@ const ToolsMenu: React.FC<Props> = ({ className, onClickMenu = (fileName: string
             <div className="w-10 h-10 rounded-lg bg-white border-2 border-purple-200 flex items-center justify-center shadow-sm">
               <Image
                 src={`/markers/resized/${marker.fileName}.png`}
-                alt={marker.name}
+                alt={displayName}
                 width={28}
                 height={28}
                 className="object-contain"
@@ -75,11 +77,12 @@ const ToolsMenu: React.FC<Props> = ({ className, onClickMenu = (fileName: string
             </div>
             {!isMobile && (
               <span className="text-xs font-medium text-gray-700 text-center line-clamp-1 w-full">
-                {marker.name}
+                {displayName}
               </span>
             )}
           </button>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

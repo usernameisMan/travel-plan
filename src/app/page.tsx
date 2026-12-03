@@ -117,9 +117,11 @@ function AiChatDemo({ t }: { t: any }) {
                     <span className="text-purple-800 font-medium">{day}</span>
                   </div>
                 ))}
-                <button className="mt-1 w-full py-1.5 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white text-xs font-medium rounded-lg transition-all duration-200 active:scale-95">
-                  {t.aiChatApplyBtn}
-                </button>
+                <Link href="/createTravelPlan?ai=true" className="block">
+                  <button className="mt-1 w-full py-1.5 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white text-xs font-medium rounded-lg transition-all duration-200 active:scale-95">
+                    {t.aiChatApplyBtn}
+                  </button>
+                </Link>
               </div>
             </div>
           </div>
@@ -135,7 +137,7 @@ export default function Home() {
   const t = useTranslation(language);
 
   return (
-    <main
+    <div
       className={cn(
         "min-h-screen w-full overflow-x-hidden font-poppins",
         poppins.variable
@@ -189,7 +191,7 @@ export default function Home() {
 
               {/* CTAs */}
               <div className="flex flex-col sm:flex-row gap-3">
-                <Link href="/createTravelPlan" className="w-full sm:w-auto">
+                <Link href="/createTravelPlan?ai=true" className="w-full sm:w-auto">
                   <Button
                     size="lg"
                     className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-8 py-6 text-base sm:text-lg font-semibold rounded-2xl border-0 hover:scale-105 hover:shadow-xl transition-all duration-300"
@@ -496,6 +498,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

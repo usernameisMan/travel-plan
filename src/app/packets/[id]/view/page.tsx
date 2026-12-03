@@ -9,10 +9,12 @@ import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useMapStore } from "@/app/store/mapStore";
 import MapboxMap from "@/components/mapbox";
-import { ArrowLeft, Map, Eye, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, MapPin, Navigation, ExternalLink, Share2, Copy, Check } from "lucide-react";
+import { ArrowLeft, Map, Eye, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, MapPin, Navigation, ExternalLink, Share2, Copy, Check, Download } from "lucide-react";
 import Link from "next/link";
 import mapboxgl from "mapbox-gl";
 import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
+import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
+import { toast } from "@/components/ui/toaster";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import {
@@ -113,7 +115,7 @@ const PacketViewPage = () => {
       }
     } catch (error) {
       console.error("Error fetching packet:", error);
-      setError("Failed to load travel plan");
+      setError(t.failedToFetch);
     } finally {
       setLoading(false);
     }
@@ -468,22 +470,21 @@ const PacketViewPage = () => {
     });
 
     if (hasMarkers && !bounds.isEmpty()) {
+      const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768;
       mapInstance.fitBounds(bounds, {
-        padding: { top: 50, bottom: 50, left: 50, right: 350 }, // Extra padding on right for panel
+        padding: { top: 50, bottom: 50, left: 50, right: isDesktop ? 350 : 50 },
         maxZoom: 15,
         duration: 1500,
       });
     }
   }, [mapInstance, tracks]);
 
-  // Handle day selection change
+  // Handle day selection change (displayDay is triggered by the selectedDay useEffect below)
   const handleDayChange = (dayIndex: string) => {
     const index = parseInt(dayIndex);
     setSelectedDay(index);
-    setIsExpanded(false); // Collapse when switching days
-    displayDay(index, true); // Focus when user manually changes day
-    
-    // Scroll to selected day
+    setIsExpanded(false);
+
     if (scrollContainerRef.current) {
       const button = scrollContainerRef.current.children[index] as HTMLElement;
       if (button) {
@@ -605,6 +606,21 @@ const PacketViewPage = () => {
               </p>
             )}
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              downloadItineraryMarkdown(packet.name, packet.description, tracks, language);
+              toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Itinerary exported (.md)");
+            }}
+            className="h-9 px-2.5 flex items-center gap-1.5 text-gray-600 hover:text-purple-700 hover:border-purple-300"
+            title={language === "zh" ? "导出行程单 (.md)" : "Export itinerary (.md)"}
+          >
+            <Download className="h-4 w-4" />
+            <span className="hidden md:inline text-xs">
+              {language === "zh" ? "导出" : "Export"}
+            </span>
+          </Button>
           <Button
             variant={packet.shareCode ? "outline" : "default"}
             size="sm"
@@ -881,7 +897,7 @@ const PacketViewPage = () => {
                               
                               <div className="flex-1 min-w-0 pt-1">
                                 <h4 className="font-bold text-gray-900 mb-1.5 text-lg group-hover:text-purple-700 transition-colors">
-                                  {marker.title || `Stop ${index + 1}`}
+                                  {marker.title || `${t.markerStop} ${index + 1}`}
                                 </h4>
                                 {marker.description && (
                                   <p className="text-sm text-gray-600 mb-4 line-clamp-2 leading-relaxed">
