@@ -7,7 +7,7 @@ import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LogOut, Map, Plus } from "lucide-react";
+import { ChevronDown, LogOut, Map, Plus, Sparkles } from "lucide-react";
 
 export default function AuthButton() {
   const setToken = useAuthStore((state) => state.setToken);
@@ -102,6 +102,14 @@ export default function AuthButton() {
             >
               <Map className="w-4 h-4 text-purple-500" />
               {t.myTravelPlans}
+            </Link>
+            <Link
+              href="/creator"
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
+            >
+              <Sparkles className="w-4 h-4 text-amber-500" />
+              {language === "zh" ? "创作者中心" : "Creator Studio"}
             </Link>
             <Link
               href="/createTravelPlan"
