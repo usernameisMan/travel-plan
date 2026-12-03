@@ -19,7 +19,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import AiPlanner from "@/components/AiPlanner";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
-import { InAppNavigator, NavDestination } from "@/components/InAppNavigator";
+import { InAppNavigator, NavDestination, requestCompassPermission } from "@/components/InAppNavigator";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
@@ -1157,6 +1157,7 @@ const TravelPlanWithSearchParams = () => {
                     setSelectedSpot(null);
                   }}
                   onNavigate={(spot) => {
+                    requestCompassPermission();
                     setSelectedSpot(null);
                     setMobileSheetSnap("peek");
                     setActiveNavDest({ title: spot.title, lng: spot.lng, lat: spot.lat });
@@ -1246,6 +1247,7 @@ const TravelPlanWithSearchParams = () => {
                 : undefined
             }
             onNavigate={(spot) => {
+              requestCompassPermission();
               setSelectedSpot(null);
               setMobileSheetSnap("peek");
               setActiveNavDest({ title: spot.title, lng: spot.lng, lat: spot.lat });
