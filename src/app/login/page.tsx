@@ -12,25 +12,57 @@ export default function LoginPage() {
   const t = useTranslation(language);
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (!isLoading && !isAuthenticated && !error) {
       loginWithRedirect();
     }
-  }, [isLoading, isAuthenticated, loginWithRedirect]);
+  }, [isLoading, isAuthenticated, error, loginWithRedirect]);
 
   useEffect(() => {
-    const getToken = async () => {
+    let cancelled = false;
+    const finishLogin = async () => {
       if (isAuthenticated) {
         try {
           const token = await getAccessTokenSilently();
-          setToken(token);
-        } catch (error) {
-          console.error('Failed to get access token:', error);
+          if (!cancelled) {
+            setToken(token);
+          }
+        } catch (err) {
+          console.error('Failed to get access token:', err);
+        } finally {
+          if (!cancelled && typeof window !== "undefined") {
+            window.location.href = "/";
+          }
         }
       }
     };
 
-    getToken();
+    finishLogin();
+    return () => {
+      cancelled = true;
+    };
   }, [isAuthenticated, getAccessTokenSilently, setToken]);
+
+  if (error) {
+    return (
+      <div className="flex justify-center items-center h-screen px-4">
+        <div className="text-center max-w-md bg-white/90 backdrop-blur-md p-8 rounded-2xl shadow-xl border border-red-100">
+          <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-red-50 flex items-center justify-center text-red-500 text-2xl">
+            !
+          </div>
+          <h2 className="text-lg font-semibold text-gray-800 mb-2">
+            {language === "zh" ? "登录遇到问题" : "Authentication Error"}
+          </h2>
+          <p className="text-sm text-gray-600 mb-6">{error.message}</p>
+          <button
+            onClick={() => loginWithRedirect()}
+            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold shadow hover:opacity-90 transition"
+          >
+            {language === "zh" ? "重新登录" : "Try Again"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -49,9 +81,6 @@ export default function LoginPage() {
   }
 
   if (isAuthenticated) {
-    if (typeof window !== "undefined") {
-      window.location.href = "/";
-    }
     return (
       <div className="flex justify-center items-center h-screen">
         <div className="text-center">

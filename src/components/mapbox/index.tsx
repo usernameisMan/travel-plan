@@ -9,8 +9,13 @@ import { useMapStore } from "@/app/store/mapStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
-// import { MapboxSearchBox } from '@mapbox/search-js-web';
+import { Plus, Layers, Search, X } from "lucide-react";
+
+const MAP_STYLES = [
+  { id: "streets", labelEn: "Streets", labelZh: "标准", url: "mapbox://styles/mapbox/streets-v12" },
+  { id: "outdoors", labelEn: "Outdoors", labelZh: "地形", url: "mapbox://styles/mapbox/outdoors-v12" },
+  { id: "satellite", labelEn: "Satellite", labelZh: "卫星", url: "mapbox://styles/mapbox/satellite-streets-v12" },
+];
 
 interface Props {
   className?: string;
@@ -19,9 +24,11 @@ interface Props {
   openCreateMarkerDialog: any;
   createMarkerDialogIsOpen: boolean;
   readOnly?: boolean; // 只读模式，禁用添加 markers 功能
+  autoGeolocate?: boolean; // 是否在加载后自动定位到当前位置（已有行程时应为 false）
+  onSelectSearchPlace?: (place: { title: string; lng: number; lat: number; address?: string }) => void;
 }
 
-const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, ...props }) => {
+const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, autoGeolocate = true, ...props }) => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
   const currentSelectMarkerType = useRef("");
@@ -42,8 +49,16 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, ..
   const [isLongPressing, setIsLongPressing] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [markerTypeSelected, setMarkerTypeSelected] = useState(false);
+  const [mapStyleId, setMapStyleId] = useState("streets");
+  const [showStyleMenu, setShowStyleMenu] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<Array<{ id: string; text: string; place_name: string; center: [number, number] }>>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isMobileRef = useRef(false);
   const propsRef = useRef(props);
+  const autoGeolocateRef = useRef(autoGeolocate);
+  autoGeolocateRef.current = autoGeolocate;
   const touchHandlersRef = useRef<{
     handleTouchStart: ((e: TouchEvent) => void) | null;
     handleTouchEnd: (() => void) | null;
@@ -93,25 +108,19 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, ..
 
     map.current.on("load", () => {
       if (map.current) {
-        // const searchBox = new MapboxSearchBox();
-        // searchBox.accessToken = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN || '';
-        // searchBox.options = {
-        //     types: 'address,poi',
-        //     proximity: [-73.99209, 40.68933]
-        // };
-        // searchBox.marker = true;
-        // searchBox.mapboxgl = mapboxgl;
-        // map.current.addControl(searchBox as unknown as mapboxgl.IControl, "top-left");
-
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            const { longitude, latitude } = position.coords;
-            map.current?.setCenter([longitude, latitude]);
-          },
-          (error) => {
-            console.error("Error getting location:", error);
-          }
-        );
+        if (!readOnly && autoGeolocateRef.current && typeof navigator !== "undefined" && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (position) => {
+              const { longitude, latitude } = position.coords;
+              if (map.current && autoGeolocateRef.current) {
+                map.current.setCenter([longitude, latitude]);
+              }
+            },
+            (error) => {
+              console.warn("Geolocation unavailable:", error.message);
+            }
+          );
+        }
         addMapboxMap(map.current);
       }
     });
@@ -228,6 +237,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, ..
       
       if (map.current) {
         map.current.remove();
+        map.current = null;
       }
       addMapboxMap(null);
     };
@@ -246,32 +256,33 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, ..
   }, [readOnly, mapInstance]);
 
   useEffect(() => {
-    if (mapInstance) {
-      props.onLoadMap();
-      // Only enable click-to-add-marker in non-read-only mode
-      if (!readOnly) {
-        mapInstance.on("click", (e) => {
-          // Mapbox fires 'click' for both mouse clicks and touch taps.
-          // Detect touch-originated events by checking originalEvent type —
-          // more reliable than screen-size/user-agent device detection.
-          const orig = e.originalEvent as PointerEvent & TouchEvent;
-          const isTouch =
-            orig.pointerType === "touch" ||
-            orig.type === "touchend" ||
-            (typeof TouchEvent !== "undefined" && orig instanceof TouchEvent);
-          if (isTouch) return;
+    if (!mapInstance) return;
+    propsRef.current.onLoadMap();
 
-          if (currentSelectMarkerType.current) {
-            propsRef.current.onAddOneMarker(
-              currentSelectMarkerType.current,
-              e.lngLat.lng.toString(),
-              e.lngLat.lat.toString()
-            );
-            propsRef.current.openCreateMarkerDialog();
-          }
-        });
+    if (readOnly) return;
+
+    const handleMapClick = (e: mapboxgl.MapMouseEvent) => {
+      const orig = e.originalEvent as PointerEvent & TouchEvent;
+      const isTouch =
+        orig.pointerType === "touch" ||
+        orig.type === "touchend" ||
+        (typeof TouchEvent !== "undefined" && orig instanceof TouchEvent);
+      if (isTouch) return;
+
+      if (currentSelectMarkerType.current) {
+        propsRef.current.onAddOneMarker(
+          currentSelectMarkerType.current,
+          e.lngLat.lng.toString(),
+          e.lngLat.lat.toString()
+        );
+        propsRef.current.openCreateMarkerDialog();
       }
-    }
+    };
+
+    mapInstance.on("click", handleMapClick);
+    return () => {
+      mapInstance.off("click", handleMapClick);
+    };
   }, [mapInstance, readOnly]);
 
   useEffect(() => {
@@ -306,86 +317,213 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, ..
     setContextMenu({ x: 0, y: 0, lngLat: null });
   };
 
+  const handleStyleChange = (styleId: string) => {
+    const selected = MAP_STYLES.find((s) => s.id === styleId);
+    if (!selected || !mapInstance) return;
+    setMapStyleId(styleId);
+    setShowStyleMenu(false);
+    mapInstance.setStyle(selected.url);
+    mapInstance.once("style.load", () => {
+      propsRef.current.onLoadMap();
+    });
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    if (!value.trim()) {
+      setSearchResults([]);
+      return;
+    }
+    searchTimeoutRef.current = setTimeout(async () => {
+      const token = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
+      if (!token) return;
+      setIsSearching(true);
+      try {
+        const center = mapInstance?.getCenter();
+        const proximity = center ? `&proximity=${center.lng},${center.lat}` : "";
+        const lang = language === "zh" ? "zh-Hans" : "en";
+        const res = await fetch(
+          `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(
+            value.trim()
+          )}.json?access_token=${token}&limit=5&language=${lang}${proximity}`
+        );
+        const data = await res.json();
+        setSearchResults(
+          (data.features || []).map((f: any) => ({
+            id: f.id,
+            text: f.text,
+            place_name: f.place_name,
+            center: f.center,
+          }))
+        );
+      } catch (err) {
+        console.error("Place search error:", err);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 350);
+  };
+
+  const handlePickSearchResult = (item: { text: string; place_name: string; center: [number, number] }) => {
+    const [lng, lat] = item.center;
+    mapInstance?.flyTo({ center: [lng, lat], zoom: 14, duration: 900 });
+    setSearchQuery("");
+    setSearchResults([]);
+    if (!readOnly) {
+      if (propsRef.current.onSelectSearchPlace) {
+        propsRef.current.onSelectSearchPlace({
+          title: item.text,
+          lng,
+          lat,
+          address: item.place_name,
+        });
+      } else {
+        propsRef.current.onAddOneMarker("studio", lng.toString(), lat.toString());
+        propsRef.current.openCreateMarkerDialog();
+      }
+    }
+  };
+
+  // Clamp context menu within viewport so it never clips off-screen
+  const clampedMenuX =
+    typeof window !== "undefined" ? Math.min(contextMenu.x + 5, window.innerWidth - 170) : contextMenu.x + 5;
+  const clampedMenuY =
+    typeof window !== "undefined" ? Math.min(contextMenu.y + 5, window.innerHeight - 320) : contextMenu.y + 5;
+
   return (
     <div className={cn("relative", className)}>
       <div ref={mapContainer} style={{ width: "100%", height: "100%" }} />
-      
-      {/* Floating Add Marker Button - Only show in non-read-only mode */}
+
+      {/* Top-center Place Search Bar (Search-to-Pin) */}
       {!readOnly && (
-        <>
-          <Button
-            className={cn(
-              "absolute bottom-20 right-4 z-40 w-12 h-12 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 shadow-lg transition-all duration-300",
-              isLongPressing && "scale-110 ring-4 ring-purple-300 ring-opacity-50"
+        <div className="absolute top-3 left-14 right-28 sm:right-auto sm:w-80 z-30">
+          <div className="relative">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              placeholder={language === "zh" ? "搜索地点并添加到行程…" : "Search places to pin…"}
+              className="w-full pl-9 pr-8 py-2 text-sm bg-white/95 backdrop-blur-md border border-purple-200/80 rounded-xl shadow-md focus:outline-none focus:ring-2 focus:ring-purple-400 text-gray-800 placeholder:text-gray-400"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => {
+                  setSearchQuery("");
+                  setSearchResults([]);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
             )}
-            onTouchStart={(e) => {
-              if (isMobile) {
-                e.preventDefault();
-                setIsLongPressing(true);
-                const timer = setTimeout(() => {
-                  setShowFloatingMenu(true);
-                  setIsLongPressing(false);
-                  if (navigator.vibrate) navigator.vibrate(50);
-                }, 500);
-                longPressTimerRef.current = timer;
-              }
-            }}
-            onTouchEnd={(e) => {
-              if (isMobile && longPressTimerRef.current) {
-                e.preventDefault();
-                clearTimeout(longPressTimerRef.current);
-                longPressTimerRef.current = null;
-                setIsLongPressing(false);
-              }
-            }}
-            onTouchMove={(e) => {
-              if (isMobile && longPressTimerRef.current) {
-                e.preventDefault();
-                clearTimeout(longPressTimerRef.current);
-                longPressTimerRef.current = null;
-                setIsLongPressing(false);
-              }
-            }}
-            onClick={() => {
-              if (!isMobile) {
-                setShowFloatingMenu(!showFloatingMenu);
-              }
-            }}
-            title={isMobile ? t.longPressToAddMarker : t.addMarker}
-          >
-            <Plus className={cn("h-6 w-6 transition-transform duration-300", isLongPressing && "rotate-90")} />
-          </Button>
-          
-          {/* Instruction text for mobile users */}
-          {isMobile && !showFloatingMenu && (
-            <div
-              className={cn(
-                "absolute bottom-4 left-4 z-30 text-white text-xs px-3 py-2 rounded-lg shadow-lg border transition-all duration-300",
-                markerTypeSelected
-                  ? "bg-purple-600/90 border-purple-400/50 backdrop-blur-sm animate-pulse"
-                  : "bg-black/70 border-white/20 backdrop-blur-sm"
+          </div>
+          {(searchResults.length > 0 || isSearching) && (
+            <div className="mt-1.5 bg-white/95 backdrop-blur-md rounded-xl shadow-xl border border-purple-100 overflow-hidden max-h-64 overflow-y-auto">
+              {isSearching ? (
+                <div className="px-3.5 py-2.5 text-xs text-gray-500">
+                  {language === "zh" ? "搜索中…" : "Searching…"}
+                </div>
+              ) : (
+                searchResults.map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => handlePickSearchResult(item)}
+                    className="w-full text-left px-3.5 py-2.5 hover:bg-purple-50 transition-colors border-b border-gray-50 last:border-b-0"
+                  >
+                    <p className="text-sm font-medium text-gray-800 truncate">{item.text}</p>
+                    <p className="text-xs text-gray-400 truncate">{item.place_name}</p>
+                  </button>
+                ))
               )}
-            >
-              {markerTypeSelected ? "长按地图放置标记 📍" : t.longPressToAddMarker}
             </div>
           )}
-          
-          {/* Floating Tools Menu */}
+        </div>
+      )}
+
+      {/* Top-right Map Style Switcher & Add Marker Button (keeps bottom-right clear for AI Assistant) */}
+      <div className="absolute top-3 right-3 z-30 flex items-center gap-2">
+        <div className="relative">
+          <button
+            onClick={() => setShowStyleMenu((v) => !v)}
+            className="h-10 px-3 rounded-xl bg-white/95 backdrop-blur-md border border-purple-200/80 shadow-md hover:bg-purple-50 text-gray-700 flex items-center gap-1.5 text-xs font-medium transition"
+            title={language === "zh" ? "切换地图图层" : "Switch map style"}
+          >
+            <Layers className="w-4 h-4 text-purple-600" />
+            <span className="hidden sm:inline">
+              {MAP_STYLES.find((s) => s.id === mapStyleId)?.[language === "zh" ? "labelZh" : "labelEn"]}
+            </span>
+          </button>
+          {showStyleMenu && (
+            <div className="absolute right-0 mt-1.5 w-28 bg-white/95 backdrop-blur-md rounded-xl shadow-xl border border-purple-100 py-1 z-50">
+              {MAP_STYLES.map((style) => (
+                <button
+                  key={style.id}
+                  onClick={() => handleStyleChange(style.id)}
+                  className={cn(
+                    "w-full text-left px-3 py-1.5 text-xs transition-colors",
+                    mapStyleId === style.id
+                      ? "bg-purple-50 text-purple-700 font-semibold"
+                      : "text-gray-700 hover:bg-gray-50"
+                  )}
+                >
+                  {language === "zh" ? style.labelZh : style.labelEn}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {!readOnly && (
+          <Button
+            className={cn(
+              "h-10 px-3 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white shadow-md transition-all duration-200 flex items-center gap-1.5",
+              isLongPressing && "scale-105 ring-4 ring-purple-300 ring-opacity-50"
+            )}
+            onClick={() => setShowFloatingMenu((v) => !v)}
+            title={t.addMarker}
+          >
+            <Plus className={cn("h-4 w-4 transition-transform duration-200", showFloatingMenu && "rotate-45")} />
+            <span className="hidden sm:inline text-xs font-medium">
+              {language === "zh" ? "添加地点" : "Add Stop"}
+            </span>
+          </Button>
+        )}
+      </div>
+
+      {/* Floating Add Marker Tools Menu - Only show in non-read-only mode */}
+      {!readOnly && (
+        <>
+          {/* Instruction text when a marker type is selected */}
+          {markerTypeSelected && !showFloatingMenu && (
+            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 bg-purple-600/95 text-white text-xs font-medium px-4 py-2 rounded-full shadow-lg border border-purple-400/50 backdrop-blur-sm animate-pulse">
+              {isMobile
+                ? language === "zh"
+                  ? "长按地图任意位置放置标记 📍"
+                  : "Long press anywhere on the map to place marker 📍"
+                : language === "zh"
+                ? "点击地图任意位置放置标记 📍"
+                : "Click anywhere on the map to place marker 📍"}
+            </div>
+          )}
+
           {showFloatingMenu && (
             <>
-              {/* Backdrop for mobile */}
               {isMobile && (
-                <div 
+                <div
                   className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40"
                   onClick={() => setShowFloatingMenu(false)}
                 />
               )}
-              <div className={cn(
-                "absolute z-50",
-                isMobile ? "bottom-32 right-4 left-4" : "bottom-36 right-4"
-              )}>
+              <div
+                className={cn(
+                  "absolute z-50",
+                  isMobile ? "top-16 right-3 left-3" : "top-16 right-3"
+                )}
+              >
                 <ToolsMenu
-                  className={isMobile ? "w-full" : "w-[180px]"}
+                  className={isMobile ? "w-full" : "w-[190px]"}
                   onClickMenu={(fileName) => {
                     setShowFloatingMenu(false);
                     selectMenu(fileName);
@@ -397,19 +535,18 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, ..
           )}
         </>
       )}
-      
+
       {/* Context Menu (Right-click or Long-press) - Only show in non-read-only mode */}
       {!readOnly && contextMenu.lngLat && (
         <div
           className="fixed z-50 bg-white rounded-lg shadow-lg border border-gray-200"
           style={{
-            left: contextMenu.x + 5,
-            top: contextMenu.y + 5,
-            transform: 'translate(0, 0)'
+            left: Math.max(8, clampedMenuX),
+            top: Math.max(8, clampedMenuY),
           }}
         >
           <ToolsMenu
-            className="w-[150px]"
+            className="w-[160px]"
             onClickMenu={handleContextMenuClick}
           />
         </div>

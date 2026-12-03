@@ -21,6 +21,7 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { LanguageInitializer } from "@/components/language-initializer";
 import { LanguageDetectionStatus } from "@/components/language-detection-status";
+import { Toaster } from "@/components/ui/toaster";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { Analytics } from "@vercel/analytics/react";
@@ -206,6 +207,7 @@ export default function RootLayout({
             <LanguageInitializer />
             <NavigationBar />
             <main className="w-full flex-1 relative z-10 overflow-y-auto">{children}</main>
+            <Toaster />
             <LanguageDetectionStatus />
           </AuthProvider>
         </ErrorBoundary>
