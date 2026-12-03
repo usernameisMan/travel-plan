@@ -12,6 +12,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { http, API_BASE_URL } from "@/lib/http";
 import { toast } from "@/components/ui/toaster";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
+import { InAppNavigator, NavDestination } from "@/components/InAppNavigator";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
 import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
@@ -190,8 +191,9 @@ export default function MarketplaceGuideDetailPage() {
   const [routeLegStats, setRouteLegStats] = useState<Record<string, RouteLegStat>>({});
   const [expandedTransitLegs, setExpandedTransitLegs] = useState<Record<string, boolean>>({});
 
-  // Map App Navigation dialog
+  // Map App Navigation dialog & built-in In-App Navigator
   const [navTarget, setNavTarget] = useState<{ title: string; lng: number; lat: number } | null>(null);
+  const [activeNavDest, setActiveNavDest] = useState<NavDestination | null>(null);
 
   const markersRef = useRef<mapboxgl.Marker[]>([]);
   const routeAbortRef = useRef<AbortController | null>(null);
@@ -1509,8 +1511,17 @@ export default function MarketplaceGuideDetailPage() {
             <span>{language === "zh" ? "居中" : "Fit"}</span>
           </button>
 
+          {/* Built-in 3D Turn-by-Turn In-App Navigator */}
+          <InAppNavigator
+            mapInstance={mapInstance}
+            destination={activeNavDest}
+            initialMode={(transportMode as "walking" | "driving" | "cycling" | "transit") || "walking"}
+            onClose={() => setActiveNavDest(null)}
+          />
+
           <SpotDetailCard
             spot={selectedSpot}
+            mapInstance={mapInstance}
             onClose={() => setSelectedSpot(null)}
             onNavigate={(spot) => setNavTarget({ title: spot.title, lng: spot.lng, lat: spot.lat })}
           />
@@ -1628,6 +1639,33 @@ export default function MarketplaceGuideDetailPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="grid gap-2 py-2">
+            {/* Primary: Built-in In-App 3D Navigation */}
+            <button
+              onClick={() => {
+                if (navTarget) {
+                  setActiveNavDest(navTarget);
+                  setSelectedSpot(null);
+                  setNavTarget(null);
+                }
+              }}
+              className="flex items-center gap-3 p-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md transition text-left"
+            >
+              <span className="text-xl">🧭</span>
+              <div className="flex-1">
+                <div className="text-sm font-bold">
+                  {language === "zh" ? "站内 3D 实时导航（推荐）" : "Start In-App 3D Navigation"}
+                </div>
+                <div className="text-[11px] text-emerald-100">
+                  {language === "zh"
+                    ? "无需跳转 App · 支持语音播报 & 公交/步行/驾车"
+                    : "No external app needed · Voice & transit supported"}
+                </div>
+              </div>
+            </button>
+
+            <p className="text-[11px] text-gray-400 pt-1">
+              {language === "zh" ? "或调用第三方地图 App：" : "Or open in external map app:"}
+            </p>
             {getAvailableMapApps().map((app: MapApp) => (
               <button
                 key={app.name}

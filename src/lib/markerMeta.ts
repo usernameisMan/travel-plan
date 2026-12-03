@@ -4,7 +4,9 @@ export interface MarkerGuideMeta {
   entrance?: string;   // 入口 / 交通贴士，如 "南门进北门出，地铁3号线熊猫大道站"
   duration?: string;   // 建议游玩时长 / 最佳时段，如 "2-3小时 · 7:30开园最佳"
   tips?: string;       // 避坑指南 / 隐藏机位
-  imageUrl?: string;   // 景点攻略配图 URL
+  imageUrl?: string;   // 单图兼容字段
+  images?: string[];   // 多图攻略画廊 URL 列表
+  tags?: string[];     // 特色标签，如 ["必打卡", "免费", "拍照机位"]
   refUrl?: string;     // 购票或官方参考链接
 }
 
@@ -27,13 +29,24 @@ export function parseMarkerDescription(raw?: string | null): MarkerGuideMeta {
   const jsonStr = raw.slice(startIdx + META_MARKER_START.length, endIdx);
   try {
     const parsed = JSON.parse(jsonStr);
+    const images: string[] = Array.isArray(parsed.images)
+      ? parsed.images.filter((u: any) => typeof u === "string" && u.trim())
+      : parsed.imageUrl && typeof parsed.imageUrl === "string"
+      ? [parsed.imageUrl.trim()]
+      : [];
+    const tags: string[] = Array.isArray(parsed.tags)
+      ? parsed.tags.filter((t: any) => typeof t === "string" && t.trim())
+      : [];
+
     return {
       summary,
       ticket: typeof parsed.ticket === "string" ? parsed.ticket : undefined,
       entrance: typeof parsed.entrance === "string" ? parsed.entrance : undefined,
       duration: typeof parsed.duration === "string" ? parsed.duration : undefined,
       tips: typeof parsed.tips === "string" ? parsed.tips : undefined,
-      imageUrl: typeof parsed.imageUrl === "string" ? parsed.imageUrl : undefined,
+      imageUrl: images[0] || (typeof parsed.imageUrl === "string" ? parsed.imageUrl : undefined),
+      images,
+      tags,
       refUrl: typeof parsed.refUrl === "string" ? parsed.refUrl : undefined,
     };
   } catch {
@@ -43,12 +56,28 @@ export function parseMarkerDescription(raw?: string | null): MarkerGuideMeta {
 
 export function serializeMarkerDescription(meta: MarkerGuideMeta): string {
   const summary = (meta.summary || "").trim();
-  const extra: Record<string, string> = {};
+  const extra: Record<string, any> = {};
   if (meta.ticket?.trim()) extra.ticket = meta.ticket.trim();
   if (meta.entrance?.trim()) extra.entrance = meta.entrance.trim();
   if (meta.duration?.trim()) extra.duration = meta.duration.trim();
   if (meta.tips?.trim()) extra.tips = meta.tips.trim();
-  if (meta.imageUrl?.trim()) extra.imageUrl = meta.imageUrl.trim();
+
+  const cleanedImages = (meta.images || [])
+    .map((u) => u.trim())
+    .filter(Boolean);
+  if (cleanedImages.length === 0 && meta.imageUrl?.trim()) {
+    cleanedImages.push(meta.imageUrl.trim());
+  }
+  if (cleanedImages.length > 0) {
+    extra.imageUrl = cleanedImages[0];
+    extra.images = cleanedImages;
+  }
+
+  const cleanedTags = (meta.tags || []).map((t) => t.trim()).filter(Boolean);
+  if (cleanedTags.length > 0) {
+    extra.tags = cleanedTags;
+  }
+
   if (meta.refUrl?.trim()) extra.refUrl = meta.refUrl.trim();
 
   if (Object.keys(extra).length === 0) {
@@ -59,6 +88,13 @@ export function serializeMarkerDescription(meta: MarkerGuideMeta): string {
 
 export function hasRichGuideMeta(meta: MarkerGuideMeta): boolean {
   return Boolean(
-    meta.ticket || meta.entrance || meta.duration || meta.tips || meta.imageUrl || meta.refUrl
+    meta.ticket ||
+      meta.entrance ||
+      meta.duration ||
+      meta.tips ||
+      meta.imageUrl ||
+      (meta.images && meta.images.length > 0) ||
+      (meta.tags && meta.tags.length > 0) ||
+      meta.refUrl
   );
 }
