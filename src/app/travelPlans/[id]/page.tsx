@@ -633,11 +633,24 @@ export default function MarketplaceGuideDetailPage() {
   };
 
   const handleCopyShareUrl = async () => {
+    const url = window.location.href;
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
       toast.success(language === "zh" ? "已复制攻略链接，快去分享吧！" : "Guide link copied!");
     } catch {
-      toast.error(language === "zh" ? "复制失败" : "Copy failed");
+      toast.error(language === "zh" ? "复制失败，请手动复制浏览器地址栏" : "Copy failed");
     }
   };
 
