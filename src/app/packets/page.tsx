@@ -163,8 +163,21 @@ const PacketsPage = () => {
             cacheMode: 'on'  // Use cached token if available
           });
           useAuthStore.getState().setToken(token);
-        } catch (tokenError) {
+        } catch (tokenError: any) {
           console.error("Failed to get access token:", tokenError);
+          const code = tokenError?.error;
+          const msg = String(tokenError?.message || "");
+          if (
+            code === "login_required" ||
+            code === "consent_required" ||
+            code === "invalid_grant" ||
+            code === "missing_refresh_token" ||
+            msg.includes("Missing Refresh Token")
+          ) {
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("auth-unauthorized"));
+            }
+          }
           throw new Error("Authentication failed. Please log in again.");
         }
       }
