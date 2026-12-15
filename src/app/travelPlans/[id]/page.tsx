@@ -336,11 +336,16 @@ export default function MarketplaceGuideDetailPage() {
     const day = guide.itineraryDays[selectedDay];
     if (!day) return [];
     if (effectiveUnlocked) return day.markers;
-    return day.markers.map((m, idx) => {
-      if (selectedDay === 0 && idx < 2 && !m.locked) return m;
-      return { ...m, locked: true, lng: null, lat: null };
-    });
-  }, [guide, selectedDay, effectiveUnlocked]);
+    // Strict zero-preview: ALL markers are locked until paid/redeemed
+    return day.markers.map((m) => ({
+      ...m,
+      title: language === "zh" ? "付费解锁后查看完整地点与攻略" : "Unlock to view stop & tips",
+      description: "",
+      locked: true,
+      lng: null,
+      lat: null,
+    }));
+  }, [guide, selectedDay, effectiveUnlocked, language]);
 
   const drawDayRoute = useCallback(
     async (visibleMarkers: MarketMarker[], mode: string) => {
@@ -1617,6 +1622,43 @@ export default function MarketplaceGuideDetailPage() {
             openCreateMarkerDialog={() => {}}
             createMarkerDialogIsOpen={false}
           />
+
+          {/* Full Blurred Paywall Gate over Map when Unpaid */}
+          {!effectiveUnlocked && guide.isPaid && (
+            <div className="absolute inset-0 z-40 bg-[#0b0d1b]/75 backdrop-blur-lg flex items-center justify-center p-6">
+              <div className="max-w-sm w-full rounded-3xl bg-white/10 border border-white/15 p-6 sm:p-7 text-center text-white shadow-2xl space-y-4">
+                <div className="w-20 h-20 rounded-2xl overflow-hidden mx-auto ring-2 ring-amber-300/70 shadow-[0_12px_36px_rgba(168,85,247,0.45)]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/images/paid-lock.jpg"
+                    alt="Locked guide"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div>
+                  <span className="inline-block px-3 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-200 text-xs font-bold mb-2">
+                    {language === "zh" ? "付费专属地图攻略" : "Premium Map Guide"}
+                  </span>
+                  <h3 className="text-lg font-extrabold">{guide.name}</h3>
+                  <p className="text-xs text-gray-300 mt-1.5 leading-relaxed">
+                    {language === "zh"
+                      ? `共 ${guide.itineraryDays.length} 天 · ${guide.totalStops} 个精选标点。为保护创作者版权，付费或兑换解锁后即可查看完整地图路线与 3D 导航。`
+                      : `${guide.itineraryDays.length} days · ${guide.totalStops} curated stops. Pay or redeem a code to unlock the live map & 3D navigation.`}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={() => setShowCheckoutModal(true)}
+                  className="w-full h-11 rounded-2xl bg-gradient-to-r from-amber-500 via-pink-500 to-purple-600 hover:from-amber-600 hover:to-purple-700 text-white border-0 font-bold shadow-lg"
+                >
+                  <Unlock className="w-4 h-4 mr-2" />
+                  {language === "zh"
+                    ? `¥${guide.price} 立即解锁 / 输入兑换码`
+                    : `Unlock for ¥${guide.price} / Redeem Code`}
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Fit View Button */}
           <button

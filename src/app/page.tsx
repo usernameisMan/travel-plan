@@ -142,20 +142,32 @@ interface MarketplaceGuide {
   id: number;
   name: string;
   description?: string;
-  cost?: string | null;
+  price?: number;
+  isPaid?: boolean;
+  isPurchased?: boolean;
   currencyCode?: string;
   coverImgUrl?: string | null;
   previewCoords?: Array<[number, number]>;
-  daysCount?: number;
-  stopsCount?: number;
-  shareViews?: number;
+  coarseCenter?: [number, number] | null;
+  days?: number;
+  places?: number;
+  views?: number;
   favoritesCount?: number;
   authorName?: string;
 }
 
-function buildStaticMapCover(coords?: Array<[number, number]>): string | null {
+function buildStaticMapCover(
+  coords?: Array<[number, number]>,
+  isLockedPaid = false,
+  coarseCenter?: [number, number] | null
+): string | null {
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-  if (!token || !coords || coords.length === 0) return null;
+  if (!token) return null;
+  if (isLockedPaid) {
+    if (!coarseCenter) return null;
+    return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${coarseCenter[0].toFixed(1)},${coarseCenter[1].toFixed(1)},10,0/640x360@2x?access_token=${token}`;
+  }
+  if (!coords || coords.length === 0) return null;
   const valid = coords.filter(
     (c) => Array.isArray(c) && !Number.isNaN(c[0]) && !Number.isNaN(c[1]) && !(c[0] === 0 && c[1] === 0)
   );
@@ -747,51 +759,79 @@ export default function Home() {
           ) : featuredGuides.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {featuredGuides.map((guide) => {
-                const priceNum = parseFloat(String(guide.cost || "0"));
-                const isPaid = !Number.isNaN(priceNum) && priceNum > 0;
-                const cover = guide.coverImgUrl || buildStaticMapCover(guide.previewCoords);
+                const priceNum = Number(guide.price || 0);
+                const isPaid = Boolean(guide.isPaid) || priceNum > 0;
+                const isLockedPaid = isPaid && !guide.isPurchased;
+                const cover =
+                  guide.coverImgUrl ||
+                  buildStaticMapCover(guide.previewCoords, isLockedPaid, guide.coarseCenter);
                 return (
                   <Link
                     key={guide.id}
-                    href={`/travelPlans/${guide.id}`}
+                    href={isLockedPaid ? "/travelPlans" : `/travelPlans/${guide.id}`}
                     className="group rounded-3xl bg-white border border-gray-200/80 hover:border-purple-300 shadow-sm hover:shadow-[0_18px_40px_rgba(124,58,237,0.12)] transition-all duration-300 hover:-translate-y-1 overflow-hidden flex flex-col"
                   >
-                    <div className="relative h-48 bg-gradient-to-br from-purple-100 via-pink-50 to-sky-100 overflow-hidden">
+                    <div className="relative h-48 bg-gradient-to-br from-[#0f1024] via-purple-950 to-slate-900 overflow-hidden">
                       {cover ? (
                         <img
                           src={cover}
                           alt={guide.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          className={cn(
+                            "w-full h-full object-cover transition-transform duration-500",
+                            isLockedPaid
+                              ? "blur-md scale-110 brightness-50"
+                              : "group-hover:scale-105"
+                          )}
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-purple-400">
                           <MapPin className="w-10 h-10 opacity-40" />
                         </div>
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
+
+                      {isLockedPaid ? (
+                        <div className="absolute inset-0 bg-slate-950/35 backdrop-blur-[2px] flex flex-col items-center justify-center gap-1.5 z-10">
+                          <div className="w-14 h-14 rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(168,85,247,0.45)] ring-2 ring-amber-300/60">
+                            <img
+                              src="/images/paid-lock.jpg"
+                              alt="Locked paid guide"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-black/65 border border-white/15 text-[11px] font-bold text-amber-200">
+                            {isZh ? "付费解锁 · 支付后查看" : "Pay to Unlock"}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
+                      )}
 
                       {/* Price badge */}
                       <span
                         className={cn(
-                          "absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-bold shadow-sm backdrop-blur-md",
+                          "absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full text-xs font-bold shadow-sm backdrop-blur-md",
                           isPaid
-                            ? "bg-amber-400 text-gray-950"
+                            ? "bg-gradient-to-r from-amber-500 to-pink-500 text-white"
                             : "bg-emerald-500/90 text-white"
                         )}
                       >
-                        {isPaid ? `¥${priceNum}` : isZh ? "免费" : "FREE"}
+                        {isPaid
+                          ? `¥${priceNum.toFixed(priceNum % 1 === 0 ? 0 : 2)}`
+                          : isZh
+                          ? "免费"
+                          : "FREE"}
                       </span>
 
                       {/* Bottom map stats */}
-                      <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white text-xs">
-                        <span className="px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-sm font-medium">
-                          {guide.daysCount || 1} {isZh ? "天" : "d"} · {guide.stopsCount || 0}{" "}
+                      <div className="absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between text-white text-xs">
+                        <span className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-sm font-medium">
+                          {guide.days || 1} {isZh ? "天" : "d"} · {guide.places || 0}{" "}
                           {isZh ? "站" : "stops"}
                         </span>
                         <span className="inline-flex items-center gap-2.5 text-white/90">
                           <span className="inline-flex items-center gap-1">
                             <Eye className="w-3.5 h-3.5" />
-                            {guide.shareViews || 0}
+                            {guide.views || 0}
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <Heart className="w-3.5 h-3.5" />
@@ -813,8 +853,19 @@ export default function Home() {
                         <span className="text-gray-500 truncate">
                           {guide.authorName || "PlanPinGo Creator"}
                         </span>
-                        <span className="font-semibold text-purple-600 inline-flex items-center gap-0.5">
-                          {isZh ? "打开地图" : "Open Map"}
+                        <span
+                          className={cn(
+                            "font-semibold inline-flex items-center gap-0.5",
+                            isLockedPaid ? "text-amber-600" : "text-purple-600"
+                          )}
+                        >
+                          {isLockedPaid
+                            ? isZh
+                              ? "前往解锁"
+                              : "Unlock"
+                            : isZh
+                            ? "打开地图"
+                            : "Open Map"}
                           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                         </span>
                       </div>
@@ -987,8 +1038,8 @@ export default function Home() {
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "把你踩过坑、实地走通的旅行地图打包上架。支持免费试看前 2 站 + Creem 全球在线自动解锁（创作者得 90%，平台服务费 10%），同时支持赞赏码与一次性兑换码。"
-                    : "Package your field-tested travel maps with a 2-stop free preview and automated Creem global checkout (90% creator payout, 10% platform fee), plus creator QR tips and batch redeem codes."}
+                    ? "把你踩过坑、实地走通的旅行地图打包上架。付费攻略全程加密模糊锁定 + Creem 全球在线自动解锁（创作者得 90%，平台服务费 10%），同时支持赞赏码与一键兑换码。"
+                    : "Package your field-tested travel maps with full paywall protection and automated Creem global checkout (90% creator payout, 10% platform fee), plus creator QR tips and instant redeem codes."}
                 </p>
               </div>
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">

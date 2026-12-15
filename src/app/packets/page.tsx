@@ -779,7 +779,7 @@ const PacketsPage = () => {
                         {language === "zh" ? "付费精品攻略" : "Paid Guide"}
                       </p>
                       <p className="text-[11px] text-gray-500 mt-0.5">
-                        {language === "zh" ? "试看前2站，其余付费解锁" : "2-stop preview, rest locked"}
+                        {language === "zh" ? "全图模糊锁定，支付或兑换码解锁" : "Full map locked until paid or redeemed"}
                       </p>
                     </button>
                   </div>
