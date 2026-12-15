@@ -54,6 +54,8 @@ interface Props {
   currentItinerary?: DayTrack[];
   /** 是否默认展开（如从首页「体验 AI 规划」跳转而来） */
   defaultOpen?: boolean;
+  /** 从首页快速输入框带入的初始提示词 */
+  initialPrompt?: string;
   /** 当前规划 ID（编辑已有计划时存在）；用于按规划隔离聊天记录 */
   packetId?: string | null;
 }
@@ -208,6 +210,7 @@ const AiPlanner: React.FC<Props> = ({
   currentTracksCount,
   currentItinerary,
   defaultOpen = false,
+  initialPrompt = "",
   packetId,
 }) => {
   const { language } = useLanguageStore();
@@ -219,7 +222,7 @@ const AiPlanner: React.FC<Props> = ({
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
     buildInitialMessages(storageKey, t.aiPlannerWelcome)
   );
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialPrompt);
   const [isLoading, setIsLoading] = useState(false);
   const [progressLog, setProgressLog] = useState<string[]>([]);
   const [pendingRoute, setPendingRoute] = useState<RouteSuggestion | null>(null);
@@ -234,7 +237,11 @@ const AiPlanner: React.FC<Props> = ({
 
   useEffect(() => {
     if (defaultOpen) setIsOpen(true);
-  }, [defaultOpen]);
+    if (initialPrompt) {
+      setIsOpen(true);
+      setInput(initialPrompt);
+    }
+  }, [defaultOpen, initialPrompt]);
 
   useEffect(() => {
     return () => {
