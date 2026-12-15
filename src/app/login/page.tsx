@@ -30,7 +30,7 @@ export default function LoginPage() {
           console.error('Failed to get access token:', err);
         } finally {
           if (!cancelled && typeof window !== "undefined") {
-            window.location.href = "/";
+            window.location.href = "/packets";
           }
         }
       }

@@ -48,17 +48,20 @@ function NavigationBar() {
       )}
     >
       <div className="max-w-6xl mx-auto flex items-center justify-between h-16 px-4">
-        <div className="text-lg md:text-2xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent tracking-tight select-none">
+        <Link
+          href={isAuthenticated ? "/packets" : "/"}
+          className="text-lg md:text-2xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent tracking-tight select-none"
+        >
           <span className="hidden sm:inline">PlanPinGo</span>
           <span className="sm:hidden">PPG</span>
-        </div>
+        </Link>
         
         {/* Desktop Navigation */}
         <div className="hidden md:flex items-center gap-6">
           <NavigationMenu>
             <NavigationMenuList>
               <NavigationMenuItem>
-                <Link href="/" legacyBehavior passHref>
+                <Link href={isAuthenticated ? "/?home=1" : "/"} legacyBehavior passHref>
                   <NavigationMenuLink
                     className={cn(
                       navigationMenuTriggerStyle(),
@@ -141,7 +144,7 @@ function NavigationBar() {
         <div className="md:hidden border-t border-purple-100 bg-white/95 backdrop-blur animate-in slide-in-from-top-2 duration-200">
           <div className="px-4 py-3 space-y-1">
             <Link
-              href="/"
+              href={isAuthenticated ? "/?home=1" : "/"}
               className={cn(
                 "block px-3 py-2.5 rounded-xl text-base font-medium transition-all duration-200 active:scale-95",
                 passName === "/"
