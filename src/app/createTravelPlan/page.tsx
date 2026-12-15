@@ -127,6 +127,7 @@ const TravelPlanWithSearchParams = () => {
   const searchParams = useSearchParams();
   const packetId = searchParams.get("packetId");
   const openAiFromQuery = searchParams.get("ai") === "true";
+  const initialAiPrompt = searchParams.get("prompt") || "";
 
   const [currentPacket, setCurrentPacket] = useState<any>(null);
   const [packetName, setPacketName] = useState<string>(t.myTravelPlan);
@@ -1303,6 +1304,7 @@ const TravelPlanWithSearchParams = () => {
         currentTracksCount={tracks.reduce((acc, d) => acc + (d.markers?.length || 0), 0)}
         currentItinerary={tracks}
         defaultOpen={openAiFromQuery}
+        initialPrompt={initialAiPrompt}
       />
     </div>
   );
