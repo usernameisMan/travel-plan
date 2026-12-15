@@ -13,6 +13,23 @@ export interface MarkerGuideMeta {
 const META_MARKER_START = "\n<!--PLANPINGO_META:";
 const META_MARKER_END = "-->";
 
+/** Strictly allow only http: / https: URLs to prevent javascript:/data: XSS */
+export function sanitizeHttpUrl(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return undefined;
+    }
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 export function parseMarkerDescription(raw?: string | null): MarkerGuideMeta {
   if (!raw || typeof raw !== "string") {
     return { summary: "" };
@@ -29,11 +46,14 @@ export function parseMarkerDescription(raw?: string | null): MarkerGuideMeta {
   const jsonStr = raw.slice(startIdx + META_MARKER_START.length, endIdx);
   try {
     const parsed = JSON.parse(jsonStr);
-    const images: string[] = Array.isArray(parsed.images)
+    const rawImages: string[] = Array.isArray(parsed.images)
       ? parsed.images.filter((u: any) => typeof u === "string" && u.trim())
       : parsed.imageUrl && typeof parsed.imageUrl === "string"
       ? [parsed.imageUrl.trim()]
       : [];
+    const images: string[] = rawImages
+      .map((u) => sanitizeHttpUrl(u))
+      .filter((u): u is string => Boolean(u));
     const tags: string[] = Array.isArray(parsed.tags)
       ? parsed.tags.filter((t: any) => typeof t === "string" && t.trim())
       : [];

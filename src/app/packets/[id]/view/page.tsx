@@ -1,22 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { http } from "@/lib/http";
-import { useAuthStore } from "@/store/authStore";
-import { useMapStore } from "@/app/store/mapStore";
-import MapboxMap from "@/components/mapbox";
-import { ArrowLeft, Map, Eye, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, MapPin, Navigation, ExternalLink, Share2, Copy, Check, Download } from "lucide-react";
+import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
 import mapboxgl from "mapbox-gl";
-import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
-import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
-import { toast } from "@/components/ui/toaster";
-import { useLanguageStore } from "@/store/languageStore";
-import { useTranslation } from "@/lib/i18n";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -24,1092 +15,1427 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { http, API_BASE_URL } from "@/lib/http";
+import { useMapStore } from "@/app/store/mapStore";
+import { useAuthStore } from "@/store/authStore";
+import { useLanguageStore } from "@/store/languageStore";
+import { toast } from "@/components/ui/toaster";
+import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
+import { parseMarkerDescription } from "@/lib/markerMeta";
+import { getMarkerLabel } from "@/constant";
+import { useTranslation } from "@/lib/i18n";
+import MapboxMap from "@/components/mapbox";
+import { SpotDetailCard, type SpotDetailData } from "@/components/SpotDetailCard";
+import {
+  InAppNavigator,
+  requestCompassPermission,
+  type NavDestination,
+} from "@/components/InAppNavigator";
+import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  MapPin,
+  Navigation,
+  ExternalLink,
+  Share2,
+  Download,
+  Crosshair,
+  Route,
+  Clock,
+  Ticket,
+  Compass,
+  Check,
+  Copy,
+  Eye,
+  Pencil,
+  Loader2,
+  Trash2,
+} from "lucide-react";
+
+const DAY_COLORS = [
+  "#7C3AED",
+  "#0EA5E9",
+  "#10B981",
+  "#F59E0B",
+  "#EF4444",
+  "#EC4899",
+  "#6366F1",
+  "#14B8A6",
+];
+
+type TravelProfile = "driving" | "walking" | "cycling" | "transit";
+
+interface ViewMarker {
+  id: string;
+  title: string;
+  description?: string;
+  type: string;
+  lng: number;
+  lat: number;
+  location: { lng: number; lat: number };
+}
 
 interface DayTrack {
+  id?: string;
   day: string;
   dayText: string;
-  description: string;
-  markers: any[];
+  description?: string;
+  markers: ViewMarker[];
 }
 
-interface Packet {
-  id: string;
+interface PacketDetail {
+  id: number;
   name: string;
   description?: string;
-  itineraryDays?: DayTrack[];
-  shareCode?: string;
+  shareCode?: string | null;
   shareType?: string;
   shareViews?: number;
+  itineraryDays?: any[];
 }
 
-const PacketViewPage = () => {
-  const { isAuthenticated, isLoading, getAccessTokenSilently } = useAuth0();
+interface RouteLegInfo {
+  fromIndex: number;
+  toIndex: number;
+  distanceMeters: number;
+  durationSeconds: number;
+  summary?: string;
+  transitSteps?: Array<{
+    type: "walk" | "subway" | "bus" | "railway";
+    line?: string;
+    from?: string;
+    to?: string;
+    stops?: number;
+    distance?: number;
+  }>;
+  overseasFallback?: boolean;
+}
+
+function formatDistance(meters: number, lang: "zh" | "en"): string {
+  if (meters < 1000) return lang === "zh" ? `${Math.round(meters)} 米` : `${Math.round(meters)} m`;
+  return lang === "zh" ? `${(meters / 1000).toFixed(1)} 公里` : `${(meters / 1000).toFixed(1)} km`;
+}
+
+function formatDuration(seconds: number, lang: "zh" | "en"): string {
+  const mins = Math.max(1, Math.round(seconds / 60));
+  if (mins < 60) return lang === "zh" ? `${mins} 分钟` : `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  if (lang === "zh") return rem > 0 ? `${hrs} 小时 ${rem} 分` : `${hrs} 小时`;
+  return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+}
+
+const ViewPacketPage = () => {
+  const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
   const params = useParams();
   const router = useRouter();
   const packetId = params.id as string;
   const { language } = useLanguageStore();
   const t = useTranslation(language);
-  
+
   const mapInstance = useMapStore((state) => state.mapboxInstance);
-  const [packet, setPacket] = useState<Packet | null>(null);
-  const [selectedDay, setSelectedDay] = useState<number>(0);
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const [styleVersion, setStyleVersion] = useState(0);
+
+  const [packet, setPacket] = useState<PacketDetail | null>(null);
+  const [tracks, setTracks] = useState<DayTrack[]>([]);
+  const [selectedDay, setSelectedDay] = useState<number>(-1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tracks, setTracks] = useState<DayTrack[]>([]);
-  const [isExpanded, setIsExpanded] = useState(true);
-  const [isPanelVisible, setIsPanelVisible] = useState(true);
-  const [showMapApps, setShowMapApps] = useState(false);
-  const [selectedMarker, setSelectedMarker] = useState<any>(null);
+
+  // Route & travel mode states
+  const [travelProfile, setTravelProfile] = useState<TravelProfile>("driving");
+  const [routeLegs, setRouteLegs] = useState<RouteLegInfo[]>([]);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [expandedTransitLegs, setExpandedTransitLegs] = useState<Record<number, boolean>>({});
+  const [overseasTransitNote, setOverseasTransitNote] = useState(false);
+
+  // SpotDetailCard, Navigation, Mobile panel
+  const [activeSpot, setActiveSpot] = useState<SpotDetailData | null>(null);
+  const [activeNav, setActiveNav] = useState<NavDestination | null>(null);
+  const [mobilePanelCollapsed, setMobilePanelCollapsed] = useState(false);
+  const [showNavChooser, setShowNavChooser] = useState(false);
+  const [navChooserSpot, setNavChooserSpot] = useState<SpotDetailData | null>(null);
   const [availableMapApps, setAvailableMapApps] = useState<MapApp[]>([]);
-  const [hasInitializedFocus, setHasInitializedFocus] = useState(false);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  
-  // Share-related state
+
+  // Share dialogs
   const [showShareConfirmDialog, setShowShareConfirmDialog] = useState(false);
   const [showShareLinkDialog, setShowShareLinkDialog] = useState(false);
-  const [shareUrl, setShareUrl] = useState<string>("");
-  const [isSharing, setIsSharing] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
   const [shareLoading, setShareLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [selectedShareType, setSelectedShareType] = useState<'free' | 'paid'>('free');
 
-  // Fetch packet data
+  const markersRef = useRef<mapboxgl.Marker[]>([]);
+  const routeAbortRef = useRef<AbortController | null>(null);
+
+  const ensureToken = useCallback(async () => {
+    let token = useAuthStore.getState().token;
+    if (!token) {
+      token = await getAccessTokenSilently({ cacheMode: "on" });
+      useAuthStore.getState().setToken(token);
+    }
+    return token;
+  }, [getAccessTokenSilently]);
+
   const fetchPacket = useCallback(async () => {
     if (!packetId) return;
-    
     try {
       setLoading(true);
       setError(null);
-
-      // Ensure token exists
-      let token = useAuthStore.getState().token;
-      if (!token) {
-        token = await getAccessTokenSilently();
-        useAuthStore.getState().setToken(token);
-      }
-
-      const response = await http.get(`/api/packets/${packetId}`) as any;
-      
-      if (response && response.data) {
+      await ensureToken();
+      const response = (await http.get(`/api/packets/${packetId}`)) as any;
+      if (response?.data) {
         const packetData = response.data;
         setPacket(packetData);
-        
-        // Process itinerary days
-        if (packetData.itineraryDays && Array.isArray(packetData.itineraryDays)) {
-          const processedTracks = packetData.itineraryDays.map((item: any) => ({
-            ...item,
-            day: item.day || `Day ${item.dayNumber || 1}`,
-            dayText: item.name || item.dayText || `Day ${item.dayNumber || 1}`,
-            markers: item.markers?.map((marker: any) => ({
-              ...marker,
-              location: {
-                lng: marker?.lng || marker?.location?.lng || 0,
-                lat: marker?.lat || marker?.location?.lat || 0,
-              },
-            })) || [],
+        if (Array.isArray(packetData.itineraryDays)) {
+          const processedTracks: DayTrack[] = packetData.itineraryDays.map((item: any, idx: number) => ({
+            id: item.id,
+            day: item.day || `Day ${item.dayNumber || idx + 1}`,
+            dayText: item.name || item.dayText || `Day ${item.dayNumber || idx + 1}`,
+            description: item.description || "",
+            markers: (item.markers || [])
+              .map((m: any) => {
+                const lng = parseFloat(String(m?.lng ?? m?.location?.lng ?? ""));
+                const lat = parseFloat(String(m?.lat ?? m?.location?.lat ?? ""));
+                return {
+                  id: String(m.id ?? `${idx}-${Math.random()}`),
+                  title: m.title || m.name || "",
+                  description: m.description || "",
+                  type: m.type || "scenic",
+                  lng: Number.isNaN(lng) ? 0 : lng,
+                  lat: Number.isNaN(lat) ? 0 : lat,
+                  location: {
+                    lng: Number.isNaN(lng) ? 0 : lng,
+                    lat: Number.isNaN(lat) ? 0 : lat,
+                  },
+                };
+              })
+              .filter((m: ViewMarker) => !(m.lng === 0 && m.lat === 0)),
           }));
           setTracks(processedTracks);
+          setSelectedDay(processedTracks.length > 1 ? -1 : 0);
         }
+      } else {
+        setError(t.failedToFetch);
       }
-    } catch (error) {
-      console.error("Error fetching packet:", error);
+    } catch (err) {
+      console.error("Error fetching packet:", err);
       setError(t.failedToFetch);
     } finally {
       setLoading(false);
     }
-  }, [packetId, getAccessTokenSilently]);
+  }, [packetId, ensureToken, t.failedToFetch]);
 
   useEffect(() => {
-    if (isAuthenticated && !isLoading) {
+    if (isAuthenticated && !authLoading) {
       fetchPacket();
     }
-  }, [isAuthenticated, isLoading, fetchPacket]);
+  }, [isAuthenticated, authLoading, fetchPacket]);
 
-  // Initialize available map apps
   useEffect(() => {
     setAvailableMapApps(getAvailableMapApps());
   }, []);
 
-  // Share functionality
-  const handleShare = useCallback(() => {
-    if (!packet) return;
-    
-    // If already sharing, show the link dialog directly
-    if (packet.shareCode) {
-      const baseUrl = window.location.origin;
-      setShareUrl(`${baseUrl}/shared/${packet.shareCode}`);
-      setIsSharing(true);
-      setShowShareLinkDialog(true);
-      return;
+  // Track Mapbox load & style.load reliably
+  useEffect(() => {
+    if (!mapInstance) return;
+    if (mapInstance.loaded() || Boolean(mapInstance.getStyle())) {
+      setMapLoaded(true);
     }
+    const onLoad = () => setMapLoaded(true);
+    const onStyleLoad = () => {
+      setMapLoaded(true);
+      setStyleVersion((v) => v + 1);
+    };
+    mapInstance.on("load", onLoad);
+    mapInstance.on("style.load", onStyleLoad);
+    return () => {
+      mapInstance.off("load", onLoad);
+      mapInstance.off("style.load", onStyleLoad);
+    };
+  }, [mapInstance]);
 
-    // Show confirmation dialog for new sharing
-    setShowShareConfirmDialog(true);
-  }, [packet]);
+  const isOverview = selectedDay === -1;
+  const currentTrack = isOverview ? undefined : tracks[selectedDay];
+  const currentMarkers = useMemo(() => currentTrack?.markers || [], [currentTrack]);
+  const totalStopsCount = useMemo(
+    () => tracks.reduce((sum, tr) => sum + tr.markers.length, 0),
+    [tracks]
+  );
+  const visibleMarkers = useMemo(
+    () => (isOverview ? tracks.flatMap((tr) => tr.markers) : currentMarkers),
+    [isOverview, tracks, currentMarkers]
+  );
+  const dayColor = DAY_COLORS[(isOverview ? 0 : selectedDay) % DAY_COLORS.length];
 
-  const handleConfirmShare = useCallback(async () => {
+  const totalDistanceMeters = useMemo(
+    () => routeLegs.reduce((sum, l) => sum + (l.distanceMeters || 0), 0),
+    [routeLegs]
+  );
+  const totalDurationSeconds = useMemo(
+    () => routeLegs.reduce((sum, l) => sum + (l.durationSeconds || 0), 0),
+    [routeLegs]
+  );
+
+  // Share handlers
+  const handleShareClick = () => {
     if (!packet) return;
-    
+    if (packet.shareCode) {
+      setShareUrl(`${window.location.origin}/shared/${packet.shareCode}`);
+      setShowShareLinkDialog(true);
+    } else {
+      setShowShareConfirmDialog(true);
+    }
+  };
+
+  const handleConfirmShare = async () => {
+    if (!packet) return;
     try {
       setShareLoading(true);
-      
-      let token = useAuthStore.getState().token;
-      if (!token) {
-        token = await getAccessTokenSilently();
-        useAuthStore.getState().setToken(token);
-      }
-
-      const response = await http.post(`/api/packets/${packetId}/share`, {
-        shareType: selectedShareType
-      }) as any;
-
-      if (response && response.data) {
-        const shareCode = response.data.shareCode;
-        setShareUrl(`${window.location.origin}/shared/${shareCode}`);
-        setIsSharing(true);
-        
-        // Update packet state
-        setPacket(prev => prev ? {
-          ...prev,
-          shareCode: shareCode,
-          shareType: selectedShareType,
-          shareViews: 0
-        } : null);
-        
-        // Close confirmation dialog and show link dialog
+      await ensureToken();
+      const response = (await http.post(`/api/packets/${packetId}/share`, {
+        shareType: "free",
+      })) as any;
+      if (response?.data?.shareCode) {
+        const code = response.data.shareCode;
+        setShareUrl(`${window.location.origin}/shared/${code}`);
+        setPacket((prev) =>
+          prev ? { ...prev, shareCode: code, shareType: "free", shareViews: prev.shareViews || 0 } : null
+        );
         setShowShareConfirmDialog(false);
         setShowShareLinkDialog(true);
       }
-    } catch (error) {
-      console.error('Error enabling sharing:', error);
-      // TODO: Show error toast
+    } catch {
+      toast.error(language === "zh" ? "创建分享链接失败" : "Failed to create share link");
     } finally {
       setShareLoading(false);
     }
-  }, [packet, packetId, selectedShareType, getAccessTokenSilently]);
+  };
 
-  const handleCopyLink = useCallback(async () => {
+  const handleCopyShareUrl = async () => {
     if (!shareUrl) return;
-    
     try {
-      await navigator.clipboard.writeText(shareUrl);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = shareUrl;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
       setCopied(true);
+      toast.success(language === "zh" ? "分享链接已复制！" : "Share link copied!");
       setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      console.error('Failed to copy link:', error);
+    } catch {
+      toast.error(language === "zh" ? "复制失败，请手动复制" : "Copy failed");
     }
-  }, [shareUrl]);
+  };
 
-  const handleDisableShare = useCallback(async () => {
+  const handleDisableShare = async () => {
     if (!packet?.shareCode) return;
-    
     try {
       setShareLoading(true);
-      
-      let token = useAuthStore.getState().token;
-      if (!token) {
-        token = await getAccessTokenSilently();
-        useAuthStore.getState().setToken(token);
-      }
-
+      await ensureToken();
       await http.delete(`/api/packets/${packetId}/share`);
-      
-      // Update packet state
-      setPacket(prev => prev ? {
-        ...prev,
-        shareCode: undefined,
-        shareType: 'private',
-      } : null);
-      
-      setIsSharing(false);
+      setPacket((prev) => (prev ? { ...prev, shareCode: null, shareType: "private" } : null));
+      setShareUrl("");
       setShowShareLinkDialog(false);
-      setShareUrl('');
-    } catch (error) {
-      console.error('Error disabling sharing:', error);
-      // TODO: Show error toast
+      toast.success(language === "zh" ? "已停止分享" : "Sharing disabled");
+    } catch {
+      toast.error(language === "zh" ? "停止分享失败" : "Failed to disable sharing");
     } finally {
       setShareLoading(false);
     }
-  }, [packet, packetId, getAccessTokenSilently]);
+  };
 
-  // Add markers to map
-  const addMarkerToMap = useCallback((
-    type: string,
-    lng: number,
-    lat: number,
-    label?: string
-  ) => {
-    if (!mapInstance) return;
-    
-    const el = document.createElement("div");
-    el.className = "marker";
-    el.style.position = "absolute";
-    el.style.width = "50px";
-    el.style.height = "50px";
-    el.style.backgroundImage = `url('/markers/resized/${type}.png')`;
-    el.style.backgroundSize = "cover";
-    el.style.transform = "translate(-50%, -100%)";
-    el.style.pointerEvents = "none";
-
-    if (label) {
-      const labelEl = document.createElement("div");
-      labelEl.innerText = label;
-      labelEl.style.position = "absolute";
-      labelEl.style.left = "50%";
-      labelEl.style.top = "100%";
-      labelEl.style.transform = "translateX(-50%)";
-      labelEl.style.marginTop = "2px";
-      labelEl.style.background = "rgba(0,0,0,0.7)";
-      labelEl.style.color = "#fff";
-      labelEl.style.fontSize = "13px";
-      labelEl.style.fontWeight = "400";
-      labelEl.style.padding = "2px 4px";
-      labelEl.style.borderRadius = "8px";
-      labelEl.style.pointerEvents = "none";
-      labelEl.style.width = "max-content";
-      el.appendChild(labelEl);
+  // Fit bounds helper
+  const fitMapToDay = useCallback(() => {
+    if (!mapInstance || visibleMarkers.length === 0) return;
+    if (visibleMarkers.length === 1) {
+      mapInstance.flyTo({
+        center: [visibleMarkers[0].lng, visibleMarkers[0].lat],
+        zoom: 14,
+        duration: 700,
+      });
+      return;
     }
+    const bounds = new mapboxgl.LngLatBounds();
+    visibleMarkers.forEach((m) => bounds.extend([m.lng, m.lat]));
+    mapInstance.fitBounds(bounds, {
+      padding: { top: 64, bottom: 64, left: 48, right: 48 },
+      maxZoom: 15,
+      duration: 700,
+    });
+  }, [mapInstance, visibleMarkers]);
 
-    const marker = new mapboxgl.Marker({
-      element: el,
-      anchor: "bottom",
-      offset: [0, 0],
-    })
-      .setLngLat([lng, lat])
-      .addTo(mapInstance);
-
-    return marker;
-  }, [mapInstance]);
-
-  // Clear all markers and routes
-  const clearMapContent = useCallback(() => {
-    if (!mapInstance) return;
-
-    // Clear markers — remove the mapbox marker wrapper elements
-    document.querySelectorAll(".mapboxgl-marker").forEach((el) => el.remove());
-
-    // Clear routes
-    const layers = mapInstance.getStyle()?.layers || [];
+  const clearMapOverlay = useCallback(() => {
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current = [];
+    if (!mapInstance || !mapInstance.getStyle()) return;
+    const layers = mapInstance.getStyle().layers || [];
+    const sources = mapInstance.getStyle().sources || {};
     layers.forEach((layer: any) => {
-      if (
-        layer.id.startsWith("route-segment-") ||
-        layer.id.startsWith("route-arrows-")
-      ) {
-        if (mapInstance.getLayer(layer.id)) mapInstance.removeLayer(layer.id);
+      if (layer.id.startsWith("view-route-")) {
+        try {
+          mapInstance.removeLayer(layer.id);
+        } catch {}
       }
     });
-
-    const sources = mapInstance.getStyle()?.sources || {};
-    Object.keys(sources).forEach((sourceId) => {
-      if (sourceId.startsWith("route-segment-")) {
-        if (mapInstance.getSource(sourceId)) mapInstance.removeSource(sourceId);
+    Object.keys(sources).forEach((srcId) => {
+      if (srcId.startsWith("view-route-")) {
+        try {
+          mapInstance.removeSource(srcId);
+        } catch {}
       }
     });
   }, [mapInstance]);
 
-  // Focus on specific marker
-  const focusOnMarker = useCallback((marker: any) => {
-    if (!mapInstance || !marker.location) return;
-    
-    mapInstance.flyTo({
-      center: [marker.location.lng, marker.location.lat],
-      zoom: 16,
-      duration: 1000,
-    });
-  }, [mapInstance]);
+  const handleSelectSpot = useCallback(
+    (marker: ViewMarker, idx: number, shouldFly = true, explicitDayIdx?: number) => {
+      const dIdx = explicitDayIdx !== undefined ? explicitDayIdx : selectedDay >= 0 ? selectedDay : 0;
+      const color = DAY_COLORS[dIdx % DAY_COLORS.length];
+      setActiveSpot({
+        dayIndex: dIdx,
+        trackIndex: idx,
+        title: marker.title,
+        type: marker.type,
+        description: marker.description,
+        lng: marker.lng,
+        lat: marker.lat,
+        dayColor: color,
+      });
+      setMobilePanelCollapsed(false);
+      if (shouldFly && mapInstance) {
+        mapInstance.flyTo({
+          center: [marker.lng, marker.lat],
+          zoom: Math.max(mapInstance.getZoom(), 14),
+          duration: 600,
+        });
+      }
+    },
+    [selectedDay, mapInstance]
+  );
 
-  // Open map app selection
-  const openMapAppSelection = useCallback((marker: any) => {
-    setSelectedMarker(marker);
-    setShowMapApps(true);
+  const handleSelectSpotRef = useRef(handleSelectSpot);
+  handleSelectSpotRef.current = handleSelectSpot;
+
+  const openNavChooser = useCallback((spot: SpotDetailData) => {
+    setNavChooserSpot(spot);
+    setShowNavChooser(true);
   }, []);
 
-  // Handle map app selection
-  const handleMapAppSelect = useCallback((app: MapApp) => {
-    if (!selectedMarker) return;
-    
-    const location = {
-      lng: selectedMarker.location.lng,
-      lat: selectedMarker.location.lat,
-      title: selectedMarker.title || 'Travel Destination',
-    };
-    
-    openInMapApp(app, location);
-    setShowMapApps(false);
-    setSelectedMarker(null);
-  }, [selectedMarker]);
+  const startInAppNavigation = useCallback(async (spot: SpotDetailData) => {
+    await requestCompassPermission();
+    setShowNavChooser(false);
+    setActiveSpot(null);
+    setActiveNav({ title: spot.title, lng: spot.lng, lat: spot.lat });
+    setMobilePanelCollapsed(true);
+  }, []);
 
-  // Display selected day's markers and routes
-  const displayDay = useCallback(async (dayIndex: number, shouldFocus: boolean = true) => {
-    if (!mapInstance || !tracks[dayIndex] || !tracks[dayIndex].markers) return;
-
-    clearMapContent();
-
-    const dayTrack = tracks[dayIndex];
-    const dayMarkers = dayTrack.markers;
-
-    // Add markers
-    dayMarkers.forEach((marker: any, idx: number) => {
-      if (marker && marker.type && marker.location) {
-        addMarkerToMap(
-          marker.type,
-          marker.location.lng,
-          marker.location.lat,
-          `${idx + 1}. ${marker.title}`
-        );
-      }
-    });
-
-    // Generate routes if there are at least 2 markers
-    if (dayMarkers.length >= 2) {
-      const colors = ["#7C3AED","#0EA5E9","#10B981","#F59E0B","#EF4444","#EC4899","#6366F1","#14B8A6"];
-      const color = colors[dayIndex % colors.length];
-
-      for (let i = 0; i < dayMarkers.length - 1; i++) {
-        const from = dayMarkers[i];
-        const to = dayMarkers[i + 1];
-
-        if (!from?.location || !to?.location) continue;
-
-        const waypoints = `${from.location.lng},${from.location.lat};${to.location.lng},${to.location.lat}`;
-
-        try {
-          const response = await fetch(
-            `https://api.mapbox.com/directions/v5/mapbox/driving/${waypoints}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`
-          );
-          const data = await response.json();
-
-          if (data.routes && data.routes.length > 0) {
-            const geometry = data.routes[0].geometry;
-            const segmentSourceId = `route-segment-${dayIndex}-${i}`;
-            mapInstance.addSource(segmentSourceId, {
-              type: "geojson",
-              data: { type: "Feature", properties: {}, geometry },
-            });
-            // White casing
-            mapInstance.addLayer({
-              id: `route-segment-casing-${dayIndex}-${i}`,
-              type: "line",
-              source: segmentSourceId,
-              layout: { "line-join": "round", "line-cap": "round" },
-              paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.5 },
-            });
-            // Colored line
-            mapInstance.addLayer({
-              id: segmentSourceId,
-              type: "line",
-              source: segmentSourceId,
-              layout: { "line-join": "round", "line-cap": "round" },
-              paint: { "line-color": color, "line-width": 4.5, "line-opacity": 0.9 },
-            });
-            // Direction arrows
-            mapInstance.addLayer({
-              id: `route-arrows-${dayIndex}-${i}`,
-              type: "symbol",
-              source: segmentSourceId,
-              layout: {
-                "symbol-placement": "line",
-                "text-field": "▶",
-                "text-size": 11,
-                "text-allow-overlap": false,
-                "text-ignore-placement": false,
-                "text-keep-upright": false,
-                "symbol-spacing": 120,
-              },
-              paint: {
-                "text-color": "#ffffff",
-                "text-halo-color": color,
-                "text-halo-width": 1.5,
-                "text-opacity": 0.85,
-              },
-            });
-          }
-        } catch (error) {
-          console.error("Error generating route:", error);
-        }
-      }
-    }
-
-    // Fit map to markers (only if shouldFocus is true)
-    if (shouldFocus && dayMarkers.length > 0) {
-      const bounds = new mapboxgl.LngLatBounds();
-      dayMarkers.forEach((marker: any) => {
-        if (marker.location) {
-          bounds.extend([marker.location.lng, marker.location.lat]);
-        }
-      });
-      
-      if (!bounds.isEmpty()) {
-        mapInstance.fitBounds(bounds, {
-          padding: 50,
-          maxZoom: 15,
-          duration: 1000, // Add smooth animation
-        });
-      }
-    }
-  }, [mapInstance, tracks, clearMapContent, addMarkerToMap]);
-
-  // Focus on all markers when page loads
-  const focusOnAllMarkers = useCallback(() => {
-    if (!mapInstance || tracks.length === 0) return;
-
-    const bounds = new mapboxgl.LngLatBounds();
-    let hasMarkers = false;
-
-    tracks.forEach((track) => {
-      if (track.markers && Array.isArray(track.markers)) {
-        track.markers.forEach((marker: any) => {
-          if (marker && marker.location && marker.location.lng && marker.location.lat) {
-            bounds.extend([marker.location.lng, marker.location.lat]);
-            hasMarkers = true;
-          }
-        });
-      }
-    });
-
-    if (hasMarkers && !bounds.isEmpty()) {
-      const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768;
-      mapInstance.fitBounds(bounds, {
-        padding: { top: 50, bottom: 50, left: 50, right: isDesktop ? 350 : 50 },
-        maxZoom: 15,
-        duration: 1500,
-      });
-    }
-  }, [mapInstance, tracks]);
-
-  // Handle day selection change (displayDay is triggered by the selectedDay useEffect below)
-  const handleDayChange = (dayIndex: string) => {
-    const index = parseInt(dayIndex);
-    setSelectedDay(index);
-    setIsExpanded(false);
-
-    if (scrollContainerRef.current) {
-      const button = scrollContainerRef.current.children[index] as HTMLElement;
-      if (button) {
-        button.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      }
-    }
-  };
-
-  // Navigate to previous/next day
-  const navigateDay = (direction: 'prev' | 'next') => {
-    if (direction === 'prev' && selectedDay > 0) {
-      handleDayChange((selectedDay - 1).toString());
-    } else if (direction === 'next' && selectedDay < tracks.length - 1) {
-      handleDayChange((selectedDay + 1).toString());
-    }
-  };
-
-  // Initialize display when map and data are ready
+  // Render markers & draw routes when day, travelProfile, or style changes
   useEffect(() => {
-    if (mapInstance && tracks.length > 0 && !loading) {
-      // On first load, display markers but don't focus yet
-      if (!hasInitializedFocus) {
-        displayDay(selectedDay, false); // Don't focus on individual day
-        // Focus on all markers when page first loads (only once)
-        setTimeout(() => {
-          focusOnAllMarkers();
-          setHasInitializedFocus(true);
-        }, 500);
-      } else {
-        // After initialization, normal behavior
-        displayDay(selectedDay, true);
+    if (!mapInstance || !mapLoaded || tracks.length === 0) return;
+
+    let cancelled = false;
+    routeAbortRef.current?.abort();
+    const controller = new AbortController();
+    routeAbortRef.current = controller;
+
+    const addPin = (marker: ViewMarker, dIdx: number, mIdx: number, color: string) => {
+      const el = document.createElement("div");
+      el.style.cursor = "pointer";
+      el.style.zIndex = "10";
+
+      const wrapper = document.createElement("div");
+      wrapper.style.position = "relative";
+      wrapper.style.display = "flex";
+      wrapper.style.flexDirection = "column";
+      wrapper.style.alignItems = "center";
+
+      const iconWrap = document.createElement("div");
+      iconWrap.style.position = "relative";
+      iconWrap.style.width = "38px";
+      iconWrap.style.height = "38px";
+
+      const img = document.createElement("img");
+      img.src = `/markers/resized/${marker.type || "scenic"}.png`;
+      img.alt = marker.title;
+      img.style.width = "38px";
+      img.style.height = "38px";
+      img.style.objectFit = "contain";
+      img.style.filter = "drop-shadow(0 3px 6px rgba(0,0,0,0.28))";
+      iconWrap.appendChild(img);
+
+      const badge = document.createElement("span");
+      badge.textContent = isOverview ? `D${dIdx + 1}·${mIdx + 1}` : String(mIdx + 1);
+      badge.style.position = "absolute";
+      badge.style.top = "-4px";
+      badge.style.right = isOverview ? "-14px" : "-6px";
+      badge.style.minWidth = "20px";
+      badge.style.height = "20px";
+      badge.style.padding = "0 5px";
+      badge.style.borderRadius = "9999px";
+      badge.style.backgroundColor = color;
+      badge.style.color = "#ffffff";
+      badge.style.fontSize = "10px";
+      badge.style.fontWeight = "700";
+      badge.style.display = "flex";
+      badge.style.alignItems = "center";
+      badge.style.justifyContent = "center";
+      badge.style.border = "2px solid #ffffff";
+      badge.style.boxShadow = "0 2px 4px rgba(0,0,0,0.25)";
+      iconWrap.appendChild(badge);
+
+      const label = document.createElement("div");
+      label.textContent = marker.title;
+      label.style.marginTop = "2px";
+      label.style.maxWidth = "130px";
+      label.style.overflow = "hidden";
+      label.style.textOverflow = "ellipsis";
+      label.style.whiteSpace = "nowrap";
+      label.style.padding = "2px 7px";
+      label.style.borderRadius = "9999px";
+      label.style.background = "rgba(17, 24, 39, 0.85)";
+      label.style.color = "#ffffff";
+      label.style.fontSize = "11px";
+      label.style.fontWeight = "600";
+      label.style.boxShadow = "0 2px 6px rgba(0,0,0,0.22)";
+
+      wrapper.appendChild(iconWrap);
+      wrapper.appendChild(label);
+      el.appendChild(wrapper);
+
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        handleSelectSpotRef.current(marker, mIdx, false, dIdx);
+      });
+
+      const mbMarker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
+        .setLngLat([marker.lng, marker.lat])
+        .addTo(mapInstance);
+      markersRef.current.push(mbMarker);
+    };
+
+    const drawRouteLayer = (srcId: string, geometry: any, color: string, dashed: boolean) => {
+      if (!geometry || !mapInstance.getStyle()) return;
+      try {
+        if (!mapInstance.getSource(srcId)) {
+          mapInstance.addSource(srcId, {
+            type: "geojson",
+            data: { type: "Feature", properties: {}, geometry },
+          });
+          mapInstance.addLayer({
+            id: `${srcId}-casing`,
+            type: "line",
+            source: srcId,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.75 },
+          });
+          mapInstance.addLayer({
+            id: `${srcId}-line`,
+            type: "line",
+            source: srcId,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": color,
+              "line-width": 4.5,
+              "line-opacity": 0.92,
+              ...(dashed ? { "line-dasharray": [2, 1.5] } : {}),
+            },
+          });
+          mapInstance.addLayer({
+            id: `${srcId}-arrow`,
+            type: "symbol",
+            source: srcId,
+            layout: {
+              "symbol-placement": "line",
+              "text-field": "▶",
+              "text-size": 10,
+              "symbol-spacing": 110,
+              "text-keep-upright": false,
+            },
+            paint: {
+              "text-color": "#ffffff",
+              "text-halo-color": color,
+              "text-halo-width": 1.5,
+            },
+          });
+        }
+      } catch {}
+    };
+
+    const render = async () => {
+      if (cancelled) return;
+      clearMapOverlay();
+      setRouteLegs([]);
+      setOverseasTransitNote(false);
+      setExpandedTransitLegs({});
+
+      const dayIndices = isOverview
+        ? tracks.map((_, idx) => idx)
+        : tracks[selectedDay]
+        ? [selectedDay]
+        : [];
+
+      dayIndices.forEach((dIdx) => {
+        const color = DAY_COLORS[dIdx % DAY_COLORS.length];
+        tracks[dIdx].markers.forEach((m, mIdx) => addPin(m, dIdx, mIdx, color));
+      });
+
+      fitMapToDay();
+
+      const hasAnyLegs = dayIndices.some((dIdx) => tracks[dIdx].markers.length >= 2);
+      if (!hasAnyLegs) return;
+
+      setRouteLoading(true);
+      const legs: RouteLegInfo[] = [];
+      let sawOverseasTransit = false;
+
+      try {
+        for (const dIdx of dayIndices) {
+          const dayMarkers = tracks[dIdx].markers;
+          const color = DAY_COLORS[dIdx % DAY_COLORS.length];
+          if (dayMarkers.length < 2) continue;
+
+          if (isOverview && travelProfile !== "transit" && dayMarkers.length <= 25) {
+            if (cancelled || controller.signal.aborted) return;
+            const coordsStr = dayMarkers.map((m) => `${m.lng},${m.lat}`).join(";");
+            try {
+              const resp = await fetch(
+                `https://api.mapbox.com/directions/v5/mapbox/${travelProfile}/${coordsStr}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
+                { signal: controller.signal }
+              );
+              const data = await resp.json();
+              const route = data?.routes?.[0];
+              if (cancelled || controller.signal.aborted) return;
+              if (route?.geometry) {
+                drawRouteLayer(`view-route-day-${dIdx}`, route.geometry, color, false);
+                legs.push({
+                  fromIndex: dIdx,
+                  toIndex: dIdx,
+                  distanceMeters: route.distance || 0,
+                  durationSeconds: route.duration || 0,
+                });
+              }
+            } catch {}
+            continue;
+          }
+
+          for (let i = 0; i < dayMarkers.length - 1; i++) {
+            if (cancelled || controller.signal.aborted) return;
+            const from = dayMarkers[i];
+            const to = dayMarkers[i + 1];
+            let geometry: any = null;
+            let dist = 0;
+            let dur = 0;
+            let summary: string | undefined;
+            let transitSteps: RouteLegInfo["transitSteps"];
+            let overseasFallback = false;
+
+            if (travelProfile === "transit") {
+              try {
+                const resp = await fetch(`${API_BASE_URL}/api/route/transit`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    origin: { lng: from.lng, lat: from.lat },
+                    destination: { lng: to.lng, lat: to.lat },
+                  }),
+                  signal: controller.signal,
+                });
+                const data = await resp.json();
+                if (data?.success && data?.data?.coordinates?.length >= 2) {
+                  geometry = { type: "LineString", coordinates: data.data.coordinates };
+                  dist = data.data.distance || 0;
+                  dur = data.data.duration || 0;
+                  summary = data.data.summary;
+                  transitSteps = data.data.steps;
+                } else if (data?.overseas) {
+                  sawOverseasTransit = true;
+                  overseasFallback = true;
+                }
+              } catch {}
+            }
+
+            if (!geometry) {
+              const mbProfile = travelProfile === "transit" ? "driving" : travelProfile;
+              try {
+                const resp = await fetch(
+                  `https://api.mapbox.com/directions/v5/mapbox/${mbProfile}/${from.lng},${from.lat};${to.lng},${to.lat}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
+                  { signal: controller.signal }
+                );
+                const data = await resp.json();
+                if (data?.routes?.[0]) {
+                  geometry = data.routes[0].geometry;
+                  dist = data.routes[0].distance || 0;
+                  dur = data.routes[0].duration || 0;
+                }
+              } catch {}
+            }
+
+            if (cancelled || controller.signal.aborted) return;
+            drawRouteLayer(`view-route-seg-${dIdx}-${i}`, geometry, color, overseasFallback);
+
+            legs.push({
+              fromIndex: i,
+              toIndex: i + 1,
+              distanceMeters: dist,
+              durationSeconds: dur,
+              summary,
+              transitSteps,
+              overseasFallback,
+            });
+          }
+        }
+      } finally {
+        if (!cancelled) {
+          setRouteLegs(legs);
+          setOverseasTransitNote(sawOverseasTransit);
+          setRouteLoading(false);
+        }
       }
-    }
-  }, [mapInstance, tracks, selectedDay, loading, displayDay, focusOnAllMarkers, hasInitializedFocus]);
+    };
 
-  if (isLoading) {
-    return (
-      <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-2xl font-semibold text-gray-700 mb-4">
-            {t.verifyingLogin}
-          </div>
-          <div className="relative inline-flex">
-            <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-xl opacity-50 animate-pulse"></div>
-            <div className="relative animate-spin rounded-full h-12 w-12 border-4 border-purple-200 border-t-purple-600"></div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+    render();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [mapInstance, mapLoaded, styleVersion, tracks, selectedDay, isOverview, travelProfile, clearMapOverlay, fitMapToDay]);
 
-  if (!isAuthenticated) {
+  if (loading || authLoading) {
     return (
-      <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center p-8 bg-white/90 backdrop-blur-sm rounded-2xl shadow-2xl max-w-md mx-4 border border-purple-100">
-          <div className="text-6xl mb-6">🔒</div>
-          <h1 className="text-3xl font-bold text-gray-800 mb-4">{t.loginRequired}</h1>
-          <p className="text-gray-600 mb-6">{t.loginToViewPlan}</p>
-          <Link href="/login">
-            <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-8 py-3 rounded-lg font-semibold transition-all duration-300 border-0 shadow-lg">
-              {t.goToLogin}
-            </Button>
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center">
-          <div className="relative inline-flex mb-4">
-            <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-xl opacity-50 animate-pulse"></div>
-            <div className="relative animate-spin rounded-full h-12 w-12 border-4 border-purple-200 border-t-purple-600"></div>
-          </div>
-          <p className="text-gray-600">{t.loadingPlan}</p>
-        </div>
+      <div className="w-full h-full flex items-center justify-center bg-gray-50">
+        <Loader2 className="w-10 h-10 text-purple-600 animate-spin" />
       </div>
     );
   }
 
   if (error || !packet) {
     return (
-      <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center p-8 bg-white/90 backdrop-blur-sm rounded-2xl shadow-2xl max-w-md mx-4 border border-purple-100">
-          <div className="text-red-500 text-xl mb-4">❌</div>
-          <p className="text-red-600 mb-4">{error || t.sharedPlanNotFound}</p>
-          <Link href="/packets">
-            <Button variant="outline" className="border-purple-300 text-purple-600 hover:bg-purple-500 hover:text-white transition-all duration-300">
-              {t.backToPlans}
-            </Button>
-          </Link>
+      <div className="w-full h-full flex items-center justify-center bg-gray-50 p-6">
+        <div className="text-center max-w-sm bg-white rounded-2xl p-8 shadow-sm border border-gray-100">
+          <p className="text-red-600 text-sm mb-4">{error || t.sharedPlanNotFound}</p>
+          <Button variant="outline" onClick={() => router.push("/packets")}>
+            {t.goBack}
+          </Button>
         </div>
       </div>
     );
   }
 
-  const currentTrack = tracks[selectedDay];
-  const currentMarkers = currentTrack?.markers || [];
-
   return (
-    <div className="w-full h-full flex flex-col bg-gray-50">
-      {/* Header - Mobile Optimized */}
-      <div className="bg-white border-b border-gray-200 px-3 py-2.5 shadow-sm z-10">
-        <div className="flex items-center gap-2">
-          <Link href="/packets">
-            <Button variant="ghost" size="sm" className="h-9 w-9 p-0 flex items-center justify-center">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-          </Link>
+    <div className="w-full h-full flex flex-col bg-gray-50 overflow-hidden">
+      {/* Top Header */}
+      <header className="flex-shrink-0 bg-white border-b border-gray-200/80 px-3 sm:px-4 py-2.5 z-20">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 rounded-xl flex-shrink-0 text-gray-600 hover:bg-gray-100"
+            onClick={() => router.push("/packets")}
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+
           <div className="min-w-0 flex-1">
-            <h1 className="text-base font-semibold text-gray-900 truncate" title={packet.name}>
+            <h1 className="text-sm sm:text-base font-bold text-gray-900 truncate" title={packet.name}>
               {packet.name}
             </h1>
             {packet.description && (
-              <p className="text-xs text-gray-600 truncate" title={packet.description}>
-                {packet.description}
-              </p>
+              <p className="text-[11px] sm:text-xs text-gray-500 truncate">{packet.description}</p>
             )}
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              downloadItineraryMarkdown(packet.name, packet.description, tracks, language);
-              toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Itinerary exported (.md)");
-            }}
-            className="h-9 px-2.5 flex items-center gap-1.5 text-gray-600 hover:text-purple-700 hover:border-purple-300"
-            title={language === "zh" ? "导出行程单 (.md)" : "Export itinerary (.md)"}
-          >
-            <Download className="h-4 w-4" />
-            <span className="hidden md:inline text-xs">
-              {language === "zh" ? "导出" : "Export"}
-            </span>
-          </Button>
-          <Button
-            variant={packet.shareCode ? "outline" : "default"}
-            size="sm"
-            onClick={handleShare}
-            disabled={shareLoading}
-            className={cn(
-              "h-9 px-3 flex items-center gap-1.5 font-medium shadow-sm",
-              packet.shareCode 
-                ? "text-purple-600 border-purple-500 hover:bg-purple-50" 
-                : "bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0"
-            )}
-          >
-            <Share2 className="h-4 w-4" />
-            <span className="hidden sm:inline">
-              {shareLoading ? t.sharing : packet.shareCode ? t.shared : t.shareAction}
-            </span>
-          </Button>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            <Link href={`/createTravelPlan?packetId=${packet.id}`}>
+              <Button variant="outline" size="sm" className="h-9 px-2.5 rounded-xl text-gray-700">
+                <Pencil className="h-4 w-4 sm:mr-1.5" />
+                <span className="hidden sm:inline text-xs">{language === "zh" ? "编辑" : "Edit"}</span>
+              </Button>
+            </Link>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                downloadItineraryMarkdown(packet.name, packet.description || "", tracks, language);
+                toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Exported (.md)");
+              }}
+              className="h-9 px-2.5 rounded-xl text-gray-700"
+            >
+              <Download className="h-4 w-4 sm:mr-1.5" />
+              <span className="hidden md:inline text-xs">{language === "zh" ? "导出" : "Export"}</span>
+            </Button>
+
+            <Button
+              variant={packet.shareCode ? "outline" : "default"}
+              size="sm"
+              onClick={handleShareClick}
+              disabled={shareLoading}
+              className={cn(
+                "h-9 px-3 rounded-xl font-medium",
+                packet.shareCode
+                  ? "border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100"
+                  : "bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0"
+              )}
+            >
+              <Share2 className="h-4 w-4 sm:mr-1.5" />
+              <span className="hidden sm:inline text-xs">
+                {packet.shareCode ? t.shared : t.shareAction}
+              </span>
+            </Button>
+          </div>
         </div>
+      </header>
+
+      {/* Main Responsive Split Layout (zero overlap with Mapbox controls!) */}
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+        <aside
+          className={cn(
+            "bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col min-h-0 transition-all duration-300 z-10",
+            "md:w-[400px] lg:w-[430px] md:h-full md:flex-shrink-0",
+            mobilePanelCollapsed ? "h-auto flex-shrink-0" : "h-[52%] md:h-full"
+          )}
+        >
+          {/* Mobile Collapse/Expand Bar */}
+          <button
+            type="button"
+            onClick={() => setMobilePanelCollapsed((v) => !v)}
+            className="md:hidden flex items-center justify-between px-4 py-2 bg-gray-50/90 border-b border-gray-100 text-xs font-medium text-gray-700 flex-shrink-0"
+          >
+            <span className="flex items-center gap-1.5 truncate">
+              <Route className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" />
+              <span className="truncate">
+                {activeSpot
+                  ? activeSpot.title
+                  : isOverview
+                  ? `${language === "zh" ? "行程总览" : "Overview"} · ${tracks.length}${
+                      language === "zh" ? "天" : "d"
+                    } ${totalStopsCount} ${t.stopsLabel}`
+                  : `${currentTrack?.dayText || ""} · ${currentMarkers.length} ${t.stopsLabel}`}
+              </span>
+            </span>
+            <span className="flex items-center gap-1 text-purple-600 flex-shrink-0 ml-2">
+              {mobilePanelCollapsed
+                ? language === "zh"
+                  ? "展开行程"
+                  : "Expand"
+                : language === "zh"
+                ? "收起看地图"
+                : "Collapse"}
+              {mobilePanelCollapsed ? (
+                <ChevronDown className="w-4 h-4" />
+              ) : (
+                <ChevronUp className="w-4 h-4" />
+              )}
+            </span>
+          </button>
+
+          {(!mobilePanelCollapsed || typeof window === "undefined") && (
+            <div className={cn("flex-1 min-h-0 flex flex-col", mobilePanelCollapsed && "hidden md:flex")}>
+              {activeSpot ? (
+                <div className="md:hidden flex-1 min-h-0 overflow-y-auto">
+                  <SpotDetailCard
+                    spot={activeSpot}
+                    mapInstance={mapInstance}
+                    variant="sheet"
+                    onClose={() => setActiveSpot(null)}
+                    onNavigate={(s) => openNavChooser(s)}
+                  />
+                </div>
+              ) : null}
+
+              <div className={cn("flex-1 min-h-0 overflow-y-auto", activeSpot ? "hidden md:block" : "block")}>
+                {/* Sticky Overview + Day Tabs */}
+                {tracks.length > 0 && (
+                  <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm border-b border-gray-100 px-3 py-2.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                      {tracks.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedDay(-1);
+                            setActiveSpot(null);
+                          }}
+                          className={cn(
+                            "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
+                            isOverview
+                              ? "bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-sm"
+                              : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
+                          )}
+                        >
+                          <span>{language === "zh" ? "总览" : "All"}</span>
+                          <span
+                            className={cn(
+                              "text-[10px] px-1.5 py-0.2 rounded-full",
+                              isOverview ? "bg-white/25 text-white" : "bg-white text-gray-500"
+                            )}
+                          >
+                            {totalStopsCount}
+                          </span>
+                        </button>
+                      )}
+                      {tracks.map((track, idx) => {
+                        const active = idx === selectedDay;
+                        const c = DAY_COLORS[idx % DAY_COLORS.length];
+                        return (
+                          <button
+                            key={track.id || idx}
+                            type="button"
+                            onClick={() => {
+                              setSelectedDay(idx);
+                              setActiveSpot(null);
+                            }}
+                            style={active ? { backgroundColor: c } : undefined}
+                            className={cn(
+                              "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
+                              active
+                                ? "text-white shadow-sm"
+                                : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
+                            )}
+                          >
+                            <span>{language === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`}</span>
+                            <span
+                              className={cn(
+                                "text-[10px] px-1.5 py-0.2 rounded-full",
+                                active ? "bg-white/25 text-white" : "bg-white text-gray-500"
+                              )}
+                            >
+                              {track.markers.length}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Summary + Transport Mode Bar */}
+                <div className="px-4 pt-3 pb-2.5 border-b border-gray-100 space-y-2.5">
+                  <div>
+                    <h2 className="text-sm font-bold text-gray-900">
+                      {isOverview
+                        ? language === "zh"
+                          ? `行程总览（共 ${tracks.length} 天 · ${totalStopsCount} 个地点）`
+                          : `Trip Overview (${tracks.length} Days · ${totalStopsCount} Stops)`
+                        : currentTrack?.dayText}
+                    </h2>
+                    {!isOverview && currentTrack?.description && (
+                      <p className="text-xs text-gray-500 mt-1 leading-relaxed">{currentTrack.description}</p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex bg-gray-100 p-0.5 rounded-xl">
+                      {(
+                        [
+                          { id: "driving", labelZh: "驾车", labelEn: "Drive", icon: "🚗" },
+                          { id: "walking", labelZh: "步行", labelEn: "Walk", icon: "🚶" },
+                          { id: "cycling", labelZh: "骑行", labelEn: "Bike", icon: "🚲" },
+                          { id: "transit", labelZh: "公交", labelEn: "Transit", icon: "🚇" },
+                        ] as const
+                      ).map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => setTravelProfile(mode.id)}
+                          className={cn(
+                            "px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all",
+                            travelProfile === mode.id
+                              ? "bg-white text-purple-700 shadow-sm"
+                              : "text-gray-600 hover:text-gray-900"
+                          )}
+                        >
+                          {mode.icon} {language === "zh" ? mode.labelZh : mode.labelEn}
+                        </button>
+                      ))}
+                    </div>
+
+                    {routeLoading ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-purple-600">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        {language === "zh" ? "算路中…" : "Routing…"}
+                      </span>
+                    ) : totalDistanceMeters > 0 ? (
+                      <div className="flex items-center gap-1.5 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium">
+                          {formatDistance(totalDistanceMeters, language)}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                          {formatDuration(totalDurationSeconds, language)}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {overseasTransitNote && travelProfile === "transit" && (
+                    <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/70 rounded-lg px-2.5 py-1.5">
+                      {language === "zh"
+                        ? "海外地区暂不支持实时公交画线，当前以虚线展示参考路网；点击导航可一键跳转 Google Maps 查看实时班次。"
+                        : "Live overseas transit routing isn't available yet; dashed reference path shown."}
+                    </div>
+                  )}
+                </div>
+
+                {/* Stops List: Overview vs Single Day */}
+                {isOverview ? (
+                  <div className="p-3 sm:p-4 space-y-4">
+                    {tracks.map((track, dIdx) => {
+                      const c = DAY_COLORS[dIdx % DAY_COLORS.length];
+                      return (
+                        <div
+                          key={track.id || dIdx}
+                          className="rounded-2xl border border-gray-100 bg-gray-50/40 overflow-hidden"
+                        >
+                          <div
+                            onClick={() => {
+                              setSelectedDay(dIdx);
+                              setActiveSpot(null);
+                            }}
+                            className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white border-b border-gray-100 cursor-pointer hover:bg-purple-50/40 transition-colors"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                                style={{ backgroundColor: c }}
+                              />
+                              <span className="text-xs font-bold text-gray-900 truncate">
+                                {track.dayText}
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-medium text-purple-600 flex-shrink-0">
+                              {track.markers.length} {t.stopsLabel} →
+                            </span>
+                          </div>
+                          <div className="p-2.5 space-y-1.5">
+                            {track.markers.map((marker, mIdx) => (
+                              <div
+                                key={marker.id || mIdx}
+                                onClick={() => handleSelectSpot(marker, mIdx, true, dIdx)}
+                                className={cn(
+                                  "flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-white border cursor-pointer transition-all",
+                                  activeSpot?.dayIndex === dIdx && activeSpot?.trackIndex === mIdx
+                                    ? "border-purple-400 ring-1 ring-purple-200"
+                                    : "border-gray-100 hover:border-purple-200"
+                                )}
+                              >
+                                <span
+                                  className="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0"
+                                  style={{ backgroundColor: c }}
+                                >
+                                  {mIdx + 1}
+                                </span>
+                                <span className="text-xs font-medium text-gray-800 truncate flex-1">
+                                  {marker.title}
+                                </span>
+                                <span className="text-[10px] text-gray-400 flex-shrink-0">
+                                  {getMarkerLabel(marker.type, language)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openNavChooser({
+                                      dayIndex: dIdx,
+                                      trackIndex: mIdx,
+                                      title: marker.title,
+                                      type: marker.type,
+                                      description: marker.description,
+                                      lng: marker.lng,
+                                      lat: marker.lat,
+                                      dayColor: c,
+                                    });
+                                  }}
+                                  className="p-1.5 rounded-lg text-purple-600 bg-purple-50/70 hover:bg-purple-100 transition-colors flex-shrink-0"
+                                  title={language === "zh" ? "导航前往" : "Navigate"}
+                                >
+                                  <Navigation className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="p-3 sm:p-4 space-y-2.5">
+                    {currentMarkers.length === 0 ? (
+                      <div className="text-center py-10 text-gray-400">
+                        <MapPin className="w-10 h-10 mx-auto mb-2 opacity-40" />
+                        <p className="text-xs">{t.noLocationsForDay}</p>
+                      </div>
+                    ) : (
+                      currentMarkers.map((marker, idx) => {
+                        const meta = parseMarkerDescription(marker.description);
+                        const isSelected =
+                          activeSpot?.dayIndex === selectedDay && activeSpot?.trackIndex === idx;
+                        const leg = routeLegs.find((l) => l.fromIndex === idx);
+                        const legExpanded = Boolean(expandedTransitLegs[idx]);
+
+                        return (
+                          <React.Fragment key={marker.id || idx}>
+                            <div
+                              onClick={() => handleSelectSpot(marker, idx, true)}
+                              className={cn(
+                                "group rounded-2xl border p-3 cursor-pointer transition-all bg-white",
+                                isSelected
+                                  ? "border-purple-400 ring-2 ring-purple-100 shadow-sm"
+                                  : "border-gray-100 hover:border-purple-200 hover:shadow-sm"
+                              )}
+                            >
+                              <div className="flex items-start gap-2.5">
+                                <div
+                                  className="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm"
+                                  style={{ backgroundColor: dayColor }}
+                                >
+                                  {idx + 1}
+                                </div>
+
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-sm font-semibold text-gray-900 truncate">
+                                      {marker.title}
+                                    </h3>
+                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium flex-shrink-0">
+                                      {getMarkerLabel(marker.type, language)}
+                                    </span>
+                                  </div>
+                                  {meta.summary && (
+                                    <p className="text-xs text-gray-600 mt-1 line-clamp-2 leading-relaxed">
+                                      {meta.summary}
+                                    </p>
+                                  )}
+                                  {(meta.ticket || meta.duration) && (
+                                    <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px]">
+                                      {meta.ticket && (
+                                        <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 px-2 py-0.5 rounded-md">
+                                          <Ticket className="w-3 h-3" />
+                                          {meta.ticket}
+                                        </span>
+                                      )}
+                                      {meta.duration && (
+                                        <span className="inline-flex items-center gap-1 bg-sky-50 text-sky-700 px-2 py-0.5 rounded-md">
+                                          <Clock className="w-3 h-3" />
+                                          {meta.duration}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openNavChooser({
+                                      dayIndex: selectedDay,
+                                      trackIndex: idx,
+                                      title: marker.title,
+                                      type: marker.type,
+                                      description: marker.description,
+                                      lng: marker.lng,
+                                      lat: marker.lat,
+                                      dayColor,
+                                    });
+                                  }}
+                                  className="p-2 rounded-xl text-purple-600 bg-purple-50/70 hover:bg-purple-100 transition-colors flex-shrink-0"
+                                >
+                                  <Navigation className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {leg && idx < currentMarkers.length - 1 && (
+                              <div className="pl-5 py-0.5">
+                                <div className="border-l-2 border-dashed border-gray-200 pl-3.5 py-1">
+                                  <div className="inline-flex items-center gap-2 text-[11px] text-gray-500 bg-gray-50 border border-gray-100 rounded-full px-2.5 py-0.5">
+                                    <span>
+                                      {travelProfile === "walking"
+                                        ? "🚶"
+                                        : travelProfile === "cycling"
+                                        ? "🚲"
+                                        : travelProfile === "transit"
+                                        ? "🚇"
+                                        : "🚗"}
+                                    </span>
+                                    {leg.summary && (
+                                      <span className="font-medium text-purple-700">{leg.summary}</span>
+                                    )}
+                                    {leg.durationSeconds > 0 && (
+                                      <span>{formatDuration(leg.durationSeconds, language)}</span>
+                                    )}
+                                    {leg.distanceMeters > 0 && (
+                                      <span>· {formatDistance(leg.distanceMeters, language)}</span>
+                                    )}
+                                    {leg.transitSteps && leg.transitSteps.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedTransitLegs((prev) => ({
+                                            ...prev,
+                                            [idx]: !prev[idx],
+                                          }))
+                                        }
+                                        className="text-purple-600 font-medium hover:underline ml-0.5"
+                                      >
+                                        {legExpanded
+                                          ? language === "zh"
+                                            ? "收起"
+                                            : "Hide"
+                                          : language === "zh"
+                                          ? "换乘详情"
+                                          : "Steps"}
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {legExpanded && leg.transitSteps && (
+                                    <div className="mt-1.5 space-y-1 bg-purple-50/50 rounded-xl p-2 text-[11px] text-gray-600">
+                                      {leg.transitSteps.map((s, si) => (
+                                        <div key={si} className="flex items-start gap-1.5">
+                                          <span>
+                                            {s.type === "subway"
+                                              ? "🚇"
+                                              : s.type === "bus"
+                                              ? "🚌"
+                                              : s.type === "railway"
+                                              ? "🚄"
+                                              : "🚶"}
+                                          </span>
+                                          <span>
+                                            {s.type === "walk"
+                                              ? `${language === "zh" ? "步行" : "Walk"} ${Math.round(
+                                                  s.distance || 0
+                                                )}m`
+                                              : `${s.line || ""}（${s.from || ""} → ${s.to || ""}${
+                                                  s.stops ? ` · ${s.stops}站` : ""
+                                                }）`}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </React.Fragment>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </aside>
+
+        {/* Right Map Area (clean, unobstructed!) */}
+        <main className="flex-1 relative min-h-0">
+          <MapboxMap
+            className="w-full h-full"
+            onAddOneMarker={() => {}}
+            onLoadMap={() => setMapLoaded(true)}
+            createMarkerDialogIsOpen={false}
+            openCreateMarkerDialog={() => {}}
+            readOnly={true}
+            autoGeolocate={false}
+          />
+
+          {activeSpot && (
+            <SpotDetailCard
+              spot={activeSpot}
+              mapInstance={mapInstance}
+              variant="floating"
+              hideOnMobile={true}
+              onClose={() => setActiveSpot(null)}
+              onNavigate={(s) => openNavChooser(s)}
+            />
+          )}
+
+          {activeNav && (
+            <InAppNavigator
+              mapInstance={mapInstance}
+              destination={activeNav}
+              initialMode={travelProfile}
+              onClose={() => setActiveNav(null)}
+            />
+          )}
+
+          {!activeNav && visibleMarkers.length > 0 && (
+            <button
+              type="button"
+              onClick={fitMapToDay}
+              className="absolute bottom-8 left-3 z-10 bg-white/95 hover:bg-white text-gray-700 border border-gray-200/80 shadow-md rounded-full px-3 py-1.5 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95"
+            >
+              <Crosshair className="w-3.5 h-3.5 text-purple-600" />
+              {language === "zh" ? "居中" : "Fit"}
+            </button>
+          )}
+        </main>
       </div>
 
-      {/* Map Container */}
-      <div className="flex-1 relative">
-        <MapboxMap
-          className="w-full h-full"
-          onAddOneMarker={() => {}} // Not needed for view-only
-          onLoadMap={() => {}} // Not needed for view-only
-          createMarkerDialogIsOpen={false}
-          openCreateMarkerDialog={() => {}} // Not needed for view-only
-          readOnly={true} // View page is read-only, disable marker adding
-        />
-        
-        {/* Backdrop Overlay - Mobile Only */}
-        {isPanelVisible && tracks.length > 0 && (
-          <div 
-            className="fixed inset-0 bg-black/30 backdrop-blur-sm z-20 sm:hidden"
-            onClick={() => {
-              setIsPanelVisible(false);
-              setIsExpanded(false);
-            }}
-          />
-        )}
-        
-        {/* Floating Day Selector Button - Mobile */}
-        {tracks.length > 0 && (
-          <button
-            onClick={() => {
-              setIsPanelVisible(!isPanelVisible);
-              if (!isPanelVisible) {
-                setIsExpanded(true);
-              }
-            }}
-            className="fixed bottom-20 right-4 sm:hidden z-40 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-full w-14 h-14 shadow-lg flex items-center justify-center hover:from-purple-600 hover:to-pink-600 transition-all duration-300 active:scale-95"
-            aria-label="Toggle itinerary"
+      {/* Navigation Chooser Modal */}
+      {showNavChooser && navChooserSpot && (
+        <div
+          className="fixed inset-0 bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center z-50 p-3 sm:p-4"
+          onClick={() => setShowNavChooser(false)}
+        >
+          <div
+            className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
           >
-            {isPanelVisible ? (
-              <ChevronDown className="h-6 w-6" />
-            ) : (
-              <Map className="h-6 w-6" />
-            )}
-          </button>
-        )}
-        
-        {/* Day Selection Banner - Always Visible Outside Panel (Hidden when panel is visible) */}
-        {tracks.length > 0 && !isPanelVisible && (
-          <div className="fixed bottom-4 left-4 right-20 sm:absolute sm:top-4 sm:left-4 sm:right-auto sm:bottom-auto z-40 max-w-[calc(100vw-120px)] sm:max-w-[500px]">
-            <div className="relative bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border-2 border-purple-100 overflow-hidden">
-              {/* Left Arrow */}
+            <div className="p-5">
+              <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4 sm:hidden" />
+              <div className="text-center mb-4">
+                <h3 className="text-base font-bold text-gray-900">
+                  {language === "zh" ? "选择导航方式" : "Choose Navigation"}
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5 truncate">{navChooserSpot.title}</p>
+              </div>
+
               <button
-                onClick={() => navigateDay('prev')}
-                disabled={selectedDay === 0}
-                className={cn(
-                  "absolute left-0 top-0 bottom-0 z-20 w-16 flex items-center justify-center",
-                  "bg-gradient-to-r from-purple-500/10 to-transparent",
-                  "hover:from-purple-500/20 transition-all duration-200",
-                  "disabled:opacity-30 disabled:cursor-not-allowed",
-                  "active:scale-95"
-                )}
+                type="button"
+                onClick={() => startInAppNavigation(navChooserSpot)}
+                className="w-full flex items-center gap-3.5 p-3.5 mb-3 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-md hover:from-purple-700 hover:to-pink-600 transition-all"
               >
-                <ChevronLeft className={cn(
-                  "h-8 w-8 text-purple-600",
-                  selectedDay === 0 ? "opacity-30" : "opacity-100"
-                )} />
+                <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
+                  <Compass className="w-6 h-6 text-white" />
+                </div>
+                <div className="flex-1 text-left">
+                  <div className="font-semibold text-sm">
+                    {language === "zh" ? "应用内 3D 实时导航" : "In-App 3D Navigation"}
+                  </div>
+                  <div className="text-[11px] text-white/85">
+                    {language === "zh"
+                      ? "无需跳转外部 App · 支持语音播报与罗盘跟随"
+                      : "Stay in page · Voice guidance & live compass"}
+                  </div>
+                </div>
+                <Navigation className="w-4 h-4 text-white/90" />
               </button>
 
-              {/* Right Arrow */}
-              <button
-                onClick={() => navigateDay('next')}
-                disabled={selectedDay === tracks.length - 1}
-                className={cn(
-                  "absolute right-0 top-0 bottom-0 z-20 w-16 flex items-center justify-center",
-                  "bg-gradient-to-l from-purple-500/10 to-transparent",
-                  "hover:from-purple-500/20 transition-all duration-200",
-                  "disabled:opacity-30 disabled:cursor-not-allowed",
-                  "active:scale-95"
-                )}
-              >
-                <ChevronRight className={cn(
-                  "h-8 w-8 text-purple-600",
-                  selectedDay === tracks.length - 1 ? "opacity-30" : "opacity-100"
-                )} />
-              </button>
-
-              {/* Day Cards Container */}
-              <div 
-                ref={scrollContainerRef}
-                className="flex gap-3 overflow-x-auto scrollbar-hide snap-x snap-mandatory scroll-smooth px-16 py-4"
-              >
-                {tracks.map((track, index) => (
+              <div className="space-y-1.5 max-h-[40vh] overflow-y-auto">
+                {availableMapApps.map((app, index) => (
                   <button
                     key={index}
-                    onClick={() => handleDayChange(index.toString())}
-                    className={cn(
-                      "flex-shrink-0 w-24 sm:w-28 rounded-xl font-semibold transition-all duration-300 snap-start",
-                      "border-2 shadow-lg active:scale-95",
-                      selectedDay === index
-                        ? "bg-gradient-to-br from-purple-500 to-pink-500 text-white border-purple-600 shadow-purple-500/40 scale-110 z-10"
-                        : "bg-white text-gray-700 border-purple-200 hover:border-purple-300 hover:bg-purple-50 hover:scale-105"
-                    )}
+                    type="button"
+                    onClick={() => {
+                      openInMapApp(app, {
+                        lng: navChooserSpot.lng,
+                        lat: navChooserSpot.lat,
+                        title: navChooserSpot.title,
+                      });
+                      setShowNavChooser(false);
+                    }}
+                    className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition-colors border border-gray-100"
                   >
-                    <div className="flex flex-col items-center justify-center gap-1.5 p-3">
-                      <span className={cn(
-                        "font-bold text-sm sm:text-base",
-                        selectedDay === index ? "text-white" : "text-gray-900"
-                      )}>
-                        {track.dayText}
-                      </span>
-                      <div className={cn(
-                        "flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium",
-                        selectedDay === index
-                          ? "bg-white/20 text-white"
-                          : "bg-purple-100 text-purple-700"
-                      )}>
-                        <MapPin className="h-3 w-3" />
-                        <span>{track.markers?.length || 0}</span>
+                    <div
+                      className="w-9 h-9 rounded-lg flex items-center justify-center text-lg"
+                      style={{ backgroundColor: `${app.color}15` }}
+                    >
+                      {app.icon}
+                    </div>
+                    <div className="flex-1 text-left">
+                      <div className="font-medium text-sm text-gray-900">{app.name}</div>
+                      <div className="text-[11px] text-gray-500">
+                        {t.openNavigationIn} {app.name}
                       </div>
                     </div>
+                    <ExternalLink className="h-4 w-4 text-gray-400" />
                   </button>
                 ))}
               </div>
 
-              {/* Page Indicator */}
-              <div className="flex justify-center gap-1.5 pb-3">
-                {tracks.map((_, index) => (
-                  <button
-                    key={index}
-                    onClick={() => handleDayChange(index.toString())}
-                    className={cn(
-                      "h-1.5 rounded-full transition-all duration-300",
-                      selectedDay === index
-                        ? "w-6 bg-purple-500"
-                        : "w-1.5 bg-purple-200 hover:bg-purple-300"
-                    )}
-                  />
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowNavChooser(false)}
+                className="w-full mt-3 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 rounded-xl text-sm font-medium text-gray-700"
+              >
+                {t.cancel}
+              </button>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Floating Day Selector Button - Desktop */}
-        {tracks.length > 0 && (
-          <button
-            onClick={() => setIsPanelVisible(!isPanelVisible)}
-            className="hidden sm:flex absolute top-4 right-4 z-40 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-full w-12 h-12 shadow-lg items-center justify-center hover:from-purple-600 hover:to-pink-600 transition-all duration-300 active:scale-95"
-            aria-label="Toggle itinerary"
-          >
-            {isPanelVisible ? (
-              <ChevronDown className="h-5 w-5" />
-            ) : (
-              <Map className="h-5 w-5" />
-            )}
-          </button>
-        )}
+      {/* Share Confirm Dialog */}
+      <Dialog open={showShareConfirmDialog} onOpenChange={setShowShareConfirmDialog}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Share2 className="h-5 w-5 text-purple-600" />
+              {t.shareTravelPlan}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-gray-600">{t.shareDialogDesc}</p>
+          <DialogFooter className="flex gap-2">
+            <Button variant="outline" onClick={() => setShowShareConfirmDialog(false)} disabled={shareLoading}>
+              {t.cancel}
+            </Button>
+            <Button
+              onClick={handleConfirmShare}
+              disabled={shareLoading}
+              className="bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0"
+            >
+              {shareLoading ? t.creating : t.createShareLink}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-        {/* Bottom Drawer - Mobile First Design */}
-        {tracks.length > 0 && isPanelVisible && (
-          <div className={cn(
-            "fixed inset-x-0 bg-white rounded-t-3xl shadow-2xl transition-transform duration-300 ease-out z-30 flex flex-col backdrop-blur-xl bg-white/95",
-            "sm:absolute sm:top-4 sm:right-4 sm:inset-x-auto sm:rounded-2xl sm:w-96 sm:max-h-[calc(100vh-120px)] sm:shadow-xl",
-            isExpanded 
-              ? "bottom-0 max-h-[85vh]" 
-              : "bottom-0 translate-y-[calc(100%-60px)] sm:translate-y-0"
-          )}>
-            {/* Drawer Handle - Mobile Only */}
-            <div className="flex justify-center pt-4 pb-3 sm:hidden cursor-grab active:cursor-grabbing" onClick={() => setIsExpanded(!isExpanded)}>
-              <div className="w-16 h-1.5 bg-gradient-to-r from-purple-200 via-pink-200 to-purple-200 rounded-full" />
-            </div>
-
-            {/* Day Selection Header - Enhanced Design */}
-            <div className="px-5 py-4 bg-gradient-to-br from-purple-50/50 to-pink-50/50 border-b border-purple-100/50">
-              
-              {/* Icon, Current Day Summary and Expand Button Row */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <div className="hidden sm:flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 shadow-lg shadow-purple-500/30 flex-shrink-0">
-                    <Map className="h-5 w-5 text-white" />
-                  </div>
-                  {currentTrack && (
-                    <div className="flex items-center gap-2 text-gray-700 min-w-0 flex-1">
-                      <div className="w-2 h-2 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 animate-pulse flex-shrink-0" />
-                      <span className="font-semibold text-base truncate">{currentTrack.dayText}</span>
-                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-purple-100 to-pink-100 border border-purple-200 flex-shrink-0 ml-auto">
-                        <MapPin className="h-3.5 w-3.5 text-purple-600" />
-                        <span className="text-sm font-bold text-purple-700">{currentMarkers.length}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  onClick={() => setIsExpanded(!isExpanded)}
-                  className="flex-shrink-0 h-10 w-10 p-0 rounded-xl hover:bg-purple-100 transition-colors ml-2"
-                >
-                  {isExpanded ? (
-                    <ChevronUp className="h-5 w-5 text-purple-600" />
-                  ) : (
-                    <ChevronDown className="h-5 w-5 text-purple-600" />
-                  )}
+      {/* Share Link Dialog */}
+      <Dialog open={showShareLinkDialog} onOpenChange={setShowShareLinkDialog}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Share2 className="h-5 w-5 text-purple-600" />
+              {t.shareLinkCreated}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="view-share-link">{t.shareLink}</Label>
+              <div className="flex gap-2">
+                <Input id="view-share-link" value={shareUrl} readOnly className="flex-1 text-xs font-mono" />
+                <Button type="button" size="sm" onClick={handleCopyShareUrl} className="bg-purple-600 text-white">
+                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 </Button>
               </div>
             </div>
-
-            {/* Expandable Content */}
-            {isExpanded && currentTrack && (
-              <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-                {/* Day Description */}
-                {currentTrack.description && (
-                  <div className="px-5 py-3 bg-gradient-to-r from-purple-50/30 to-pink-50/30 border-b border-purple-100/50">
-                    <p className="text-sm text-gray-700 leading-relaxed">{currentTrack.description}</p>
-                  </div>
-                )}
-                
-                {/* Markers List */}
-                <div className="flex-1 overflow-y-auto overscroll-contain">
-                  <div className="p-5">
-                    {currentMarkers.length > 0 ? (
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-2 mb-4">
-                          <div className="h-px flex-1 bg-gradient-to-r from-transparent via-purple-200 to-transparent" />
-                          <span className="text-xs font-bold text-purple-600 uppercase tracking-wider px-3 py-1 rounded-full bg-purple-50">
-                            {t.itineraryStops}
-                          </span>
-                          <div className="h-px flex-1 bg-gradient-to-r from-transparent via-purple-200 to-transparent" />
-                        </div>
-                        {currentMarkers.map((marker: any, index: number) => (
-                          <div
-                            key={index}
-                            className="group relative p-5 rounded-2xl bg-gradient-to-br from-white to-purple-50/30 border-2 border-purple-100 hover:border-purple-300 transition-all duration-300 hover:shadow-lg hover:shadow-purple-100 active:scale-[0.98]"
-                          >
-                            {/* Marker Icon Overlay - Bottom Right Corner */}
-                            {marker.type && (
-                              <div className="absolute bottom-4 right-4 w-8 h-8 rounded-lg bg-white border-2 border-purple-200 flex items-center justify-center shadow-md z-10">
-                                <img 
-                                  src={`/markers/resized/${marker.type}.png`} 
-                                  alt={marker.type}
-                                  className="w-5 h-5 object-contain"
-                                />
-                              </div>
-                            )}
-                            
-                            {/* Connection Line (except last item) */}
-                            {index < currentMarkers.length - 1 && (
-                              <div className="absolute left-8 top-16 w-0.5 h-4 bg-gradient-to-b from-purple-300 to-pink-300 opacity-50" />
-                            )}
-                            
-                            <div className="flex items-start gap-4 pr-12">
-                              {/* Marker Number Badge */}
-                              <div className="relative flex-shrink-0">
-                                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-500 via-pink-500 to-purple-600 text-white text-base font-bold flex items-center justify-center shadow-lg shadow-purple-500/30 group-hover:scale-110 transition-transform duration-300">
-                                  {index + 1}
-                                </div>
-                              </div>
-                              
-                              <div className="flex-1 min-w-0 pt-1">
-                                <h4 className="font-bold text-gray-900 mb-1.5 text-lg group-hover:text-purple-700 transition-colors">
-                                  {marker.title || `${t.markerStop} ${index + 1}`}
-                                </h4>
-                                {marker.description && (
-                                  <p className="text-sm text-gray-600 mb-4 line-clamp-2 leading-relaxed">
-                                    {marker.description}
-                                  </p>
-                                )}
-                                
-                                {/* Action Buttons */}
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <button
-                                    onClick={() => {
-                                      focusOnMarker(marker);
-                                      // On mobile, collapse the drawer so the map is visible
-                                      if (window.innerWidth < 640) {
-                                        setIsExpanded(false);
-                                      }
-                                    }}
-                                    className="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-2.5 bg-white border-2 border-purple-200 rounded-xl text-sm font-semibold text-purple-700 hover:bg-purple-50 hover:border-purple-300 active:scale-95 transition-all duration-200 shadow-sm"
-                                  >
-                                    <Navigation className="h-4 w-4" />
-                                    {t.focus}
-                                  </button>
-                                  <button
-                                    onClick={() => openMapAppSelection(marker)}
-                                    className="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-xl text-sm font-semibold hover:from-purple-600 hover:to-pink-600 active:scale-95 transition-all duration-200 shadow-lg shadow-purple-500/30 hover:shadow-purple-500/40"
-                                  >
-                                    <ExternalLink className="h-4 w-4" />
-                                    {t.navigate}
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="p-12 text-center">
-                        <div className="w-20 h-20 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center">
-                          <MapPin className="h-10 w-10 text-purple-400" />
-                        </div>
-                        <p className="text-lg font-semibold text-gray-700 mb-2">{t.noStopsPlanned}</p>
-                        <p className="text-sm text-gray-500">{t.noItineraryItems}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
+            {packet.shareViews !== undefined && packet.shareViews > 0 && (
+              <div className="flex items-center gap-2 text-xs text-gray-500">
+                <Eye className="w-4 h-4 text-purple-500" />
+                <span>
+                  {packet.shareViews} {t.views}
+                </span>
               </div>
             )}
           </div>
-        )}
-      </div>
+          <DialogFooter className="flex justify-between gap-2">
+            <Button
+              variant="outline"
+              onClick={handleDisableShare}
+              disabled={shareLoading}
+              className="text-red-600 border-red-200 hover:bg-red-50"
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1" />
+              {shareLoading ? t.stopping : t.stopSharing}
+            </Button>
+            <Button onClick={() => setShowShareLinkDialog(false)}>{t.close}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
 
-        {/* Map Apps Selection Modal */}
-        {showMapApps && (
-          <div className="fixed inset-0 z-50 flex items-end justify-center">
-            {/* Backdrop with blur */}
-            <div 
-              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-              onClick={() => setShowMapApps(false)}
-            />
-            
-            {/* Bottom Sheet */}
-            <div className="relative w-full max-w-md mx-4 mb-4 bg-white rounded-t-2xl shadow-2xl transform transition-all duration-300 ease-out">
-              {/* Handle */}
-              <div className="flex justify-center pt-3 pb-2">
-                <div className="w-10 h-1 bg-gray-300 rounded-full" />
-              </div>
-              
-              {/* Header */}
-              <div className="px-6 pb-4">
-                <h3 className="text-lg font-semibold text-gray-900 mb-1">
-                  {t.openInMapApp}
-                </h3>
-                <p className="text-sm text-gray-600">
-                  {t.navigate}: {selectedMarker?.title || ''}
-                </p>
-              </div>
-              
-              {/* App List */}
-              <div className="px-6 pb-6">
-                <div className="space-y-2">
-                  {availableMapApps.map((app, index) => (
-                    <button
-                      key={index}
-                      onClick={() => handleMapAppSelect(app)}
-                      className="w-full flex items-center gap-4 p-4 rounded-xl hover:bg-gray-50 transition-colors border border-gray-100"
-                    >
-                      <div 
-                        className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl"
-                        style={{ backgroundColor: `${app.color}15` }}
-                      >
-                        {app.icon}
-                      </div>
-                      <div className="flex-1 text-left">
-                        <div className="font-medium text-gray-900">{app.name}</div>
-                        <div className="text-sm text-gray-500">
-                          {t.openNavigationIn} {app.name}
-                        </div>
-                      </div>
-                      <ExternalLink className="h-5 w-5 text-gray-400" />
-                    </button>
-                  ))}
-                </div>
-                
-                {/* Cancel Button */}
-                <button
-                  onClick={() => setShowMapApps(false)}
-                  className="w-full mt-4 py-3 px-4 bg-gray-100 hover:bg-gray-200 rounded-xl font-medium text-gray-700 transition-colors"
-                >
-                  {t.cancel}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Share Confirmation Dialog */}
-        <Dialog open={showShareConfirmDialog} onOpenChange={setShowShareConfirmDialog}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Share2 className="h-5 w-5" />
-                {t.shareTravelPlan}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4">
-              <p className="text-sm text-gray-600">{t.shareDialogDesc}</p>
-              <div className="space-y-3">
-                <div className="flex items-center space-x-2">
-                  <input
-                    type="radio"
-                    id="free-share"
-                    name="shareType"
-                    value="free"
-                    checked={selectedShareType === 'free'}
-                    onChange={(e) => setSelectedShareType(e.target.value as 'free')}
-                    className="w-4 h-4"
-                  />
-                  <label htmlFor="free-share" className="flex-1 cursor-pointer">
-                    <div className="font-medium text-gray-900">{t.freeSharing}</div>
-                    <div className="text-sm text-gray-500">{t.freeSharingDesc}</div>
-                  </label>
-                </div>
-                <div className="flex items-center space-x-2 opacity-50">
-                  <input type="radio" id="paid-share" name="shareType" value="paid" disabled className="w-4 h-4" />
-                  <label htmlFor="paid-share" className="flex-1">
-                    <div className="font-medium text-gray-400">{t.premiumSharing}</div>
-                    <div className="text-sm text-gray-400">{t.premiumSharingDesc} ({t.comingSoon})</div>
-                  </label>
-                </div>
-              </div>
-            </div>
-            <DialogFooter className="flex gap-2">
-              <Button variant="outline" onClick={() => setShowShareConfirmDialog(false)} disabled={shareLoading}>
-                {t.cancel}
-              </Button>
-              <Button
-                onClick={handleConfirmShare}
-                disabled={shareLoading}
-                className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
-              >
-                {shareLoading ? t.creating : t.createShareLink}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* Share Link Dialog */}
-        <Dialog open={showShareLinkDialog} onOpenChange={setShowShareLinkDialog}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Share2 className="h-5 w-5" />
-                {t.shareLinkCreated}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="share-link" className="text-sm font-medium">{t.shareLink}</Label>
-                <div className="flex mt-2 gap-2">
-                  <Input id="share-link" value={shareUrl} readOnly className="flex-1" />
-                  <Button type="button" size="sm" onClick={handleCopyLink}
-                    className={cn("transition-all", copied ? "bg-green-500 hover:bg-green-600 text-white" : "")}
-                  >
-                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  </Button>
-                </div>
-                <p className="text-xs text-gray-500 mt-1">{t.anyoneCanView}</p>
-              </div>
-              {packet?.shareViews !== undefined && packet.shareViews > 0 && (
-                <div className="text-sm text-gray-600 flex items-center gap-1">
-                  <Eye className="h-4 w-4" />
-                  {packet.shareViews} {t.views}
-                </div>
-              )}
-            </div>
-            <DialogFooter className="flex gap-2">
-              <Button variant="outline" onClick={handleDisableShare} disabled={shareLoading}
-                className="hover:bg-red-50 hover:text-red-600 hover:border-red-300"
-              >
-                {shareLoading ? t.stopping : t.stopSharing}
-              </Button>
-              <Button onClick={() => setShowShareLinkDialog(false)}
-                className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0"
-              >
-                {t.done}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
-    );
-  };
-
-export default PacketViewPage; 
+export default ViewPacketPage;

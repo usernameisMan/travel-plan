@@ -987,13 +987,13 @@ export default function Home() {
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "把你踩过坑、实地走通的旅行地图打包上架。支持免费试看前 2 站 + 付费解锁全路线，内置 Stripe 支付、赞赏码与一次性兑换码管理后台。"
-                    : "Package your field-tested travel maps with a 2-stop free preview and paid full unlock. Supports Stripe Checkout, creator QR tips, and batch redeem codes."}
+                    ? "把你踩过坑、实地走通的旅行地图打包上架。支持免费试看前 2 站 + Creem 全球在线自动解锁（创作者得 90%，平台服务费 10%），同时支持赞赏码与一次性兑换码。"
+                    : "Package your field-tested travel maps with a 2-stop free preview and automated Creem global checkout (90% creator payout, 10% platform fee), plus creator QR tips and batch redeem codes."}
                 </p>
               </div>
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
-                  { icon: CreditCard, label: isZh ? "Stripe 国际收款" : "Stripe Checkout", accent: "text-purple-300" },
+                  { icon: CreditCard, label: isZh ? "Creem 全球自动收款" : "Creem Global Checkout", accent: "text-purple-300" },
                   { icon: QrCode, label: isZh ? "微信 / 支付宝赞赏码" : "Creator QR Tips", accent: "text-emerald-300" },
                   { icon: KeyRound, label: isZh ? "批量生成兑换码" : "Redeem Code Studio", accent: "text-amber-300" },
                 ].map((m) => {

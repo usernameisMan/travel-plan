@@ -551,7 +551,7 @@ const PacketsPage = () => {
                 className="group relative overflow-hidden bg-white hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 border border-purple-100/80 hover:border-purple-300 rounded-2xl flex flex-col"
               >
                 {/* Mapbox Static Map Cover Thumbnail */}
-                <Link href={`/createTravelPlan?packetId=${packet.id}`} className="block relative h-36 w-full overflow-hidden bg-gradient-to-br from-purple-100 via-pink-50 to-sky-100">
+                <Link href={`/packets/${packet.id}/view`} className="block relative h-36 w-full overflow-hidden bg-gradient-to-br from-purple-100 via-pink-50 to-sky-100">
                   {mapCoverUrl && !failedCovers[packet.id] ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -606,7 +606,7 @@ const PacketsPage = () => {
                 <CardHeader className="pb-2 pt-3.5 relative z-10">
                   <CardTitle className="text-base font-bold text-gray-900 overflow-hidden">
                     <Link
-                      href={`/createTravelPlan?packetId=${packet.id}`}
+                      href={`/packets/${packet.id}/view`}
                       className="line-clamp-1 group-hover:text-purple-600 transition-colors duration-200"
                     >
                       {packet.title || t.untitledPlan}
@@ -627,25 +627,25 @@ const PacketsPage = () => {
                     </div>
                   )}
 
-                  {/* Streamlined Action Bar: Primary Edit + Compact Icon Actions */}
+                  {/* Streamlined Action Bar: Primary View & Navigate + Compact Edit/Store/Share/Delete */}
                   <div className="flex items-center gap-1.5 pt-2.5 border-t border-gray-100">
-                    <Link href={`/createTravelPlan?packetId=${packet.id}`} className="flex-1">
+                    <Link href={`/packets/${packet.id}/view`} className="flex-1">
                       <Button
                         size="sm"
                         className="w-full h-9 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 shadow-sm font-medium text-xs transition-all active:scale-95"
                       >
-                        <Edit3 className="h-3.5 w-3.5 mr-1.5" />
-                        {t.edit}
+                        <Eye className="h-3.5 w-3.5 mr-1.5" />
+                        {language === "zh" ? "查看路线" : t.view}
                       </Button>
                     </Link>
-                    <Link href={`/packets/${packet.id}/view`}>
+                    <Link href={`/createTravelPlan?packetId=${packet.id}`}>
                       <Button
                         variant="outline"
                         size="icon"
-                        className="w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-colors"
-                        title={t.view}
+                        className="w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200 transition-colors"
+                        title={t.edit}
                       >
-                        <Eye className="h-4 w-4" />
+                        <Edit3 className="h-4 w-4" />
                       </Button>
                     </Link>
                     <Button
