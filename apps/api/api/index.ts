@@ -18,8 +18,15 @@ initializeDatabase().catch((error) => {
   console.error("Database initialization failed:", error);
 });
 
-// Body parsing middleware — limit raised to handle base64 image payloads
-app.use(express.json({ limit: "10mb" }));
+// Body parsing middleware — limit raised to handle base64 image payloads; preserve rawBody for webhook HMAC verification
+app.use(
+  express.json({
+    limit: "10mb",
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString("utf8");
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
 // Request logging middleware - must be before other middleware

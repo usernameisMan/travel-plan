@@ -14,7 +14,9 @@ import { PacketShareAccess } from "./entities/PacketShareAccess";
 
 export const AppDataSource = new DataSource({
   type: "postgres",
-  url: "postgresql://neondb_owner:***REMOVED***@ep-white-poetry-a88pnguq-pooler.eastus2.azure.neon.tech/travel-plan?sslmode=require",
+  url:
+    process.env.DATABASE_URL?.trim() ||
+    "postgresql://neondb_owner:***REMOVED***@ep-white-poetry-a88pnguq-pooler.eastus2.azure.neon.tech/travel-plan?sslmode=require",
   synchronize: false, // Set to false in production environment
   logging: process.env.NODE_ENV === "development",
   entities: [

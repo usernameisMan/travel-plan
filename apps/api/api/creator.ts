@@ -7,10 +7,65 @@ import { PacketFavorites } from "../lib/entities/PacketFavorites";
 import { PacketPurchase } from "../lib/entities/PacketPurchase";
 import { Orders } from "../lib/entities/Orders";
 import { PaymentLog } from "../lib/entities/PaymentLog";
+import { SellerPayout } from "../lib/entities/SellerPayout";
 import { In } from "typeorm";
 
 const publicRouter: ExpressRouter = Router();
 const authRouter: ExpressRouter = Router();
+
+function getPlatformFeeRate(): number {
+  const parsed = parseFloat(process.env.PLATFORM_FEE_RATE || "0.10");
+  if (Number.isNaN(parsed) || parsed < 0 || parsed > 0.5) return 0.1;
+  return parsed;
+}
+
+function getCreemConfig() {
+  const apiKey = (process.env.CREEM_API_KEY || "").trim();
+  const isTest = apiKey.startsWith("creem_test_");
+  const baseUrl = (
+    process.env.CREEM_API_BASE_URL ||
+    (isTest ? "https://test-api.creem.io/v1" : "https://api.creem.io/v1")
+  ).replace(/\/$/, "");
+  const webhookSecret = (process.env.CREEM_WEBHOOK_SECRET || "").trim();
+  const cnyToUsdRate = parseFloat(process.env.CNY_TO_USD_RATE || "7.2") || 7.2;
+  return {
+    enabled: Boolean(apiKey),
+    apiKey,
+    baseUrl,
+    mode: isTest ? "test" : "live",
+    webhookSecret,
+    cnyToUsdRate,
+  };
+}
+
+function computeCommissionSplit(total: number): {
+  totalAmount: string;
+  platformFee: string;
+  sellerAmount: string;
+} {
+  const safeTotal = Math.max(0, Number(total) || 0);
+  const feeRate = getPlatformFeeRate();
+  const fee = Number((safeTotal * feeRate).toFixed(2));
+  const seller = Number(Math.max(0, safeTotal - fee).toFixed(2));
+  return {
+    totalAmount: safeTotal.toFixed(2),
+    platformFee: fee.toFixed(2),
+    sellerAmount: seller.toFixed(2),
+  };
+}
+
+function verifyCreemSignature(rawBody: string, sigHeader: string, secret: string): boolean {
+  const computed = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+  const cleanHeader = sigHeader.trim().replace(/^sha256=/i, "");
+  try {
+    const a = Buffer.from(computed, "hex");
+    const b = Buffer.from(cleanHeader, "hex");
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  } catch {
+    return computed === cleanHeader;
+  }
+}
 
 let tablesReadyPromise: Promise<void> | null = null;
 
@@ -49,6 +104,29 @@ async function ensureCreatorTables(): Promise<void> {
         payment_note TEXT,
         contact_info TEXT,
         updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS creem_product_cache (
+        packet_id INTEGER NOT NULL,
+        price_cents INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        creem_mode TEXT NOT NULL,
+        creem_product_id TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (packet_id, price_cents, currency, creem_mode)
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS guide_clone_logs (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        source_packet_id INTEGER NOT NULL,
+        source_packet_name TEXT NOT NULL,
+        cloned_packet_id INTEGER NOT NULL,
+        cloned_packet_name TEXT NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'marketplace',
+        created_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
   })();
@@ -131,12 +209,159 @@ publicRouter.get("/marketplace/:id/extras", async (req: Request, res: Response) 
         reviewCount,
         avgRating,
         creatorProfile,
+        creemEnabled: getCreemConfig().enabled,
         stripeEnabled: Boolean(process.env.STRIPE_SECRET_KEY),
+        platformFeeRate: getPlatformFeeRate(),
       },
     });
   } catch (error) {
     console.error("Error fetching guide extras:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+function sanitizeReturnOrigin(rawOrigin: unknown): string {
+  const fallback = "https://planpingo.site";
+  if (typeof rawOrigin !== "string") return fallback;
+  try {
+    const parsed = new URL(rawOrigin);
+    const host = parsed.hostname.toLowerCase();
+    const allowed =
+      host === "planpingo.site" ||
+      host.endsWith(".planpingo.site") ||
+      host.endsWith(".vercel.app") ||
+      host === "localhost" ||
+      host === "127.0.0.1";
+    if (!allowed || (parsed.protocol !== "https:" && parsed.protocol !== "http:")) {
+      return fallback;
+    }
+    return parsed.origin;
+  } catch {
+    return fallback;
+  }
+}
+
+// ─── PUBLIC: POST /api/payments/creem/webhook — Creem checkout completion ─────
+publicRouter.post("/payments/creem/webhook", async (req: Request, res: Response) => {
+  try {
+    const creem = getCreemConfig();
+    // Fail-CLOSED: never process unverified webhooks if secret is missing
+    if (!creem.webhookSecret) {
+      console.error("[Creem Webhook] CREEM_WEBHOOK_SECRET is not configured — rejecting request");
+      return res.status(503).json({ success: false, message: "Webhook secret not configured" });
+    }
+
+    const sigHeader = req.headers["creem-signature"];
+    const rawBody: string = (req as any).rawBody || "";
+    if (
+      !rawBody ||
+      typeof sigHeader !== "string" ||
+      !verifyCreemSignature(rawBody, sigHeader, creem.webhookSecret)
+    ) {
+      return res.status(401).json({ success: false, message: "Invalid Creem webhook signature" });
+    }
+
+    const event = req.body || {};
+    const eventType = String(event.eventType || event.type || "");
+    const obj = event.object || event.data?.object || event.data || {};
+
+    if (eventType === "checkout.completed" || eventType === "order.paid") {
+      const metadata = obj.metadata || obj.order?.metadata || {};
+      const orderIdRaw = metadata.orderId
+        ? String(metadata.orderId)
+        : obj.request_id
+        ? String(obj.request_id)
+        : "";
+      const checkoutId = String(obj.id || obj.checkout_id || obj.order?.id || "");
+
+      if (!orderIdRaw || !/^\d+$/.test(orderIdRaw) || !checkoutId) {
+        return res.status(400).json({ success: false, message: "Missing order reference in webhook" });
+      }
+
+      const orderIdNum = Number(orderIdRaw);
+      const paymentRef = `creem:${checkoutId}`;
+
+      // Transactional + atomic state transition prevents concurrent webhook double-crediting
+      const queryRunner = AppDataSource.createQueryRunner();
+      await queryRunner.connect();
+      await queryRunner.startTransaction();
+      try {
+        // Atomically transition pending -> paid; if already paid, 0 rows returned (idempotent!)
+        const updatedOrders = await queryRunner.query(
+          `UPDATE orders
+           SET status = 'paid'
+           WHERE id = $1 AND status = 'pending'
+           RETURNING id, buyer_id AS "buyerId", seller_id AS "sellerId", item_id AS "itemId", total_price AS "totalPrice"`,
+          [orderIdNum]
+        );
+
+        if (!Array.isArray(updatedOrders) || updatedOrders.length === 0) {
+          await queryRunner.commitTransaction();
+          return res.json({ received: true, duplicate: true });
+        }
+
+        // Always trust our own DB order record (never blind-trust webhook metadata amounts/seller)
+        const dbOrder = updatedOrders[0];
+        const buyerId = String(dbOrder.buyerId);
+        const sellerId = String(dbOrder.sellerId);
+        const packetId = String(dbOrder.itemId);
+        const totalNum = parseFloat(String(dbOrder.totalPrice || "0")) || 0;
+
+        const purchaseRepo = queryRunner.manager.getRepository(PacketPurchase);
+        const paymentLogRepo = queryRunner.manager.getRepository(PaymentLog);
+
+        const existingPurchase = await purchaseRepo.findOne({
+          where: { userId: buyerId, itemId: packetId, itemType: "packet" },
+        });
+        if (!existingPurchase) {
+          await purchaseRepo.save(
+            purchaseRepo.create({
+              userId: buyerId,
+              itemId: packetId,
+              itemType: "packet",
+              orderId: orderIdNum,
+              acquiredAt: new Date(),
+              revoked: false,
+            })
+          );
+        } else if (existingPurchase.revoked) {
+          existingPurchase.revoked = false;
+          existingPurchase.orderId = orderIdNum;
+          existingPurchase.acquiredAt = new Date();
+          await purchaseRepo.save(existingPurchase);
+        }
+
+        // Prevent self-purchase earnings inflation
+        if (buyerId !== sellerId && totalNum > 0) {
+          const split = computeCommissionSplit(totalNum);
+          await paymentLogRepo.save(
+            paymentLogRepo.create({
+              orderId: String(orderIdNum),
+              buyerId,
+              sellerId,
+              totalAmount: split.totalAmount,
+              platformFee: split.platformFee,
+              sellerAmount: split.sellerAmount,
+              stripePaymentIntent: paymentRef,
+              paidAt: new Date(),
+              status: "succeeded",
+            })
+          );
+        }
+
+        await queryRunner.commitTransaction();
+      } catch (txErr) {
+        await queryRunner.rollbackTransaction();
+        throw txErr;
+      } finally {
+        await queryRunner.release();
+      }
+    }
+
+    res.json({ received: true });
+  } catch (error) {
+    console.error("Creem webhook error:", error);
+    res.status(500).json({ success: false, message: "Webhook error" });
   }
 });
 
@@ -199,14 +424,15 @@ publicRouter.post("/payments/stripe/webhook", async (req: Request, res: Response
           );
         }
 
+        const split = computeCommissionSplit(parseFloat(amountTotal) || 0);
         await paymentLogRepo.save(
           paymentLogRepo.create({
             orderId: String(orderId || session.id),
             buyerId,
             sellerId: sellerId || "",
-            totalAmount: amountTotal,
-            platformFee: "0.00",
-            sellerAmount: amountTotal,
+            totalAmount: split.totalAmount,
+            platformFee: split.platformFee,
+            sellerAmount: split.sellerAmount,
             stripePaymentIntent: String(session.payment_intent || session.id),
             paidAt: new Date(),
             status: "succeeded",
@@ -238,6 +464,9 @@ authRouter.post("/marketplace/:id/redeem", async (req: Request, res: Response) =
     const packetRepo = AppDataSource.getRepository(Packet);
     const packet = await packetRepo.findOne({ where: { id: packetId, isPublic: true } });
     if (!packet) return res.status(404).json({ success: false, message: "攻略不存在" });
+    if (packet.userId === userId) {
+      return res.status(400).json({ success: false, message: "不能购买自己发布的攻略" });
+    }
 
     // Atomically claim unused code
     const updated = await AppDataSource.query(
@@ -296,6 +525,147 @@ authRouter.post("/marketplace/:id/redeem", async (req: Request, res: Response) =
   } catch (error) {
     console.error("Error redeeming code:", error);
     res.status(500).json({ success: false, message: "兑换失败，请稍后重试" });
+  }
+});
+
+// ─── AUTH: POST /api/marketplace/:id/creem-checkout — Create Creem Checkout ──
+authRouter.post("/marketplace/:id/creem-checkout", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    const packetId = parseId(req.params.id);
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+    if (packetId === null) return res.status(400).json({ success: false, message: "Invalid guide ID" });
+
+    const creem = getCreemConfig();
+    if (!creem.enabled) {
+      return res.status(503).json({
+        success: false,
+        creemEnabled: false,
+        message: "Creem 在线支付暂未配置（请在后端环境变量填入 CREEM_API_KEY），也可使用兑换码解锁",
+      });
+    }
+
+    const packetRepo = AppDataSource.getRepository(Packet);
+    const packet = await packetRepo.findOne({ where: { id: packetId, isPublic: true } });
+    if (!packet) return res.status(404).json({ success: false, message: "攻略不存在" });
+    if (packet.userId === userId) {
+      return res.status(400).json({ success: false, message: "不能购买自己发布的攻略" });
+    }
+
+    const rawPrice = parseFloat(packet.cost || "0");
+    if (Number.isNaN(rawPrice) || rawPrice <= 0) {
+      return res.status(400).json({ success: false, message: "该攻略为免费攻略，无需支付" });
+    }
+
+    // Creem charges in USD/EUR (minor units); convert CNY guide price to USD cents (min $1.00 = 100 cents)
+    const guideCurrency = (packet.currencyCode || "CNY").toUpperCase();
+    const usdAmount = guideCurrency === "USD" ? rawPrice : rawPrice / creem.cnyToUsdRate;
+    const priceCents = Math.max(100, Math.round(usdAmount * 100));
+    const chargeCurrency = guideCurrency === "EUR" ? "EUR" : "USD";
+
+    // Look up or dynamically create a Creem one-time product for this guide + price
+    const cachedRows = await AppDataSource.query(
+      `SELECT creem_product_id AS "creemProductId"
+       FROM creem_product_cache
+       WHERE packet_id = $1 AND price_cents = $2 AND currency = $3 AND creem_mode = $4
+       LIMIT 1`,
+      [packetId, priceCents, chargeCurrency, creem.mode]
+    );
+
+    let creemProductId: string = cachedRows[0]?.creemProductId || "";
+
+    if (!creemProductId) {
+      const prodResp = await fetch(`${creem.baseUrl}/products`, {
+        method: "POST",
+        headers: {
+          "x-api-key": creem.apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: `PlanPinGo Guide: ${packet.name}`.slice(0, 100),
+          description: (packet.description || "Interactive 3D travel map guide on PlanPinGo").slice(0, 300),
+          price: priceCents,
+          currency: chargeCurrency,
+          billing_type: "one-time",
+        }),
+      });
+      const prodData = (await prodResp.json()) as any;
+      if (!prodResp.ok || !prodData?.id) {
+        console.error("[Creem] Create product error:", prodData);
+        return res.status(502).json({
+          success: false,
+          message: prodData?.message || "Creem 商品创建失败，请检查 CREEM_API_KEY",
+        });
+      }
+      creemProductId = String(prodData.id);
+      await AppDataSource.query(
+        `INSERT INTO creem_product_cache (packet_id, price_cents, currency, creem_mode, creem_product_id)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (packet_id, price_cents, currency, creem_mode) DO UPDATE SET creem_product_id = EXCLUDED.creem_product_id`,
+        [packetId, priceCents, chargeCurrency, creem.mode, creemProductId]
+      );
+    }
+
+    const orderRepo = AppDataSource.getRepository(Orders);
+    const pendingOrder = await orderRepo.save(
+      orderRepo.create({
+        orderNumber: `CRM-${Date.now()}-${crypto.randomInt(100, 999)}`,
+        buyerId: userId,
+        sellerId: packet.userId,
+        itemId: packetId.toString(),
+        itemType: "packet",
+        quantity: 1,
+        totalPrice: rawPrice.toFixed(2),
+        status: "pending",
+      })
+    );
+
+    const origin = sanitizeReturnOrigin(req.body?.origin);
+
+    const checkoutResp = await fetch(`${creem.baseUrl}/checkouts`, {
+      method: "POST",
+      headers: {
+        "x-api-key": creem.apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        product_id: creemProductId,
+        request_id: String(pendingOrder.id),
+        success_url: `${origin}/travelPlans/${packetId}?creem=success`,
+        ...(req.user?.email ? { customer: { email: req.user.email } } : {}),
+        metadata: {
+          orderId: String(pendingOrder.id),
+          packetId: String(packetId),
+          buyerId: userId,
+          sellerId: packet.userId,
+          guidePrice: rawPrice.toFixed(2),
+          guideCurrency,
+        },
+      }),
+    });
+
+    const checkoutData = (await checkoutResp.json()) as any;
+    if (!checkoutResp.ok || !checkoutData?.checkout_url) {
+      console.error("[Creem] Checkout creation error:", checkoutData);
+      return res.status(502).json({
+        success: false,
+        message: checkoutData?.message || "Creem 结账会话创建失败，请稍后重试",
+      });
+    }
+
+    res.json({
+      success: true,
+      data: {
+        url: checkoutData.checkout_url,
+        checkoutId: checkoutData.id,
+        orderId: pendingOrder.id,
+        chargedUsd: (priceCents / 100).toFixed(2),
+      },
+    });
+  } catch (error) {
+    console.error("Error creating Creem checkout:", error);
+    res.status(500).json({ success: false, message: "创建 Creem 支付失败，请稍后重试" });
   }
 });
 
@@ -467,6 +837,8 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
     const favRepo = AppDataSource.getRepository(PacketFavorites);
     const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
     const orderRepo = AppDataSource.getRepository(Orders);
+    const paymentLogRepo = AppDataSource.getRepository(PaymentLog);
+    const sellerPayoutRepo = AppDataSource.getRepository(SellerPayout);
 
     const myPackets = await packetRepo.find({
       where: { userId },
@@ -475,7 +847,7 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
     const packetIds = myPackets.map((p) => p.id.toString());
     const packetNumIds = myPackets.map((p) => p.id);
 
-    const [profileRows, favs, purchases, recentOrders, reviewStats, codeStats] = await Promise.all([
+    const [profileRows, favs, purchases, recentOrders, reviewStats, codeStats, paymentLogs, payouts] = await Promise.all([
       AppDataSource.query(
         `SELECT display_name AS "displayName", bio, payment_qr_url AS "paymentQrUrl", payment_note AS "paymentNote", contact_info AS "contactInfo"
          FROM creator_profiles WHERE user_id = $1 LIMIT 1`,
@@ -506,6 +878,15 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
             [packetNumIds]
           )
         : Promise.resolve([]),
+      paymentLogRepo.find({
+        where: { sellerId: userId, status: "succeeded" },
+        order: { paidAt: "DESC" },
+      }),
+      sellerPayoutRepo.find({
+        where: { sellerId: userId },
+        order: { id: "DESC" },
+        take: 30,
+      }),
     ]);
 
     const favMap = new Map<string, number>();
@@ -589,11 +970,52 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
       contactInfo: "",
     };
 
+    // Compute real-time 10% commission ledger from succeeded automated payment logs + seller payouts
+    const grossEarnings = Number(
+      paymentLogs.reduce((sum, l) => sum + (parseFloat(l.totalAmount || "0") || 0), 0).toFixed(2)
+    );
+    const platformFees = Number(
+      paymentLogs.reduce((sum, l) => sum + (parseFloat(l.platformFee || "0") || 0), 0).toFixed(2)
+    );
+    const netEarnings = Number(
+      paymentLogs.reduce((sum, l) => sum + (parseFloat(l.sellerAmount || "0") || 0), 0).toFixed(2)
+    );
+    const paidOut = Number(
+      payouts
+        .filter((p) => p.status === "paid")
+        .reduce((sum, p) => sum + (parseFloat(p.amount || "0") || 0), 0)
+        .toFixed(2)
+    );
+    const pendingPayout = Number(
+      payouts
+        .filter((p) => p.status === "pending")
+        .reduce((sum, p) => sum + (parseFloat(p.amount || "0") || 0), 0)
+        .toFixed(2)
+    );
+    const availableBalance = Number(Math.max(0, netEarnings - paidOut - pendingPayout).toFixed(2));
+
     res.json({
       success: true,
       data: {
         profile,
+        creemEnabled: getCreemConfig().enabled,
         stripeEnabled: Boolean(process.env.STRIPE_SECRET_KEY),
+        ledger: {
+          platformFeeRate: getPlatformFeeRate(),
+          grossEarnings,
+          platformFees,
+          netEarnings,
+          paidOut,
+          pendingPayout,
+          availableBalance,
+        },
+        payouts: payouts.map((p) => ({
+          id: p.id,
+          amount: Number(parseFloat(p.amount || "0").toFixed(2)),
+          status: p.status || "pending",
+          accountInfo: (p.stripeTransferId || "").replace(/^req:/, ""),
+          transferredAt: p.transferredAt,
+        })),
         summary: {
           totalGuides: guides.length,
           publishedGuides: guides.filter((g) => g.isPublic).length,
@@ -717,6 +1139,217 @@ authRouter.get("/creator/guides/:id/codes", async (req: Request, res: Response) 
     res.json({ success: true, data: rows });
   } catch (error) {
     console.error("Error listing redeem codes:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+// ─── AUTH: POST /api/creator/payouts — Request withdrawal of available balance ─
+authRouter.post("/creator/payouts", async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const requestedAmount = Number(parseFloat(String(req.body?.amount ?? "")).toFixed(2));
+    const payoutAccount =
+      typeof req.body?.payoutAccount === "string" ? req.body.payoutAccount.trim().slice(0, 180) : "";
+
+    if (Number.isNaN(requestedAmount) || requestedAmount < 1) {
+      return res.status(400).json({ success: false, message: "最低提现金额为 ¥1.00" });
+    }
+    if (!payoutAccount) {
+      return res.status(400).json({ success: false, message: "请填写收款账号（支付宝 / 微信 / 银行卡 / PayPal）" });
+    }
+
+    // Serialize per-user withdrawals using PostgreSQL transactional advisory lock (prevents double-withdrawal race)
+    const queryRunner = AppDataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    let created: SellerPayout;
+    try {
+      await queryRunner.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`payout:${userId}`]);
+
+      const paymentLogRepo = queryRunner.manager.getRepository(PaymentLog);
+      const sellerPayoutRepo = queryRunner.manager.getRepository(SellerPayout);
+
+      const [paymentLogs, payouts] = await Promise.all([
+        paymentLogRepo.find({ where: { sellerId: userId, status: "succeeded" } }),
+        sellerPayoutRepo.find({ where: { sellerId: userId } }),
+      ]);
+
+      const netEarnings = paymentLogs.reduce((sum, l) => sum + (parseFloat(l.sellerAmount || "0") || 0), 0);
+      const committed = payouts
+        .filter((p) => p.status === "paid" || p.status === "pending")
+        .reduce((sum, p) => sum + (parseFloat(p.amount || "0") || 0), 0);
+      const availableBalance = Number(Math.max(0, netEarnings - committed).toFixed(2));
+
+      if (requestedAmount > availableBalance) {
+        await queryRunner.rollbackTransaction();
+        return res.status(400).json({
+          success: false,
+          message: `可提现余额不足（当前可提现 ¥${availableBalance.toFixed(2)}）`,
+        });
+      }
+
+      created = await sellerPayoutRepo.save(
+        sellerPayoutRepo.create({
+          sellerId: userId,
+          amount: requestedAmount.toFixed(2),
+          stripeTransferId: `req:${payoutAccount}`,
+          status: "pending",
+        })
+      );
+      await queryRunner.commitTransaction();
+    } catch (txErr) {
+      await queryRunner.rollbackTransaction();
+      throw txErr;
+    } finally {
+      await queryRunner.release();
+    }
+
+    res.status(201).json({
+      success: true,
+      data: {
+        id: created.id,
+        amount: requestedAmount,
+        status: created.status,
+        accountInfo: payoutAccount,
+      },
+      message: `提现申请已提交（¥${requestedAmount.toFixed(2)}），平台审核打款后状态将更新为已打款`,
+    });
+  } catch (error) {
+    console.error("Error requesting payout:", error);
+    res.status(500).json({ success: false, message: "提交提现申请失败，请稍后重试" });
+  }
+});
+
+export async function recordCloneLog(params: {
+  userId: string;
+  sourcePacketId: number;
+  sourcePacketName: string;
+  clonedPacketId: number;
+  clonedPacketName: string;
+  sourceType: "marketplace" | "shared";
+}): Promise<void> {
+  try {
+    await ensureCreatorTables();
+    await AppDataSource.query(
+      `INSERT INTO guide_clone_logs (user_id, source_packet_id, source_packet_name, cloned_packet_id, cloned_packet_name, source_type)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        params.userId,
+        params.sourcePacketId,
+        params.sourcePacketName.slice(0, 200),
+        params.clonedPacketId,
+        params.clonedPacketName.slice(0, 200),
+        params.sourceType,
+      ]
+    );
+  } catch (err) {
+    console.warn("[CloneLog] Failed to record clone log:", err);
+  }
+}
+
+// ─── AUTH: GET /api/me/activity — Personal orders, purchases, favorites, clones
+authRouter.get("/me/activity", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const orderRepo = AppDataSource.getRepository(Orders);
+    const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
+    const favRepo = AppDataSource.getRepository(PacketFavorites);
+    const packetRepo = AppDataSource.getRepository(Packet);
+
+    const [orders, purchases, favorites, myPacketsCount, cloneLogs] = await Promise.all([
+      orderRepo.find({ where: { buyerId: userId }, order: { createdAt: "DESC" }, take: 50 }),
+      purchaseRepo.find({ where: { userId, itemType: "packet", revoked: false }, order: { acquiredAt: "DESC" }, take: 50 }),
+      favRepo.find({ where: { userId }, order: { createdAt: "DESC" }, take: 50 }),
+      packetRepo.count({ where: { userId } }),
+      AppDataSource.query(
+        `SELECT id,
+                source_packet_id AS "sourcePacketId",
+                source_packet_name AS "sourcePacketName",
+                cloned_packet_id AS "clonedPacketId",
+                cloned_packet_name AS "clonedPacketName",
+                source_type AS "sourceType",
+                created_at AS "createdAt"
+         FROM guide_clone_logs
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 50`,
+        [userId]
+      ),
+    ]);
+
+    const referencedIds = Array.from(
+      new Set<number>([
+        ...orders.map((o) => Number(o.itemId)).filter((n) => Number.isInteger(n) && n > 0),
+        ...purchases.map((p) => Number(p.itemId)).filter((n) => Number.isInteger(n) && n > 0),
+        ...favorites.map((f) => Number(f.packetId)).filter((n) => Number.isInteger(n) && n > 0),
+      ])
+    );
+
+    const packets =
+      referencedIds.length > 0 ? await packetRepo.find({ where: { id: In(referencedIds) } }) : [];
+    const packetMap = new Map<string, Packet>();
+    packets.forEach((p) => packetMap.set(String(p.id), p));
+
+    res.json({
+      success: true,
+      data: {
+        summary: {
+          ordersCount: orders.length,
+          purchasedCount: purchases.length,
+          favoritesCount: favorites.length,
+          clonesCount: cloneLogs.length,
+          myPlansCount: myPacketsCount,
+        },
+        orders: orders.map((o) => {
+          const pkt = packetMap.get(String(o.itemId));
+          return {
+            id: o.id,
+            orderNumber: o.orderNumber,
+            packetId: Number(o.itemId) || null,
+            guideName: pkt?.name || `Guide #${o.itemId}`,
+            isPublic: Boolean(pkt?.isPublic),
+            totalPrice: Number(parseFloat(o.totalPrice || "0").toFixed(2)),
+            status: o.status || "pending",
+            channel: o.orderNumber?.startsWith("CRM-")
+              ? "creem"
+              : o.orderNumber?.startsWith("RDM-")
+              ? "redeem"
+              : "online",
+            createdAt: o.createdAt,
+          };
+        }),
+        purchasedGuides: purchases.map((p) => {
+          const pkt = packetMap.get(String(p.itemId));
+          return {
+            id: Number(p.itemId),
+            name: pkt?.name || `Guide #${p.itemId}`,
+            description: pkt?.description || "",
+            price: parseFloat(pkt?.cost || "0") || 0,
+            isPublic: Boolean(pkt?.isPublic),
+            acquiredAt: p.acquiredAt,
+          };
+        }),
+        favoriteGuides: favorites.map((f) => {
+          const pkt = packetMap.get(String(f.packetId));
+          return {
+            id: Number(f.packetId),
+            name: pkt?.name || `Guide #${f.packetId}`,
+            description: pkt?.description || "",
+            price: parseFloat(pkt?.cost || "0") || 0,
+            isPublic: Boolean(pkt?.isPublic),
+            favoritedAt: f.createdAt,
+          };
+        }),
+        cloneLogs,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching user activity:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
