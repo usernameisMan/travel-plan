@@ -12,6 +12,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { Plus, MapPin, Calendar, Eye, Edit3, Trash2, Share2, Copy, Check, Sparkles, Search, X, Store } from "lucide-react";
 import { toast } from "@/components/ui/toaster";
+import { QuickPinsManager } from "@/components/QuickPinsManager";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -1130,6 +1131,9 @@ const PacketsPage = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Floating GPS Quick Pin & Quick Pins List */}
+      <QuickPinsManager variant="fab" />
     </div>
   );
 };

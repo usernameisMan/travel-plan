@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuth0 } from "@auth0/auth0-react";
 import { Poppins } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { useLanguageStore } from "@/store/languageStore";
@@ -484,12 +485,22 @@ function SpotlightCard({
 // ─── Main Homepage ────────────────────────────────────────────────────────────
 export default function Home() {
   const router = useRouter();
+  const { isAuthenticated, isLoading: authLoading } = useAuth0();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
   const [quickPrompt, setQuickPrompt] = useState("");
   const [featuredGuides, setFeaturedGuides] = useState<MarketplaceGuide[]>([]);
   const [guidesLoading, setGuidesLoading] = useState(true);
+
+  // Logged-in users default to My Travel Plans (/packets) unless explicitly visiting /?home=1
+  useEffect(() => {
+    if (authLoading || !isAuthenticated || typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("home") !== "1") {
+      router.replace("/packets");
+    }
+  }, [authLoading, isAuthenticated, router]);
 
   useEffect(() => {
     let active = true;

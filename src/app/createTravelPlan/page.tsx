@@ -19,11 +19,12 @@ import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import AiPlanner from "@/components/AiPlanner";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
+import { QuickPinsManager, type QuickMarkerItem } from "@/components/QuickPinsManager";
 import { InAppNavigator, NavDestination, requestCompassPermission } from "@/components/InAppNavigator";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
-import { Crosshair, ChevronUp, ChevronDown } from "lucide-react";
+import { Crosshair, ChevronUp, ChevronDown, ListChecks } from "lucide-react";
 
 function haversineKm(a: { lng: string; lat: string }, b: { lng: string; lat: string }): number {
   const R = 6371;
@@ -581,6 +582,61 @@ const TravelPlanWithSearchParams = () => {
     },
     []
   );
+
+  const [showQuickPinsPicker, setShowQuickPinsPicker] = useState(false);
+
+  const handlePickQuickMarker = (pin: QuickMarkerItem) => {
+    const lngNum = parseFloat(String(pin.lng));
+    const latNum = parseFloat(String(pin.lat));
+    if (Number.isNaN(lngNum) || Number.isNaN(latNum)) {
+      toast.error(language === "zh" ? "该快捷标记坐标无效" : "Invalid quick pin coordinates");
+      return;
+    }
+
+    const newTracks = _.cloneDeep(tracks);
+    if (newTracks.length === 0) {
+      newTracks.push({
+        day: "Day 1",
+        dayText: language === "zh" ? "第1天" : "Day 1",
+        description: "",
+        markers: [],
+      });
+      setCurrentDayIndex(0);
+    }
+
+    const validDayIndex = Math.min(currentDayIndex, newTracks.length - 1);
+    if (!Array.isArray(newTracks[validDayIndex].markers)) {
+      newTracks[validDayIndex].markers = [];
+    }
+
+    newTracks[validDayIndex].markers.push({
+      id: `quick-${pin.id}-${Date.now()}`,
+      type: pin.type || "studio",
+      location: { lng: String(lngNum), lat: String(latNum) },
+      title: pin.title,
+      description: pin.description || "",
+      imgs: [],
+      refUrls: [],
+    });
+
+    setTracks(newTracks);
+    setHasUnsavedChanges(true);
+    setShowQuickPinsPicker(false);
+
+    if (mapInstance) {
+      mapInstance.flyTo({
+        center: [lngNum, latNum],
+        zoom: Math.max(mapInstance.getZoom(), 14),
+        duration: 700,
+      });
+    }
+
+    toast.success(
+      language === "zh"
+        ? `已将「${pin.title}」加入第${validDayIndex + 1}天`
+        : `Added "${pin.title}" to Day ${validDayIndex + 1}`
+    );
+  };
 
   const handleEditTrack = (dayIndex: number, trackIndex: number) => {
     const target = tracks[dayIndex]?.markers?.[trackIndex];
@@ -1293,9 +1349,29 @@ const TravelPlanWithSearchParams = () => {
                 <span className="hidden sm:inline">{language === "zh" ? "居中" : "Fit"}</span>
               </button>
             )}
+
+            {/* Quick Pins Picker Button in Normal Map Editing Mode */}
+            <button
+              type="button"
+              onClick={() => setShowQuickPinsPicker(true)}
+              className="h-8 sm:h-9 px-3 sm:px-3.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-500 hover:from-purple-700 hover:to-pink-600 text-white shadow-lg flex items-center gap-1.5 text-xs font-semibold transition active:scale-95"
+              title={language === "zh" ? "从我的快捷标记列表插入标点" : "Insert from Quick Pins"}
+            >
+              <ListChecks className="w-3.5 h-3.5" />
+              <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
+            </button>
           </div>
         </div>
       </div>
+
+      {/* Quick Pins Picker Modal */}
+      <QuickPinsManager
+        variant="picker"
+        open={showQuickPinsPicker}
+        onOpenChange={setShowQuickPinsPicker}
+        targetDayLabel={language === "zh" ? `第${currentDayIndex + 1}天` : `Day ${currentDayIndex + 1}`}
+        onPickMarker={handlePickQuickMarker}
+      />
 
       {/* AI Route Planner */}
       <AiPlanner
