@@ -34,7 +34,27 @@ import {
   Save,
   Sparkles,
   CreditCard,
+  Wallet,
+  ArrowUpRight,
 } from "lucide-react";
+
+interface CreatorPayoutRow {
+  id: number;
+  amount: number;
+  status: string;
+  accountInfo: string;
+  transferredAt?: string | null;
+}
+
+interface CreatorLedger {
+  platformFeeRate: number;
+  grossEarnings: number;
+  platformFees: number;
+  netEarnings: number;
+  paidOut: number;
+  pendingPayout: number;
+  availableBalance: number;
+}
 
 interface CreatorGuideStat {
   id: number;
@@ -68,7 +88,22 @@ export default function CreatorStudioPage() {
   const { language } = useLanguageStore();
 
   const [loading, setLoading] = useState(true);
+  const [creemEnabled, setCreemEnabled] = useState(false);
   const [stripeEnabled, setStripeEnabled] = useState(false);
+  const [ledger, setLedger] = useState<CreatorLedger>({
+    platformFeeRate: 0.1,
+    grossEarnings: 0,
+    platformFees: 0,
+    netEarnings: 0,
+    paidOut: 0,
+    pendingPayout: 0,
+    availableBalance: 0,
+  });
+  const [payouts, setPayouts] = useState<CreatorPayoutRow[]>([]);
+  const [showPayoutModal, setShowPayoutModal] = useState(false);
+  const [payoutAmount, setPayoutAmount] = useState("");
+  const [payoutAccount, setPayoutAccount] = useState("");
+  const [submittingPayout, setSubmittingPayout] = useState(false);
   const [summary, setSummary] = useState({
     totalGuides: 0,
     publishedGuides: 0,
@@ -116,7 +151,10 @@ export default function CreatorStudioPage() {
       if (res?.data) {
         setSummary(res.data.summary);
         setGuides(res.data.guides || []);
+        setCreemEnabled(Boolean(res.data.creemEnabled));
         setStripeEnabled(Boolean(res.data.stripeEnabled));
+        if (res.data.ledger) setLedger(res.data.ledger);
+        setPayouts(res.data.payouts || []);
         const p = res.data.profile || {};
         setDisplayName(p.displayName || "");
         setBio(p.bio || "");
@@ -155,6 +193,39 @@ export default function CreatorStudioPage() {
       toast.error(language === "zh" ? "保存失败" : "Failed to save");
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleRequestPayout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(payoutAmount);
+    if (Number.isNaN(amt) || amt <= 0) {
+      toast.error(language === "zh" ? "请输入有效的提现金额" : "Enter a valid amount");
+      return;
+    }
+    if (!payoutAccount.trim()) {
+      toast.error(language === "zh" ? "请填写收款账号" : "Enter payout account");
+      return;
+    }
+    setSubmittingPayout(true);
+    try {
+      await ensureToken();
+      const res = (await http.post("/api/creator/payouts", {
+        amount: amt,
+        payoutAccount: payoutAccount.trim(),
+      })) as any;
+      toast.success(
+        res?.message || (language === "zh" ? "提现申请已提交" : "Payout requested")
+      );
+      setShowPayoutModal(false);
+      setPayoutAmount("");
+      await fetchDashboard();
+    } catch (err: any) {
+      toast.error(
+        err?.message || (language === "zh" ? "提现申请失败，请检查余额" : "Payout request failed")
+      );
+    } finally {
+      setSubmittingPayout(false);
     }
   };
 
@@ -331,6 +402,111 @@ export default function CreatorStudioPage() {
           </Card>
         </div>
 
+        {/* Automated 10% Commission Settlement & Payout Ledger */}
+        <Card className="rounded-2xl border-purple-200/80 bg-gradient-to-br from-[#0e1022] via-[#151833] to-[#1a1333] text-white shadow-lg overflow-hidden">
+          <CardContent className="p-5 sm:p-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-white/10">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-purple-200 bg-white/10 px-2.5 py-0.5 rounded-full mb-2">
+                  <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+                  {language === "zh"
+                    ? `自动结算账本 · 创作者分成 ${Math.round((1 - ledger.platformFeeRate) * 100)}%（平台服务费 ${Math.round(ledger.platformFeeRate * 100)}%）`
+                    : `Automated Ledger · ${Math.round((1 - ledger.platformFeeRate) * 100)}% Creator Split (${Math.round(ledger.platformFeeRate * 100)}% Platform Fee)`}
+                </div>
+                <div className="flex items-baseline gap-3">
+                  <span className="text-xs text-gray-300">
+                    {language === "zh" ? "当前可提现余额" : "Available Balance"}
+                  </span>
+                  <span className="text-3xl sm:text-4xl font-black text-emerald-400">
+                    ¥{ledger.availableBalance.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setPayoutAmount(ledger.availableBalance > 0 ? ledger.availableBalance.toFixed(2) : "");
+                    setPayoutAccount(contactInfo || "");
+                    setShowPayoutModal(true);
+                  }}
+                  disabled={ledger.availableBalance <= 0}
+                  className="rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white border-0 font-bold h-10 px-5 disabled:opacity-40"
+                >
+                  <ArrowUpRight className="w-4 h-4 mr-1.5" />
+                  {language === "zh" ? "申请提现" : "Request Payout"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 text-xs">
+              <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3">
+                <div className="text-gray-400">{language === "zh" ? "在线自动收款总额" : "Gross Online Sales"}</div>
+                <div className="text-base font-bold text-white mt-1">¥{ledger.grossEarnings.toFixed(2)}</div>
+              </div>
+              <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3">
+                <div className="text-gray-400">
+                  {language === "zh"
+                    ? `平台抽成 (${Math.round(ledger.platformFeeRate * 100)}%)`
+                    : `Platform Fee (${Math.round(ledger.platformFeeRate * 100)}%)`}
+                </div>
+                <div className="text-base font-bold text-amber-300 mt-1">-¥{ledger.platformFees.toFixed(2)}</div>
+              </div>
+              <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3">
+                <div className="text-gray-400">{language === "zh" ? "累计净收益 (90%)" : "Net Earnings (90%)"}</div>
+                <div className="text-base font-bold text-purple-200 mt-1">¥{ledger.netEarnings.toFixed(2)}</div>
+              </div>
+              <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3">
+                <div className="text-gray-400">{language === "zh" ? "提现中 / 已打款" : "Pending / Paid"}</div>
+                <div className="text-base font-bold text-white mt-1">
+                  ¥{ledger.pendingPayout.toFixed(2)}{" "}
+                  <span className="text-gray-400 font-normal">/ ¥{ledger.paidOut.toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+
+            {payouts.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-white/10 space-y-1.5">
+                <div className="text-[11px] font-semibold text-gray-300">
+                  {language === "zh" ? "最近提现记录" : "Recent Payout Requests"}
+                </div>
+                <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                  {payouts.slice(0, 5).map((po) => (
+                    <div
+                      key={po.id}
+                      className="flex items-center justify-between text-xs bg-white/[0.04] rounded-lg px-3 py-2"
+                    >
+                      <span className="text-gray-200 truncate mr-2">
+                        #{po.id} · {po.accountInfo || "—"}
+                      </span>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <span className="font-bold text-white">¥{po.amount.toFixed(2)}</span>
+                        <span
+                          className={cn(
+                            "px-2 py-0.5 rounded-full text-[10px] font-semibold",
+                            po.status === "paid"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : "bg-amber-500/20 text-amber-300"
+                          )}
+                        >
+                          {po.status === "paid"
+                            ? language === "zh"
+                              ? "已打款"
+                              : "Paid"
+                            : language === "zh"
+                            ? "打款审核中"
+                            : "Pending"}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         {/* Main 2-Column Layout: Guide Performance + Creator Payment Profile */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left 2 cols: Guides & Redeem Codes Table */}
@@ -341,14 +517,20 @@ export default function CreatorStudioPage() {
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full",
-                    stripeEnabled
+                    creemEnabled || stripeEnabled
                       ? "bg-emerald-50 text-emerald-700"
                       : "bg-amber-50 text-amber-700"
                   )}
                 >
                   <CreditCard className="w-3.5 h-3.5" />
-                  {stripeEnabled
-                    ? "Stripe 已启用"
+                  {creemEnabled
+                    ? language === "zh"
+                      ? "Creem 自动收款已启用"
+                      : "Creem Checkout Active"
+                    : stripeEnabled
+                    ? language === "zh"
+                      ? "在线收款已启用"
+                      : "Online Checkout Active"
                     : language === "zh"
                     ? "当前模式：收款码 + 兑换码"
                     : "Mode: QR + Redeem Codes"}
@@ -636,6 +818,75 @@ export default function CreatorStudioPage() {
               </div>
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Request Payout Dialog */}
+      <Dialog open={showPayoutModal} onOpenChange={setShowPayoutModal}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wallet className="w-5 h-5 text-emerald-600" />
+              {language === "zh" ? "申请提现收益" : "Request Creator Payout"}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleRequestPayout} className="space-y-4 pt-2">
+            <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3 text-xs text-emerald-800">
+              {language === "zh"
+                ? `当前可提现余额：¥${ledger.availableBalance.toFixed(2)}（已自动扣除 10% 平台服务费）`
+                : `Available balance: ¥${ledger.availableBalance.toFixed(2)} (after 10% platform fee)`}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="payout-amount">
+                {language === "zh" ? "提现金额 (¥)" : "Amount (¥)"}
+              </Label>
+              <Input
+                id="payout-amount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                max={ledger.availableBalance}
+                value={payoutAmount}
+                onChange={(e) => setPayoutAmount(e.target.value)}
+                placeholder="0.00"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="payout-account">
+                {language === "zh" ? "收款方式与账号" : "Payout Account"}
+              </Label>
+              <Input
+                id="payout-account"
+                value={payoutAccount}
+                onChange={(e) => setPayoutAccount(e.target.value)}
+                placeholder={
+                  language === "zh"
+                    ? "例如：支付宝 138xxxx / 微信 / 银行卡号 + 姓名"
+                    : "e.g., Alipay / Bank / PayPal account"
+                }
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowPayoutModal(false)}
+                disabled={submittingPayout}
+              >
+                {language === "zh" ? "取消" : "Cancel"}
+              </Button>
+              <Button
+                type="submit"
+                disabled={submittingPayout}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                {submittingPayout && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
+                {language === "zh" ? "确认提交提现" : "Submit Request"}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

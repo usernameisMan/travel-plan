@@ -250,20 +250,37 @@ export const InAppNavigator: React.FC<Props> = ({
         const el = document.createElement("div");
         el.style.cursor = "pointer";
         el.style.zIndex = "35";
-        el.innerHTML = `
-          <div style="display:flex;flex-direction:column;align-items:center;">
-            <div style="display:flex;align-items:center;gap:5px;background:${bg};color:#fff;padding:4px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.28);white-space:nowrap;font-size:11px;font-weight:700;">
-              <span style="display:inline-flex;align-items:center;">${iconSvg}</span>
-              <span>${actionLabel}·${stationName}</span>
-            </div>
-            ${
-              action === "board" && lineName
-                ? `<div style="margin-top:2px;background:rgba(17,24,39,0.88);color:#fff;padding:1px 7px;border-radius:9999px;font-size:10px;font-weight:600;white-space:nowrap;">${lineName}${stops ? ` · ${stops}${language === "zh" ? "站" : " stops"}` : ""}</div>`
-                : ""
-            }
-            <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${bg};margin-top:-1px;"></div>
-          </div>
-        `;
+
+        const container = document.createElement("div");
+        container.style.cssText = "display:flex;flex-direction:column;align-items:center;";
+
+        const pill = document.createElement("div");
+        pill.style.cssText = `display:flex;align-items:center;gap:5px;background:${bg};color:#fff;padding:4px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.28);white-space:nowrap;font-size:11px;font-weight:700;`;
+
+        const iconSpan = document.createElement("span");
+        iconSpan.style.cssText = "display:inline-flex;align-items:center;";
+        iconSpan.innerHTML = iconSvg; // static hardcoded SVG only
+
+        const textSpan = document.createElement("span");
+        textSpan.textContent = `${actionLabel}·${stationName}`;
+
+        pill.appendChild(iconSpan);
+        pill.appendChild(textSpan);
+        container.appendChild(pill);
+
+        if (action === "board" && lineName) {
+          const lineBadge = document.createElement("div");
+          lineBadge.style.cssText =
+            "margin-top:2px;background:rgba(17,24,39,0.88);color:#fff;padding:1px 7px;border-radius:9999px;font-size:10px;font-weight:600;white-space:nowrap;";
+          lineBadge.textContent = `${lineName}${stops ? ` · ${stops}${language === "zh" ? "站" : " stops"}` : ""}`;
+          container.appendChild(lineBadge);
+        }
+
+        const caret = document.createElement("div");
+        caret.style.cssText = `width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${bg};margin-top:-1px;`;
+        container.appendChild(caret);
+
+        el.appendChild(container);
         el.addEventListener("click", (ev) => {
           ev.stopPropagation();
           setIsFollowing(false);

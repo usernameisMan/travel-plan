@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import mapboxgl from "mapbox-gl";
-import { parseMarkerDescription } from "@/lib/markerMeta";
+import { parseMarkerDescription, sanitizeHttpUrl } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
@@ -350,17 +350,21 @@ export const SpotDetailCard: React.FC<Props> = ({
         )}
 
         {/* Reference / Booking Link */}
-        {meta.refUrl && (
-          <a
-            href={meta.refUrl.startsWith("http") ? meta.refUrl : `https://${meta.refUrl}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between px-3 py-2 rounded-xl bg-purple-50 hover:bg-purple-100/80 border border-purple-100 text-xs font-semibold text-purple-700 transition"
-          >
-            <span>{language === "zh" ? "查看官方/购票链接" : "Open booking / reference link"}</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        )}
+        {(() => {
+          const safeRefUrl = sanitizeHttpUrl(meta.refUrl);
+          if (!safeRefUrl) return null;
+          return (
+            <a
+              href={safeRefUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between px-3 py-2 rounded-xl bg-purple-50 hover:bg-purple-100/80 border border-purple-100 text-xs font-semibold text-purple-700 transition"
+            >
+              <span>{language === "zh" ? "查看官方/购票链接" : "Open booking / reference link"}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          );
+        })()}
       </div>
 
       {/* Action Footer */}

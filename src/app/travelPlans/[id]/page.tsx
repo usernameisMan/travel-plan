@@ -171,6 +171,7 @@ export default function MarketplaceGuideDetailPage() {
   const [reviews, setReviews] = useState<GuideReview[]>([]);
   const [avgRating, setAvgRating] = useState<number>(0);
   const [creatorProfile, setCreatorProfile] = useState<CreatorPublicProfile | null>(null);
+  const [creemEnabled, setCreemEnabled] = useState(false);
   const [stripeEnabled, setStripeEnabled] = useState(false);
   const [newRating, setNewRating] = useState(5);
   const [newComment, setNewComment] = useState("");
@@ -180,6 +181,7 @@ export default function MarketplaceGuideDetailPage() {
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [redeemCodeInput, setRedeemCodeInput] = useState("");
   const [redeeming, setRedeeming] = useState(false);
+  const [creemLoading, setCreemLoading] = useState(false);
   const [stripeLoading, setStripeLoading] = useState(false);
 
   // Owner preview toggle: lets creator preview what an unpaid buyer sees
@@ -258,6 +260,7 @@ export default function MarketplaceGuideDetailPage() {
         setReviews(res.data.reviews || []);
         setAvgRating(res.data.avgRating || 0);
         setCreatorProfile(res.data.creatorProfile || null);
+        setCreemEnabled(Boolean(res.data.creemEnabled));
         setStripeEnabled(Boolean(res.data.stripeEnabled));
       }
     } catch {
@@ -269,6 +272,25 @@ export default function MarketplaceGuideDetailPage() {
     fetchGuide();
     fetchExtras();
   }, [fetchGuide, fetchExtras]);
+
+  // Detect return from Creem checkout (?creem=success) and poll/refresh unlock state
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("creem") === "success" || sp.get("paid") === "1") {
+      toast.success(
+        language === "zh"
+          ? "支付已完成！正在同步解锁完整攻略…"
+          : "Payment complete! Unlocking full guide…"
+      );
+      const t1 = setTimeout(() => fetchGuide(), 1200);
+      const t2 = setTimeout(() => fetchGuide(), 3500);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      };
+    }
+  }, [fetchGuide, language]);
 
   // Effective unlocked state (supports creator's "Preview as Buyer" mode)
   const effectiveUnlocked = guide
@@ -728,6 +750,30 @@ export default function MarketplaceGuideDetailPage() {
       );
     } finally {
       setRedeeming(false);
+    }
+  };
+
+  const handleCreemCheckout = async () => {
+    if (!guide) return;
+    setCreemLoading(true);
+    try {
+      await ensureToken();
+      const res = (await http.post(`/api/marketplace/${guide.id}/creem-checkout`, {
+        origin: window.location.origin,
+      })) as any;
+      if (res?.data?.url) {
+        window.location.href = res.data.url;
+      } else {
+        toast.error(language === "zh" ? "创建 Creem 支付会话失败" : "Failed to create Creem checkout");
+      }
+    } catch {
+      toast.error(
+        language === "zh"
+          ? "在线支付暂未配置，请先使用创作者收款码 + 兑换码解锁"
+          : "Online checkout not configured yet, please use redeem code"
+      );
+    } finally {
+      setCreemLoading(false);
     }
   };
 
@@ -1613,8 +1659,35 @@ export default function MarketplaceGuideDetailPage() {
           </DialogHeader>
 
           <div className="space-y-4 py-2">
-            {/* Option 1: Real Stripe Checkout (auto-shown when STRIPE_SECRET_KEY is configured) */}
-            {stripeEnabled && (
+            {/* Option 1: Real Creem Automated Checkout (auto-shown when CREEM_API_KEY is configured) */}
+            {creemEnabled && (
+              <div className="rounded-2xl border border-purple-200 bg-purple-50/50 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs font-bold text-purple-900">
+                  <span className="flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-purple-600" />
+                    {language === "zh" ? "在线直付（自动即时解锁）" : "Instant Online Checkout"}
+                  </span>
+                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">
+                    Creem · Card / Alipay
+                  </span>
+                </div>
+                <Button
+                  disabled={creemLoading}
+                  onClick={handleCreemCheckout}
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0 font-semibold text-sm"
+                >
+                  {creemLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
+                  ) : (
+                    <CreditCard className="w-4 h-4 mr-1.5" />
+                  )}
+                  {language === "zh" ? `前往支付 ¥${guide.price}` : `Pay ¥${guide.price} Now`}
+                </Button>
+              </div>
+            )}
+
+            {/* Fallback: Stripe Checkout if explicitly configured */}
+            {!creemEnabled && stripeEnabled && (
               <div className="rounded-2xl border border-purple-200 bg-purple-50/50 p-3.5 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-purple-900">
                   <CreditCard className="w-4 h-4 text-purple-600" />
@@ -1630,7 +1703,7 @@ export default function MarketplaceGuideDetailPage() {
                   ) : (
                     <CreditCard className="w-4 h-4 mr-1.5" />
                   )}
-                  {language === "zh" ? `前往支付 ¥${guide.price}` : `Pay ¥${guide.price} via Stripe`}
+                  {language === "zh" ? `前往支付 ¥${guide.price}` : `Pay ¥${guide.price}`}
                 </Button>
               </div>
             )}
