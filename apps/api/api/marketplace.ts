@@ -6,6 +6,7 @@ import { ItineraryDay } from "../lib/entities/ItineraryDay";
 import { Marker } from "../lib/entities/Marker";
 import { PacketFavorites } from "../lib/entities/PacketFavorites";
 import { PacketPurchase } from "../lib/entities/PacketPurchase";
+import { recordCloneLog } from "./creator";
 import { checkJwt, extractUser } from "./middleware/auth";
 import { In } from "typeorm";
 import { v4 as uuidV4 } from "uuid";
@@ -419,6 +420,16 @@ authRouter.post("/:id/acquire", async (req: Request, res: Response) => {
     const packet = await packetRepo.findOne({ where: { id: packetId, isPublic: true } });
     if (!packet) return res.status(404).json({ success: false, message: "Guide not found" });
 
+    // Security: never allow free /acquire bypass on paid guides unless explicitly enabled for demo
+    const guidePrice = parseFloat(packet.cost || "0");
+    const isPaidGuide = !Number.isNaN(guidePrice) && guidePrice > 0;
+    if (isPaidGuide && packet.userId !== userId && process.env.ALLOW_DEMO_UNLOCK !== "true") {
+      return res.status(402).json({
+        success: false,
+        message: "付费攻略请通过在线支付或有效兑换码解锁",
+      });
+    }
+
     const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
     const existing = await purchaseRepo.findOne({
       where: { userId, itemId: packetId.toString(), itemType: "packet" },
@@ -523,7 +534,7 @@ authRouter.post("/:id/clone", async (req: Request, res: Response) => {
           })
         );
 
-        const dayMarkers = sourceMarkers.filter((m) => m.dayId === day.id);
+        const dayMarkers = sourceMarkers.filter((m) => String(m.dayId) === String(day.id));
         dayMarkers.forEach((marker, markerIndex) => {
           newMarkers.push(
             txMarkerRepo.create({
@@ -552,6 +563,15 @@ authRouter.post("/:id/clone", async (req: Request, res: Response) => {
     } finally {
       await queryRunner.release();
     }
+
+    await recordCloneLog({
+      userId,
+      sourcePacketId: sourcePacket.id,
+      sourcePacketName: sourcePacket.name,
+      clonedPacketId: clonedPacket.id,
+      clonedPacketName: clonedPacket.name,
+      sourceType: "marketplace",
+    });
 
     res.status(201).json({
       success: true,

@@ -23,6 +23,7 @@ import * as crypto from "crypto";
 import * as _ from "lodash";
 import { In } from "typeorm";
 import { PacketShareAccess } from "../lib/entities/PacketShareAccess";
+import { recordCloneLog } from "./creator";
 import {
   CreateShareDto,
   ShareResponseDto,
@@ -499,6 +500,15 @@ router.post("/clone/:shareCode", async (req: Request, res: Response) => {
     } finally {
       await queryRunner.release();
     }
+
+    await recordCloneLog({
+      userId,
+      sourcePacketId: sourcePacket.id,
+      sourcePacketName: sourcePacket.name,
+      clonedPacketId: clonedPacket.id,
+      clonedPacketName: clonedPacket.name,
+      sourceType: "shared",
+    });
 
     res.status(201).json(
       new PacketSingleResponseDto(
