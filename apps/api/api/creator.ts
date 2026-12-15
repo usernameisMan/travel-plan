@@ -129,6 +129,20 @@ async function ensureCreatorTables(): Promise<void> {
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS quick_markers (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT,
+        type TEXT NOT NULL DEFAULT 'studio',
+        lng TEXT NOT NULL,
+        lat TEXT NOT NULL,
+        address TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
   })();
   try {
     await tablesReadyPromise;
@@ -1437,6 +1451,112 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Error fetching user activity:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+// ─── AUTH: Quick Markers (GPS Field Quick-Pin Collection) ─────────────────────
+authRouter.get("/quick-markers", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const rows = await AppDataSource.query(
+      `SELECT id,
+              title,
+              description,
+              type,
+              lng,
+              lat,
+              address,
+              created_at AS "createdAt",
+              updated_at AS "updatedAt"
+       FROM quick_markers
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 200`,
+      [userId]
+    );
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    console.error("Error listing quick markers:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+authRouter.post("/quick-markers", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const title = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 150) : "";
+    const description = typeof req.body?.description === "string" ? req.body.description : "";
+    const type = typeof req.body?.type === "string" && req.body.type.trim() ? req.body.type.trim().slice(0, 40) : "studio";
+    const lngNum = parseFloat(String(req.body?.lng ?? ""));
+    const latNum = parseFloat(String(req.body?.lat ?? ""));
+    const address = typeof req.body?.address === "string" ? req.body.address.trim().slice(0, 240) : "";
+
+    if (!title) return res.status(400).json({ success: false, message: "请输入地点名称" });
+    if (Number.isNaN(lngNum) || Number.isNaN(latNum)) {
+      return res.status(400).json({ success: false, message: "无效的 GPS 坐标" });
+    }
+
+    const rows = await AppDataSource.query(
+      `INSERT INTO quick_markers (user_id, title, description, type, lng, lat, address)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, title, description, type, lng, lat, address, created_at AS "createdAt", updated_at AS "updatedAt"`,
+      [userId, title, description, type, lngNum.toFixed(6), latNum.toFixed(6), address || null]
+    );
+
+    res.status(201).json({ success: true, data: rows[0], message: "快捷标记已保存" });
+  } catch (error) {
+    console.error("Error creating quick marker:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+authRouter.put("/quick-markers/:id", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    const id = parseId(req.params.id);
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+    if (id === null) return res.status(400).json({ success: false, message: "Invalid quick marker ID" });
+
+    const title = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 150) : "";
+    const description = typeof req.body?.description === "string" ? req.body.description : "";
+    const type = typeof req.body?.type === "string" && req.body.type.trim() ? req.body.type.trim().slice(0, 40) : "studio";
+    if (!title) return res.status(400).json({ success: false, message: "请输入地点名称" });
+
+    const rows = await AppDataSource.query(
+      `UPDATE quick_markers
+       SET title = $1, description = $2, type = $3, updated_at = NOW()
+       WHERE id = $4 AND user_id = $5
+       RETURNING id, title, description, type, lng, lat, address, created_at AS "createdAt", updated_at AS "updatedAt"`,
+      [title, description, type, id, userId]
+    );
+    if (!rows[0]) return res.status(404).json({ success: false, message: "标记不存在或无权修改" });
+    res.json({ success: true, data: rows[0], message: "快捷标记已更新" });
+  } catch (error) {
+    console.error("Error updating quick marker:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+authRouter.delete("/quick-markers/:id", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    const id = parseId(req.params.id);
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+    if (id === null) return res.status(400).json({ success: false, message: "Invalid quick marker ID" });
+
+    await AppDataSource.query(`DELETE FROM quick_markers WHERE id = $1 AND user_id = $2`, [id, userId]);
+    res.json({ success: true, message: "快捷标记已删除" });
+  } catch (error) {
+    console.error("Error deleting quick marker:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
