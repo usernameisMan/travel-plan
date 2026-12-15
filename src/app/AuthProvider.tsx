@@ -25,9 +25,11 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       authorizationParams={{
         redirect_uri: typeof window !== "undefined" ? window.location.origin : "",
         audience: "https://travel-plan-api",
+        scope: "openid profile email offline_access",
       }}
       cacheLocation="localstorage"
       useRefreshTokens={true}
+      useRefreshTokensFallback={true}
     >
       <TokenGuard>
         {children}

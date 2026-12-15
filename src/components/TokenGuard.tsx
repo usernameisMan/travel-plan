@@ -32,13 +32,26 @@ export default function TokenGuard({ children }: TokenGuardProps) {
     } catch (error: any) {
       console.error('Token validation failed:', error);
       const authErrorCode = error?.error;
-      // Only force logout on genuine auth expiration, not transient network hiccups
+      const errMsg = String(error?.message || '');
+      // Force clean re-auth on genuine session expiration or missing refresh token
       if (
         authErrorCode === 'login_required' ||
         authErrorCode === 'consent_required' ||
-        authErrorCode === 'invalid_grant'
+        authErrorCode === 'invalid_grant' ||
+        authErrorCode === 'missing_refresh_token' ||
+        errMsg.includes('Missing Refresh Token')
       ) {
         clearAuth();
+        // Clear stale Auth0 localStorage keys so user isn't stuck in a zombie logged-in state
+        if (typeof window !== 'undefined') {
+          try {
+            Object.keys(window.localStorage).forEach((k) => {
+              if (k.startsWith('@@auth0spajs@@')) {
+                window.localStorage.removeItem(k);
+              }
+            });
+          } catch {}
+        }
         logout({
           logoutParams: { returnTo: window.location.origin },
         });
@@ -76,6 +89,15 @@ export default function TokenGuard({ children }: TokenGuardProps) {
       if (isAuthenticated) {
         console.warn('Unauthorized access detected, logging out...');
         clearAuth();
+        if (typeof window !== 'undefined') {
+          try {
+            Object.keys(window.localStorage).forEach((k) => {
+              if (k.startsWith('@@auth0spajs@@')) {
+                window.localStorage.removeItem(k);
+              }
+            });
+          } catch {}
+        }
         logout({
           logoutParams: { returnTo: window.location.origin },
         });
