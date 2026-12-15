@@ -106,20 +106,25 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
     const isOwner = Boolean(currentUserId && packet.userId === currentUserId);
     const isUnlocked = isOwner || !isPaid || userPurchasedSet.has(pid);
 
-    // Anti-leak protection: unpaid paid guides only expose the first 2 preview pins on marketplace cover
-    const maxPreviewPins = isUnlocked ? 8 : 2;
+    // Strict anti-leak protection: unpaid paid guides NEVER expose exact stop coordinates
     const previewCoords: Array<[number, number]> = [];
+    let coarseCenter: [number, number] | null = null;
     let places = 0;
 
     for (const d of sortedDays) {
       const ms = markersByDay.get(String(d.id)) || [];
       places += ms.length;
       for (const m of ms) {
-        if (previewCoords.length >= maxPreviewPins) continue;
         const lng = parseFloat(String(m.lng));
         const lat = parseFloat(String(m.lat));
         if (!Number.isNaN(lng) && !Number.isNaN(lat) && (lng !== 0 || lat !== 0)) {
-          previewCoords.push([lng, lat]);
+          if (!coarseCenter) {
+            // Coarse ~10km rounded city area only (for blurred backdrop, zero stop leak)
+            coarseCenter = [Number(lng.toFixed(1)), Number(lat.toFixed(1))];
+          }
+          if (isUnlocked && previewCoords.length < 8) {
+            previewCoords.push([lng, lat]);
+          }
         }
       }
     }
@@ -135,6 +140,7 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
       days: sortedDays.length,
       places,
       previewCoords,
+      coarseCenter,
       views: packet.shareViews || 0,
       favoritesCount: favCountByPacket.get(pid) || 0,
       salesCount: salesCountByPacket.get(pid) || 0,
@@ -246,18 +252,16 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
         ? await markerRepo.find({ where: { dayId: In(dayIds) }, order: { sortOrder: "ASC" } })
         : [];
 
-    // Free preview: Day 1 first 2 stops unlocked for paid guides not yet purchased
-    let previewQuota = 2;
+    // Strict zero-preview paywall: unpaid paid guides NEVER leak real stop names, descriptions, or coordinates
     let totalStops = 0;
     let lockedStops = 0;
 
-    const itineraryDays = sortedDays.map((day, dayIdx) => {
-      const dayMarkers = allMarkers.filter((m) => m.dayId === day.id);
+    const itineraryDays = sortedDays.map((day) => {
+      const dayMarkers = allMarkers.filter((m) => String(m.dayId) === String(day.id));
       totalStops += dayMarkers.length;
 
       const markers = dayMarkers.map((m) => {
-        if (unlocked || (dayIdx === 0 && previewQuota > 0)) {
-          if (!unlocked) previewQuota -= 1;
+        if (unlocked) {
           return {
             id: m.id,
             title: m.title,
@@ -274,7 +278,7 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
           id: m.id,
           title: "付费解锁后查看完整地点与避坑攻略",
           description: "",
-          type: m.type,
+          type: "scenic",
           lng: null,
           lat: null,
           sortOrder: m.sortOrder,
@@ -286,7 +290,7 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
         id: day.id,
         name: day.name,
         dayNumber: day.dayNumber,
-        description: unlocked || dayIdx === 0 ? day.description : "",
+        description: unlocked ? day.description : "",
         sortOrder: day.sortOrder,
         markers,
       };

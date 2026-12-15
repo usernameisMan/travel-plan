@@ -448,6 +448,93 @@ publicRouter.post("/payments/stripe/webhook", async (req: Request, res: Response
   }
 });
 
+// ─── AUTH: POST /api/marketplace/redeem-code — Global redeem by code alone ────
+authRouter.post("/marketplace/redeem-code", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    const rawCode = typeof req.body?.code === "string" ? req.body.code.trim().toUpperCase() : "";
+
+    if (!userId) return res.status(401).json({ success: false, message: "请先登录后再兑换" });
+    if (!rawCode) {
+      return res.status(400).json({ success: false, message: "请输入有效的兑换码" });
+    }
+
+    // Atomically claim any unused code matching `rawCode`
+    const updated = await AppDataSource.query(
+      `UPDATE guide_redeem_codes
+       SET used_by = $1, used_at = NOW()
+       WHERE code = $2 AND used_by IS NULL
+       RETURNING id, code, packet_id AS "packetId"`,
+      [userId, rawCode]
+    );
+
+    if (!Array.isArray(updated) || updated.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "兑换码无效或已被使用，请核对后重试",
+      });
+    }
+
+    const packetId = Number(updated[0].packetId);
+    const packetRepo = AppDataSource.getRepository(Packet);
+    const packet = await packetRepo.findOne({ where: { id: packetId } });
+    if (!packet) {
+      return res.status(404).json({ success: false, message: "该兑换码对应的攻略不存在" });
+    }
+
+    const orderRepo = AppDataSource.getRepository(Orders);
+    const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
+
+    const order = await orderRepo.save(
+      orderRepo.create({
+        orderNumber: `RDM-${Date.now()}-${crypto.randomInt(100, 999)}`,
+        buyerId: userId,
+        sellerId: packet.userId,
+        itemId: packetId.toString(),
+        itemType: "packet",
+        quantity: 1,
+        totalPrice: packet.cost || "0.00",
+        status: "paid",
+      })
+    );
+
+    const existingPurchase = await purchaseRepo.findOne({
+      where: { userId, itemId: packetId.toString(), itemType: "packet" },
+    });
+    if (!existingPurchase) {
+      await purchaseRepo.save(
+        purchaseRepo.create({
+          userId,
+          itemId: packetId.toString(),
+          itemType: "packet",
+          orderId: order.id,
+          acquiredAt: new Date(),
+          revoked: false,
+        })
+      );
+    } else if (existingPurchase.revoked) {
+      existingPurchase.revoked = false;
+      existingPurchase.orderId = order.id;
+      existingPurchase.acquiredAt = new Date();
+      await purchaseRepo.save(existingPurchase);
+    }
+
+    res.json({
+      success: true,
+      data: {
+        unlocked: true,
+        packetId,
+        guideName: packet.name,
+      },
+      message: `兑换成功！已获得攻略「${packet.name}」`,
+    });
+  } catch (error) {
+    console.error("Error redeeming global code:", error);
+    res.status(500).json({ success: false, message: "兑换失败，请稍后重试" });
+  }
+});
+
 // ─── AUTH: POST /api/marketplace/:id/redeem — Unlock guide via 1-time code ────
 authRouter.post("/marketplace/:id/redeem", async (req: Request, res: Response) => {
   try {
