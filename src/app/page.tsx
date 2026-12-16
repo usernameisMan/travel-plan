@@ -7,7 +7,6 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { Poppins } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { useLanguageStore } from "@/store/languageStore";
-import { API_BASE_URL } from "@/lib/http";
 import { Button } from "@/components/ui/button";
 import {
   Sparkles,
@@ -16,22 +15,21 @@ import {
   Globe2,
   MapPin,
   Navigation,
-  Store,
   Share2,
-  Eye,
-  Heart,
   Layers,
   Ticket,
-  Coins,
-  QrCode,
   KeyRound,
-  CreditCard,
   Smartphone,
   Volume2,
-  ChevronRight,
   Send,
   Camera,
   Train,
+  Lock,
+  Download,
+  ShieldCheck,
+  CheckCircle2,
+  FileSpreadsheet,
+  Zap,
 } from "lucide-react";
 
 const poppins = Poppins({
@@ -138,47 +136,6 @@ const DEMO_CITIES: DemoCity[] = [
     ],
   },
 ];
-
-interface MarketplaceGuide {
-  id: number;
-  name: string;
-  description?: string;
-  price?: number;
-  isPaid?: boolean;
-  isPurchased?: boolean;
-  currencyCode?: string;
-  coverImgUrl?: string | null;
-  previewCoords?: Array<[number, number]>;
-  coarseCenter?: [number, number] | null;
-  days?: number;
-  places?: number;
-  views?: number;
-  favoritesCount?: number;
-  authorName?: string;
-}
-
-function buildStaticMapCover(
-  coords?: Array<[number, number]>,
-  isLockedPaid = false,
-  coarseCenter?: [number, number] | null
-): string | null {
-  const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-  if (!token) return null;
-  if (isLockedPaid) {
-    if (!coarseCenter) return null;
-    return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${coarseCenter[0].toFixed(1)},${coarseCenter[1].toFixed(1)},10,0/640x360@2x?access_token=${token}`;
-  }
-  if (!coords || coords.length === 0) return null;
-  const valid = coords.filter(
-    (c) => Array.isArray(c) && !Number.isNaN(c[0]) && !Number.isNaN(c[1]) && !(c[0] === 0 && c[1] === 0)
-  );
-  if (valid.length === 0) return null;
-  const pins = valid
-    .slice(0, 8)
-    .map(([lng, lat], i) => `pin-s-${i + 1}+7c3aed(${lng.toFixed(5)},${lat.toFixed(5)})`)
-    .join(",");
-  return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${pins}/auto/640x360@2x?padding=48&access_token=${token}`;
-}
 
 // ─── Interactive Holographic 3D Map Showcase (Hero Right) ─────────────────────
 function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
@@ -482,7 +439,7 @@ function SpotlightCard({
   );
 }
 
-// ─── Main Homepage ────────────────────────────────────────────────────────────
+// ─── Main Homepage (100% Pure 1st-Party SaaS Tool + Code-Gated Sharing) ───────
 export default function Home() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading } = useAuth0();
@@ -490,8 +447,7 @@ export default function Home() {
   const isZh = language === "zh";
 
   const [quickPrompt, setQuickPrompt] = useState("");
-  const [featuredGuides, setFeaturedGuides] = useState<MarketplaceGuide[]>([]);
-  const [guidesLoading, setGuidesLoading] = useState(true);
+  const [redeemInput, setRedeemInput] = useState("");
 
   // Logged-in users default to My Travel Plans (/packets) unless explicitly visiting /?home=1
   useEffect(() => {
@@ -502,24 +458,6 @@ export default function Home() {
     }
   }, [authLoading, isAuthenticated, router]);
 
-  useEffect(() => {
-    let active = true;
-    fetch(`${API_BASE_URL}/api/marketplace?limit=6&sort=popular`)
-      .then((r) => r.json())
-      .then((res) => {
-        if (!active) return;
-        const list = Array.isArray(res?.data) ? res.data : [];
-        setFeaturedGuides(list.slice(0, 6));
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setGuidesLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const handleQuickStart = (promptText?: string) => {
     const q = (promptText ?? quickPrompt).trim();
     if (q) {
@@ -529,12 +467,22 @@ export default function Home() {
     }
   };
 
+  const handleGoRedeem = (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = redeemInput.trim().toUpperCase();
+    if (code) {
+      router.push(`/redeem?code=${encodeURIComponent(code)}`);
+    } else {
+      router.push("/redeem");
+    }
+  };
+
   const presetChips = isZh
     ? [
         { flag: "🇨🇳", label: "成都3日美食慢游", prompt: "帮我规划一个成都3日美食慢游行程" },
         { flag: "🇺🇸", label: "洛杉矶5日海岸自驾", prompt: "帮我规划一个美国洛杉矶5日自驾攻略" },
         { flag: "🇯🇵", label: "东京经典4日暴走", prompt: "帮我规划一个日本东京经典4日游" },
-        { flag: "📸", label: "小红书截图转地图", prompt: "" },
+        { flag: "📸", label: "攻略截图转 3D 地图", prompt: "" },
       ]
     : [
         { flag: "🇺🇸", label: "LA 5-Day Road Trip", prompt: "Plan a 5-day Los Angeles road trip" },
@@ -548,19 +496,191 @@ export default function Home() {
         { icon: Globe2, text: "中国高德 + 全球 OSM 双引擎定位" },
         { icon: Compass, text: "网页内 3D 实时语音导航 + 手机罗盘跟随" },
         { icon: Train, text: "国内地铁/公交分段画线与换乘站标点" },
-        { icon: Camera, text: "小红书/攻略截图一键识别生成地图" },
-        { icon: Store, text: "攻略集市上架变现 · Stripe & 兑换码" },
-        { icon: Share2, text: "一键分享全程总览 · 支持访客克隆" },
-        { icon: Smartphone, text: "PWA 添加桌面 · 媲美原生 App 体验" },
+        { icon: Camera, text: "旅行截图一键识别生成交互地图" },
+        { icon: Lock, text: "凭码解锁（Code-Gated）加密权限控制" },
+        { icon: KeyRound, text: "批量生成高熵短码 · 一键导出 TXT / CSV" },
+        { icon: Smartphone, text: "户外 GPS 快捷标记 + PWA 桌面级体验" },
       ]
     : [
         { icon: Globe2, text: "Dual-Engine Global & China Geocoding" },
         { icon: Compass, text: "In-App 3D Voice Navigation + Live Compass" },
         { icon: Train, text: "Multi-Segment Metro & Bus Transfer Routing" },
         { icon: Camera, text: "Turn Travel Screenshots into Live Maps" },
-        { icon: Store, text: "Creator Guide Marketplace · Stripe & Codes" },
-        { icon: Share2, text: "1-Click Trip Overview Share & Fork" },
-        { icon: Smartphone, text: "PWA Home-Screen App Experience" },
+        { icon: Lock, text: "Code-Gated Private Map Access Control" },
+        { icon: KeyRound, text: "Batch Access Codes · 1-Click TXT / CSV Export" },
+        { icon: Smartphone, text: "Live GPS Quick Pins & PWA App Experience" },
+      ];
+
+  const codeGatedSteps = isZh
+    ? [
+        {
+          step: "01",
+          icon: Lock,
+          accent: "from-purple-500 to-indigo-500",
+          badge: "权限锁定",
+          title: "创作者创作与加密锁内容",
+          desc: "在 PlanPinGo 制作含多图、门票预约、避坑贴士与 3D 导航的交互式旅行计划，将访问权限设为「凭码解锁（Code-Gated）」，未授权状态零坐标外泄。",
+        },
+        {
+          step: "02",
+          icon: KeyRound,
+          accent: "from-pink-500 to-purple-500",
+          badge: "批量生码",
+          title: "购买生码额度与批量导出",
+          desc: "购入官方 SaaS 生码额度包后，在管理页输入数量（如 10 个），系统扣减 10 点额度，瞬间生成 10 个高熵防伪短码（如 PPG-8K4M-9X2P），支持单条复制或导出 TXT/CSV。",
+        },
+        {
+          step: "03",
+          icon: Share2,
+          accent: "from-amber-500 to-pink-500",
+          badge: "自由分发",
+          title: "创作者全渠道自主交付",
+          desc: "创作者可将导出的短码放进自己的小红书店铺、闲鱼、微信私域、Gumroad 或 Patreon 自动发货。PlanPinGo 仅提供地图 SaaS 工具，不设站内集市、不介入第三方交易结算。",
+        },
+        {
+          step: "04",
+          icon: ShieldCheck,
+          accent: "from-emerald-500 to-cyan-500",
+          badge: "永久绑定",
+          title: "读者回站核销与账号绑定",
+          desc: "读者拿到解锁码后访问 planpingo.site/redeem，登录账号并输入短码 → 该码立即永久作废 → 完整交互地图永久绑定至该账号下，随时开启 3D 导航。",
+        },
+      ]
+    : [
+        {
+          step: "01",
+          icon: Lock,
+          accent: "from-purple-500 to-indigo-500",
+          badge: "Code-Gated",
+          title: "Author & Lock Your Interactive Map",
+          desc: "Build rich 3D travel maps with photo galleries, transit routes, and insider tips on PlanPinGo, then set access permission to Code-Gated with zero coordinate leakage.",
+        },
+        {
+          step: "02",
+          icon: KeyRound,
+          accent: "from-pink-500 to-purple-500",
+          badge: "Batch Generate",
+          title: "Redeem Quota & Mint High-Entropy Codes",
+          desc: "Purchase an official SaaS Credit Pack, enter a batch size (e.g. 10), deduct 10 credits, and instantly mint 10 unique codes (e.g. PPG-8K4M-9X2P) with 1-click TXT/CSV export.",
+        },
+        {
+          step: "03",
+          icon: Share2,
+          accent: "from-amber-500 to-pink-500",
+          badge: "Distribute Anywhere",
+          title: "Deliver via Your Own Channels",
+          desc: "Load exported codes into your own Gumroad, Patreon, newsletter, or social storefront for automated delivery. PlanPinGo is a pure SaaS software tool — no on-site marketplace or fund splitting.",
+        },
+        {
+          step: "04",
+          icon: ShieldCheck,
+          accent: "from-emerald-500 to-cyan-500",
+          badge: "Permanent Bind",
+          title: "One-Time Redemption at /redeem",
+          desc: "Recipients visit planpingo.site/redeem, sign in, and enter their code → the code is permanently burned → the interactive map is permanently bound to their account.",
+        },
+      ];
+
+  const creditPacks = isZh
+    ? [
+        {
+          name: "个人探索版",
+          tag: "免费使用",
+          credits: "免费",
+          price: "$0",
+          sub: "适合个人出游规划与好友公开分享",
+          highlight: false,
+          features: [
+            "AI 国内 + 全球双引擎路线规划",
+            "网页内 3D 实时语音导航与罗盘跟随",
+            "户外 GPS 快捷标记随手采集",
+            "生成免费公开分享链接供好友查看",
+          ],
+          ctaText: "免费开始创作",
+          ctaHref: "/createTravelPlan?ai=true",
+        },
+        {
+          name: "创作者标准额度包",
+          tag: "最受欢迎 · SaaS 额度",
+          credits: "50 点生码额度",
+          price: "$9.90",
+          sub: "1 点额度 = 1 个一次性高熵解锁码 · 永久有效",
+          highlight: true,
+          features: [
+            "可批量生成 50 个 PPG-XXXX-XXXX 解锁短码",
+            "开启「凭码解锁（Code-Gated）」加密保护",
+            "支持单条复制与一键导出 TXT / CSV 卡密文件",
+            "额度不过期，核销后永久绑定读者账号",
+          ],
+          ctaText: "前往生码工作台",
+          ctaHref: "/creator",
+        },
+        {
+          name: "工作室批量额度包",
+          tag: "高频分发首选",
+          credits: "200 点生码额度",
+          price: "$29.90",
+          sub: "适合旅行博主、定制师与私域社群批量交付",
+          highlight: false,
+          features: [
+            "可批量生成 200 个一次性防伪解锁短码",
+            "按批次添加备注，实时追踪各码核销状态",
+            "无缝导入小红书 / Gumroad / Patreon 自动发货",
+            "全功能 3D 导航与多图复合景点攻略卡",
+          ],
+          ctaText: "购买批量额度",
+          ctaHref: "/creator",
+        },
+      ]
+    : [
+        {
+          name: "Personal Explorer",
+          tag: "Free Forever",
+          credits: "Free",
+          price: "$0",
+          sub: "For solo travelers & public link sharing with friends",
+          highlight: false,
+          features: [
+            "Dual-engine Global & China AI route planner",
+            "In-browser 3D voice navigation & live compass",
+            "Live GPS Quick Pins for field capture",
+            "Public share links with multi-day overview",
+          ],
+          ctaText: "Start Free",
+          ctaHref: "/createTravelPlan?ai=true",
+        },
+        {
+          name: "Creator Credit Pack",
+          tag: "Most Popular · SaaS Quota",
+          credits: "50 Code Credits",
+          price: "$9.90",
+          sub: "1 credit = 1 one-time access code · Never expires",
+          highlight: true,
+          features: [
+            "Mint 50 cryptographic PPG-XXXX-XXXX access codes",
+            "Enable Code-Gated zero-leak map protection",
+            "Single-click copy & batch TXT / CSV file export",
+            "Credits never expire; permanent account binding",
+          ],
+          ctaText: "Open Code Studio",
+          ctaHref: "/creator",
+        },
+        {
+          name: "Studio Volume Pack",
+          tag: "High-Volume Creators",
+          credits: "200 Code Credits",
+          price: "$29.90",
+          sub: "For travel writers, agencies & automated storefronts",
+          highlight: false,
+          features: [
+            "Mint 200 one-time high-entropy access codes",
+            "Batch notes & real-time redemption status tracking",
+            "Ready for Gumroad, Patreon & automated key delivery",
+            "Full 3D navigation & rich multi-photo spot cards",
+          ],
+          ctaText: "Get Studio Quota",
+          ctaHref: "/creator",
+        },
       ];
 
   return (
@@ -594,8 +714,8 @@ export default function Home() {
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 <span>
                   {isZh
-                    ? "AI 全球地图规划 · 3D 实时导航 · 攻略集市"
-                    : "Global AI Maps · 3D In-App Nav · Guide Marketplace"}
+                    ? "AI 全球 3D 地图工具 · 实时导航 · 凭码解锁分发"
+                    : "AI 3D Travel Map SaaS · Live Nav · Code-Gated Sharing"}
                 </span>
               </div>
 
@@ -619,8 +739,8 @@ export default function Home() {
 
               <p className="text-base sm:text-lg text-gray-300/90 leading-relaxed max-w-xl">
                 {isZh
-                  ? "告诉 AI 想去哪儿或丢一张攻略截图，自动完成国内/海外精准打点、路线耗时与换乘规划。出发时直接在网页开启 3D 语音导航，还能把私藏路线打包上架变现。"
-                  : "Describe any trip or drop a screenshot. PlanPinGo plots verified pins worldwide, builds routes, guides you with 3D voice navigation, and lets creators sell curated map guides."}
+                  ? "告诉 AI 想去哪儿或导入攻略截图，自动完成国内/海外精准打点、路线耗时与换乘规划。出发时直接在网页开启 3D 语音导航；创作者还可将路线设为「凭码解锁」，批量生成专属解锁短码。"
+                  : "Describe any trip or drop a screenshot. PlanPinGo plots verified pins worldwide, builds routes, guides you with 3D voice navigation, and lets creators lock & share routes via one-time access codes."}
               </p>
 
               {/* Glowing Quick-Start Prompt Bar */}
@@ -670,15 +790,15 @@ export default function Home() {
                 ))}
               </div>
 
-              {/* Secondary Actions */}
+              {/* Secondary Actions: Direct Redeem Entry + Free Map Editor */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link href="/travelPlans">
+                <Link href="/redeem">
                   <Button
                     size="lg"
                     className="rounded-2xl bg-white text-gray-950 hover:bg-purple-50 font-bold px-6 h-12 shadow-xl"
                   >
-                    <Store className="w-4 h-4 mr-2 text-purple-600" />
-                    {isZh ? "逛逛攻略市场" : "Explore Marketplace"}
+                    <KeyRound className="w-4 h-4 mr-2 text-purple-600" />
+                    {isZh ? "输入兑换码解锁路线" : "Redeem Access Code"}
                   </Button>
                 </Link>
                 <Link href="/createTravelPlan">
@@ -723,181 +843,84 @@ export default function Home() {
       </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          3. LIVE FEATURED MARKETPLACE GUIDES
+          3. CODE-GATED 4-STEP WORKFLOW + INSTANT /REDEEM ENTRY BAR
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-slate-50 via-white to-white">
         <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
             <div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-600 bg-purple-50 border border-purple-100 px-3 py-1 rounded-full mb-3">
-                <Store className="w-3.5 h-3.5" />
-                {isZh ? "真实用户地图攻略" : "Live Guide Marketplace"}
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-700 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full mb-3">
+                <KeyRound className="w-3.5 h-3.5" />
+                {isZh ? "Code-Gated · 凭码解锁技术体系" : "Code-Gated Map Delivery Workflow"}
               </span>
               <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">
-                {isZh ? "拿来就能走的精选地图" : "Ready-to-Go Interactive Maps"}
-              </h2>
-              <p className="text-gray-500 text-sm sm:text-base mt-2 max-w-xl">
                 {isZh
-                  ? "每一份攻略都是可直接导航的活地图：点开看路线总览、避坑贴士，一键克隆成你的专属行程。"
-                  : "Every guide is a live navigable map with curated pins, local tips, and one-click cloning."}
+                  ? "一次生码，全渠道自由分发与核销"
+                  : "Lock, Mint Access Codes, Deliver Anywhere"}
+              </h2>
+              <p className="text-gray-500 text-sm sm:text-base mt-2 max-w-2xl leading-relaxed">
+                {isZh
+                  ? "PlanPinGo 是纯粹的交互式旅行地图 SaaS 创作与权限管理工具：创作者消耗生码额度批量导出高熵短码，读者在 /redeem 凭码一键核销并永久绑定至个人账号。"
+                  : "PlanPinGo is a pure SaaS map authoring and access-code platform: creators use code credits to batch-export one-time short codes, and readers redeem them at /redeem for permanent account access."}
               </p>
             </div>
-            <Link
-              href="/travelPlans"
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-purple-600 hover:text-purple-700 group self-start sm:self-auto"
+
+            {/* Quick Redeem Box pointing straight to /redeem */}
+            <form
+              onSubmit={handleGoRedeem}
+              className="w-full lg:w-auto flex items-center gap-2 bg-white p-2 rounded-2xl border border-purple-200 shadow-sm"
             >
-              {isZh ? "查看全部攻略" : "Browse all guides"}
-              <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-            </Link>
+              <KeyRound className="w-4 h-4 text-purple-600 ml-2 flex-shrink-0" />
+              <input
+                type="text"
+                value={redeemInput}
+                onChange={(e) => setRedeemInput(e.target.value.toUpperCase())}
+                placeholder={isZh ? "输入解锁码，如 PPG-8K4M-9X2P" : "Enter code e.g. PPG-8K4M-9X2P"}
+                className="flex-1 lg:w-60 text-xs sm:text-sm font-mono uppercase tracking-wider text-gray-900 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-gray-400 focus:outline-none px-1 py-1.5"
+              />
+              <Button
+                type="submit"
+                className="rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 hover:from-purple-700 hover:to-pink-600 text-white border-0 text-xs font-bold px-4 h-9 flex-shrink-0"
+              >
+                {isZh ? "立即兑换" : "Redeem"}
+              </Button>
+            </form>
           </div>
 
-          {guidesLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[0, 1, 2].map((i) => (
+          {/* 4-Step Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {codeGatedSteps.map((item) => {
+              const Icon = item.icon;
+              return (
                 <div
-                  key={i}
-                  className="rounded-3xl bg-white border border-gray-100 overflow-hidden shadow-sm animate-pulse"
+                  key={item.step}
+                  className="group relative rounded-3xl bg-white border border-gray-200/80 hover:border-purple-300 p-6 shadow-sm hover:shadow-[0_18px_40px_rgba(124,58,237,0.10)] transition-all duration-300 flex flex-col justify-between"
                 >
-                  <div className="h-48 bg-gray-100" />
-                  <div className="p-5 space-y-3">
-                    <div className="h-5 bg-gray-100 rounded w-2/3" />
-                    <div className="h-3.5 bg-gray-100 rounded w-full" />
-                    <div className="h-3.5 bg-gray-100 rounded w-1/2" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : featuredGuides.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {featuredGuides.map((guide) => {
-                const priceNum = Number(guide.price || 0);
-                const isPaid = Boolean(guide.isPaid) || priceNum > 0;
-                const isLockedPaid = isPaid && !guide.isPurchased;
-                const cover =
-                  guide.coverImgUrl ||
-                  buildStaticMapCover(guide.previewCoords, isLockedPaid, guide.coarseCenter);
-                return (
-                  <Link
-                    key={guide.id}
-                    href={isLockedPaid ? "/travelPlans" : `/travelPlans/${guide.id}`}
-                    className="group rounded-3xl bg-white border border-gray-200/80 hover:border-purple-300 shadow-sm hover:shadow-[0_18px_40px_rgba(124,58,237,0.12)] transition-all duration-300 hover:-translate-y-1 overflow-hidden flex flex-col"
-                  >
-                    <div className="relative h-48 bg-gradient-to-br from-[#0f1024] via-purple-950 to-slate-900 overflow-hidden">
-                      {cover ? (
-                        <img
-                          src={cover}
-                          alt={guide.name}
-                          className={cn(
-                            "w-full h-full object-cover transition-transform duration-500",
-                            isLockedPaid
-                              ? "blur-md scale-110 brightness-50"
-                              : "group-hover:scale-105"
-                          )}
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-purple-400">
-                          <MapPin className="w-10 h-10 opacity-40" />
-                        </div>
-                      )}
-
-                      {isLockedPaid ? (
-                        <div className="absolute inset-0 bg-slate-950/35 backdrop-blur-[2px] flex flex-col items-center justify-center gap-1.5 z-10">
-                          <div className="w-14 h-14 rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(168,85,247,0.45)] ring-2 ring-amber-300/60">
-                            <img
-                              src="/images/paid-lock.jpg"
-                              alt="Locked paid guide"
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          <span className="px-2.5 py-0.5 rounded-full bg-black/65 border border-white/15 text-[11px] font-bold text-amber-200">
-                            {isZh ? "付费解锁 · 支付后查看" : "Pay to Unlock"}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
-                      )}
-
-                      {/* Price badge */}
-                      <span
+                  <div>
+                    <div className="flex items-center justify-between mb-5">
+                      <div
                         className={cn(
-                          "absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full text-xs font-bold shadow-sm backdrop-blur-md",
-                          isPaid
-                            ? "bg-gradient-to-r from-amber-500 to-pink-500 text-white"
-                            : "bg-emerald-500/90 text-white"
+                          "w-11 h-11 rounded-2xl bg-gradient-to-br text-white flex items-center justify-center shadow-md",
+                          item.accent
                         )}
                       >
-                        {isPaid
-                          ? `¥${priceNum.toFixed(priceNum % 1 === 0 ? 0 : 2)}`
-                          : isZh
-                          ? "免费"
-                          : "FREE"}
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                        STEP {item.step} · {item.badge}
                       </span>
-
-                      {/* Bottom map stats */}
-                      <div className="absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between text-white text-xs">
-                        <span className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-sm font-medium">
-                          {guide.days || 1} {isZh ? "天" : "d"} · {guide.places || 0}{" "}
-                          {isZh ? "站" : "stops"}
-                        </span>
-                        <span className="inline-flex items-center gap-2.5 text-white/90">
-                          <span className="inline-flex items-center gap-1">
-                            <Eye className="w-3.5 h-3.5" />
-                            {guide.views || 0}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Heart className="w-3.5 h-3.5" />
-                            {guide.favoritesCount || 0}
-                          </span>
-                        </span>
-                      </div>
                     </div>
-
-                    <div className="p-5 flex-1 flex flex-col">
-                      <h3 className="text-base font-bold text-gray-900 group-hover:text-purple-700 transition-colors line-clamp-1">
-                        {guide.name}
-                      </h3>
-                      <p className="text-xs text-gray-500 mt-1.5 line-clamp-2 flex-1 leading-relaxed">
-                        {guide.description ||
-                          (isZh ? "点击查看完整地图路线、景点贴士与导航" : "Open full map, tips & live navigation")}
-                      </p>
-                      <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
-                        <span className="text-gray-500 truncate">
-                          {guide.authorName || "PlanPinGo Creator"}
-                        </span>
-                        <span
-                          className={cn(
-                            "font-semibold inline-flex items-center gap-0.5",
-                            isLockedPaid ? "text-amber-600" : "text-purple-600"
-                          )}
-                        >
-                          {isLockedPaid
-                            ? isZh
-                              ? "前往解锁"
-                              : "Unlock"
-                            : isZh
-                            ? "打开地图"
-                            : "Open Map"}
-                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                        </span>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-3xl border border-dashed border-purple-200 bg-purple-50/40 p-10 text-center">
-              <p className="text-sm text-gray-600 mb-4">
-                {isZh ? "还没有公开攻略，成为第一个发布路线地图的创作者吧！" : "Be the first creator to publish a map guide!"}
-              </p>
-              <Link href="/createTravelPlan?ai=true">
-                <Button className="rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0">
-                  <Sparkles className="w-4 h-4 mr-1.5" />
-                  {isZh ? "立即用 AI 创作第一份攻略" : "Create First Guide with AI"}
-                </Button>
-              </Link>
-            </div>
-          )}
+                    <h3 className="text-base sm:text-lg font-extrabold text-gray-900 mb-2">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-gray-500 leading-relaxed">
+                      {item.desc}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -916,7 +939,7 @@ export default function Home() {
           <div className="text-center max-w-2xl mx-auto mb-14">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-300 bg-cyan-500/10 border border-cyan-400/20 px-3 py-1 rounded-full mb-3">
               <Layers className="w-3.5 h-3.5" />
-              {isZh ? "四大核心黑科技" : "Built Different"}
+              {isZh ? "四大核心引擎" : "Built Different"}
             </span>
             <h2 className="text-3xl sm:text-5xl font-black tracking-tight">
               {isZh ? "不只是画路线，而是全程同行" : "From First Idea to Final Step"}
@@ -935,11 +958,10 @@ export default function Home() {
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "自动识别国内外目的地：中国行程调用高德精准 POI 与地铁换乘，海外行程自动切换全球 OSM/OSRM 路网；支持直接丢小红书攻略截图，秒级生成可交互地图。"
+                    ? "自动识别国内外目的地：中国行程调用高德精准 POI 与地铁换乘，海外行程自动切换全球 OSM/OSRM 路网；支持直接导入旅行笔记截图，秒级生成可交互地图。"
                     : "Automatically routes China trips through Amap precision geocoding and worldwide destinations through global OSM/OSRM. Drop a screenshot or type a prompt to build a map in seconds."}
                 </p>
               </div>
-              {/* Micro Visual Pipeline */}
               <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
                   { icon: "💬", title: isZh ? "文字 / 截图" : "Text / Photo", sub: isZh ? "粘贴攻略即识别" : "Instant parse" },
@@ -974,7 +996,6 @@ export default function Home() {
                     : "Third-person 60° tilted camera, live phone compass rotation, voice guidance, and transit station pins right in your browser."}
                 </p>
               </div>
-              {/* Mini 3D Nav HUD Visual */}
               <div className="mt-6 rounded-2xl bg-gradient-to-b from-cyan-950/60 to-slate-950 border border-cyan-400/20 p-4 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300">
@@ -990,7 +1011,6 @@ export default function Home() {
                     </div>
                   </div>
                 </div>
-                {/* Animated Voice Bars */}
                 <div className="flex items-end gap-1 h-6">
                   {[0, 150, 300, 450].map((delay) => (
                     <span
@@ -1003,33 +1023,33 @@ export default function Home() {
               </div>
             </SpotlightCard>
 
-            {/* Bento 3: Composite Spot Card & Overview Share */}
+            {/* Bento 3: Composite Spot Card & Live GPS Quick Pins */}
             <SpotlightCard className="md:col-span-2 p-6 sm:p-8 flex flex-col justify-between">
               <div>
                 <div className="w-11 h-11 rounded-2xl bg-pink-500/15 border border-pink-400/30 flex items-center justify-center text-pink-300 mb-4">
-                  <Share2 className="w-5 h-5" />
+                  <MapPin className="w-5 h-5" />
                 </div>
                 <h3 className="text-xl font-bold mb-2">
-                  {isZh ? "复合攻略卡片 & 总览分享" : "Rich Cards & 1-Click Share"}
+                  {isZh ? "复合攻略卡 & GPS 快捷标记" : "Rich Cards & GPS Quick Pins"}
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "每个标点都支持多图画廊、门票预约、入口贴士与避坑指南；分享链接自带全程多天总览，好友一键克隆。"
-                    : "Attach photo galleries, tickets, entrances, and insider tips to every pin. Share a full multi-day overview that friends can fork in one click."}
+                    ? "旅途中点击「快捷标记」即可按实时 GPS 记录机位与贴士；每个标点支持多图画廊、门票预约、入口交通与避坑指南。"
+                    : "Capture live GPS spots on the go with Quick Pins. Attach photo galleries, ticket info, entrance tips, and pitfalls to every stop."}
                 </p>
               </div>
               <div className="mt-6 rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-white">
-                    {isZh ? "宽窄巷子 · 深度攻略" : "Kuanzhai Alley"}
+                    {isZh ? "宽窄巷子 · 实地踩点" : "Kuanzhai Alley"}
                   </span>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300">
-                    {isZh ? "必打卡" : "Must-See"}
+                    {isZh ? "GPS 已采集" : "GPS Pinned"}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[10px]">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300">
-                    <Ticket className="w-3 h-3" /> {isZh ? "免费开放" : "Free Entry"}
+                    <Ticket className="w-3 h-3" /> {isZh ? "免门票直入" : "Free Entry"}
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-400/15 text-purple-300">
                     {isZh ? "建议 2 小时" : "2 hrs"}
@@ -1038,35 +1058,53 @@ export default function Home() {
               </div>
             </SpotlightCard>
 
-            {/* Bento 4 (Wide): Creator Monetization Marketplace */}
+            {/* Bento 4 (Wide): Code-Gated Access & Batch Export Studio (Pure SaaS!) */}
             <SpotlightCard className="md:col-span-4 p-6 sm:p-8 flex flex-col justify-between">
               <div className="max-w-lg">
                 <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-amber-300 mb-4">
-                  <Coins className="w-5 h-5" />
+                  <KeyRound className="w-5 h-5" />
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold mb-2">
-                  {isZh ? "创作者攻略变现闭环" : "Monetize Your Curated Maps"}
+                  {isZh ? "凭码解锁与高熵短码生码引擎" : "Code-Gated Access & Batch Code Engine"}
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "把你踩过坑、实地走通的旅行地图打包上架。付费攻略全程加密模糊锁定 + Creem 全球在线自动解锁（创作者得 90%，平台服务费 10%），同时支持赞赏码与一键兑换码。"
-                    : "Package your field-tested travel maps with full paywall protection and automated Creem global checkout (90% creator payout, 10% platform fee), plus creator QR tips and instant redeem codes."}
+                    ? "专为旅行博主与路线定制师打造的 SaaS 分发工具：将私藏地图设为「凭码解锁」，消耗额度秒级生成高熵一次性短码（如 PPG-8K4M-9X2P），一键导出 TXT/CSV 放入自有渠道发货，读者回站核销即永久绑定。"
+                    : "Built for travel creators and trip designers: lock private maps as Code-Gated, use credits to batch-mint one-time high-entropy codes (e.g. PPG-8K4M-9X2P), export TXT/CSV for your own channels, and bind permanently upon redemption."}
                 </p>
               </div>
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
-                  { icon: CreditCard, label: isZh ? "Creem 全球自动收款" : "Creem Global Checkout", accent: "text-purple-300" },
-                  { icon: QrCode, label: isZh ? "微信 / 支付宝赞赏码" : "Creator QR Tips", accent: "text-emerald-300" },
-                  { icon: KeyRound, label: isZh ? "批量生成兑换码" : "Redeem Code Studio", accent: "text-amber-300" },
+                  {
+                    icon: Lock,
+                    label: isZh ? "Code-Gated 零泄露锁图" : "Code-Gated Map Lock",
+                    sub: "PPG-8K4M-9X2P",
+                    accent: "text-purple-300",
+                  },
+                  {
+                    icon: FileSpreadsheet,
+                    label: isZh ? "一键导出 TXT / CSV" : "1-Click TXT / CSV Export",
+                    sub: isZh ? "适配全平台自动发卡" : "Auto-delivery ready",
+                    accent: "text-amber-300",
+                  },
+                  {
+                    icon: Download,
+                    label: isZh ? "一码一核销 · 永久绑定" : "Single-Use · Forever Bound",
+                    sub: "planpingo.site/redeem",
+                    accent: "text-emerald-300",
+                  },
                 ].map((m) => {
                   const Icon = m.icon;
                   return (
                     <div
                       key={m.label}
-                      className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 flex items-center gap-3"
+                      className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 flex items-start gap-3"
                     >
-                      <Icon className={cn("w-5 h-5 flex-shrink-0", m.accent)} />
-                      <span className="text-xs font-semibold text-gray-100">{m.label}</span>
+                      <Icon className={cn("w-5 h-5 flex-shrink-0 mt-0.5", m.accent)} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-gray-100 truncate">{m.label}</div>
+                        <div className="text-[11px] font-mono text-gray-400 truncate mt-0.5">{m.sub}</div>
+                      </div>
                     </div>
                   );
                 })}
@@ -1077,7 +1115,109 @@ export default function Home() {
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          5. CREATOR LAUNCHPAD CTA BANNER
+          5. TRANSPARENT 1ST-PARTY SAAS CREDIT PACKS
+      ═══════════════════════════════════════════════════════════════════════ */}
+      <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-slate-50/70 border-t border-gray-100">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-700 bg-purple-100/80 px-3 py-1 rounded-full mb-3">
+              <Zap className="w-3.5 h-3.5" />
+              {isZh ? "官方 SaaS 工具生码额度包" : "1st-Party SaaS Code Credit Packs"}
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">
+              {isZh ? "个人创作免费，按需购买生码额度" : "Free to Create, Pay Only for Code Quota"}
+            </h2>
+            <p className="text-sm sm:text-base text-gray-500 mt-2">
+              {isZh
+                ? "一次性购买官方软件生码额度，永久有效不过期；平台不收取任何分成或手续费。"
+                : "One-time purchase for PlanPinGo software code-generation credits. Credits never expire, with 0% commission."}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {creditPacks.map((pack) => (
+              <div
+                key={pack.name}
+                className={cn(
+                  "rounded-3xl p-6 sm:p-8 flex flex-col justify-between transition-all",
+                  pack.highlight
+                    ? "bg-[#0b0e1f] text-white border-2 border-purple-500 shadow-[0_20px_50px_rgba(124,58,237,0.22)]"
+                    : "bg-white text-gray-900 border border-gray-200/90 shadow-sm"
+                )}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <span className="text-sm font-bold">{pack.name}</span>
+                    <span
+                      className={cn(
+                        "text-[11px] font-bold px-2.5 py-0.5 rounded-full",
+                        pack.highlight
+                          ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white"
+                          : "bg-purple-50 text-purple-700"
+                      )}
+                    >
+                      {pack.tag}
+                    </span>
+                  </div>
+
+                  <div className="flex items-baseline gap-2 mb-1">
+                    <span className="text-3xl sm:text-4xl font-black">{pack.price}</span>
+                    <span
+                      className={cn(
+                        "text-xs font-semibold",
+                        pack.highlight ? "text-purple-300" : "text-purple-600"
+                      )}
+                    >
+                      / {pack.credits}
+                    </span>
+                  </div>
+                  <p
+                    className={cn(
+                      "text-xs mb-6",
+                      pack.highlight ? "text-gray-400" : "text-gray-500"
+                    )}
+                  >
+                    {pack.sub}
+                  </p>
+
+                  <ul className="space-y-3 mb-8">
+                    {pack.features.map((feat) => (
+                      <li key={feat} className="flex items-start gap-2.5 text-xs sm:text-sm">
+                        <CheckCircle2
+                          className={cn(
+                            "w-4 h-4 flex-shrink-0 mt-0.5",
+                            pack.highlight ? "text-emerald-400" : "text-purple-600"
+                          )}
+                        />
+                        <span className={pack.highlight ? "text-gray-200" : "text-gray-600"}>
+                          {feat}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <Link href={pack.ctaHref}>
+                  <Button
+                    className={cn(
+                      "w-full h-11 rounded-2xl font-bold text-xs sm:text-sm",
+                      pack.highlight
+                        ? "bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 shadow-lg"
+                        : "bg-slate-900 hover:bg-slate-800 text-white border-0"
+                    )}
+                  >
+                    {pack.ctaText}
+                    <ArrowRight className="w-4 h-4 ml-1.5" />
+                  </Button>
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════════════════════════════════════
+          6. LAUNCHPAD CTA BANNER
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-white">
         <div className="max-w-5xl mx-auto">
@@ -1099,8 +1239,8 @@ export default function Home() {
               </h2>
               <p className="text-sm sm:text-base text-gray-300 leading-relaxed">
                 {isZh
-                  ? "无论是自用规划、分享给同行伙伴，还是成为旅行地图创作者赚取收益，PlanPinGo 免费为你敞开。"
-                  : "Plan solo trips, share live routes with friends, or earn as a travel map creator — start free on PlanPinGo."}
+                  ? "无论是自用出游导航、免费分享给同行好友，还是用「凭码解锁」向读者交付定制路线，立即在 PlanPinGo 开启创作。"
+                  : "Plan personal trips with 3D navigation, share free links with friends, or deliver Code-Gated custom routes to your audience on PlanPinGo."}
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                 <Link href="/createTravelPlan?ai=true" className="w-full sm:w-auto">
@@ -1112,14 +1252,14 @@ export default function Home() {
                     {isZh ? "立即体验 AI 规划" : "Try AI Planner Free"}
                   </Button>
                 </Link>
-                <Link href="/creator" className="w-full sm:w-auto">
+                <Link href="/redeem" className="w-full sm:w-auto">
                   <Button
                     size="lg"
                     variant="outline"
                     className="w-full sm:w-auto rounded-2xl border-white/20 bg-white/[0.06] text-white hover:bg-white/15 hover:text-white font-semibold px-8 h-12"
                   >
-                    {isZh ? "进入创作者中心" : "Creator Studio"}
-                    <ArrowRight className="w-4 h-4 ml-1.5" />
+                    <KeyRound className="w-4 h-4 mr-2 text-amber-300" />
+                    {isZh ? "凭兑换码解锁路线" : "Redeem Access Code"}
                   </Button>
                 </Link>
               </div>
@@ -1129,7 +1269,7 @@ export default function Home() {
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          6. CLEAN MODERN FOOTER
+          7. CLEAN MODERN FOOTER (ZERO MARKETPLACE REFERENCES)
       ═══════════════════════════════════════════════════════════════════════ */}
       <footer className="border-t border-gray-100 bg-slate-50/70 py-10 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-gray-500">
@@ -1138,18 +1278,18 @@ export default function Home() {
               Plan<span className="bg-gradient-to-r from-purple-600 to-pink-500 bg-clip-text text-transparent">Pin</span>Go
             </span>
             <span className="text-gray-300">·</span>
-            <span>{isZh ? "AI 3D 交互旅行地图平台" : "AI 3D Interactive Travel Maps"}</span>
+            <span>{isZh ? "AI 3D 交互旅行地图 SaaS 工具" : "AI 3D Interactive Travel Map SaaS"}</span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-5 font-medium">
-            <Link href="/travelPlans" className="hover:text-purple-600 transition-colors">
-              {isZh ? "攻略市场" : "Marketplace"}
-            </Link>
             <Link href="/createTravelPlan?ai=true" className="hover:text-purple-600 transition-colors">
-              {isZh ? "AI 规划" : "AI Planner"}
+              {isZh ? "AI 地图规划" : "AI Map Planner"}
+            </Link>
+            <Link href="/redeem" className="hover:text-purple-600 transition-colors">
+              {isZh ? "兑换码解锁" : "Redeem Code"}
             </Link>
             <Link href="/creator" className="hover:text-purple-600 transition-colors">
-              {isZh ? "创作者中心" : "Creator Studio"}
+              {isZh ? "生码工作台" : "Code Studio"}
             </Link>
             <a
               href="mailto:l2025y@foxmail.com"
