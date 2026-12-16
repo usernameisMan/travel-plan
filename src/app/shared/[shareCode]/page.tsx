@@ -35,6 +35,8 @@ import { TravelModeIcon } from "@/components/TravelModeIcon";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 import type { NavDestination } from "@/components/InAppNavigator";
 import { requestCompassPermission } from "@/lib/compass";
+import { DAY_COLORS } from "@/lib/dayColors";
+import { plural } from "@/lib/plural";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
 import {
@@ -60,17 +62,6 @@ import {
   Check,
   Loader2,
 } from "lucide-react";
-
-const DAY_COLORS = [
-  "#7C3AED",
-  "#0EA5E9",
-  "#10B981",
-  "#F59E0B",
-  "#EF4444",
-  "#EC4899",
-  "#6366F1",
-  "#14B8A6",
-];
 
 function safeGetStyle(map: mapboxgl.Map | null): ReturnType<mapboxgl.Map["getStyle"]> | null {
   if (!map) return null;
@@ -911,8 +902,8 @@ const SharedPacketPage = () => {
                   : isOverview
                   ? `${language === "zh" ? "行程总览" : "Overview"} · ${tracks.length}${
                       language === "zh" ? "天" : "d"
-                    } ${totalStopsCount} ${t.stopsLabel}`
-                  : `${currentTrack?.dayText || ""} · ${currentMarkers.length} ${t.stopsLabel}`}
+                    } ${language === "zh" ? `${totalStopsCount} ${t.stopsLabel}` : plural(totalStopsCount, "stop")}`
+                  : `${currentTrack?.dayText || ""} · ${language === "zh" ? `${currentMarkers.length} ${t.stopsLabel}` : plural(currentMarkers.length, "stop")}`}
               </span>
             </span>
             <span className="flex items-center gap-1 text-purple-600 flex-shrink-0 ml-2">
@@ -976,7 +967,7 @@ const SharedPacketPage = () => {
                           <span
                             className={cn(
                               "text-[10px] px-1.5 py-0.2 rounded-full",
-                              isOverview ? "bg-white/25 text-white" : "bg-white text-gray-500"
+                              isOverview ? "bg-black/20 text-white" : "bg-white text-gray-500"
                             )}
                           >
                             {totalStopsCount}
@@ -1006,7 +997,7 @@ const SharedPacketPage = () => {
                             <span
                               className={cn(
                                 "text-[10px] px-1.5 py-0.2 rounded-full",
-                                active ? "bg-white/25 text-white" : "bg-white text-gray-500"
+                                active ? "bg-black/20 text-white" : "bg-white text-gray-500"
                               )}
                             >
                               {track.markers.length}
@@ -1025,7 +1016,7 @@ const SharedPacketPage = () => {
                       <h2 className="text-sm font-bold text-gray-900">
                         {language === "zh"
                           ? `行程总览（共 ${tracks.length} 天 · ${totalStopsCount} 个地点）`
-                          : `Trip Overview (${tracks.length} Days · ${totalStopsCount} Stops)`}
+                          : `Trip Overview (${plural(tracks.length, "Day")} · ${plural(totalStopsCount, "Stop")})`}
                       </h2>
                       {packet.description && (
                         <p className="text-xs text-gray-500 mt-1 leading-relaxed">
@@ -1180,7 +1171,7 @@ const SharedPacketPage = () => {
                               </button>
                             </div>
                             <span className="text-[11px] font-medium text-purple-600 flex-shrink-0">
-                              {track.markers.length} {t.stopsLabel}
+                              {language === "zh" ? `${track.markers.length} ${t.stopsLabel}` : plural(track.markers.length, "stop")}
                             </span>
                           </div>
                           {track.description && (
@@ -1358,7 +1349,7 @@ const SharedPacketPage = () => {
                                                 s.distance || 0
                                               )}m`
                                             : `${s.line || ""}（${s.from || ""} → ${s.to || ""}${
-                                                s.stops ? ` · ${s.stops}站` : ""
+                                                s.stops ? ` · ${language === "zh" ? `${s.stops}站` : plural(s.stops, "stop")}` : ""
                                               }）`}
                                         </span>
                                       </div>
@@ -1418,7 +1409,7 @@ const SharedPacketPage = () => {
             <button
               type="button"
               onClick={fitMapToDay}
-              className="absolute bottom-8 left-3 z-10 bg-white/95 hover:bg-white text-gray-700 border border-gray-200/80 shadow-md rounded-full px-3 py-1.5 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95"
+              className="absolute bottom-[4.5rem] left-3 z-10 bg-white/95 hover:bg-white text-gray-700 border border-gray-200/80 shadow-md rounded-full px-3 py-1.5 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95"
             >
               <Crosshair className="w-3.5 h-3.5 text-purple-600" />
               {language === "zh" ? "居中" : "Fit"}

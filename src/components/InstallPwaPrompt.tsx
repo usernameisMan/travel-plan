@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useLanguageStore } from "@/store/languageStore";
 import { X, Share, PlusSquare, Smartphone, MoreVertical, ExternalLink, Copy, Check } from "lucide-react";
 
@@ -17,6 +18,7 @@ type PromptMode =
 
 export const InstallPwaPrompt: React.FC = () => {
   const { language } = useLanguageStore();
+  const pathname = usePathname();
   const [mode, setMode] = useState<PromptMode>("hidden");
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [copied, setCopied] = useState(false);
@@ -127,7 +129,8 @@ export const InstallPwaPrompt: React.FC = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  if (mode === "hidden") return null;
+  // In the editor the banner would sit on top of the search box and the add button
+  if (mode === "hidden" || pathname === "/createTravelPlan") return null;
 
   const zh = language === "zh";
 

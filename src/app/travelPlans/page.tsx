@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { plural } from "@/lib/plural";
 import {
   CheckCircle2,
   Compass,
@@ -423,7 +424,7 @@ export default function RoutesPage() {
 
                     <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-[11px] font-semibold">
                       <span className="px-2 py-0.5 rounded-full bg-black/60">
-                        {isZh ? `${route.days} 天 · ${route.places} 站` : `${route.days}d · ${route.places} stops`}
+                        {isZh ? `${route.days} 天 · ${route.places} 站` : `${route.days}d · ${plural(route.places, "stop")}`}
                       </span>
                       {(route.isOwner || (route.isCodeGated && route.isPurchased)) && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600">
