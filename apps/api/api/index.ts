@@ -7,6 +7,7 @@ import packetsRouter from "./packets";
 import sharedRouter from "./shared";
 import aiRouter from "./ai";
 import routeRouter from "./route";
+import uploadsRouter from "./uploads";
 import { marketplacePublicRouter, marketplaceAuthRouter } from "./marketplace";
 import { creatorPublicRouter, creatorAuthRouter } from "./creator";
 import { initializeDatabase } from "../lib/data-source";
@@ -105,6 +106,9 @@ app.get("/user/profile", (req, res) => {
 
 // Register packets routes (authentication required)
 app.use("/api/packets", ensureDbReady, packetsRouter);
+
+// Register photo upload routes (authentication required)
+app.use("/api/uploads", uploadsRouter);
 
 // Register AI routes (authentication required)
 app.use("/api/ai", aiRouter);
