@@ -4,6 +4,8 @@ import { useState, Suspense, useEffect, useRef } from "react";
 import { DayTrack } from "./Track";
 import { Button } from "../ui/button";
 import { cloneDeep } from "@/lib/cloneDeep";
+import { DAY_COLORS } from "@/lib/dayColors";
+import { plural } from "@/lib/plural";
 import {
   Select,
   SelectContent,
@@ -64,16 +66,7 @@ import { toast } from "@/components/ui/toaster";
 import { AccessSettingsDialog } from "@/components/AccessSettingsDialog";
 import { getAccessLabel, getAccessMode } from "@/lib/access";
 
-export const DAY_COLORS = [
-  "#7C3AED", // violet
-  "#0EA5E9", // sky
-  "#10B981", // emerald
-  "#F59E0B", // amber
-  "#EF4444", // red
-  "#EC4899", // pink
-  "#6366F1", // indigo
-  "#14B8A6", // teal
-];
+export { DAY_COLORS };
 
 export interface TransitStep {
   type: "walk" | "subway" | "bus" | "railway";
@@ -600,7 +593,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                 <span
                   className={cn(
                     "text-[11px] px-1.5 rounded-full tabular-nums",
-                    active ? "bg-white/25 text-white" : "bg-white text-gray-600"
+                    active ? "bg-black/20 text-white" : "bg-white text-gray-600"
                   )}
                 >
                   {stopCount}
@@ -701,7 +694,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
                       <MapIcon className="w-3 h-3 text-purple-500" />
-                      {language === "zh" ? `${markersCount} 个地点` : `${markersCount} stops`}
+                      {language === "zh" ? `${markersCount} 个地点` : plural(markersCount, "stop")}
                     </span>
                     {hasDayRouteStats && (
                       <>

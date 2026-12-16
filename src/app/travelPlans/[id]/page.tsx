@@ -23,6 +23,8 @@ import { TravelModeIcon } from "@/components/TravelModeIcon";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 import type { NavDestination } from "@/components/InAppNavigator";
 import { requestCompassPermission } from "@/lib/compass";
+import { DAY_COLORS } from "@/lib/dayColors";
+import { plural } from "@/lib/plural";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
@@ -75,17 +77,6 @@ import {
   KeyRound,
   Send,
 } from "lucide-react";
-
-const DAY_COLORS = [
-  "#7C3AED",
-  "#0EA5E9",
-  "#10B981",
-  "#F59E0B",
-  "#EF4444",
-  "#EC4899",
-  "#6366F1",
-  "#14B8A6",
-];
 
 interface GuideReview {
   id: number;
@@ -907,7 +898,7 @@ export default function RouteDetailPage() {
                 </span>
               )}
               <span className="truncate">
-                {guide.itineraryDays.length}{language === "zh" ? "天" : "d"} · {guide.totalStops}{language === "zh" ? "站" : " stops"}
+                {guide.itineraryDays.length}{language === "zh" ? "天" : "d"} · {language === "zh" ? `${guide.totalStops}站` : plural(guide.totalStops, "stop")}
               </span>
             </div>
           </div>
@@ -1056,7 +1047,7 @@ export default function RouteDetailPage() {
               {isMobilePanelCollapsed
                 ? language === "zh"
                   ? `展开路线与攻略（${guide.itineraryDays.length}天 · ${guide.totalStops}站）`
-                  : `Expand Itinerary (${guide.totalStops} stops)`
+                  : `Expand Itinerary (${plural(guide.totalStops, "stop")})`
                 : language === "zh"
                 ? "收起路线面板，全屏看地图"
                 : "Collapse panel for full-screen map"}
@@ -1320,7 +1311,7 @@ export default function RouteDetailPage() {
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
                 <MapPin className="w-3 h-3 text-purple-500" />
-                {visibleMarkers.length} {language === "zh" ? "站" : "stops"}
+                {language === "zh" ? `${visibleMarkers.length} 站` : plural(visibleMarkers.length, "stop")}
               </span>
               {isRouting ? (
                 <span className="inline-flex items-center gap-1 text-purple-600">
@@ -1365,7 +1356,7 @@ export default function RouteDetailPage() {
                       : "Your 1-day access has ended"
                     : language === "zh"
                     ? `${guide.totalStops} 站内容待解锁`
-                    : `${guide.totalStops} stops locked`}
+                    : `${plural(guide.totalStops, "stop")} locked`}
                 </p>
                 <p className="text-xs text-gray-600 leading-relaxed">
                   {language === "zh"
@@ -1639,7 +1630,7 @@ export default function RouteDetailPage() {
                   <p className="text-xs text-gray-300 mt-1.5 leading-relaxed">
                     {language === "zh"
                       ? `${guide.itineraryDays.length} 天 · ${guide.totalStops} 站。输入分享码后即可查看完整地图和导航。`
-                      : `${guide.itineraryDays.length} days · ${guide.totalStops} stops. Enter a code to open the full map and navigation.`}
+                      : `${plural(guide.itineraryDays.length, "day")} · ${plural(guide.totalStops, "stop")}. Enter a code to open the full map and navigation.`}
                   </p>
                 </div>
                 <Button
@@ -1672,7 +1663,7 @@ export default function RouteDetailPage() {
             <button
               type="button"
               onClick={handleFitView}
-              className="absolute bottom-6 left-4 z-30 h-9 px-3 rounded-full bg-white/95 shadow-lg border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1.5 text-xs font-medium transition-colors"
+              className="absolute bottom-[4.5rem] left-3 z-30 h-9 px-3 rounded-full bg-white/95 shadow-lg border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1.5 text-xs font-medium transition-colors"
               title={language === "zh" ? "一键居中显示全部标记" : "Fit all markers"}
             >
               <Crosshair className="w-3.5 h-3.5 text-purple-600" />

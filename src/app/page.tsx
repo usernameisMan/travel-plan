@@ -484,8 +484,8 @@ export default function Home() {
           desc: "在 PlanPinGo 制作含多图、门票预约、避坑贴士与 3D 导航的交互式旅行计划，将访问权限设为「凭码解锁（Code-Gated）」，未授权状态零坐标外泄。",
         },
         {
-          title: "购买生码额度与批量导出",
-          desc: "购入官方 SaaS 生码额度包后，在管理页输入数量（如 10 个），系统扣减 10 点额度，瞬间生成 10 个高熵防伪短码（如 PPG-8K4M-9X2P），支持单条复制或导出 TXT/CSV。",
+          title: "购买积分与批量导出",
+          desc: "购买积分后，在「解锁码管理」选择码的类型和数量，系统按类型扣减积分（1 日码 1 积分，永久卡 6 积分），瞬间生成高熵防伪短码（如 PPG-8K4M-9X2P），支持单条复制或导出 TXT/CSV。",
         },
         {
           title: "创作者全渠道自主交付",
@@ -502,8 +502,8 @@ export default function Home() {
           desc: "Build rich 3D travel maps with photo galleries, transit routes, and insider tips on PlanPinGo, then set access permission to Code-Gated with zero coordinate leakage.",
         },
         {
-          title: "Redeem Quota & Mint High-Entropy Codes",
-          desc: "Purchase an official SaaS Credit Pack, enter a batch size (e.g. 10), deduct 10 credits, and instantly mint 10 unique codes (e.g. PPG-8K4M-9X2P) with 1-click TXT/CSV export.",
+          title: "Buy Credits & Mint High-Entropy Codes",
+          desc: "Buy credits, then pick a code type and quantity in Access codes. A 1-day code uses 1 credit and a permanent code uses 6. Unique codes (e.g. PPG-8K4M-9X2P) are ready at once, with 1-click TXT/CSV export.",
         },
         {
           title: "Deliver via Your Own Channels",
@@ -515,14 +515,13 @@ export default function Home() {
         },
       ];
 
-  const creditPacks = isZh
+  const pricingPlans = isZh
     ? [
         {
           name: "个人探索版",
           tag: "免费创作",
-          credits: "免费",
           price: "¥0",
-          usdApprox: "$0.00",
+          priceNote: "免费",
           sub: "个人出行规划与完全免费公开分享",
           highlight: false,
           features: [
@@ -536,46 +535,43 @@ export default function Home() {
         },
         {
           name: "短期 1 日分享码",
-          tag: "24 小时有效期 · 基准 CNY",
-          credits: "¥5 / 个",
-          price: "¥5",
-          usdApprox: "≈ $0.69",
-          sub: "对方兑换后 24 小时内畅享完整地图与 3D 导航（支持按 2/10/50 个购入）",
+          tag: "24 小时有效期",
+          price: "1 积分",
+          priceNote: "每个码，约 ¥5",
+          sub: "对方兑换后 24 小时内畅享完整地图与 3D 导航",
           highlight: false,
           features: [
-            "每个短码消耗 1 点「1日码额度」",
-            "以人民币计价，结账时折算为美元",
+            "每个短码消耗 1 积分",
+            "积分永不过期，两种码通用",
             "支持一键导出 TXT / CSV 批量卡密",
             "一码一用，核销起倒计时 24 小时",
           ],
-          ctaText: "购入 1 日码额度",
-          ctaHref: "/creator",
+          ctaText: "购买积分",
+          ctaHref: "/credits",
         },
         {
           name: "永久解锁卡",
           tag: "永久绑定 · 最受欢迎",
-          credits: "¥29.9 / 个",
-          price: "¥29.9",
-          usdApprox: "≈ $4.15",
-          sub: "对方兑换后永久绑定至个人账号，随时查看、导航与克隆（支持 1/5/20 个）",
+          price: "6 积分",
+          priceNote: "每个码，约 ¥30",
+          sub: "对方兑换后永久绑定至个人账号，随时查看、导航与克隆",
           highlight: true,
           features: [
-            "每个短码消耗 1 点「永久卡额度」",
+            "每个短码消耗 6 积分",
             "开启「凭码解锁（Code-Gated）」零泄露锁图",
             "兑换后该码作废，路线永久绑定对方账号",
             "支持自由留联系方式，0% 平台抽成",
           ],
-          ctaText: "前往生码工作台",
-          ctaHref: "/creator",
+          ctaText: "购买积分",
+          ctaHref: "/credits",
         },
       ]
     : [
         {
           name: "Personal Explorer",
           tag: "Free Forever",
-          credits: "Free",
-          price: "¥0",
-          usdApprox: "$0.00",
+          price: "$0",
+          priceNote: "Free",
           sub: "Solo travel planning & free public route sharing",
           highlight: false,
           features: [
@@ -589,37 +585,35 @@ export default function Home() {
         },
         {
           name: "1-Day Pass Code",
-          tag: "24h Access · CNY Base",
-          credits: "¥5 / code",
-          price: "$0.69",
-          usdApprox: "¥5.00 CNY",
-          sub: "Grants 24-hour full map & 3D navigation upon redemption (2/10/50 packs)",
+          tag: "24h Access",
+          price: "1 credit",
+          priceNote: "per code, about $0.69",
+          sub: "Grants 24-hour full map & 3D navigation upon redemption",
           highlight: false,
           features: [
-            "1 credit = 1 single-use 24-hour pass code",
-            "Priced in CNY, charged in USD equivalent",
+            "1 credit per single-use 24-hour code",
+            "Credits never expire and work for both code types",
             "1-click TXT / CSV batch key export",
             "Burns on redeem; 24h access timer starts",
           ],
-          ctaText: "Get 1-Day Credits",
-          ctaHref: "/creator",
+          ctaText: "Buy credits",
+          ctaHref: "/credits",
         },
         {
           name: "Permanent Pass Code",
           tag: "Forever Bound · Popular",
-          credits: "¥29.9 / code",
-          price: "$4.15",
-          usdApprox: "¥29.90 CNY",
-          sub: "Permanently binds full interactive map to recipient's account (1/5/20 packs)",
+          price: "6 credits",
+          priceNote: "per code, about $4.17",
+          sub: "Permanently binds full interactive map to recipient's account",
           highlight: true,
           features: [
-            "1 credit = 1 permanent Code-Gated unlock key",
+            "6 credits per permanent Code-Gated unlock key",
             "Zero-leak blurred lock until code redemption",
             "Burns on use & binds permanently to buyer",
             "Show creator contact on route cards · 0% fee",
           ],
-          ctaText: "Open Code Studio",
-          ctaHref: "/creator",
+          ctaText: "Buy credits",
+          ctaHref: "/credits",
         },
       ];
 
@@ -792,8 +786,8 @@ export default function Home() {
               </h2>
               <p className="text-gray-500 text-sm sm:text-base mt-2 max-w-2xl leading-relaxed">
                 {isZh
-                  ? "PlanPinGo 是纯粹的交互式旅行地图 SaaS 创作与权限管理工具：创作者消耗生码额度批量导出高熵短码，读者在 /redeem 凭码一键核销并永久绑定至个人账号。"
-                  : "PlanPinGo is a pure SaaS map authoring and access-code platform: creators use code credits to batch-export one-time short codes, and readers redeem them at /redeem for permanent account access."}
+                  ? "PlanPinGo 是纯粹的交互式旅行地图 SaaS 创作与权限管理工具：创作者消耗积分批量导出高熵短码，读者在 /redeem 凭码一键核销并永久绑定至个人账号。"
+                  : "PlanPinGo is a pure SaaS map authoring and access-code platform: creators use credits to batch-export one-time short codes, and readers redeem them at /redeem for permanent account access."}
               </p>
             </div>
 
@@ -996,7 +990,7 @@ export default function Home() {
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "专为旅行博主与路线定制师打造的 SaaS 分发工具：将私藏地图设为「凭码解锁」，消耗额度秒级生成高熵一次性短码（如 PPG-8K4M-9X2P），一键导出 TXT/CSV 放入自有渠道发货，读者回站核销即永久绑定。"
+                    ? "专为旅行博主与路线定制师打造的 SaaS 分发工具：将私藏地图设为「凭码解锁」，消耗积分秒级生成高熵一次性短码（如 PPG-8K4M-9X2P），一键导出 TXT/CSV 放入自有渠道发货，读者回站核销即永久绑定。"
                     : "Built for travel creators and trip designers: lock private maps as Code-Gated, use credits to batch-mint one-time high-entropy codes (e.g. PPG-8K4M-9X2P), export TXT/CSV for your own channels, and bind permanently upon redemption."}
                 </p>
               </div>
@@ -1048,17 +1042,17 @@ export default function Home() {
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight text-balance">
-              {isZh ? "个人创作免费，按需购买生码额度" : "Free to Create, Pay Only for Code Quota"}
+              {isZh ? "个人创作免费，按需购买积分" : "Free to Create, Buy Credits When You Need Them"}
             </h2>
             <p className="text-sm sm:text-base text-gray-500 mt-2">
               {isZh
-                ? "一次性购买官方软件生码额度，永久有效不过期；平台不收取任何分成或手续费。"
-                : "One-time purchase for PlanPinGo software code-generation credits. Credits never expire, with 0% commission."}
+                ? "积分一次性购买，永久有效不过期；平台不收取任何分成或手续费。"
+                : "Credits are a one-time purchase and never expire, with 0% commission."}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {creditPacks.map((pack) => (
+            {pricingPlans.map((pack) => (
               <div
                 key={pack.name}
                 className={cn(
@@ -1091,7 +1085,7 @@ export default function Home() {
                         pack.highlight ? "text-purple-300" : "text-purple-600"
                       )}
                     >
-                      · {pack.usdApprox} · {pack.credits}
+                      · {pack.priceNote}
                     </span>
                   </div>
                   <p
@@ -1210,8 +1204,11 @@ export default function Home() {
             <Link href="/redeem" className="hover:text-purple-600 transition-colors">
               {isZh ? "兑换码解锁" : "Redeem Code"}
             </Link>
+            <Link href="/credits" className="hover:text-purple-600 transition-colors">
+              {isZh ? "购买积分" : "Buy Credits"}
+            </Link>
             <Link href="/creator" className="hover:text-purple-600 transition-colors">
-              {isZh ? "生码工作台" : "Code Studio"}
+              {isZh ? "解锁码管理" : "Access Codes"}
             </Link>
             <a
               href="mailto:l2025y@foxmail.com"

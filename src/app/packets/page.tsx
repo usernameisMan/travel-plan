@@ -15,6 +15,7 @@ import { toast } from "@/components/ui/toaster";
 import { QuickPinsManager } from "@/components/QuickPinsManager";
 import { AccessSettingsDialog } from "@/components/AccessSettingsDialog";
 import { getAccessLabel, getAccessMode } from "@/lib/access";
+import { plural } from "@/lib/plural";
 import {
   Dialog,
   DialogContent,
@@ -552,7 +553,8 @@ const PacketsPage = () => {
                         {getAccessLabel(getAccessMode(packet), language === "zh")}
                       </div>
                     )}
-                    {packet.shareCode && getAccessMode(packet) !== "code_gated" && (
+                    {/* Published routes already carry the same label; the share button shows the link is on */}
+                    {packet.shareCode && !packet.isPublic && getAccessMode(packet) !== "code_gated" && (
                       <div className="px-2.5 py-1 bg-purple-600 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1">
                         <Sparkles className="h-3 w-3" />
                         {t.publicBadge}
@@ -563,10 +565,10 @@ const PacketsPage = () => {
                   <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-xs font-semibold">
                     <div className="flex items-center gap-1.5">
                       <span className="px-2 py-0.5 rounded-full bg-black/60">
-                        {getDaysCount(packet)} {t.days}
+                        {language === "zh" ? `${getDaysCount(packet)} ${t.days}` : plural(getDaysCount(packet), "day")}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-black/60">
-                        {getMarkersCount(packet)} {t.places}
+                        {language === "zh" ? `${getMarkersCount(packet)} 个地点` : plural(getMarkersCount(packet), "place")}
                       </span>
                     </div>
                   </div>

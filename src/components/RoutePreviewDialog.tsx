@@ -7,6 +7,7 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { KeyRound, Loader2, MessageCircle, Star } from "lucide-react";
 import { http } from "@/lib/http";
 import { getRedeemedHref, getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
+import { plural } from "@/lib/plural";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
@@ -121,7 +122,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
             <p className="text-xs text-gray-500">
               {isZh
                 ? `${route.days} 天 · ${route.places} 站 · ${route.redeemedCount} 人已兑换`
-                : `${route.days} days · ${route.places} stops · ${route.redeemedCount} redeemed`}
+                : `${plural(route.days, "day")} · ${plural(route.places, "stop")} · ${route.redeemedCount} redeemed`}
             </p>
             {route.description && (
               <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{route.description}</p>

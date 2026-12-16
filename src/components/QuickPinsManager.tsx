@@ -14,6 +14,8 @@ import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -121,6 +123,10 @@ export const QuickPinsManager: React.FC<Props> = ({
     suggestedTitle: string;
     address: string;
   } | null>(null);
+  const [pinToDelete, setPinToDelete] = useState<QuickMarkerItem | null>(null);
+  // Separate from the pin, so its name stays readable while the dialog fades out
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [editingPin, setEditingPin] = useState<QuickMarkerItem | null>(null);
 
   const ensureToken = useCallback(async () => {
@@ -240,13 +246,18 @@ export const QuickPinsManager: React.FC<Props> = ({
   };
 
   const handleDeletePin = async (id: number) => {
+    setDeleting(true);
     try {
       await ensureToken();
       await http.delete(`/api/quick-markers/${id}`);
       setPins((prev) => prev.filter((p) => p.id !== id));
+      setConfirmDeleteOpen(false);
       toast.success(isZh ? "已删除快捷标记" : "Quick pin deleted");
     } catch {
-      toast.error(isZh ? "删除失败" : "Failed to delete");
+      // The dialog stays open so the user can try again
+      toast.error(isZh ? "删除失败，请重试" : "Failed to delete, please try again");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -515,7 +526,10 @@ export const QuickPinsManager: React.FC<Props> = ({
 
                       <button
                         type="button"
-                        onClick={() => handleDeletePin(pin.id)}
+                        onClick={() => {
+                          setPinToDelete(pin);
+                          setConfirmDeleteOpen(true);
+                        }}
                         className="p-2 rounded-xl text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
                         title={isZh ? "删除" : "Delete"}
                         aria-label={isZh ? "删除" : "Delete"}
@@ -528,6 +542,37 @@ export const QuickPinsManager: React.FC<Props> = ({
               })
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation: quick pins cannot be restored */}
+      <Dialog
+        open={confirmDeleteOpen}
+        onOpenChange={(next) => !next && !deleting && setConfirmDeleteOpen(false)}
+      >
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>{isZh ? "删除这个快捷标记？" : "Delete this quick pin?"}</DialogTitle>
+            <DialogDescription className="break-words">
+              {isZh
+                ? `「${pinToDelete?.title ?? ""}」删除后无法恢复。`
+                : `"${pinToDelete?.title ?? ""}" cannot be restored after deletion.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            {/* Focused first, so Enter never deletes */}
+            <Button variant="outline" autoFocus disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+              {isZh ? "取消" : "Cancel"}
+            </Button>
+            <Button
+              disabled={deleting}
+              onClick={() => pinToDelete && handleDeletePin(pinToDelete.id)}
+              className="bg-red-600 hover:bg-red-700 text-white border-0"
+            >
+              {deleting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" aria-hidden="true" />}
+              {isZh ? "删除" : "Delete"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -11,8 +11,11 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Sparkles, Send, X, ChevronDown, ChevronUp, MapPin, Bot, User, ImageIcon, Trash2, Square } from "lucide-react";
+import { Sparkles, Send, X, ChevronDown, ChevronUp, MapPin, Bot, User, ImageIcon, Trash2, Square, RotateCcw, Loader2 } from "lucide-react";
 import { LazyMarkdown } from "./LazyMarkdown";
+import { MAX_CHAT_IMAGES, prepareChatImage, type ChatImage } from "./chatImages";
+import { readChatStream } from "./chatStream";
+import { toast } from "@/components/ui/toaster";
 import { API_BASE_URL, HttpError } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
@@ -22,9 +25,16 @@ import { DayTrack } from "@/components/traveTracks/Track";
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
-  imageBase64?: string;
+  /** Full-size images, kept in memory only so a failed message can be sent again */
+  images?: string[];
+  /** Small copies shown in the chat and kept across reloads */
+  thumbs?: string[];
+  /** What the AI read from the images; later turns send this instead of the images */
+  imageText?: string;
   routeSuggestion?: RouteSuggestion | null;
   isStreaming?: boolean;
+  /** "failed": content is only a notice, not a reply. "interrupted": content is a partial reply. */
+  status?: "failed" | "interrupted";
 }
 
 interface PlaceSuggestion {
@@ -105,9 +115,17 @@ function getMarkerType(type: string): string {
   return PLACE_TYPE_TO_MARKER[type?.toLowerCase()] || "star";
 }
 
-// 当前后端模型（DeepSeek）不支持图片 base64 输入，暂时关闭上传截图功能。
-// 待换回支持多模态的模型后改为 true 即可恢复。
-const IMAGE_UPLOAD_ENABLED = false;
+// The server sends a heartbeat every 10 seconds, so a silent minute means the connection is gone
+const STREAM_STALL_MS = 60_000;
+
+function toStoredMessage({ images, isStreaming, ...rest }: ChatMessage): ChatMessage {
+  return rest;
+}
+
+function toRequestText(message: ChatMessage, imageOnlyPrompt: string): string {
+  const text = message.content || (message.thumbs?.length ? imageOnlyPrompt : "");
+  return message.imageText ? `${text}\n\n【图片识别内容】\n${message.imageText}` : text;
+}
 
 function routeToTracks(suggestion: RouteSuggestion): DayTrack[] {
   return suggestion.days.map((day, i) => ({
@@ -235,7 +253,8 @@ const AiPlanner: React.FC<Props> = ({
   const [showConfirm, setShowConfirm] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [dismissedRoutes, setDismissedRoutes] = useState<Set<number>>(new Set());
-  const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const [pendingImages, setPendingImages] = useState<ChatImage[]>([]);
+  const [isReadingFiles, setIsReadingFiles] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -252,6 +271,7 @@ const AiPlanner: React.FC<Props> = ({
   useEffect(() => {
     return () => {
       streamAbortRef.current?.abort();
+      streamAbortRef.current = null;
     };
   }, []);
 
@@ -287,8 +307,10 @@ const AiPlanner: React.FC<Props> = ({
     }
 
     streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
     setIsLoading(false);
     setProgressLog([]);
+    setPendingImages([]);
     setMessages(buildInitialMessages(storageKey, t.aiPlannerWelcome));
     setDismissedRoutes(new Set());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,7 +323,7 @@ const AiPlanner: React.FC<Props> = ({
       const convo = messages
         .slice(1) // 去掉欢迎语，运行时按语言重新生成
         .filter((m) => !m.isStreaming)
-        .map(({ isStreaming, ...rest }) => rest);
+        .map(toStoredMessage);
       if (convo.length === 0) {
         window.localStorage.removeItem(storageKey);
       } else {
@@ -312,66 +334,90 @@ const AiPlanner: React.FC<Props> = ({
     }
   }, [messages, isLoading, storageKey]);
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
+  const addImages = async (files: File[]) => {
+    const room = MAX_CHAT_IMAGES - pendingImages.length;
+    if (files.length > room) {
+      toast.info(
+        language === "zh"
+          ? `每条消息最多发送 ${MAX_CHAT_IMAGES} 张图片`
+          : `You can send up to ${MAX_CHAT_IMAGES} images per message`
+      );
+    }
+    const accepted = files.slice(0, room);
+    if (accepted.length === 0) return;
 
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const MAX = 1024;
-      let { width, height } = img;
-      if (width > MAX || height > MAX) {
-        if (width > height) { height = Math.round((height * MAX) / width); width = MAX; }
-        else { width = Math.round((width * MAX) / height); height = MAX; }
-      }
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      canvas.getContext("2d")!.drawImage(img, 0, 0, width, height);
-      setPendingImage(canvas.toDataURL("image/jpeg", 0.75));
-    };
-    img.src = objectUrl;
+    setIsReadingFiles(true);
+    const results = await Promise.allSettled(accepted.map(prepareChatImage));
+    const ready = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    setPendingImages((prev) => [...prev, ...ready].slice(0, MAX_CHAT_IMAGES));
+    setIsReadingFiles(false);
+
+    if (ready.length < accepted.length) {
+      toast.error(
+        language === "zh"
+          ? "有图片无法读取，请换成 JPG 或 PNG 后再试"
+          : "Some images could not be read. Try JPG or PNG"
+      );
+    }
   };
 
-  const sendMessage = async (overrideContent?: string) => {
-    const content = (overrideContent ?? input).trim();
-    if (!content && !pendingImage) return;
-    if (isLoading) return;
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    addImages(files);
+  };
 
-    const imageBase64 = pendingImage;
-    const userMessage: ChatMessage = {
-      role: "user",
-      content: content || "请根据图片内容规划旅行路线",
-      imageBase64: imageBase64 ?? undefined,
-    };
-    const nextMessages = [...messages, userMessage];
-    setMessages([...nextMessages, { role: "assistant", content: "", isStreaming: true }]);
-    if (!overrideContent) setInput("");
-    setPendingImage(null);
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(e.clipboardData.files).filter((file) => file.type.startsWith("image/"));
+    // Office apps attach a picture of copied text; keep the text in that case
+    if (files.length === 0 || e.clipboardData.types.includes("text/rtf")) return;
+    e.preventDefault();
+    if (!isReadingFiles) addImages(files);
+  };
+
+  const updateLastMessage = (patch: Partial<ChatMessage>) =>
+    setMessages((prev) => [...prev.slice(0, -1), { ...prev[prev.length - 1], ...patch }]);
+
+  /** Asks for a reply to `history`, which starts with the welcome message and ends with the user's message */
+  const requestReply = async (history: ChatMessage[]) => {
+    const zh = language === "zh";
+    setMessages([...history, { role: "assistant", content: "", isStreaming: true }]);
     setIsLoading(true);
     setProgressLog([]);
 
     streamAbortRef.current?.abort();
     const controller = new AbortController();
     streamAbortRef.current = controller;
+    // Stopping, switching plans and unmounting all release the ref; this request must then stay quiet
+    const isCurrent = () => streamAbortRef.current === controller;
 
+    let stalled = false;
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    const resetStallTimer = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        stalled = true;
+        controller.abort();
+      }, STREAM_STALL_MS);
+    };
+
+    const imageOnlyPrompt = zh ? "请根据图片内容规划旅行路线" : "Plan a trip based on these images";
+    const conversation = history.slice(1).filter((m) => m.status !== "failed");
+    const lastRoute = [...conversation].reverse().find((m) => m.routeSuggestion)?.routeSuggestion;
     const payload = {
-      messages: nextMessages
-        .filter((m) => m.role !== "assistant" || m !== messages[0])
-        .map((m) => {
-          if (m.role === "user" && m.imageBase64) {
-            const parts: object[] = [];
-            if (m.content) {
-              parts.push({ type: "text", text: m.content });
-            }
-            parts.push({ type: "image_url", image_url: { url: m.imageBase64 } });
-            return { role: m.role, content: parts };
-          }
-          return { role: m.role, content: m.content };
-        }),
+      messages: conversation.map((m, i) => {
+        // Some providers reject empty messages, and a reply can consist of a route alone
+        const text = toRequestText(m, imageOnlyPrompt) || "已生成路线。";
+        const isLatest = i === conversation.length - 1;
+        if (!isLatest || m.imageText || !m.images?.length) return { role: m.role, content: text };
+        return {
+          role: m.role,
+          content: [
+            { type: "text", text },
+            ...m.images.map((url) => ({ type: "image_url", image_url: { url } })),
+          ],
+        };
+      }),
       ...(currentItinerary && currentTracksCount > 0
         ? {
             currentItinerary: currentItinerary.map((d) => ({
@@ -381,13 +427,20 @@ const AiPlanner: React.FC<Props> = ({
                 title: m.title,
                 type: m.type,
                 description: m.description,
+                lng: m.location?.lng,
+                lat: m.location?.lat,
               })),
             })),
           }
         : {}),
+      ...(lastRoute ? { lastRoute } : {}),
     };
 
+    let textContent = "";
+    let routeSuggestion: RouteSuggestion | null = null;
+
     try {
+      resetStallTimer();
       const token = useAuthStore.getState().token;
       const response = await fetch(`${API_BASE_URL}/api/ai/chat`, {
         method: "POST",
@@ -404,116 +457,118 @@ const AiPlanner: React.FC<Props> = ({
         throw new HttpError(401, "Unauthorized");
       }
 
-      if (!response.ok) {
+      if (!response.ok || !response.body) {
         throw new HttpError(response.status, `HTTP error! status: ${response.status}`);
       }
 
-      const reader = response.body!.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let textContent = "";
-      let routeSuggestion: RouteSuggestion | null = null;
-
-      outer: while (true) {
-        const { done, value } = await reader.read();
-        if (done || controller.signal.aborted) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const blocks = buffer.split("\n\n");
-        buffer = blocks.pop() ?? "";
-
-        for (const block of blocks) {
-          const line = block.trim();
-          if (!line.startsWith("data: ")) continue;
-          const jsonStr = line.slice(6);
-
-          let event: any;
-          try {
-            event = JSON.parse(jsonStr);
-          } catch {
-            continue;
-          }
-
+      const completed = await readChatStream(
+        response.body,
+        (event) => {
+          if (!isCurrent()) return;
           if (event.type === "text") {
             textContent += event.content;
-            setMessages((prev) => {
-              const updated = [...prev];
-              updated[updated.length - 1] = {
-                role: "assistant",
-                content: textContent,
-                isStreaming: true,
-              };
-              return updated;
-            });
+            updateLastMessage({ content: textContent });
           } else if (event.type === "stage" || event.type === "progress") {
             setProgressLog((prev) => [...prev, event.message].slice(-8));
+          } else if (event.type === "image_text") {
+            // The user's message sits right before the reply being streamed
+            setMessages((prev) =>
+              prev.map((m, i) => (i === prev.length - 2 ? { ...m, imageText: event.content } : m))
+            );
           } else if (event.type === "route") {
             routeSuggestion = event.routeSuggestion ?? null;
+            updateLastMessage({ routeSuggestion });
           } else if (event.type === "error") {
-            const errStatus = event.status ?? 500;
-            throw new HttpError(errStatus, event.message ?? "Unknown error");
-          } else if (event.type === "done") {
-            break outer;
+            throw new HttpError(event.status ?? 500, event.message ?? "Unknown error");
           }
-        }
+        },
+        resetStallTimer
+      );
+
+      if (!isCurrent()) return;
+      if (!completed || (!textContent && !routeSuggestion)) throw new Error("The reply ended early");
+      updateLastMessage({ content: textContent, isStreaming: false });
+    } catch (err: any) {
+      if (!isCurrent()) return;
+      console.error("AI chat failed:", stalled ? "no data from the server" : err);
+
+      // The route is complete once it arrives; only the closing summary was lost
+      if (routeSuggestion) {
+        updateLastMessage({ content: textContent, isStreaming: false });
+        return;
+      }
+      if (textContent) {
+        updateLastMessage({ content: textContent, isStreaming: false, status: "interrupted" });
+        return;
       }
 
-      if (controller.signal.aborted) return;
-
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[updated.length - 1] = {
-          role: "assistant",
-          content: textContent || t.aiPlannerError,
-          isStreaming: false,
-          routeSuggestion,
-        };
-        return updated;
-      });
-    } catch (err: any) {
-      if (err?.name === "AbortError" || controller.signal.aborted) return;
-      const errStatus = (err as any)?.status;
-      const errMessage =
-        errStatus === 503
+      const httpStatus = err instanceof HttpError ? err.status : undefined;
+      const notice =
+        httpStatus === 503
           ? t.aiPlannerConfigMissing
-          : errStatus === 401
+          : httpStatus === 401
           ? t.authenticationFailed
+          : httpStatus === 422
+          ? zh
+            ? "图片暂时无法识别，请改用文字描述，或稍后重试。"
+            : "The images could not be read. Describe them in text, or try again later."
+          : httpStatus === 413
+          ? zh
+            ? "图片太大，请减少图片数量后重新发送。"
+            : "The images are too large. Send fewer images."
+          : stalled || httpStatus === 504
+          ? zh
+            ? "AI 响应超时，请重试。"
+            : "The AI took too long to respond. Please try again."
           : t.aiPlannerError;
-      setMessages((prev) => {
-        const updated = [...prev];
-        const last = updated[updated.length - 1];
-        if (last?.isStreaming) {
-          updated[updated.length - 1] = { role: "assistant", content: errMessage, isStreaming: false };
-        } else {
-          updated.push({ role: "assistant", content: errMessage });
-        }
-        return updated;
-      });
+      updateLastMessage({ content: notice, isStreaming: false, status: "failed" });
     } finally {
-      if (!controller.signal.aborted) {
+      clearTimeout(stallTimer);
+      if (isCurrent()) {
+        streamAbortRef.current = null;
         setIsLoading(false);
         setProgressLog([]);
       }
     }
   };
 
+  const sendMessage = (presetText?: string) => {
+    const content = (presetText ?? input).trim();
+    if (isLoading || isReadingFiles || (!content && pendingImages.length === 0)) return;
+
+    const userMessage: ChatMessage = { role: "user", content };
+    if (pendingImages.length > 0) {
+      userMessage.images = pendingImages.map((image) => image.full);
+      userMessage.thumbs = pendingImages.map((image) => image.thumb);
+    }
+    if (presetText === undefined) setInput("");
+    setPendingImages([]);
+    requestReply([...messages, userMessage]);
+  };
+
+  // A message whose images were lost on reload cannot be sent again as it was
+  const lastMessage = messages[messages.length - 1];
+  const lastQuestion = messages[messages.length - 2];
+  const canRetry =
+    !isLoading &&
+    Boolean(lastMessage.status) &&
+    lastQuestion?.role === "user" &&
+    (!lastQuestion.thumbs?.length || Boolean(lastQuestion.images?.length || lastQuestion.imageText));
+
   const handleStopStream = () => {
     streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
     setIsLoading(false);
     setProgressLog([]);
     setMessages((prev) => {
-      const updated = [...prev];
-      const last = updated[updated.length - 1];
-      if (last?.isStreaming) {
-        updated[updated.length - 1] = {
-          ...last,
-          content:
-            last.content ||
-            (language === "zh" ? "已停止生成。" : "Generation stopped."),
-          isStreaming: false,
-        };
+      const last = prev[prev.length - 1];
+      if (!last?.isStreaming) return prev;
+      const stopped: ChatMessage = { ...last, isStreaming: false };
+      if (!last.routeSuggestion) {
+        stopped.status = last.content ? "interrupted" : "failed";
+        stopped.content = last.content || (language === "zh" ? "已停止生成。" : "Generation stopped.");
       }
-      return updated;
+      return [...prev.slice(0, -1), stopped];
     });
   };
 
@@ -694,7 +749,7 @@ const AiPlanner: React.FC<Props> = ({
                           </div>
                         )}
                       </div>
-                    ) : (
+                    ) : msg.role === "assistant" && !msg.content ? null : (
                       <div
                         className={cn(
                           "rounded-2xl px-3 py-2 text-sm leading-relaxed max-w-[90%]",
@@ -721,15 +776,23 @@ const AiPlanner: React.FC<Props> = ({
                           </div>
                         ) : (
                           <div className="space-y-1.5">
-                            {msg.imageBase64 && (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={msg.imageBase64}
-                                alt="攻略截图"
-                                className="max-w-full rounded-xl object-cover max-h-48"
-                              />
+                            {msg.thumbs && msg.thumbs.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {msg.thumbs.map((src, n) => (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    key={n}
+                                    src={src}
+                                    alt={language === "zh" ? `已发送的图片 ${n + 1}` : `Sent image ${n + 1}`}
+                                    className={cn(
+                                      "rounded-xl object-cover",
+                                      msg.thumbs!.length === 1 ? "max-w-full max-h-48" : "w-24 h-24"
+                                    )}
+                                  />
+                                ))}
+                              </div>
                             )}
-                            {msg.content && msg.content !== "请根据图片内容规划旅行路线" && (
+                            {msg.content && (
                               <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                             )}
                           </div>
@@ -737,10 +800,27 @@ const AiPlanner: React.FC<Props> = ({
                       </div>
                     )}
 
-                    {/* Route suggestion card */}
+                    {canRetry && i === messages.length - 1 && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        {msg.status === "interrupted" && (
+                          <span className="text-xs text-gray-500">
+                            {language === "zh" ? "回复未完成" : "Reply is incomplete"}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => requestReply(messages.slice(0, -1))}
+                          className="inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-medium text-purple-700 border border-purple-200 bg-white hover:bg-purple-50 transition-colors"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          {language === "zh" ? "重试" : "Try again"}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Route suggestion card: usable as soon as the route arrives, before the summary ends */}
                     {msg.role === "assistant" &&
                       msg.routeSuggestion &&
-                      !msg.isStreaming &&
                       !dismissedRoutes.has(i) && (
                         <div className="w-full">
                           <RouteSuggestionCard
@@ -799,55 +879,61 @@ const AiPlanner: React.FC<Props> = ({
 
             {/* Input */}
             <div className="flex-shrink-0 p-3 border-t border-gray-100">
-              {/* Image preview */}
-              {IMAGE_UPLOAD_ENABLED && pendingImage && (
-                <div className="relative mb-2 inline-block">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={pendingImage}
-                    alt="待上传截图"
-                    className="h-20 rounded-xl object-cover border border-purple-200"
-                  />
-                  <button
-                    onClick={() => setPendingImage(null)}
-                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-gray-700 text-white flex items-center justify-center hover:bg-gray-900 transition-colors"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+              {(pendingImages.length > 0 || isReadingFiles) && (
+                <div className="flex flex-wrap items-center gap-2.5 mb-2 pt-1.5">
+                  {pendingImages.map((image, n) => (
+                    <div key={n} className="relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={image.thumb}
+                        alt={language === "zh" ? `待发送的图片 ${n + 1}` : `Image to send ${n + 1}`}
+                        className="h-16 w-16 rounded-xl object-cover border border-purple-200"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPendingImages((prev) => prev.filter((_, k) => k !== n))}
+                        aria-label={language === "zh" ? `移除图片 ${n + 1}` : `Remove image ${n + 1}`}
+                        className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-gray-700 text-white flex items-center justify-center hover:bg-gray-900 transition-colors"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {isReadingFiles && <Loader2 className="h-5 w-5 text-purple-600 animate-spin" />}
                 </div>
               )}
               <div className="flex gap-2 items-end">
-                {/* Hidden file input + upload button (DeepSeek 不支持图片，已关闭) */}
-                {IMAGE_UPLOAD_ENABLED && (
-                  <>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={handleImageSelect}
-                    />
-                    <button
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={isLoading}
-                      className={cn(
-                        "h-10 w-10 rounded-xl flex items-center justify-center flex-shrink-0 border transition-all duration-200",
-                        pendingImage
-                          ? "border-purple-400 bg-purple-50 text-purple-600"
-                          : "border-gray-200 text-gray-400 hover:border-purple-300 hover:text-purple-500"
-                      )}
-                      title="上传攻略截图"
-                    >
-                      <ImageIcon className="h-4 w-4" />
-                    </button>
-                  </>
-                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={handleImageSelect}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isLoading || isReadingFiles || pendingImages.length >= MAX_CHAT_IMAGES}
+                  title={language === "zh" ? "添加图片（也可以直接粘贴）" : "Add images (or paste them)"}
+                  aria-label={language === "zh" ? "添加图片" : "Add images"}
+                  className="h-10 w-10 rounded-xl flex items-center justify-center flex-shrink-0 border border-gray-200 text-gray-500 hover:border-purple-300 hover:text-purple-600 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <ImageIcon className="h-4 w-4" />
+                </button>
                 <Textarea
                   ref={textareaRef}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder={IMAGE_UPLOAD_ENABLED && pendingImage ? "描述需求，或直接发送让 AI 识别截图…" : t.aiPlannerPlaceholder}
+                  onPaste={handlePaste}
+                  placeholder={
+                    pendingImages.length > 0
+                      ? language === "zh"
+                        ? "补充说明，或直接发送"
+                        : "Add details, or just send"
+                      : t.aiPlannerPlaceholder
+                  }
                   rows={2}
                   className="flex-1 resize-none text-sm rounded-xl border-gray-200 focus:border-purple-300 focus:ring-purple-200 min-h-[52px] max-h-[120px] transition-all duration-200"
                   disabled={isLoading}
@@ -863,7 +949,7 @@ const AiPlanner: React.FC<Props> = ({
                 ) : (
                   <Button
                     onClick={() => sendMessage()}
-                    disabled={!input.trim() && !pendingImage}
+                    disabled={isReadingFiles || (!input.trim() && pendingImages.length === 0)}
                     className="h-10 w-10 rounded-xl p-0 bg-purple-600 hover:bg-purple-700 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
                     aria-label={language === "zh" ? "发送" : "Send"}
                   >

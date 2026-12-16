@@ -137,6 +137,9 @@ const TravelPlanWithSearchParams = () => {
 
   const [currentDayIndex, setCurrentDayIndex] = useState<number>(0);
   const [showAllDaysOnMap, setShowAllDaysOnMap] = useState<boolean>(false);
+  // Lets routes that finish later pick up the day filter in effect at that moment
+  const isDayVisibleRef = useRef<(dayIndex: number) => boolean>(() => true);
+  isDayVisibleRef.current = (dayIndex) => showAllDaysOnMap || dayIndex === currentDayIndex;
   const [activeMarkerKey, setActiveMarkerKey] = useState<string | null>(null);
   const [hoveredMarkerKey, setHoveredMarkerKey] = useState<string | null>(null);
   const [selectedSpot, setSelectedSpot] = useState<SpotDetailData | null>(null);
@@ -273,6 +276,15 @@ const TravelPlanWithSearchParams = () => {
     }
   }, [packetId, getAccessTokenSilently, language]);
 
+  // Must stay above the loading effect. Effects run in order, and a new plan finishes loading
+  // within the same pass, so resetting afterwards would leave the page uninitialized for good
+  // and markers would not be drawn until the next save.
+  useEffect(() => {
+    setIsInitialized(false);
+    setHasInitializedMap(false);
+    setHasUnsavedChanges(false);
+  }, [packetId]);
+
   // Wait for Auth0 before loading packet data
   useEffect(() => {
     if (isLoading || !isAuthenticated || isInitialized) return;
@@ -314,12 +326,6 @@ const TravelPlanWithSearchParams = () => {
 
     initializeTracks();
   }, [isLoading, isAuthenticated, isInitialized, packetId, getMarkers, language, t.myTravelPlan, t.carefullyPlannedRoute]);
-
-  useEffect(() => {
-    setIsInitialized(false);
-    setHasInitializedMap(false);
-    setHasUnsavedChanges(false);
-  }, [packetId]);
 
   // Inputs of the last marker draw; the map announces itself several times per load
   const drawnMarkersRef = useRef<{ map: any; tracks: any; day: number; all: boolean } | null>(null);
@@ -363,6 +369,7 @@ const TravelPlanWithSearchParams = () => {
       const color = DAY_COLORS[dayIndex % DAY_COLORS.length];
       const segmentSourceId = `route-segment-${dayIndex}-${i}`;
       if (mapInstance.getSource(segmentSourceId)) return;
+      const visibility = isDayVisibleRef.current(dayIndex) ? "visible" : "none";
 
       mapInstance.addSource(segmentSourceId, {
         type: "geojson",
@@ -372,14 +379,14 @@ const TravelPlanWithSearchParams = () => {
         id: `route-segment-casing-${dayIndex}-${i}`,
         type: "line",
         source: segmentSourceId,
-        layout: { "line-join": "round", "line-cap": "round" },
+        layout: { "line-join": "round", "line-cap": "round", visibility },
         paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.65 },
       });
       mapInstance.addLayer({
         id: segmentSourceId,
         type: "line",
         source: segmentSourceId,
-        layout: { "line-join": "round", "line-cap": "round" },
+        layout: { "line-join": "round", "line-cap": "round", visibility },
         paint: {
           "line-color": color,
           "line-width": 4.5,
@@ -392,6 +399,7 @@ const TravelPlanWithSearchParams = () => {
         type: "symbol",
         source: segmentSourceId,
         layout: {
+          visibility,
           "symbol-placement": "line",
           "text-field": "▶",
           "text-size": 11,
@@ -424,6 +432,24 @@ const TravelPlanWithSearchParams = () => {
     });
     return stats;
   }, [tracks, clearRouteLayers, addRouteLine]);
+
+  // Lines follow the same day filter as markers, so a hidden day leaves nothing behind
+  useEffect(() => {
+    if (!mapInstance) return;
+    try {
+      (mapInstance.getStyle()?.layers || []).forEach((layer: any) => {
+        const day = /^route-(?:segment-casing|segment|arrows)-(\d+)-\d+$/.exec(layer.id)?.[1];
+        if (day === undefined) return;
+        mapInstance.setLayoutProperty(
+          layer.id,
+          "visibility",
+          isDayVisibleRef.current(Number(day)) ? "visible" : "none"
+        );
+      });
+    } catch {
+      // Style still loading; addRouteLine applies the filter when the lines are drawn
+    }
+  }, [mapInstance, currentDayIndex, showAllDaysOnMap]);
 
   // Compute visible map viewport padding so Mobile Bottom Sheet never hides markers!
   const getMapPadding = useCallback(

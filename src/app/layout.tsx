@@ -102,6 +102,16 @@ function NavigationBar() {
                   </NavigationMenuLink>
                 </Link>
               </NavigationMenuItem>
+              <NavigationMenuItem>
+                <Link href="/credits" legacyBehavior passHref>
+                  <NavigationMenuLink
+                    className={desktopLinkClass(passName?.startsWith("/credits"))}
+                    aria-current={passName?.startsWith("/credits") ? "page" : undefined}
+                  >
+                    {language === "zh" ? "购买积分" : "Credits"}
+                  </NavigationMenuLink>
+                </Link>
+              </NavigationMenuItem>
               {isAuthenticated && (
                 <NavigationMenuItem>
                   <Link href="/packets" legacyBehavior passHref>
@@ -184,6 +194,14 @@ function NavigationBar() {
               onClick={() => setIsMobileMenuOpen(false)}
             >
               {language === "zh" ? "兑换码解锁" : "Redeem Code"}
+            </Link>
+            <Link
+              href="/credits"
+              className={mobileLinkClass(passName?.startsWith("/credits"))}
+              aria-current={passName?.startsWith("/credits") ? "page" : undefined}
+              onClick={() => setIsMobileMenuOpen(false)}
+            >
+              {language === "zh" ? "购买积分" : "Buy credits"}
             </Link>
             {isAuthenticated && (
               <Link

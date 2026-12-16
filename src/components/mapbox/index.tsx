@@ -423,7 +423,14 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
     // Re-applying the current style would strip custom lines without firing style.load
     if (styleId === mapStyleId) return;
     setMapStyleId(styleId);
-    mapInstance.setStyle(selected.url);
+    // A full reload always fires style.load. Diffing two similar styles drops the custom
+    // lines silently, so nothing would draw them again.
+    mapInstance.setStyle(selected.url, {
+      diff: false,
+      // Required by the types; these are the library defaults the map was created with
+      localFontFamily: null,
+      localIdeographFontFamily: "sans-serif",
+    });
     mapInstance.once("style.load", () => {
       propsRef.current.onLoadMap();
     });
