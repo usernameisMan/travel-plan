@@ -85,6 +85,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
   const propsRef = useRef(props);
   const autoGeolocateRef = useRef(autoGeolocate);
   autoGeolocateRef.current = autoGeolocate;
+  const userMovedCameraRef = useRef(false);
   const touchHandlersRef = useRef<{
     handleTouchStart: ((e: TouchEvent) => void) | null;
     handleTouchEnd: (() => void) | null;
@@ -112,10 +113,19 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
 
     mapboxgl.accessToken = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
 
-    map.current = new mapboxgl.Map({
+    const createdMap = new mapboxgl.Map({
       container: mapContainer.current,
       style: "mapbox://styles/mapbox/streets-v12",
       zoom: 11,
+    });
+    map.current = createdMap;
+    userMovedCameraRef.current = false;
+
+    // Publish map instance immediately so HTML Markers & search work even before vector tiles/glyphs finish loading
+    addMapboxMap(createdMap);
+
+    createdMap.on("dragstart", () => {
+      userMovedCameraRef.current = true;
     });
 
     const geolocateControl = new mapboxgl.GeolocateControl({
@@ -129,17 +139,37 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
       showUserHeading: true,
     });
 
-    map.current.addControl(geolocateControl, "top-left");
-    map.current.addControl(new mapboxgl.ScaleControl());
+    createdMap.addControl(geolocateControl, "top-left");
+    createdMap.addControl(new mapboxgl.ScaleControl());
 
-    map.current.on("load", () => {
-      if (map.current) {
-        if (!readOnly && autoGeolocateRef.current && typeof navigator !== "undefined" && navigator.geolocation) {
+    createdMap.on("load", () => {
+      if (map.current === createdMap) {
+        propsRef.current.onLoadMap();
+        if (
+          !readOnly &&
+          autoGeolocateRef.current &&
+          !userMovedCameraRef.current &&
+          typeof navigator !== "undefined" &&
+          navigator.geolocation
+        ) {
           navigator.geolocation.getCurrentPosition(
             (position) => {
               const { longitude, latitude } = position.coords;
-              if (map.current && autoGeolocateRef.current) {
-                map.current.setCenter([longitude, latitude]);
+              if (
+                map.current === createdMap &&
+                autoGeolocateRef.current &&
+                !userMovedCameraRef.current
+              ) {
+                const mobileBottom =
+                  typeof window !== "undefined" && window.innerWidth < 768
+                    ? Math.round(window.innerHeight * 0.45)
+                    : 0;
+                createdMap.flyTo({
+                  center: [longitude, latitude],
+                  zoom: 12,
+                  padding: mobileBottom ? { top: 56, bottom: mobileBottom, left: 24, right: 24 } : undefined,
+                  duration: 600,
+                });
               }
             },
             (error) => {
@@ -147,7 +177,6 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
             }
           );
         }
-        addMapboxMap(map.current);
       }
     });
 
@@ -261,11 +290,13 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
         canvas.removeEventListener('touchmove', touchHandlersRef.current.handleTouchMove!);
       }
       
-      if (map.current) {
-        map.current.remove();
+      if (map.current === createdMap) {
+        createdMap.remove();
         map.current = null;
       }
-      addMapboxMap(null);
+      if (useMapStore.getState().mapboxInstance === createdMap) {
+        addMapboxMap(null);
+      }
     };
   }, [readOnly]);
 
@@ -402,7 +433,17 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
 
   const handlePickSearchResult = (item: { text: string; place_name: string; center: [number, number] }) => {
     const [lng, lat] = item.center;
-    mapInstance?.flyTo({ center: [lng, lat], zoom: 14, duration: 900 });
+    userMovedCameraRef.current = true;
+    const mobileBottom =
+      typeof window !== "undefined" && window.innerWidth < 768
+        ? Math.round(window.innerHeight * 0.48)
+        : 0;
+    mapInstance?.flyTo({
+      center: [lng, lat],
+      zoom: 14,
+      padding: mobileBottom ? { top: 64, bottom: mobileBottom, left: 28, right: 28 } : undefined,
+      duration: 900,
+    });
     setSearchQuery("");
     setSearchResults([]);
     if (!readOnly) {
@@ -430,112 +471,114 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
     <div className={cn("relative", className)}>
       <div ref={mapContainer} style={{ width: "100%", height: "100%" }} />
 
-      {/* Top-center Place Search Bar (Search-to-Pin) */}
-      {!readOnly && (
-        <div className="absolute top-3 left-14 right-28 sm:right-auto sm:w-80 z-30">
-          <div className="relative">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder={language === "zh" ? "搜索地点并添加到行程…" : "Search places to pin…"}
-              className="w-full pl-9 pr-8 py-2 text-sm bg-white/95 backdrop-blur-md border border-purple-200/80 rounded-xl shadow-md focus:outline-none focus:ring-2 focus:ring-purple-400 text-gray-800 placeholder:text-gray-400"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => {
-                  setSearchQuery("");
-                  setSearchResults([]);
-                }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-          {(searchResults.length > 0 || isSearching) && (
-            <div className="mt-1.5 bg-white/95 backdrop-blur-md rounded-xl shadow-xl border border-purple-100 overflow-hidden max-h-64 overflow-y-auto">
-              {isSearching ? (
-                <div className="px-3.5 py-2.5 text-xs text-gray-500">
-                  {language === "zh" ? "搜索中…" : "Searching…"}
-                </div>
-              ) : (
-                searchResults.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => handlePickSearchResult(item)}
-                    className="w-full text-left px-3.5 py-2.5 hover:bg-purple-50 transition-colors border-b border-gray-50 last:border-b-0"
-                  >
-                    <p className="text-sm font-medium text-gray-800 truncate">{item.text}</p>
-                    <p className="text-xs text-gray-400 truncate">{item.place_name}</p>
-                  </button>
-                ))
+      {/* Unified Top Bar: Compact Place Search + Compact Map Controls */}
+      <div className="absolute top-2.5 left-11 sm:left-12 right-2.5 z-40 flex items-start justify-between gap-1.5 pointer-events-none">
+        {!readOnly && (
+          <div className="pointer-events-auto relative w-[156px] sm:w-52 md:w-60 flex-shrink min-w-0">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                placeholder={language === "zh" ? "搜索地点…" : "Search place…"}
+                className="w-full h-8 pl-7 pr-6 text-xs bg-white/95 backdrop-blur-md border border-purple-200/80 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-400 text-gray-800 placeholder:text-gray-400"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSearchResults([]);
+                  }}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="w-3 h-3" />
+                </button>
               )}
             </div>
-          )}
-        </div>
-      )}
-
-      {/* Top-right Map Style Switcher & Add Marker Button (keeps bottom-right clear for AI Assistant) */}
-      <div className="absolute top-3 right-3 z-30 flex items-center gap-2">
-        <div className="relative">
-          <button
-            onClick={() => setShowStyleMenu((v) => !v)}
-            className="h-10 px-3 rounded-xl bg-white/95 backdrop-blur-md border border-purple-200/80 shadow-md hover:bg-purple-50 text-gray-700 flex items-center gap-1.5 text-xs font-medium transition"
-            title={language === "zh" ? "切换地图图层" : "Switch map style"}
-          >
-            <Layers className="w-4 h-4 text-purple-600" />
-            <span className="hidden sm:inline">
-              {MAP_STYLES.find((s) => s.id === mapStyleId)?.[language === "zh" ? "labelZh" : "labelEn"]}
-            </span>
-          </button>
-          {showStyleMenu && (
-            <div className="absolute right-0 mt-1.5 w-28 bg-white/95 backdrop-blur-md rounded-xl shadow-xl border border-purple-100 py-1 z-50">
-              {MAP_STYLES.map((style) => (
-                <button
-                  key={style.id}
-                  onClick={() => handleStyleChange(style.id)}
-                  className={cn(
-                    "w-full text-left px-3 py-1.5 text-xs transition-colors",
-                    mapStyleId === style.id
-                      ? "bg-purple-50 text-purple-700 font-semibold"
-                      : "text-gray-700 hover:bg-gray-50"
-                  )}
-                >
-                  {language === "zh" ? style.labelZh : style.labelEn}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {!readOnly && dismissedGuideHint && (
-          <button
-            type="button"
-            onClick={reopenTutorial}
-            className="h-10 w-10 rounded-xl bg-white/95 backdrop-blur-md border border-purple-200/80 shadow-md hover:bg-purple-50 text-purple-600 flex items-center justify-center transition"
-            title={language === "zh" ? "查看操作教程" : "Show tutorial"}
-          >
-            <HelpCircle className="w-4 h-4" />
-          </button>
-        )}
-
-        {!readOnly && (
-          <Button
-            className={cn(
-              "h-10 px-3 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white shadow-md transition-all duration-200 flex items-center gap-1.5",
-              isLongPressing && "scale-105 ring-4 ring-purple-300 ring-opacity-50"
+            {(searchResults.length > 0 || isSearching) && (
+              <div className="mt-1.5 w-[240px] sm:w-72 bg-white/95 backdrop-blur-md rounded-xl shadow-xl border border-purple-100 overflow-hidden max-h-64 overflow-y-auto">
+                {isSearching ? (
+                  <div className="px-3 py-2 text-xs text-gray-500">
+                    {language === "zh" ? "搜索中…" : "Searching…"}
+                  </div>
+                ) : (
+                  searchResults.map((item) => (
+                    <button
+                      key={item.id}
+                      onClick={() => handlePickSearchResult(item)}
+                      className="w-full text-left px-3 py-2 hover:bg-purple-50 transition-colors border-b border-gray-50 last:border-b-0"
+                    >
+                      <p className="text-xs font-medium text-gray-800 truncate">{item.text}</p>
+                      <p className="text-[11px] text-gray-400 truncate">{item.place_name}</p>
+                    </button>
+                  ))
+                )}
+              </div>
             )}
-            onClick={() => setShowFloatingMenu((v) => !v)}
-            title={t.addMarker}
-          >
-            <Plus className={cn("h-4 w-4 transition-transform duration-200", showFloatingMenu && "rotate-45")} />
-            <span className="hidden sm:inline text-xs font-medium">
-              {language === "zh" ? "添加地点" : "Add Stop"}
-            </span>
-          </Button>
+          </div>
         )}
+
+        {/* Top-right Compact Map Style Switcher, Tutorial Help & Add Marker Button */}
+        <div className={cn("pointer-events-auto flex items-center gap-1.5 flex-shrink-0", readOnly && "ml-auto")}>
+          <div className="relative">
+            <button
+              onClick={() => setShowStyleMenu((v) => !v)}
+              className="h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg bg-white/95 backdrop-blur-md border border-purple-200/80 shadow-sm hover:bg-purple-50 text-gray-700 flex items-center justify-center gap-1 text-xs font-medium transition"
+              title={language === "zh" ? "切换地图图层" : "Switch map style"}
+            >
+              <Layers className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" />
+              <span className="hidden sm:inline">
+                {MAP_STYLES.find((s) => s.id === mapStyleId)?.[language === "zh" ? "labelZh" : "labelEn"]}
+              </span>
+            </button>
+            {showStyleMenu && (
+              <div className="absolute right-0 mt-1.5 w-24 bg-white/95 backdrop-blur-md rounded-xl shadow-xl border border-purple-100 py-1 z-50">
+                {MAP_STYLES.map((style) => (
+                  <button
+                    key={style.id}
+                    onClick={() => handleStyleChange(style.id)}
+                    className={cn(
+                      "w-full text-left px-3 py-1.5 text-xs transition-colors",
+                      mapStyleId === style.id
+                        ? "bg-purple-50 text-purple-700 font-semibold"
+                        : "text-gray-700 hover:bg-gray-50"
+                    )}
+                  >
+                    {language === "zh" ? style.labelZh : style.labelEn}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {!readOnly && dismissedGuideHint && (
+            <button
+              type="button"
+              onClick={reopenTutorial}
+              className="h-8 w-8 rounded-lg bg-white/95 backdrop-blur-md border border-purple-200/80 shadow-sm hover:bg-purple-50 text-purple-600 flex items-center justify-center transition"
+              title={language === "zh" ? "查看操作教程" : "Show tutorial"}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {!readOnly && (
+            <Button
+              className={cn(
+                "h-8 w-8 p-0 sm:w-auto sm:px-2.5 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white shadow-sm transition-all duration-200 flex items-center justify-center gap-1",
+                isLongPressing && "scale-105 ring-4 ring-purple-300 ring-opacity-50"
+              )}
+              onClick={() => setShowFloatingMenu((v) => !v)}
+              title={t.addMarker}
+            >
+              <Plus className={cn("h-3.5 w-3.5 transition-transform duration-200 flex-shrink-0", showFloatingMenu && "rotate-45")} />
+              <span className="hidden sm:inline text-xs font-medium">
+                {language === "zh" ? "添加地点" : "Add Stop"}
+              </span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Floating Add Marker Tools Menu & Interactive Hints - Only show in non-read-only mode */}
@@ -562,7 +605,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
 
           {/* First-Time Dismissible Tutorial Card */}
           {!markerTypeSelected && !showFloatingMenu && !contextMenu.lngLat && !dismissedGuideHint && (
-            <div className="absolute top-[104px] md:top-16 left-3 right-3 sm:right-auto sm:w-[360px] z-30 bg-gray-950/90 backdrop-blur-md text-white rounded-2xl p-3.5 shadow-2xl border border-white/15 space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="absolute top-[86px] md:top-14 left-2.5 right-2.5 sm:right-auto sm:w-[360px] z-30 bg-gray-950/90 backdrop-blur-md text-white rounded-2xl p-3 shadow-2xl border border-white/15 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                   <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
@@ -590,8 +633,13 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                 </p>
                 <p>
                   {language === "zh"
-                    ? "3️⃣ 快捷导入 & AI：点「快捷标记」导入 GPS 收藏，或点右下角「✨」让 AI 自动规划"
-                    : "3. Import GPS Quick Pins or tap '✨' bottom-right for AI planning"}
+                    ? "3️⃣ 快捷标记：点「快捷标记」既可按当前 GPS 位置直接新建标记，也可从列表选用已有标记加入行程"
+                    : "3. Tap 'Quick Pins' to capture your live GPS spot or insert saved pins into this trip"}
+                </p>
+                <p>
+                  {language === "zh"
+                    ? "4️⃣ AI 规划：点右下角「✨」输入想法，让 AI 自动生成路线"
+                    : "4. Tap '✨' bottom-right to auto-generate routes with AI"}
                 </p>
               </div>
             </div>

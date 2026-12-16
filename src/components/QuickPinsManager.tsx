@@ -319,27 +319,34 @@ export const QuickPinsManager: React.FC<Props> = ({
         <DialogContent className="sm:max-w-xl max-h-[85vh] flex flex-col rounded-3xl p-0 overflow-hidden">
           <DialogHeader className="px-5 pt-5 pb-3 border-b border-gray-100 flex-shrink-0">
             <div className="flex items-center justify-between gap-3 pr-6">
-              <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold text-gray-900">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-600 to-pink-500 text-white flex items-center justify-center">
-                  <MapPin className="w-4 h-4" />
-                </div>
-                <span>
-                  {variant === "picker"
-                    ? isZh
-                      ? "从快捷标记添加到行程"
-                      : "Insert from Quick Pins"
-                    : isZh
-                    ? "我的快捷标记列表"
-                    : "My GPS Quick Pins"}
-                </span>
-              </DialogTitle>
+              <div className="min-w-0">
+                <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold text-gray-900">
+                  <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-purple-600 to-pink-500 text-white flex items-center justify-center flex-shrink-0">
+                    <MapPin className="w-3.5 h-3.5" />
+                  </div>
+                  <span className="truncate">
+                    {variant === "picker"
+                      ? isZh
+                        ? "快捷标记（新建 / 选用）"
+                        : "Quick Pins (Capture & Use)"
+                      : isZh
+                      ? "我的快捷标记列表"
+                      : "My GPS Quick Pins"}
+                  </span>
+                </DialogTitle>
+                <p className="text-[11px] text-gray-500 mt-1">
+                  {isZh
+                    ? "可点右上角按当前 GPS 位置新建标记，或直接选用下方标记加入行程"
+                    : "Capture your live GPS spot top-right, or insert any saved pin below"}
+                </p>
+              </div>
 
               <Button
                 type="button"
                 size="sm"
                 disabled={locatingGps}
                 onClick={handleTriggerGpsQuickPin}
-                className="rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0 text-xs h-8 px-3"
+                className="rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0 text-xs h-8 px-3 flex-shrink-0"
               >
                 {locatingGps ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />

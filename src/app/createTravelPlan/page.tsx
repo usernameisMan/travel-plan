@@ -121,6 +121,8 @@ const TravelPlanWithSearchParams = () => {
 
   const [isInitialized, setIsInitialized] = useState(false);
   const [mobileSheetSnap, setMobileSheetSnap] = useState<"peek" | "half" | "full">("half");
+  const mobileSheetSnapRef = useRef(mobileSheetSnap);
+  mobileSheetSnapRef.current = mobileSheetSnap;
   const sheetDragStartY = useRef<number | null>(null);
   const [hasInitializedMap, setHasInitializedMap] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -324,6 +326,20 @@ const TravelPlanWithSearchParams = () => {
     }
   }, [mapInstance]);
 
+  // Compute visible map viewport padding so Mobile Bottom Sheet never hides markers!
+  const getMapPadding = useCallback(
+    (snapOverride?: "peek" | "half" | "full") => {
+      if (typeof window === "undefined" || window.innerWidth >= 768) {
+        return { top: 80, bottom: 80, left: 60, right: 60 };
+      }
+      const snap = snapOverride ?? mobileSheetSnapRef.current;
+      const h = mapInstance?.getContainer()?.clientHeight || window.innerHeight - 56;
+      const bottomPx = snap === "peek" ? 100 : Math.round(h * 0.52);
+      return { top: 72, bottom: bottomPx, left: 32, right: 32 };
+    },
+    [mapInstance]
+  );
+
   // Fit map to all markers on initial load of an existing plan
   const initializeMapPosition = useCallback(() => {
     if (!mapInstance || hasInitializedMap) return;
@@ -339,26 +355,29 @@ const TravelPlanWithSearchParams = () => {
       });
     });
 
+    if (coords.length === 0) return;
+
+    const padding = getMapPadding();
     if (coords.length === 1) {
-      mapInstance.flyTo({ center: coords[0], zoom: 14, duration: 1200 });
+      mapInstance.flyTo({ center: coords[0], zoom: 14, padding, duration: 1000 });
     } else if (coords.length > 1) {
       const bounds = coords.reduce(
         (b, c) => b.extend(c as mapboxgl.LngLatLike),
         new mapboxgl.LngLatBounds(coords[0], coords[0])
       );
       mapInstance.fitBounds(bounds, {
-        padding: { top: 80, bottom: 80, left: 60, right: 60 },
+        padding,
         maxZoom: 14,
-        duration: 1200,
+        duration: 1000,
       });
     }
 
     setHasInitializedMap(true);
-  }, [mapInstance, hasInitializedMap, tracks]);
+  }, [mapInstance, hasInitializedMap, tracks, getMapPadding]);
 
   // Render smart, non-overlapping markers with Day Focus & click/hover sync
   const renderMarkers = useCallback(() => {
-    if (!mapInstance || !(mapInstance instanceof mapboxgl.Map) || !(mapInstance as any)._container) {
+    if (!mapInstance || typeof mapInstance.getContainer !== "function" || !mapInstance.getContainer()) {
       return;
     }
 
@@ -400,11 +419,15 @@ const TravelPlanWithSearchParams = () => {
         // Original unmistakable marker icon + crisp numbered badge
         const iconWrap = document.createElement("div");
         iconWrap.style.position = "relative";
-        iconWrap.style.width = isCurrentDay ? "46px" : "34px";
-        iconWrap.style.height = isCurrentDay ? "46px" : "34px";
+        iconWrap.style.width = isCurrentDay ? "38px" : "30px";
+        iconWrap.style.height = isCurrentDay ? "38px" : "30px";
 
         const iconImg = document.createElement("img");
         iconImg.src = `/markers/resized/${track.type || "star"}.png`;
+        iconImg.onerror = () => {
+          iconImg.onerror = null;
+          iconImg.src = "/markers/resized/studio.png";
+        };
         iconImg.alt = track.title || "";
         iconImg.style.width = "100%";
         iconImg.style.height = "100%";
@@ -497,9 +520,14 @@ const TravelPlanWithSearchParams = () => {
             lat,
             dayColor,
           });
-          // On mobile, if bottom sheet was collapsed to peek, open it to half so the spot card fuses right below the map
-          setMobileSheetSnap((prev) => (prev === "peek" ? "half" : prev));
-          mapInstance.flyTo({ center: [lng, lat], zoom: Math.max(mapInstance.getZoom(), 14), duration: 700 });
+          // On mobile, ensure bottom sheet is at half so both the marker and its SpotDetailCard are clearly visible
+          setMobileSheetSnap("half");
+          mapInstance.flyTo({
+            center: [lng, lat],
+            zoom: Math.max(mapInstance.getZoom(), 14),
+            padding: getMapPadding("half"),
+            duration: 700,
+          });
           setTimeout(() => {
             const cardEl = document.getElementById(`stop-card-${idx}`);
             cardEl?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -516,7 +544,7 @@ const TravelPlanWithSearchParams = () => {
         markersMapRef.current.set(key, { marker, el: inner, labelEl });
       });
     });
-  }, [mapInstance, tracks, currentDayIndex, showAllDaysOnMap, clearMapMarkers]);
+  }, [mapInstance, tracks, currentDayIndex, showAllDaysOnMap, clearMapMarkers, getMapPadding]);
 
   // Sync hover/active highlight from sidebar to map marker
   useEffect(() => {
@@ -625,14 +653,22 @@ const TravelPlanWithSearchParams = () => {
       refUrls: [],
     });
 
+    const newIdx = newTracks[validDayIndex].markers.length - 1;
     setTracks(newTracks);
     setHasUnsavedChanges(true);
+    setHasInitializedMap(true);
+    setActiveMarkerKey(`${validDayIndex}-${newIdx}`);
     setShowQuickPinsPicker(false);
+    const targetSnap = mobileSheetSnap === "full" ? "half" : mobileSheetSnap;
+    if (mobileSheetSnap === "full") {
+      setMobileSheetSnap("half");
+    }
 
     if (mapInstance) {
       mapInstance.flyTo({
         center: [lngNum, latNum],
         zoom: Math.max(mapInstance.getZoom(), 14),
+        padding: getMapPadding(targetSnap),
         duration: 700,
       });
     }
@@ -698,16 +734,39 @@ const TravelPlanWithSearchParams = () => {
       newTracks[validDayIndex].markers = [];
     }
 
+    const addedLng = parseFloat(String(currentTrackRef.current.location.lng));
+    const addedLat = parseFloat(String(currentTrackRef.current.location.lat));
+
     newTracks[validDayIndex].markers.push({
+      id: `pin-${Date.now()}`,
+      imgs: [],
+      refUrls: [],
       ...currentTrackRef.current,
       type: type || currentTrackRef.current.type || "star",
       title,
       description,
     });
 
+    const newIdx = newTracks[validDayIndex].markers.length - 1;
     setTracks(newTracks);
     setHasUnsavedChanges(true);
+    setHasInitializedMap(true);
+    setActiveMarkerKey(`${validDayIndex}-${newIdx}`);
     currentTrackRef.current = {};
+
+    const targetSnap = mobileSheetSnap === "full" ? "half" : mobileSheetSnap;
+    if (mobileSheetSnap === "full") {
+      setMobileSheetSnap("half");
+    }
+    if (!Number.isNaN(addedLng) && !Number.isNaN(addedLat)) {
+      mapInstance.flyTo({
+        center: [addedLng, addedLat],
+        zoom: Math.max(mapInstance.getZoom(), 14),
+        padding: getMapPadding(targetSnap),
+        duration: 750,
+      });
+    }
+
     toast.success(language === "zh" ? `已添加「${title}」` : `Added "${title}"`);
   };
 
@@ -975,17 +1034,22 @@ const TravelPlanWithSearchParams = () => {
     });
     if (coords.length === 0) return;
 
+    const targetSnap = mobileSheetSnap === "full" ? "half" : mobileSheetSnap;
+    if (mobileSheetSnap === "full") {
+      setMobileSheetSnap("half");
+    }
+    const padding = getMapPadding(targetSnap);
     if (coords.length === 1) {
-      mapInstance.flyTo({ center: coords[0], zoom: 14, duration: 1200 });
+      mapInstance.flyTo({ center: coords[0], zoom: 14, padding, duration: 1000 });
     } else {
       const bounds = coords.reduce(
         (b, c) => b.extend(c as mapboxgl.LngLatLike),
         new mapboxgl.LngLatBounds(coords[0], coords[0])
       );
       mapInstance.fitBounds(bounds, {
-        padding: { top: 80, bottom: 80, left: 60, right: 60 },
+        padding,
         maxZoom: 14,
-        duration: 1200,
+        duration: 1000,
       });
     }
 
@@ -1092,15 +1156,20 @@ const TravelPlanWithSearchParams = () => {
       });
     });
     if (coords.length === 0) return;
+    const targetSnap = mobileSheetSnap === "full" ? "half" : mobileSheetSnap;
+    if (mobileSheetSnap === "full") {
+      setMobileSheetSnap("half");
+    }
+    const padding = getMapPadding(targetSnap);
     if (coords.length === 1) {
-      mapInstance.flyTo({ center: coords[0], zoom: 14, duration: 900 });
+      mapInstance.flyTo({ center: coords[0], zoom: 14, padding, duration: 900 });
     } else {
       const bounds = coords.reduce(
         (b, c) => b.extend(c as mapboxgl.LngLatLike),
         new mapboxgl.LngLatBounds(coords[0], coords[0])
       );
       mapInstance.fitBounds(bounds, {
-        padding: { top: 80, bottom: 80, left: 60, right: 60 },
+        padding,
         maxZoom: 14,
         duration: 900,
       });
@@ -1342,7 +1411,7 @@ const TravelPlanWithSearchParams = () => {
             onLoadMap={onLoadMap}
             createMarkerDialogIsOpen={createMarkerDialogIsOpen}
             openCreateMarkerDialog={openCreateMarkerDialogHandle}
-            autoGeolocate={!packetId}
+            autoGeolocate={!packetId && !tracks.some((d) => (d.markers?.length || 0) > 0)}
             onSelectSearchPlace={handleSelectSearchPlace}
           />
 
@@ -1376,14 +1445,14 @@ const TravelPlanWithSearchParams = () => {
             }}
           />
 
-          {/* Map Controls: Day Focus Toggle + Fit View (positioned above mobile peek bar) */}
-          <div className="absolute top-16 left-3 md:top-auto md:bottom-6 md:left-4 z-20 flex items-center gap-2">
+          {/* Map Controls: Day Focus Toggle + Fit View + Quick Pins */}
+          <div className="absolute top-12 left-2.5 right-2.5 md:top-auto md:right-auto md:bottom-6 md:left-4 z-20 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
             {tracks.length > 1 && (
-              <div className="flex items-center bg-white/95 backdrop-blur-md rounded-full p-1 shadow-lg border border-purple-100 text-xs font-medium">
+              <div className="flex items-center bg-white/95 backdrop-blur-md rounded-full p-0.5 shadow-md border border-purple-100 text-[11px] font-medium">
                 <button
                   onClick={() => setShowAllDaysOnMap(false)}
                   className={cn(
-                    "px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full transition-all",
+                    "px-2 sm:px-2.5 py-1 rounded-full transition-all",
                     !showAllDaysOnMap
                       ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-sm"
                       : "text-gray-600 hover:text-gray-900"
@@ -1394,7 +1463,7 @@ const TravelPlanWithSearchParams = () => {
                 <button
                   onClick={() => setShowAllDaysOnMap(true)}
                   className={cn(
-                    "px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full transition-all",
+                    "px-2 sm:px-2.5 py-1 rounded-full transition-all",
                     showAllDaysOnMap
                       ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-sm"
                       : "text-gray-600 hover:text-gray-900"
@@ -1407,22 +1476,26 @@ const TravelPlanWithSearchParams = () => {
             {tracks.some((d) => (d.markers?.length || 0) > 0) && (
               <button
                 onClick={handleFitView}
-                className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-full bg-white/95 backdrop-blur-md shadow-lg border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1.5 text-xs font-medium transition"
+                className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-full bg-white/95 backdrop-blur-md shadow-md border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1 text-[11px] sm:text-xs font-medium transition"
                 title={language === "zh" ? "一键居中显示全部标记" : "Fit all markers in view"}
               >
-                <Crosshair className="w-3.5 h-3.5 text-purple-500" />
+                <Crosshair className="w-3 h-3 text-purple-500" />
                 <span className="hidden sm:inline">{language === "zh" ? "居中" : "Fit"}</span>
               </button>
             )}
 
-            {/* Quick Pins Picker Button in Normal Map Editing Mode */}
+            {/* Quick Pins Button: Both capture live GPS pin & pick from saved Quick Pins */}
             <button
               type="button"
               onClick={() => setShowQuickPinsPicker(true)}
-              className="h-8 sm:h-9 px-3 sm:px-3.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-500 hover:from-purple-700 hover:to-pink-600 text-white shadow-lg flex items-center gap-1.5 text-xs font-semibold transition active:scale-95"
-              title={language === "zh" ? "从我的快捷标记列表插入标点" : "Insert from Quick Pins"}
+              className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-gradient-to-r from-purple-600 to-pink-500 hover:from-purple-700 hover:to-pink-600 text-white shadow-md flex items-center gap-1 text-[11px] sm:text-xs font-semibold transition active:scale-95"
+              title={
+                language === "zh"
+                  ? "按当前 GPS 位置新建快捷标记，或从快捷标记列表选用加入行程"
+                  : "Capture live GPS Quick Pin or insert saved Quick Pins"
+              }
             >
-              <ListChecks className="w-3.5 h-3.5" />
+              <ListChecks className="w-3 h-3" />
               <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
             </button>
           </div>

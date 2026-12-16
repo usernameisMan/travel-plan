@@ -441,7 +441,11 @@ const SharedPacketPage = () => {
       iconWrap.style.height = "38px";
 
       const img = document.createElement("img");
-      img.src = `/markers/resized/${marker.type || "scenic"}.png`;
+      img.src = `/markers/resized/${marker.type || "studio"}.png`;
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = "/markers/resized/studio.png";
+      };
       img.alt = marker.title;
       img.style.width = "38px";
       img.style.height = "38px";

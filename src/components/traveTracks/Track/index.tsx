@@ -91,9 +91,13 @@ const Track: React.FC<Props> = ({
   const onClick = () => {
     onSelect?.();
     if (mapInstance && lng && lat) {
+      const isMobileView = typeof window !== "undefined" && window.innerWidth < 768;
       mapInstance.flyTo({
         center: [parseFloat(lng), parseFloat(lat)],
         zoom: 15,
+        padding: isMobileView
+          ? { top: 64, bottom: Math.round(window.innerHeight * 0.48), left: 28, right: 28 }
+          : { top: 60, bottom: 60, left: 60, right: 60 },
         duration: 800,
       });
     }
