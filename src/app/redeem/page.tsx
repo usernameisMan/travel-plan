@@ -86,7 +86,7 @@ export default function RedeemPage() {
       <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
         <div
           role="status"
-          className="w-full max-w-md rounded-3xl bg-white border border-purple-100 shadow-xl p-8 text-center animate-in fade-in zoom-in-95 duration-300"
+          className="w-full max-w-md rounded-3xl bg-white border border-purple-100 p-8 text-center animate-in fade-in zoom-in-95 duration-300"
         >
           <CheckCircle2 className="w-14 h-14 text-emerald-500 mx-auto" />
           <h1 className="text-2xl font-extrabold text-gray-900 mt-4">{isZh ? "兑换成功" : "Code redeemed"}</h1>
@@ -101,7 +101,7 @@ export default function RedeemPage() {
               : `You have access until ${expiry}`}
           </p>
           <Link href={getRedeemedHref(result)} className="block mt-6">
-            <Button className="w-full h-11 rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0 font-bold">
+            <Button className="w-full h-11 rounded-xl bg-purple-600 text-white border-0 font-bold">
               <Navigation className="w-4 h-4 mr-2" />
               {isZh ? "查看地图并开始导航" : "Open map & navigate"}
             </Button>
@@ -123,7 +123,7 @@ export default function RedeemPage() {
 
   return (
     <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-3xl bg-white border border-purple-100 shadow-xl p-6 sm:p-8">
+      <div className="w-full max-w-md rounded-3xl bg-white border border-purple-100 p-6 sm:p-8">
         <KeyRound className="w-10 h-10 text-purple-600" />
         <h1 className="text-2xl font-extrabold text-gray-900 mt-4">
           {isZh ? "凭码解锁路线" : "Unlock a route with a code"}
@@ -161,7 +161,7 @@ export default function RedeemPage() {
           <Button
             type="submit"
             disabled={submitting || isLoading}
-            className="w-full h-11 rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0 font-bold"
+            className="w-full h-11 rounded-xl bg-purple-600 text-white border-0 font-bold"
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
             {isAuthenticated || isLoading

@@ -10,7 +10,7 @@ import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
-import { Plus, MapPin, Calendar, Eye, Edit3, Trash2, Share2, Copy, Check, Sparkles, Search, X, KeyRound, Globe, ShieldCheck, ListChecks } from "lucide-react";
+import { Plus, MapPin, Calendar, Eye, Edit3, Trash2, Share2, Copy, Check, Sparkles, Search, X, KeyRound, Globe, ShieldCheck, ListChecks, Loader2, Lock, Map as MapIcon, SearchX } from "lucide-react";
 import { toast } from "@/components/ui/toaster";
 import { QuickPinsManager } from "@/components/QuickPinsManager";
 import { AccessSettingsDialog } from "@/components/AccessSettingsDialog";
@@ -135,23 +135,17 @@ const PacketsPage = () => {
       }
     } catch (error) {
       console.error("Error fetching packets:", error);
-      setError(t.failedToFetch);
+      setError("failed");
       setPackets([]);
     } finally {
       setLoading(false);
     }
-  }, [getAccessTokenSilently, t]);
+  }, [getAccessTokenSilently]);
 
   useEffect(() => {
     if (isAuthenticated && !isLoading) {
-      // Add a delay to ensure token is set by TokenGuard
-      // This fixes the race condition on first login
-      // Increased delay to give more time for token initialization
-      const timer = setTimeout(() => {
-        fetchPackets();
-      }, 300);
-      
-      return () => clearTimeout(timer);
+      // fetchPackets gets the token itself when TokenGuard has not stored it yet
+      fetchPackets();
     }
   }, [isAuthenticated, isLoading, fetchPackets]);
 
@@ -367,17 +361,21 @@ const PacketsPage = () => {
     }
   }, [sharingPacket, getAccessTokenSilently, t]);
 
+  const searchTerm = searchQuery.trim().toLowerCase();
+  const visiblePackets = searchTerm
+    ? packets.filter((p) =>
+        [p.title, p.description, p.destination].some((text) => (text || "").toLowerCase().includes(searchTerm))
+      )
+    : packets;
+
   if (isLoading) {
     return (
       <div className="w-full h-full flex items-center justify-center">
         <div className="text-center">
-          <div className="text-2xl font-semibold text-gray-700 mb-4">
+          <div className="text-base font-medium text-gray-600 mb-4">
             {t.verifyingLogin}
           </div>
-          <div className="relative inline-flex">
-            <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-xl opacity-50 animate-pulse"></div>
-            <div className="relative animate-spin rounded-full h-12 w-12 border-4 border-purple-200 border-t-purple-600"></div>
-          </div>
+          <Loader2 className="w-8 h-8 mx-auto text-purple-600 animate-spin" />
         </div>
       </div>
     );
@@ -386,12 +384,12 @@ const PacketsPage = () => {
   if (!isAuthenticated) {
     return (
       <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center p-8 bg-white/90 backdrop-blur-sm rounded-2xl shadow-2xl max-w-md mx-4 border border-purple-100">
-          <div className="text-6xl mb-6">🔒</div>
-          <h1 className="text-3xl font-bold text-gray-800 mb-4">{t.loginRequired}</h1>
+        <div className="text-center p-8 bg-white rounded-3xl max-w-md mx-4 border border-purple-100">
+          <Lock className="w-10 h-10 text-purple-600 mx-auto mb-5" />
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">{t.loginRequired}</h1>
           <p className="text-gray-600 mb-6">{t.loginRequiredMessage}</p>
           <Link href="/login">
-            <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-8 py-3 rounded-lg font-semibold transition-all duration-300 border-0 shadow-lg">
+            <Button className="bg-purple-600 hover:bg-purple-700 text-white px-8 h-11 rounded-xl font-semibold">
               {t.goToLogin}
             </Button>
           </Link>
@@ -407,23 +405,26 @@ const PacketsPage = () => {
         <div className="mb-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">{t.myTravelPlans}</h1>
-              <p className="text-gray-600 mt-2">{t.managePlansSubtitle}</p>
+              <h1 className="text-3xl font-extrabold text-gray-900">{t.myTravelPlans}</h1>
+              <p className="text-sm text-gray-600 mt-1.5">{t.managePlansSubtitle}</p>
             </div>
-            <div className="flex items-center gap-3 w-full sm:w-auto">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
               {packets.length > 0 && (
-                <div className="relative flex-1 sm:w-64">
+                <div className="relative flex-1 min-w-[180px] sm:w-64">
                   <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <Input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label={language === "zh" ? "搜索行程" : "Search plans"}
                     placeholder={language === "zh" ? "搜索行程名称或简介…" : "Search plans…"}
-                    className="pl-9 pr-8 bg-white/90 border-purple-200 rounded-xl"
+                    className="pl-9 pr-9 h-11 bg-white border-gray-300 rounded-xl"
                   />
                   {searchQuery && (
                     <button
+                      type="button"
                       onClick={() => setSearchQuery("")}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      aria-label={language === "zh" ? "清空搜索" : "Clear search"}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-500 hover:text-gray-800"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -434,13 +435,13 @@ const PacketsPage = () => {
                 type="button"
                 variant="outline"
                 onClick={() => setShowQuickPinsModal(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border-purple-200 text-purple-700 bg-white hover:bg-purple-50 px-4 py-2.5 font-semibold shrink-0"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border-purple-200 text-purple-700 bg-white hover:bg-purple-50 px-4 h-11 font-semibold shrink-0"
               >
                 <ListChecks className="h-4 w-4" />
                 <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
               </Button>
               <Link href="/createTravelPlan">
-                <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-5 py-2.5 rounded-xl font-semibold transition-all duration-300 flex items-center gap-2 border-0 shadow-lg hover:shadow-xl shrink-0">
+                <Button className="bg-purple-600 hover:bg-purple-700 text-white px-5 h-11 rounded-xl font-semibold flex items-center gap-2 shrink-0">
                   <Plus className="h-5 w-5" />
                   {t.createNewPlan}
                 </Button>
@@ -451,14 +452,21 @@ const PacketsPage = () => {
 
         {/* Content */}
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="text-center">
-              <div className="relative inline-flex mb-4">
-                <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-xl opacity-50 animate-pulse"></div>
-                <div className="relative animate-spin rounded-full h-12 w-12 border-4 border-purple-200 border-t-purple-600"></div>
+          <div
+            role="status"
+            aria-label={t.loadingPlans}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6"
+          >
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="rounded-2xl bg-white border border-purple-100 overflow-hidden animate-pulse">
+                <div className="h-36 bg-purple-100/60" />
+                <div className="p-5 space-y-3">
+                  <div className="h-5 bg-gray-200 rounded w-3/4" />
+                  <div className="h-3 bg-gray-100 rounded w-full" />
+                  <div className="h-9 bg-gray-100 rounded-xl w-full" />
+                </div>
               </div>
-              <p className="text-gray-600">{t.loadingPlans}</p>
-            </div>
+            ))}
           </div>
         ) : error ? (
           <div className="flex flex-col items-center justify-center py-20 gap-4">
@@ -467,57 +475,55 @@ const PacketsPage = () => {
             </div>
             <div className="text-center">
               <p className="font-semibold text-gray-800">{t.failedToFetch}</p>
-              {error !== t.failedToFetch && (
-                <p className="text-sm text-red-500 mt-1">{error}</p>
-              )}
             </div>
             <Button
               onClick={fetchPackets}
-              className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 transition-all duration-300 active:scale-95"
+              className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl"
             >
               {t.reload}
             </Button>
           </div>
         ) : packets.length === 0 ? (
-          <div className="text-center py-12">
-            <div className="text-6xl mb-6">✈️</div>
-            <h2 className="text-2xl font-semibold text-gray-800 mb-4">{t.noPlansYet}</h2>
-            <p className="text-gray-600 mb-8 max-w-md mx-auto">
+          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-purple-100">
+            <MapIcon className="w-10 h-10 text-purple-600 mx-auto mb-4" />
+            <h2 className="text-xl font-bold text-gray-900 mb-2">{t.noPlansYet}</h2>
+            <p className="text-sm text-gray-600 leading-relaxed mb-6 max-w-md mx-auto">
               {t.noPlansMessage}
             </p>
             <Link href="/createTravelPlan">
-              <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-8 py-3 rounded-lg font-semibold transition-all duration-300 border-0 shadow-lg">
+              <Button className="bg-purple-600 hover:bg-purple-700 text-white px-6 h-11 rounded-xl font-semibold">
+                <Plus className="h-4 w-4 mr-1.5" />
                 {t.createFirstPlan}
               </Button>
             </Link>
           </div>
+        ) : visiblePackets.length === 0 ? (
+          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-purple-100">
+            <SearchX className="w-10 h-10 text-gray-400 mx-auto mb-4" />
+            <h2 className="text-xl font-bold text-gray-900 mb-2 break-words">
+              {language === "zh" ? `没有找到「${searchQuery.trim()}」` : `No plans match "${searchQuery.trim()}"`}
+            </h2>
+            <Button variant="outline" onClick={() => setSearchQuery("")} className="mt-3 h-11 rounded-xl">
+              {language === "zh" ? "清空搜索" : "Clear search"}
+            </Button>
+          </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-            {packets
-              .filter((p) => {
-                if (!searchQuery.trim()) return true;
-                const q = searchQuery.trim().toLowerCase();
-                return (
-                  (p.title || "").toLowerCase().includes(q) ||
-                  (p.description || "").toLowerCase().includes(q) ||
-                  (p.destination || "").toLowerCase().includes(q)
-                );
-              })
-              .map((packet) => {
+            {visiblePackets.map((packet) => {
                 const mapCoverUrl = getStaticMapCoverUrl(packet.previewCoords);
                 return (
               <Card
                 key={packet.id}
-                className="group relative overflow-hidden bg-white hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 border border-purple-100/80 hover:border-purple-300 rounded-2xl flex flex-col"
+                className="group relative overflow-hidden bg-white shadow-none hover:shadow-lg transition-shadow duration-200 border border-purple-100 hover:border-purple-300 rounded-2xl flex flex-col"
               >
                 {/* Mapbox Static Map Cover Thumbnail */}
-                <Link href={`/packets/${packet.id}/view`} className="block relative h-36 w-full overflow-hidden bg-gradient-to-br from-purple-100 via-pink-50 to-sky-100">
+                <Link href={`/packets/${packet.id}/view`} className="block relative h-36 w-full overflow-hidden bg-purple-100">
                   {mapCoverUrl && !failedCovers[packet.id] ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={mapCoverUrl}
                       alt={packet.title || t.untitledPlan}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                       loading="lazy"
                       onError={() =>
                         setFailedCovers((prev) => ({ ...prev, [packet.id]: true }))
@@ -525,9 +531,7 @@ const PacketsPage = () => {
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-lg">
-                        <MapPin className="h-6 w-6 text-white" />
-                      </div>
+                      <MapPin className="h-8 w-8 text-purple-400" />
                     </div>
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
@@ -549,7 +553,7 @@ const PacketsPage = () => {
                       </div>
                     )}
                     {packet.shareCode && getAccessMode(packet) !== "code_gated" && (
-                      <div className="px-2.5 py-1 bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1">
+                      <div className="px-2.5 py-1 bg-purple-600 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1">
                         <Sparkles className="h-3 w-3" />
                         {t.publicBadge}
                       </div>
@@ -558,10 +562,10 @@ const PacketsPage = () => {
                   {/* Compact stats overlay on cover */}
                   <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-xs font-semibold">
                     <div className="flex items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-sm">
+                      <span className="px-2 py-0.5 rounded-full bg-black/60">
                         {getDaysCount(packet)} {t.days}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-sm">
+                      <span className="px-2 py-0.5 rounded-full bg-black/60">
                         {getMarkersCount(packet)} {t.places}
                       </span>
                     </div>
@@ -586,7 +590,7 @@ const PacketsPage = () => {
 
                 <CardContent className="pt-1 pb-3.5 relative z-10 flex-1 flex flex-col justify-end space-y-3">
                   {packet.createdAt && (
-                    <div className="text-[11px] text-gray-400 flex items-center gap-1">
+                    <div className="text-xs text-gray-500 flex items-center gap-1">
                       <Calendar className="w-3 h-3" />
                       {t.createdOn} {formatDate(packet.createdAt)}
                     </div>
@@ -597,7 +601,7 @@ const PacketsPage = () => {
                     <Link href={`/packets/${packet.id}/view`} className="flex-1">
                       <Button
                         size="sm"
-                        className="w-full h-9 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 shadow-sm font-medium text-xs transition-all active:scale-95"
+                        className="w-full h-9 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs"
                       >
                         <Eye className="h-3.5 w-3.5 mr-1.5" />
                         {language === "zh" ? "查看路线" : t.view}
@@ -609,6 +613,7 @@ const PacketsPage = () => {
                         size="icon"
                         className="w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200 transition-colors"
                         title={t.edit}
+                        aria-label={t.edit}
                       >
                         <Edit3 className="h-4 w-4" />
                       </Button>
@@ -624,6 +629,7 @@ const PacketsPage = () => {
                           : "border-gray-200 text-gray-600 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200"
                       )}
                       title={language === "zh" ? "访问权限设置" : "Access settings"}
+                      aria-label={language === "zh" ? "访问权限设置" : "Access settings"}
                     >
                       <ShieldCheck className="h-4 w-4" />
                     </Button>
@@ -638,6 +644,7 @@ const PacketsPage = () => {
                           : "border-gray-200 text-gray-600 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200"
                       )}
                       title={packet.shareCode ? t.shared : t.shareAction}
+                      aria-label={packet.shareCode ? t.shared : t.shareAction}
                     >
                       <Share2 className="h-4 w-4" />
                     </Button>
@@ -645,8 +652,9 @@ const PacketsPage = () => {
                       variant="outline"
                       size="icon"
                       onClick={() => setDeletingPacket(packet)}
-                      className="w-9 h-9 rounded-xl border-gray-200 text-gray-400 hover:bg-red-50 hover:text-red-500 hover:border-red-200 transition-colors"
+                      className="w-9 h-9 rounded-xl border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
                       title={t.delete}
+                      aria-label={t.delete}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -670,7 +678,7 @@ const PacketsPage = () => {
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={!!deletingPacket} onOpenChange={() => { setDeletingPacket(null); setDeleteError(null); }}>
-        <DialogContent className="sm:max-w-[425px] mx-4">
+        <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>{t.confirmDeleteTitle}</DialogTitle>
           </DialogHeader>
@@ -690,14 +698,14 @@ const PacketsPage = () => {
               variant="outline"
               onClick={() => { setDeletingPacket(null); setDeleteError(null); }}
               disabled={deleteLoading}
-              className="flex-1 min-h-[44px] rounded-xl active:scale-95 transition-all duration-200"
+              className="flex-1 min-h-[44px] rounded-xl"
             >
               {t.cancel}
             </Button>
             <Button
               onClick={() => deletingPacket && handleDeletePacket(deletingPacket)}
               disabled={deleteLoading}
-              className="flex-1 min-h-[44px] rounded-xl bg-red-600 hover:bg-red-700 text-white active:scale-95 transition-all duration-200"
+              className="flex-1 min-h-[44px] rounded-xl bg-red-600 hover:bg-red-700 text-white"
             >
               {deleteLoading ? (
                 <>
@@ -714,19 +722,17 @@ const PacketsPage = () => {
 
       {/* Share Confirmation Dialog */}
       <Dialog open={showShareConfirmDialog} onOpenChange={(open) => { setShowShareConfirmDialog(open); if (!open) setShareError(null); }}>
-        <DialogContent className="sm:max-w-md bg-gradient-to-br from-purple-50 to-pink-50">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-2xl">
-              <div className="p-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg">
-                <Share2 className="h-6 w-6 text-white" />
-              </div>
+            <DialogTitle className="flex items-center gap-2 text-xl">
+              <Share2 className="h-5 w-5 text-purple-600" />
               {t.sharePlanTitle}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-gray-700">{t.shareDialogIntro}</p>
 
-            <div className="p-4 rounded-xl border-2 border-purple-500 bg-white">
+            <div className="p-4 rounded-xl border border-purple-200 bg-purple-50">
               <p className="font-semibold text-gray-900">{t.freeSharing}</p>
               <p className="text-sm text-gray-600 mt-1">{t.freeSharingDesc}</p>
             </div>
@@ -747,7 +753,7 @@ const PacketsPage = () => {
             <Button
               onClick={handleConfirmShare}
               disabled={shareLoading}
-              className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 shadow-lg"
+              className="bg-purple-600 hover:bg-purple-700 text-white border-0 shadow-lg"
             >
               {shareLoading ? (
                 <>
@@ -767,20 +773,15 @@ const PacketsPage = () => {
 
       {/* Share Link Dialog */}
       <Dialog open={showShareLinkDialog} onOpenChange={(open) => { setShowShareLinkDialog(open); if (!open) setShareError(null); }}>
-        <DialogContent className="sm:max-w-lg bg-gradient-to-br from-purple-50 via-pink-50 to-blue-50">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-2xl">
-              <div className="relative">
-                <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg blur-md opacity-50"></div>
-                <div className="relative p-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg">
-                  <Check className="h-6 w-6 text-white" />
-                </div>
-              </div>
-              {t.shareLinkCreated} 🎉
+            <DialogTitle className="flex items-center gap-2 text-xl">
+              <Check className="h-5 w-5 text-emerald-600" />
+              {t.shareLinkCreated}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="bg-white rounded-xl p-4 shadow-md border border-purple-100">
+            <div className="rounded-xl p-4 bg-gray-50 border border-gray-200">
               <Label htmlFor="share-link" className="text-sm font-semibold text-gray-700 mb-2 block">
                 {t.yourShareLink}
               </Label>
@@ -789,7 +790,7 @@ const PacketsPage = () => {
                   id="share-link"
                   value={shareUrl}
                   readOnly
-                  className="flex-1 bg-gray-50 border-gray-200 font-mono text-sm"
+                  className="flex-1 bg-white border-gray-300 font-mono text-sm"
                 />
                 <Button
                   type="button"
@@ -798,8 +799,8 @@ const PacketsPage = () => {
                   className={cn(
                     "transition-all duration-300",
                     copied
-                      ? "bg-green-500 hover:bg-green-600"
-                      : "bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+                      ? "bg-emerald-700 hover:bg-emerald-800"
+                      : "bg-purple-600 hover:bg-purple-700"
                   )}
                 >
                   {copied ? (
@@ -822,13 +823,13 @@ const PacketsPage = () => {
             </div>
 
             {sharingPacket?.shareViews !== undefined && sharingPacket.shareViews > 0 && (
-              <div className="bg-gradient-to-r from-purple-100 to-pink-100 rounded-lg p-4">
+              <div className="bg-purple-50 rounded-xl p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Eye className="h-5 w-5 text-purple-600" />
                     <span className="text-sm font-medium text-gray-700">{t.totalViews}</span>
                   </div>
-                  <span className="text-2xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+                  <span className="text-2xl font-bold text-purple-700 tabular-nums">
                     {sharingPacket.shareViews}
                   </span>
                 </div>
@@ -872,7 +873,7 @@ const PacketsPage = () => {
             </Button>
             <Button
               onClick={() => { setShowShareLinkDialog(false); setSharingPacket(null); setShareError(null); }}
-              className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0"
+              className="bg-purple-600 hover:bg-purple-700 text-white border-0"
             >
               {t.done}
             </Button>

@@ -1,6 +1,7 @@
 "use client";
 
 import React from 'react';
+import { TriangleAlert } from 'lucide-react';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -44,7 +45,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
         <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
           <div className="max-w-md w-full space-y-8">
             <div className="text-center">
-              <div className="text-6xl mb-4">⚠️</div>
+              <TriangleAlert className="w-14 h-14 mx-auto mb-4 text-amber-500" aria-hidden="true" />
               <h2 className="mt-6 text-3xl font-extrabold text-gray-900">
                 Oops! Something went wrong
               </h2>
@@ -64,7 +65,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
               <div className="mt-6 space-y-3">
                 <button
                   onClick={this.resetError}
-                  className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-400"
+                  className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-400"
                 >
                   Try again
                 </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import { parseMarkerDescription, sanitizeHttpUrl } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
 import { useLanguageStore } from "@/store/languageStore";
@@ -113,13 +113,12 @@ export const SpotDetailCard: React.FC<Props> = ({
     };
 
     updatePosition();
+    // "move" also fires for every zoom frame
     mapInstance.on("move", updatePosition);
-    mapInstance.on("zoom", updatePosition);
     mapInstance.on("resize", updatePosition);
 
     return () => {
       mapInstance.off("move", updatePosition);
-      mapInstance.off("zoom", updatePosition);
       mapInstance.off("resize", updatePosition);
     };
   }, [variant, spot, mapInstance]);
@@ -153,7 +152,7 @@ export const SpotDetailCard: React.FC<Props> = ({
             <ArrowLeft className="w-4 h-4" />
             {language === "zh" ? "返回行程列表" : "Back to Itinerary"}
           </button>
-          <span className="text-[11px] text-gray-400">
+          <span className="text-[11px] text-gray-500">
             {language === "zh" ? `第 ${spot.trackIndex + 1} 站` : `Stop ${spot.trackIndex + 1}`}
           </span>
         </div>
@@ -190,9 +189,7 @@ export const SpotDetailCard: React.FC<Props> = ({
       ) : (
         <div
           className="relative px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-2 flex-shrink-0"
-          style={{
-            background: `linear-gradient(135deg, ${accentColor}15, #EC489912)`,
-          }}
+          style={{ backgroundColor: `${accentColor}14` }}
         >
           <div className="flex items-start gap-2.5 min-w-0">
             <div
@@ -210,7 +207,7 @@ export const SpotDetailCard: React.FC<Props> = ({
                 {meta.tags?.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex items-center text-[10px] font-semibold text-pink-700 bg-pink-50 border border-pink-100 rounded-full px-2 py-0.5"
+                    className="inline-flex items-center text-[11px] font-semibold text-pink-700 bg-pink-50 border border-pink-100 rounded-full px-2 py-0.5"
                   >
                     #{tag}
                   </span>
@@ -221,7 +218,7 @@ export const SpotDetailCard: React.FC<Props> = ({
           {variant === "floating" && (
             <button
               onClick={onClose}
-              className="w-7 h-7 rounded-full bg-white/80 hover:bg-white text-gray-400 hover:text-gray-600 flex items-center justify-center flex-shrink-0 transition shadow-sm"
+              className="w-7 h-7 rounded-full bg-white/80 hover:bg-white text-gray-500 hover:text-gray-700 flex items-center justify-center flex-shrink-0 transition shadow-sm"
               aria-label="Close"
             >
               <X className="w-4 h-4" />
@@ -251,7 +248,7 @@ export const SpotDetailCard: React.FC<Props> = ({
               {meta.tags?.map((tag) => (
                 <span
                   key={tag}
-                  className="text-[10px] font-semibold text-pink-700 bg-pink-50 border border-pink-100 rounded-full px-2 py-0.5"
+                  className="text-[11px] font-semibold text-pink-700 bg-pink-50 border border-pink-100 rounded-full px-2 py-0.5"
                 >
                   #{tag}
                 </span>
@@ -264,7 +261,7 @@ export const SpotDetailCard: React.FC<Props> = ({
         <div className="grid grid-cols-2 gap-2 text-xs">
           {meta.ticket ? (
             <div className="rounded-xl bg-pink-50/70 border border-pink-100 p-2">
-              <div className="flex items-center gap-1 text-[10px] font-semibold text-pink-600">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-pink-700">
                 <Ticket className="w-3 h-3" />
                 {language === "zh" ? "门票/预约" : "Tickets"}
               </div>
@@ -275,7 +272,7 @@ export const SpotDetailCard: React.FC<Props> = ({
               onClick={onEdit}
               className="rounded-xl border border-dashed border-pink-200 hover:bg-pink-50/60 p-2 text-left transition"
             >
-              <div className="flex items-center gap-1 text-[10px] font-semibold text-pink-500">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-pink-700">
                 <Plus className="w-3 h-3" />
                 {language === "zh" ? "补充门票/预约" : "Add tickets"}
               </div>
@@ -284,7 +281,7 @@ export const SpotDetailCard: React.FC<Props> = ({
 
           {meta.duration ? (
             <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 p-2">
-              <div className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
                 <Clock className="w-3 h-3" />
                 {language === "zh" ? "建议时长" : "Duration"}
               </div>
@@ -295,7 +292,7 @@ export const SpotDetailCard: React.FC<Props> = ({
               onClick={onEdit}
               className="rounded-xl border border-dashed border-emerald-200 hover:bg-emerald-50/60 p-2 text-left transition"
             >
-              <div className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
                 <Plus className="w-3 h-3" />
                 {language === "zh" ? "补充建议时长" : "Add duration"}
               </div>
@@ -304,7 +301,7 @@ export const SpotDetailCard: React.FC<Props> = ({
 
           {meta.entrance && (
             <div className="col-span-2 rounded-xl bg-sky-50/70 border border-sky-100 p-2">
-              <div className="flex items-center gap-1 text-[10px] font-semibold text-sky-600">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-sky-700">
                 <DoorOpen className="w-3 h-3" />
                 {language === "zh" ? "推荐入口 / 交通贴士" : "Entrance & Access"}
               </div>
@@ -373,7 +370,7 @@ export const SpotDetailCard: React.FC<Props> = ({
           <Button
             size="sm"
             onClick={onEdit}
-            className="flex-1 h-9 rounded-xl text-xs bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 font-semibold"
+            className="flex-1 h-9 rounded-xl text-xs bg-purple-600 hover:bg-purple-700 text-white border-0 font-semibold"
           >
             <Pencil className="w-3.5 h-3.5 mr-1.5" />
             {language === "zh" ? "编辑攻略详情" : "Edit Guide"}
@@ -387,7 +384,7 @@ export const SpotDetailCard: React.FC<Props> = ({
             className={
               onEdit
                 ? "h-9 px-3 rounded-xl text-xs border-emerald-300 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100 font-semibold"
-                : "flex-1 h-9 rounded-xl text-xs bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-0 font-semibold"
+                : "flex-1 h-9 rounded-xl text-xs bg-emerald-700 hover:bg-emerald-800 text-white border-0 font-semibold"
             }
           >
             <Navigation className="w-3.5 h-3.5 mr-1.5" />
@@ -424,7 +421,7 @@ export const SpotDetailCard: React.FC<Props> = ({
           : undefined
       }
     >
-      <div className="relative bg-white/98 backdrop-blur-md rounded-2xl shadow-2xl border border-purple-200/80 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative bg-white rounded-2xl shadow-xl border border-purple-200/80 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {compositeBody}
       </div>
 

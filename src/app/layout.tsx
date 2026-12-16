@@ -1,7 +1,6 @@
 "use client";
 import { Poppins } from "next/font/google";
 import "./globals.css";
-import Script from "next/script";
 import { usePathname } from "next/navigation";
 import {
   NavigationMenu,
@@ -10,7 +9,6 @@ import {
   NavigationMenuList,
   navigationMenuTriggerStyle,
 } from "@/components/ui/navigation-menu";
-import classNames from "classnames";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import AuthProvider from "./AuthProvider";
@@ -25,14 +23,29 @@ import { Toaster } from "@/components/ui/toaster";
 import { InstallPwaPrompt } from "@/components/InstallPwaPrompt";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
+import { LEAVE_GUARD_SCRIPT } from "@/lib/leaveGuard";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const poppins = Poppins({ 
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-poppins",
+  display: "swap",
 });
+
+const desktopLinkClass = (active?: boolean) =>
+  cn(
+    navigationMenuTriggerStyle(),
+    "rounded-xl bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    active ? "bg-purple-50 text-purple-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+  );
+
+const mobileLinkClass = (active?: boolean) =>
+  cn(
+    "block px-3 py-3 rounded-xl text-base font-medium transition-colors",
+    active ? "text-purple-700 bg-purple-50" : "text-gray-700 hover:text-gray-900 hover:bg-gray-100"
+  );
 
 function NavigationBar() {
   const passName = usePathname();
@@ -44,16 +57,15 @@ function NavigationBar() {
   return (
     <section
       className={cn(
-        "w-full sticky top-0 z-30 bg-white/80 backdrop-blur shadow-sm"
+        "w-full sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-purple-100"
       )}
     >
-      <div className="max-w-6xl mx-auto flex items-center justify-between h-16 px-4">
+      <div className="max-w-7xl mx-auto flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
         <Link
           href={isAuthenticated ? "/packets" : "/"}
-          className="text-lg md:text-2xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent tracking-tight select-none"
+          className="text-lg md:text-2xl font-bold text-purple-700 tracking-tight select-none rounded-md"
         >
-          <span className="hidden sm:inline">PlanPinGo</span>
-          <span className="sm:hidden">PPG</span>
+          PlanPinGo
         </Link>
         
         {/* Desktop Navigation */}
@@ -63,10 +75,8 @@ function NavigationBar() {
               <NavigationMenuItem>
                 <Link href={isAuthenticated ? "/?home=1" : "/"} legacyBehavior passHref>
                   <NavigationMenuLink
-                    className={cn(
-                      navigationMenuTriggerStyle(),
-                      passName === "/" && "text-purple-600"
-                    )}
+                    className={desktopLinkClass(passName === "/")}
+                    aria-current={passName === "/" ? "page" : undefined}
                   >
                     {t.home}
                   </NavigationMenuLink>
@@ -75,10 +85,8 @@ function NavigationBar() {
               <NavigationMenuItem>
                 <Link href="/travelPlans" legacyBehavior passHref>
                   <NavigationMenuLink
-                    className={cn(
-                      navigationMenuTriggerStyle(),
-                      passName?.startsWith("/travelPlans") && "text-purple-600"
-                    )}
+                    className={desktopLinkClass(passName?.startsWith("/travelPlans"))}
+                    aria-current={passName?.startsWith("/travelPlans") ? "page" : undefined}
                   >
                     {language === "zh" ? "精选路线" : "Routes"}
                   </NavigationMenuLink>
@@ -87,10 +95,8 @@ function NavigationBar() {
               <NavigationMenuItem>
                 <Link href="/redeem" legacyBehavior passHref>
                   <NavigationMenuLink
-                    className={cn(
-                      navigationMenuTriggerStyle(),
-                      passName?.startsWith("/redeem") && "text-purple-600"
-                    )}
+                    className={desktopLinkClass(passName?.startsWith("/redeem"))}
+                    aria-current={passName?.startsWith("/redeem") ? "page" : undefined}
                   >
                     {language === "zh" ? "兑换码" : "Redeem"}
                   </NavigationMenuLink>
@@ -100,10 +106,8 @@ function NavigationBar() {
                 <NavigationMenuItem>
                   <Link href="/packets" legacyBehavior passHref>
                     <NavigationMenuLink
-                      className={cn(
-                        navigationMenuTriggerStyle(),
-                        passName === "/packets" && "text-purple-600"
-                      )}
+                      className={desktopLinkClass(passName === "/packets")}
+                      aria-current={passName === "/packets" ? "page" : undefined}
                     >
                       {t.myTravelPlans}
                     </NavigationMenuLink>
@@ -117,13 +121,15 @@ function NavigationBar() {
         </div>
 
         {/* Mobile Menu Button */}
-        <div className="md:hidden flex items-center gap-2">
+        <div className="md:hidden flex items-center gap-1">
           <LanguageSwitcher />
           <AuthButton />
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 rounded-xl text-purple-600 hover:bg-purple-100 transition-all duration-200 active:scale-95"
-            aria-label="Toggle mobile menu"
+            className="p-2.5 -mr-2 rounded-xl text-gray-700 hover:bg-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={language === "zh" ? "打开或关闭菜单" : "Toggle menu"}
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="mobile-menu"
           >
             <svg
               className="h-6 w-6"
@@ -153,40 +159,28 @@ function NavigationBar() {
 
       {/* Mobile Menu */}
       {isMobileMenuOpen && (
-        <div className="md:hidden border-t border-purple-100 bg-white/95 backdrop-blur animate-in slide-in-from-top-2 duration-200">
+        <div id="mobile-menu" className="md:hidden border-t border-purple-100 bg-white animate-in slide-in-from-top-2 duration-200">
           <div className="px-4 py-3 space-y-1">
             <Link
               href={isAuthenticated ? "/?home=1" : "/"}
-              className={cn(
-                "block px-3 py-2.5 rounded-xl text-base font-medium transition-all duration-200 active:scale-95",
-                passName === "/"
-                  ? "text-purple-600 bg-purple-100"
-                  : "text-gray-700 hover:text-purple-600 hover:bg-purple-50"
-              )}
+              className={mobileLinkClass(passName === "/")}
+              aria-current={passName === "/" ? "page" : undefined}
               onClick={() => setIsMobileMenuOpen(false)}
             >
               {t.home}
             </Link>
             <Link
               href="/travelPlans"
-              className={cn(
-                "block px-3 py-2.5 rounded-xl text-base font-medium transition-all duration-200 active:scale-95",
-                passName?.startsWith("/travelPlans")
-                  ? "text-purple-600 bg-purple-100"
-                  : "text-gray-700 hover:text-purple-600 hover:bg-purple-50"
-              )}
+              className={mobileLinkClass(passName?.startsWith("/travelPlans"))}
+              aria-current={passName?.startsWith("/travelPlans") ? "page" : undefined}
               onClick={() => setIsMobileMenuOpen(false)}
             >
               {language === "zh" ? "精选路线" : "Routes"}
             </Link>
             <Link
               href="/redeem"
-              className={cn(
-                "block px-3 py-2.5 rounded-xl text-base font-medium transition-all duration-200 active:scale-95",
-                passName?.startsWith("/redeem")
-                  ? "text-purple-600 bg-purple-100"
-                  : "text-gray-700 hover:text-purple-600 hover:bg-purple-50"
-              )}
+              className={mobileLinkClass(passName?.startsWith("/redeem"))}
+              aria-current={passName?.startsWith("/redeem") ? "page" : undefined}
               onClick={() => setIsMobileMenuOpen(false)}
             >
               {language === "zh" ? "兑换码解锁" : "Redeem Code"}
@@ -194,12 +188,8 @@ function NavigationBar() {
             {isAuthenticated && (
               <Link
                 href="/packets"
-                className={cn(
-                  "block px-3 py-2.5 rounded-xl text-base font-medium transition-all duration-200 active:scale-95",
-                  passName === "/packets"
-                    ? "text-purple-600 bg-purple-100"
-                    : "text-gray-700 hover:text-purple-600 hover:bg-purple-50"
-                )}
+                className={mobileLinkClass(passName === "/packets")}
+                aria-current={passName === "/packets" ? "page" : undefined}
                 onClick={() => setIsMobileMenuOpen(false)}
               >
                 {t.myTravelPlans}
@@ -220,6 +210,12 @@ export default function RootLayout({
   return (
     <html lang="zh-CN" className={cn("w-full", poppins.variable)}>
       <head>
+        {/* Must run before the app router starts listening; see lib/leaveGuard */}
+        <script dangerouslySetInnerHTML={{ __html: LEAVE_GUARD_SCRIPT }} />
+        <title>PlanPinGo — AI 旅行地图攻略</title>
+        <meta name="description" content="AI 智能旅行规划、精细地图攻略创作与实景导航" />
+        <meta property="og:site_name" content="PlanPinGo" />
+        <link rel="dns-prefetch" href="https://api.mapbox.com" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#9333ea" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -228,16 +224,6 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/markers/studio.png" />
       </head>
       <body className={cn(poppins.className, "flex flex-col w-full min-h-screen font-poppins relative")}>
-        {/* Decorative floating elements — Desktop only to prevent iOS Safari WebGL/Retina GPU throttling */}
-        <div className="hidden md:block fixed inset-0 pointer-events-none overflow-hidden z-0">
-          <div className="absolute top-20 left-10 w-32 h-32 bg-purple-300/20 rounded-full blur-3xl animate-float"></div>
-          <div className="absolute top-40 right-20 w-40 h-40 bg-pink-300/20 rounded-full blur-3xl animate-float-slow animation-delay-2000"></div>
-          <div className="absolute bottom-32 left-1/4 w-36 h-36 bg-blue-300/20 rounded-full blur-3xl animate-pulse-glow"></div>
-          <div className="absolute bottom-20 right-1/3 w-28 h-28 bg-purple-400/20 rounded-full blur-2xl animate-float animation-delay-4000"></div>
-          <div className="absolute top-1/2 right-10 w-24 h-24 bg-pink-400/20 rounded-full blur-2xl animate-float-slow"></div>
-          <div className="absolute top-1/3 left-1/3 w-20 h-20 bg-blue-400/20 rounded-full blur-xl animate-pulse-glow animation-delay-2000"></div>
-        </div>
-
         <ErrorBoundary>
           <AuthProvider>
             <LanguageInitializer />

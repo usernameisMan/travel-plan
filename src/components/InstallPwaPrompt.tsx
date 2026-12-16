@@ -134,7 +134,7 @@ export const InstallPwaPrompt: React.FC = () => {
   return (
     <div className="md:hidden fixed top-[68px] left-3 right-3 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
       <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-purple-200 p-3 flex items-start gap-2.5">
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center flex-shrink-0 text-white shadow-sm">
+        <div className="w-9 h-9 rounded-xl bg-purple-600 flex items-center justify-center flex-shrink-0 text-white shadow-sm">
           <Smartphone className="w-5 h-5" />
         </div>
         <div className="flex-1 min-w-0">
@@ -158,7 +158,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5">
                 <button
                   onClick={handleCopyLink}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] font-semibold shadow-sm"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   {copied
@@ -202,7 +202,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5">
                 <button
                   onClick={handleCopyLink}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] font-semibold shadow-sm"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   {copied
@@ -221,7 +221,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5 flex items-center gap-2">
                 <button
                   onClick={handleAndroidInstall}
-                  className="px-3 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] font-semibold shadow-sm"
+                  className="px-3 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
                 >
                   {zh ? "立即添加到桌面" : "Install App"}
                 </button>

@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
-import { Poppins } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { useLanguageStore } from "@/store/languageStore";
 import { Button } from "@/components/ui/button";
@@ -15,8 +14,6 @@ import {
   Globe2,
   MapPin,
   Navigation,
-  Share2,
-  Layers,
   Ticket,
   KeyRound,
   Smartphone,
@@ -26,22 +23,14 @@ import {
   Train,
   Lock,
   Download,
-  ShieldCheck,
   CheckCircle2,
   FileSpreadsheet,
   Zap,
 } from "lucide-react";
 
-const poppins = Poppins({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
-  variable: "--font-poppins",
-});
-
 // ─── Interactive Hero Demo Cities ─────────────────────────────────────────────
 interface DemoCity {
   id: string;
-  flag: string;
   nameZh: string;
   nameEn: string;
   engineZh: string;
@@ -68,19 +57,18 @@ interface DemoCity {
 const DEMO_CITIES: DemoCity[] = [
   {
     id: "chengdu",
-    flag: "🇨🇳",
     nameZh: "成都",
     nameEn: "Chengdu",
     engineZh: "高德精准引擎",
     engineEn: "Amap Engine",
-    modeZh: "🚇 地铁 + 步行",
-    modeEn: "🚇 Metro + Walk",
+    modeZh: "地铁 + 步行",
+    modeEn: "Metro + Walk",
     statsZh: "4 站 · 18.6 km · 52 分钟",
     statsEn: "4 stops · 18.6 km · 52 min",
     navHintZh: "地铁 3 号线 · 熊猫大道站 A 口出",
     navHintEn: "Metro Line 3 · Panda Ave Exit A",
-    accent: "#a855f7",
-    accentSoft: "rgba(168,85,247,0.35)",
+    accent: "#9333ea",
+    accentSoft: "rgba(147,51,234,0.35)",
     pathD: "M 72 232 C 115 190, 140 160, 178 148 S 250 142, 276 112 S 332 76, 368 88",
     stops: [
       { x: 72, y: 232, labelZh: "大熊猫基地", labelEn: "Panda Base", tagZh: "07:30 开园", tagEn: "07:30 Open" },
@@ -91,19 +79,18 @@ const DEMO_CITIES: DemoCity[] = [
   },
   {
     id: "la",
-    flag: "🇺🇸",
     nameZh: "洛杉矶",
     nameEn: "Los Angeles",
     engineZh: "全球 OSM 引擎",
     engineEn: "Global OSM Engine",
-    modeZh: "🚗 沿海自驾",
-    modeEn: "🚗 Coastal Drive",
+    modeZh: "沿海自驾",
+    modeEn: "Coastal Drive",
     statsZh: "4 站 · 46.2 km · 1 小时 15 分",
     statsEn: "4 stops · 46.2 km · 1h 15m",
     navHintZh: "沿 Pacific Coast Hwy 南行 4.2 公里",
     navHintEn: "Head south on Pacific Coast Hwy 4.2 km",
-    accent: "#06b6d4",
-    accentSoft: "rgba(6,182,212,0.35)",
+    accent: "#0e7490",
+    accentSoft: "rgba(14,116,144,0.35)",
     pathD: "M 68 188 C 102 225, 152 226, 198 186 S 265 110, 304 118 S 355 92, 376 68",
     stops: [
       { x: 68, y: 188, labelZh: "圣莫尼卡码头", labelEn: "Santa Monica", tagZh: "66号公路终点", tagEn: "Route 66 End" },
@@ -114,19 +101,18 @@ const DEMO_CITIES: DemoCity[] = [
   },
   {
     id: "tokyo",
-    flag: "🇯🇵",
     nameZh: "东京",
     nameEn: "Tokyo",
     engineZh: "全球双引擎",
     engineEn: "Global Engine",
-    modeZh: "🚇 山手线推荐",
-    modeEn: "🚇 Yamanote Line",
+    modeZh: "山手线推荐",
+    modeEn: "Yamanote Line",
     statsZh: "4 站 · 21.4 km · 48 分钟",
     statsEn: "4 stops · 21.4 km · 48 min",
     navHintZh: "银座线直达涩谷 · 出口步行 180m",
     navHintEn: "Ginza Line to Shibuya · 180m walk",
-    accent: "#ec4899",
-    accentSoft: "rgba(236,72,153,0.35)",
+    accent: "#db2777",
+    accentSoft: "rgba(219,39,119,0.35)",
     pathD: "M 358 84 C 318 118, 286 154, 244 162 S 164 148, 126 178 S 88 228, 72 222",
     stops: [
       { x: 358, y: 84, labelZh: "浅草寺", labelEn: "Senso-ji", tagZh: "清晨避人流", tagEn: "Early Visit" },
@@ -142,27 +128,32 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
   const [cityIdx, setCityIdx] = useState(0);
   const [activeStopIdx, setActiveStopIdx] = useState(1);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Advance the stops only while the demo is on screen
   useEffect(() => {
-    const timer = setInterval(() => {
-      setActiveStopIdx((prev) => (prev + 1) % 4);
-    }, 2600);
-    return () => clearInterval(timer);
+    const root = rootRef.current;
+    if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      clearInterval(timer);
+      if (entry.isIntersecting) {
+        timer = setInterval(() => setActiveStopIdx((prev) => (prev + 1) % 4), 2600);
+      }
+    });
+    observer.observe(root);
+    return () => {
+      observer.disconnect();
+      clearInterval(timer);
+    };
   }, [cityIdx]);
 
   const city = DEMO_CITIES[cityIdx];
   const activeStop = city.stops[activeStopIdx] || city.stops[0];
 
   return (
-    <div className="relative w-full max-w-[540px] mx-auto">
-      {/* Subtle outer aurora rim (pure CSS radial, zero heavy blur-3xl lag) */}
-      <div
-        className="absolute -inset-px rounded-[28px] opacity-80 pointer-events-none transition-all duration-700"
-        style={{
-          background: `linear-gradient(135deg, ${city.accent}, rgba(236,72,153,0.45), rgba(56,189,248,0.45))`,
-        }}
-      />
-
-      <div className="relative rounded-[27px] bg-[#0c0e1c]/95 border border-white/10 overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.6)]">
+    <div ref={rootRef} className="relative w-full max-w-[540px] mx-auto">
+      <div className="relative rounded-3xl bg-[#0c0e1c] border border-white/15 overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.6)]">
         {/* Top Window Bar + Interactive City Switcher */}
         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03]">
           <div className="flex items-center gap-1.5">
@@ -172,6 +163,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
                 <button
                   key={c.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => {
                     setCityIdx(idx);
                     setActiveStopIdx(0);
@@ -183,8 +175,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
                       : "text-gray-400 hover:text-white hover:bg-white/10"
                   )}
                 >
-                  <span>{c.flag}</span>
-                  <span>{language === "zh" ? c.nameZh : c.nameEn}</span>
+                  {language === "zh" ? c.nameZh : c.nameEn}
                 </button>
               );
             })}
@@ -224,21 +215,6 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
             className="relative z-10 w-full h-full"
             preserveAspectRatio="xMidYMid meet"
           >
-            <defs>
-              <linearGradient id={`grad-${city.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor={city.accent} />
-                <stop offset="50%" stopColor="#ec4899" />
-                <stop offset="100%" stopColor="#38bdf8" />
-              </linearGradient>
-              <filter id="neon-glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="3.5" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-
             {/* Subtle fake city roads */}
             <g stroke="rgba(148,163,184,0.12)" strokeWidth="1.2" fill="none">
               <path d="M 20 80 L 420 120" />
@@ -249,27 +225,15 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
               <path d="M 340 20 L 365 275" />
             </g>
 
-            {/* Outer soft route glow */}
             <path
               d={city.pathD}
               fill="none"
-              stroke={`url(#grad-${city.id})`}
-              strokeWidth="8"
+              stroke={city.accent}
+              strokeWidth="5"
               strokeLinecap="round"
-              opacity="0.24"
             />
 
-            {/* Crisp solid route */}
-            <path
-              d={city.pathD}
-              fill="none"
-              stroke={`url(#grad-${city.id})`}
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              filter="url(#neon-glow)"
-            />
-
-            {/* Flowing neon energy dashes */}
+            {/* Moving dashes show travel direction */}
             <path
               d={city.pathD}
               fill="none"
@@ -413,25 +377,25 @@ function SpotlightCard({
   className?: string;
   children: React.ReactNode;
 }) {
-  const [pos, setPos] = useState({ x: 0, y: 0, visible: false });
-
+  // The pointer position goes straight to CSS, so moving the mouse never re-renders the card
   return (
     <div
       onMouseMove={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        setPos({ x: e.clientX - rect.left, y: e.clientY - rect.top, visible: true });
+        const card = e.currentTarget;
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--spot-x", `${e.clientX - rect.left}px`);
+        card.style.setProperty("--spot-y", `${e.clientY - rect.top}px`);
       }}
-      onMouseLeave={() => setPos((p) => ({ ...p, visible: false }))}
       className={cn(
-        "relative rounded-3xl bg-[#0d1021] border border-white/10 overflow-hidden transition-colors duration-300 hover:border-purple-400/40",
+        "group/spot relative rounded-3xl bg-[#0d1021] border border-white/10 overflow-hidden transition-colors duration-300 hover:border-purple-400/40",
         className
       )}
     >
       <div
-        className="pointer-events-none absolute -inset-px transition-opacity duration-300"
+        className="pointer-events-none absolute -inset-px opacity-0 group-hover/spot:opacity-100 transition-opacity duration-300"
         style={{
-          opacity: pos.visible ? 1 : 0,
-          background: `radial-gradient(360px circle at ${pos.x}px ${pos.y}px, rgba(168,85,247,0.18), transparent 65%)`,
+          background:
+            "radial-gradient(360px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(168,85,247,0.18), transparent 65%)",
         }}
       />
       <div className="relative z-10 h-full">{children}</div>
@@ -481,16 +445,16 @@ export default function Home() {
 
   const presetChips = isZh
     ? [
-        { flag: "🇨🇳", label: "成都3日美食慢游", prompt: "帮我规划一个成都3日美食慢游行程" },
-        { flag: "🇺🇸", label: "洛杉矶5日海岸自驾", prompt: "帮我规划一个美国洛杉矶5日自驾攻略" },
-        { flag: "🇯🇵", label: "东京经典4日暴走", prompt: "帮我规划一个日本东京经典4日游" },
-        { flag: "📸", label: "攻略截图转 3D 地图", prompt: "" },
+        { icon: MapPin, label: "成都3日美食慢游", prompt: "帮我规划一个成都3日美食慢游行程" },
+        { icon: MapPin, label: "洛杉矶5日海岸自驾", prompt: "帮我规划一个美国洛杉矶5日自驾攻略" },
+        { icon: MapPin, label: "东京经典4日暴走", prompt: "帮我规划一个日本东京经典4日游" },
+        { icon: Camera, label: "攻略截图转 3D 地图", prompt: "" },
       ]
     : [
-        { flag: "🇺🇸", label: "LA 5-Day Road Trip", prompt: "Plan a 5-day Los Angeles road trip" },
-        { flag: "🇯🇵", label: "Tokyo 4-Day Classic", prompt: "Plan a 4-day classic Tokyo trip" },
-        { flag: "🇨🇳", label: "Chengdu 3-Day Food", prompt: "Plan a 3-day Chengdu food & panda trip" },
-        { flag: "🇫🇷", label: "Paris 3-Day Art", prompt: "Plan a 3-day Paris art & cafe trip" },
+        { icon: MapPin, label: "LA 5-Day Road Trip", prompt: "Plan a 5-day Los Angeles road trip" },
+        { icon: MapPin, label: "Tokyo 4-Day Classic", prompt: "Plan a 4-day classic Tokyo trip" },
+        { icon: MapPin, label: "Chengdu 3-Day Food", prompt: "Plan a 3-day Chengdu food & panda trip" },
+        { icon: MapPin, label: "Paris 3-Day Art", prompt: "Plan a 3-day Paris art & cafe trip" },
       ];
 
   const marqueeItems = isZh
@@ -516,68 +480,36 @@ export default function Home() {
   const codeGatedSteps = isZh
     ? [
         {
-          step: "01",
-          icon: Lock,
-          accent: "from-purple-500 to-indigo-500",
-          badge: "权限锁定",
           title: "创作者创作与加密锁内容",
           desc: "在 PlanPinGo 制作含多图、门票预约、避坑贴士与 3D 导航的交互式旅行计划，将访问权限设为「凭码解锁（Code-Gated）」，未授权状态零坐标外泄。",
         },
         {
-          step: "02",
-          icon: KeyRound,
-          accent: "from-pink-500 to-purple-500",
-          badge: "批量生码",
           title: "购买生码额度与批量导出",
           desc: "购入官方 SaaS 生码额度包后，在管理页输入数量（如 10 个），系统扣减 10 点额度，瞬间生成 10 个高熵防伪短码（如 PPG-8K4M-9X2P），支持单条复制或导出 TXT/CSV。",
         },
         {
-          step: "03",
-          icon: Share2,
-          accent: "from-amber-500 to-pink-500",
-          badge: "自由分发",
           title: "创作者全渠道自主交付",
           desc: "创作者可将导出的短码放进自己的小红书店铺、闲鱼、微信私域、Gumroad 或 Patreon 自动发货。PlanPinGo 仅提供地图 SaaS 工具，不设站内集市、不介入第三方交易结算。",
         },
         {
-          step: "04",
-          icon: ShieldCheck,
-          accent: "from-emerald-500 to-cyan-500",
-          badge: "永久绑定",
           title: "读者回站核销与账号绑定",
           desc: "读者拿到解锁码后访问 planpingo.site/redeem，登录账号并输入短码 → 该码立即永久作废 → 完整交互地图永久绑定至该账号下，随时开启 3D 导航。",
         },
       ]
     : [
         {
-          step: "01",
-          icon: Lock,
-          accent: "from-purple-500 to-indigo-500",
-          badge: "Code-Gated",
           title: "Author & Lock Your Interactive Map",
           desc: "Build rich 3D travel maps with photo galleries, transit routes, and insider tips on PlanPinGo, then set access permission to Code-Gated with zero coordinate leakage.",
         },
         {
-          step: "02",
-          icon: KeyRound,
-          accent: "from-pink-500 to-purple-500",
-          badge: "Batch Generate",
           title: "Redeem Quota & Mint High-Entropy Codes",
           desc: "Purchase an official SaaS Credit Pack, enter a batch size (e.g. 10), deduct 10 credits, and instantly mint 10 unique codes (e.g. PPG-8K4M-9X2P) with 1-click TXT/CSV export.",
         },
         {
-          step: "03",
-          icon: Share2,
-          accent: "from-amber-500 to-pink-500",
-          badge: "Distribute Anywhere",
           title: "Deliver via Your Own Channels",
           desc: "Load exported codes into your own Gumroad, Patreon, newsletter, or social storefront for automated delivery. PlanPinGo is a software tool and never handles payments between you and your audience.",
         },
         {
-          step: "04",
-          icon: ShieldCheck,
-          accent: "from-emerald-500 to-cyan-500",
-          badge: "Permanent Bind",
           title: "One-Time Redemption at /redeem",
           desc: "Recipients visit planpingo.site/redeem, sign in, and enter their code → the code is permanently burned → the interactive map is permanently bound to their account.",
         },
@@ -692,7 +624,7 @@ export default function Home() {
       ];
 
   return (
-    <div className={cn("min-h-screen w-full overflow-x-hidden bg-white font-poppins", poppins.variable)}>
+    <div className="min-h-screen w-full overflow-x-hidden bg-white font-poppins">
       {/* ═══════════════════════════════════════════════════════════════════════
           1. CINEMATIC OBSIDIAN AURORA HERO
       ═══════════════════════════════════════════════════════════════════════ */}
@@ -702,7 +634,7 @@ export default function Home() {
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              "radial-gradient(ellipse 68% 55% at 18% 15%, rgba(139,92,246,0.28), transparent 65%), radial-gradient(ellipse 55% 50% at 86% 24%, rgba(236,72,153,0.22), transparent 60%), radial-gradient(ellipse 50% 45% at 62% 88%, rgba(6,182,212,0.18), transparent 65%)",
+              "radial-gradient(ellipse 68% 55% at 18% 15%, rgba(139,92,246,0.26), transparent 65%)",
           }}
         />
         {/* Crisp subtle dot grid */}
@@ -718,27 +650,18 @@ export default function Home() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Copy + Live Prompt Bar */}
             <div className="lg:col-span-6 space-y-6 sm:space-y-7">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.07] border border-white/15 text-xs sm:text-sm font-medium text-purple-200 backdrop-blur-sm">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>
-                  {isZh
-                    ? "AI 全球 3D 地图工具 · 实时导航 · 凭码解锁分发"
-                    : "AI 3D Travel Map SaaS · Live Nav · Code-Gated Sharing"}
-                </span>
-              </div>
-
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.08]">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.12] text-balance">
                 {isZh ? (
                   <>
                     一句话，生成你的
-                    <span className="block mt-1.5 bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-300 bg-clip-text text-transparent">
+                    <span className="block mt-1.5 text-purple-300">
                       3D 交互旅行地图
                     </span>
                   </>
                 ) : (
                   <>
                     Turn Ideas into
-                    <span className="block mt-1.5 bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-300 bg-clip-text text-transparent">
+                    <span className="block mt-1.5 text-purple-300">
                       Live 3D Travel Maps
                     </span>
                   </>
@@ -751,19 +674,19 @@ export default function Home() {
                   : "Describe any trip or drop a screenshot. PlanPinGo plots verified pins worldwide, builds routes, guides you with 3D voice navigation, and lets creators lock & share routes via one-time access codes."}
               </p>
 
-              {/* Glowing Quick-Start Prompt Bar */}
+              {/* Quick-Start Prompt Bar */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleQuickStart();
                 }}
-                className="relative group max-w-xl"
+                className="max-w-xl"
               >
-                <div className="absolute -inset-0.5 rounded-2xl bg-gradient-to-r from-purple-500 via-pink-500 to-cyan-400 opacity-60 group-focus-within:opacity-100 transition-opacity duration-300" />
-                <div className="relative flex items-center gap-2 bg-[#0e1022] rounded-2xl p-1.5 pl-4">
+                <div className="flex items-center gap-2 bg-[#12142a] border border-white/25 rounded-2xl p-1.5 pl-4 transition-shadow focus-within:border-purple-400 focus-within:ring-2 focus-within:ring-purple-400/60">
                   <Sparkles className="w-4 h-4 text-purple-400 flex-shrink-0" />
                   <input
                     type="text"
+                    aria-label={isZh ? "想去哪儿" : "Where do you want to go"}
                     value={quickPrompt}
                     onChange={(e) => setQuickPrompt(e.target.value)}
                     placeholder={
@@ -771,11 +694,11 @@ export default function Home() {
                         ? "想去哪儿？试试「洛杉矶5日自驾」或「成都周末」…"
                         : "Where to? Try 'Tokyo 4 days' or 'LA road trip'…"
                     }
-                    className="flex-1 bg-transparent text-sm text-white placeholder-gray-400 focus:outline-none py-2.5 min-w-0"
+                    className="flex-1 bg-transparent text-base sm:text-sm text-white placeholder-gray-400 focus:outline-none py-2.5 min-w-0"
                   />
                   <Button
                     type="submit"
-                    className="rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 font-semibold px-4 h-10 flex items-center gap-1.5 flex-shrink-0 shadow-lg"
+                    className="rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold px-4 h-11 flex items-center gap-1.5 flex-shrink-0"
                   >
                     <span className="text-xs sm:text-sm">{isZh ? "AI 生成" : "Generate"}</span>
                     <Send className="w-3.5 h-3.5" />
@@ -785,17 +708,20 @@ export default function Home() {
 
               {/* Instant Preset Chips */}
               <div className="flex flex-wrap gap-2">
-                {presetChips.map((chip) => (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    onClick={() => handleQuickStart(chip.prompt)}
-                    className="px-3 py-1.5 rounded-full text-xs font-medium bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-gray-200 transition-all active:scale-95 flex items-center gap-1.5"
-                  >
-                    <span>{chip.flag}</span>
-                    <span>{chip.label}</span>
-                  </button>
-                ))}
+                {presetChips.map((chip) => {
+                  const ChipIcon = chip.icon;
+                  return (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={() => handleQuickStart(chip.prompt)}
+                      className="px-3 py-2 rounded-full text-xs font-medium bg-white/[0.06] hover:bg-white/[0.14] border border-white/15 text-gray-200 transition-colors flex items-center gap-1.5"
+                    >
+                      <ChipIcon className="w-3.5 h-3.5 text-purple-300" />
+                      <span>{chip.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Secondary Actions: Direct Redeem Entry + Free Map Editor */}
@@ -803,9 +729,10 @@ export default function Home() {
                 <Link href="/redeem">
                   <Button
                     size="lg"
-                    className="rounded-2xl bg-white text-gray-950 hover:bg-purple-50 font-bold px-6 h-12 shadow-xl"
+                    variant="outline"
+                    className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
-                    <KeyRound className="w-4 h-4 mr-2 text-purple-600" />
+                    <KeyRound className="w-4 h-4 mr-2 text-purple-300" />
                     {isZh ? "输入兑换码解锁路线" : "Redeem Access Code"}
                   </Button>
                 </Link>
@@ -815,7 +742,7 @@ export default function Home() {
                     variant="outline"
                     className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
-                    <MapPin className="w-4 h-4 mr-2 text-pink-400" />
+                    <MapPin className="w-4 h-4 mr-2 text-purple-300" />
                     {isZh ? "空白地图自由创作" : "Open Map Editor"}
                   </Button>
                 </Link>
@@ -840,6 +767,7 @@ export default function Home() {
             return (
               <div
                 key={idx}
+                aria-hidden={idx >= marqueeItems.length || undefined}
                 className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.05] border border-white/10 text-xs sm:text-sm font-medium text-gray-200 whitespace-nowrap"
               >
                 <Icon className="w-3.5 h-3.5 text-purple-400 flex-shrink-0" />
@@ -853,15 +781,11 @@ export default function Home() {
       {/* ═══════════════════════════════════════════════════════════════════════
           3. CODE-GATED 4-STEP WORKFLOW + INSTANT /REDEEM ENTRY BAR
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-slate-50 via-white to-white">
+      <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-white">
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
             <div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-700 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full mb-3">
-                <KeyRound className="w-3.5 h-3.5" />
-                {isZh ? "Code-Gated · 凭码解锁技术体系" : "Code-Gated Map Delivery Workflow"}
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">
+              <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight text-balance">
                 {isZh
                   ? "一次生码，全渠道自由分发与核销"
                   : "Lock, Mint Access Codes, Deliver Anywhere"}
@@ -876,59 +800,55 @@ export default function Home() {
             {/* Quick Redeem Box pointing straight to /redeem */}
             <form
               onSubmit={handleGoRedeem}
-              className="w-full lg:w-auto flex items-center gap-2 bg-white p-2 rounded-2xl border border-purple-200 shadow-sm"
+              className="w-full lg:w-auto flex items-center gap-2 bg-white p-2 rounded-2xl border border-gray-300 focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-200"
             >
               <KeyRound className="w-4 h-4 text-purple-600 ml-2 flex-shrink-0" />
               <input
                 type="text"
+                aria-label={isZh ? "解锁码" : "Access code"}
                 value={redeemInput}
                 onChange={(e) => setRedeemInput(e.target.value.toUpperCase())}
                 placeholder={isZh ? "输入解锁码，如 PPG-8K4M-9X2P" : "Enter code e.g. PPG-8K4M-9X2P"}
-                className="flex-1 lg:w-60 text-xs sm:text-sm font-mono uppercase tracking-wider text-gray-900 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-gray-400 focus:outline-none px-1 py-1.5"
+                className="flex-1 lg:w-60 text-xs sm:text-sm font-mono uppercase tracking-wider text-gray-900 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-gray-500 focus:outline-none min-w-0 px-1 py-1.5"
               />
               <Button
                 type="submit"
-                className="rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 hover:from-purple-700 hover:to-pink-600 text-white border-0 text-xs font-bold px-4 h-9 flex-shrink-0"
+                className="rounded-xl text-sm font-bold px-4 h-10 flex-shrink-0"
               >
                 {isZh ? "立即兑换" : "Redeem"}
               </Button>
             </form>
           </div>
 
-          {/* 4-Step Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {codeGatedSteps.map((item) => {
-              const Icon = item.icon;
+          {/* The four steps are drawn as stops on one route */}
+          <ol className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+            {codeGatedSteps.map((item, idx) => {
+              const isLast = idx === codeGatedSteps.length - 1;
               return (
-                <div
-                  key={item.step}
-                  className="group relative rounded-3xl bg-white border border-gray-200/80 hover:border-purple-300 p-6 shadow-sm hover:shadow-[0_18px_40px_rgba(124,58,237,0.10)] transition-all duration-300 flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-5">
-                      <div
-                        className={cn(
-                          "w-11 h-11 rounded-2xl bg-gradient-to-br text-white flex items-center justify-center shadow-md",
-                          item.accent
-                        )}
-                      >
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                        STEP {item.step} · {item.badge}
-                      </span>
-                    </div>
-                    <h3 className="text-base sm:text-lg font-extrabold text-gray-900 mb-2">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-gray-500 leading-relaxed">
-                      {item.desc}
-                    </p>
+                <li key={item.title} className="relative flex gap-4 lg:block">
+                  {!isLast && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="sm:hidden absolute left-5 top-12 -bottom-7 border-l-2 border-dashed border-purple-200"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="hidden lg:block absolute left-12 -right-4 top-5 border-t-2 border-dashed border-purple-200"
+                      />
+                    </>
+                  )}
+                  <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-purple-600 text-base font-bold text-white">
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0 pt-1.5 lg:pt-5 lg:pr-4">
+                    <h3 className="text-lg font-bold text-gray-900 mb-2">{item.title}</h3>
+                    <p className="text-sm text-gray-600 leading-relaxed break-words">{item.desc}</p>
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ol>
         </div>
       </section>
 
@@ -945,11 +865,7 @@ export default function Home() {
         />
         <div className="relative z-10 max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-14">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-300 bg-cyan-500/10 border border-cyan-400/20 px-3 py-1 rounded-full mb-3">
-              <Layers className="w-3.5 h-3.5" />
-              {isZh ? "四大核心引擎" : "Built Different"}
-            </span>
-            <h2 className="text-3xl sm:text-5xl font-black tracking-tight">
+            <h2 className="text-3xl sm:text-5xl font-black tracking-tight text-balance">
               {isZh ? "不只是画路线，而是全程同行" : "From First Idea to Final Step"}
             </h2>
           </div>
@@ -972,20 +888,23 @@ export default function Home() {
               </div>
               <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
-                  { icon: "💬", title: isZh ? "文字 / 截图" : "Text / Photo", sub: isZh ? "粘贴攻略即识别" : "Instant parse" },
-                  { icon: "🇨🇳", title: isZh ? "高德国内引擎" : "China Engine", sub: isZh ? "中文 POI + 公交" : "POI + Transit" },
-                  { icon: "🌍", title: isZh ? "全球海外引擎" : "Global Engine", sub: isZh ? "欧美日韩精准落点" : "US/EU/JP Ready" },
-                  { icon: "⚡", title: isZh ? "智能顺路优化" : "TSP Optimize", sub: isZh ? "一键重排不走回头路" : "Zero backtrack" },
-                ].map((node) => (
+                  { icon: Camera, title: isZh ? "文字 / 截图" : "Text / Photo", sub: isZh ? "粘贴攻略即识别" : "Instant parse" },
+                  { icon: MapPin, title: isZh ? "高德国内引擎" : "China Engine", sub: isZh ? "中文 POI + 公交" : "POI + Transit" },
+                  { icon: Globe2, title: isZh ? "全球海外引擎" : "Global Engine", sub: isZh ? "欧美日韩精准落点" : "US/EU/JP Ready" },
+                  { icon: Zap, title: isZh ? "智能顺路优化" : "TSP Optimize", sub: isZh ? "一键重排不走回头路" : "Zero backtrack" },
+                ].map((node) => {
+                  const NodeIcon = node.icon;
+                  return (
                   <div
                     key={node.title}
                     className="rounded-2xl bg-white/[0.04] border border-white/10 p-3"
                   >
-                    <div className="text-lg mb-1">{node.icon}</div>
+                    <NodeIcon className="w-4 h-4 mb-2 text-purple-300" />
                     <div className="text-xs font-bold text-white">{node.title}</div>
                     <div className="text-[11px] text-gray-400 mt-0.5">{node.sub}</div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </SpotlightCard>
 
@@ -1128,11 +1047,7 @@ export default function Home() {
       <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-slate-50/70 border-t border-gray-100">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-700 bg-purple-100/80 px-3 py-1 rounded-full mb-3">
-              <Zap className="w-3.5 h-3.5" />
-              {isZh ? "官方 SaaS 工具生码额度包" : "1st-Party SaaS Code Credit Packs"}
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">
+            <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight text-balance">
               {isZh ? "个人创作免费，按需购买生码额度" : "Free to Create, Pay Only for Code Quota"}
             </h2>
             <p className="text-sm sm:text-base text-gray-500 mt-2">
@@ -1149,7 +1064,7 @@ export default function Home() {
                 className={cn(
                   "rounded-3xl p-6 sm:p-8 flex flex-col justify-between transition-all",
                   pack.highlight
-                    ? "bg-[#0b0e1f] text-white border-2 border-purple-500 shadow-[0_20px_50px_rgba(124,58,237,0.22)]"
+                    ? "bg-[#0b0e1f] text-white border-2 border-purple-500"
                     : "bg-white text-gray-900 border border-gray-200/90 shadow-sm"
                 )}
               >
@@ -1160,7 +1075,7 @@ export default function Home() {
                       className={cn(
                         "text-[11px] font-bold px-2.5 py-0.5 rounded-full",
                         pack.highlight
-                          ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white"
+                          ? "bg-purple-600 text-white"
                           : "bg-purple-50 text-purple-700"
                       )}
                     >
@@ -1210,7 +1125,7 @@ export default function Home() {
                     className={cn(
                       "w-full h-11 rounded-2xl font-bold text-xs sm:text-sm",
                       pack.highlight
-                        ? "bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 shadow-lg"
+                        ? "bg-purple-600 hover:bg-purple-700 text-white"
                         : "bg-slate-900 hover:bg-slate-800 text-white border-0"
                     )}
                   >
@@ -1234,15 +1149,11 @@ export default function Home() {
               className="absolute inset-0 pointer-events-none"
               style={{
                 background:
-                  "radial-gradient(circle at 20% 20%, rgba(168,85,247,0.35), transparent 55%), radial-gradient(circle at 80% 80%, rgba(236,72,153,0.3), transparent 55%)",
+                  "radial-gradient(circle at 20% 20%, rgba(168,85,247,0.32), transparent 60%)",
               }}
             />
             <div className="relative z-10 max-w-2xl mx-auto space-y-5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 bg-amber-400/15 border border-amber-300/25 px-3 py-1 rounded-full">
-                <Sparkles className="w-3.5 h-3.5" />
-                {isZh ? "开启你的下一段旅程" : "Start Your Next Journey"}
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-balance">
                 {isZh ? "现在就用 AI 画出你的第一张地图" : "Build Your First Interactive Map Today"}
               </h2>
               <p className="text-sm sm:text-base text-gray-300 leading-relaxed">
@@ -1254,7 +1165,7 @@ export default function Home() {
                 <Link href="/createTravelPlan?ai=true" className="w-full sm:w-auto">
                   <Button
                     size="lg"
-                    className="w-full sm:w-auto rounded-2xl bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0 font-bold px-8 h-12 shadow-xl"
+                    className="w-full sm:w-auto rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-bold px-8 h-12"
                   >
                     <Sparkles className="w-4 h-4 mr-2" />
                     {isZh ? "立即体验 AI 规划" : "Try AI Planner Free"}
@@ -1283,7 +1194,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-gray-500">
           <div className="flex items-center gap-2">
             <span className="font-black text-base text-gray-900">
-              Plan<span className="bg-gradient-to-r from-purple-600 to-pink-500 bg-clip-text text-transparent">Pin</span>Go
+              Plan<span className="text-purple-600">Pin</span>Go
             </span>
             <span className="text-gray-300">·</span>
             <span>{isZh ? "AI 3D 交互旅行地图 SaaS 工具" : "AI 3D Interactive Travel Map SaaS"}</span>

@@ -9,22 +9,6 @@ html, body {
   padding: 0;
 }
 
-/* Language detection status animation */
-@keyframes slide-up {
-  from {
-    transform: translateY(100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.animate-slide-up {
-  animation: slide-up 0.3s ease-out;
-}
-
   @layer base {
     :root {
       --background: 0 0% 100%;
@@ -36,24 +20,25 @@ html, body {
       --popover: 0 0% 100%;
       --popover-foreground: 222.2 84% 4.9%;
 
-      --primary: 222.2 47.4% 11.2%;
-      --primary-foreground: 210 40% 98%;
+      /* Brand purple (purple-600). White text on it is 5.4:1 */
+      --primary: 271.5 81.3% 55.9%;
+      --primary-foreground: 0 0% 100%;
 
       --secondary: 210 40% 96.1%;
       --secondary-foreground: 222.2 47.4% 11.2%;
 
       --muted: 210 40% 96.1%;
-      --muted-foreground: 215.4 16.3% 46.9%;
+      --muted-foreground: 215.4 16.3% 43%;
 
-      --accent: 210 40% 96.1%;
-      --accent-foreground: 222.2 47.4% 11.2%;
+      --accent: 270 100% 98%;
+      --accent-foreground: 272.9 67.2% 39.4%;
 
       --destructive: 0 84.2% 60.2%;
       --destructive-foreground: 210 40% 98%;
 
       --border: 214.3 31.8% 91.4%;
       --input: 214.3 31.8% 91.4%;
-      --ring: 222.2 84% 4.9%;
+      --ring: 271.5 81.3% 55.9%;
 
       --radius: 0.5rem;
     }
@@ -95,8 +80,7 @@ html, body {
     }
     body {
       @apply text-foreground font-poppins;
-      background: linear-gradient(135deg, #faf5ff 0%, #fce7f3 50%, #dbeafe 100%);
-      background-attachment: fixed;
+      background-color: #faf9fc;
       font-feature-settings: 'liga' 1, 'kern' 1;
       text-rendering: optimizeLegibility;
       -webkit-font-smoothing: antialiased;
@@ -118,6 +102,11 @@ html, body {
       letter-spacing: -0.01em;
     }
     
+    ::selection {
+      background-color: #e9d5ff;
+      color: #3b0764;
+    }
+
     .font-medium {
       font-weight: 500;
     }
@@ -223,119 +212,6 @@ html, body {
     }
   }
 
-/* Custom animations for homepage */
-@keyframes blob {
-  0% {
-    transform: translate(0px, 0px) scale(1);
-  }
-  33% {
-    transform: translate(30px, -50px) scale(1.1);
-  }
-  66% {
-    transform: translate(-20px, 20px) scale(0.9);
-  }
-  100% {
-    transform: translate(0px, 0px) scale(1);
-  }
-}
-
-.animate-blob {
-  animation: blob 7s infinite;
-}
-
-.animation-delay-2000 {
-  animation-delay: 2s;
-}
-
-.animation-delay-4000 {
-  animation-delay: 4s;
-}
-
-/* Floating decoration animations */
-@keyframes float {
-  0%, 100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-20px) rotate(180deg);
-  }
-}
-
-@keyframes float-slow {
-  0%, 100% {
-    transform: translateY(0px) translateX(0px);
-  }
-  50% {
-    transform: translateY(-30px) translateX(10px);
-  }
-}
-
-@keyframes pulse-glow {
-  0%, 100% {
-    opacity: 0.3;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.6;
-    transform: scale(1.1);
-  }
-}
-
-@keyframes shimmer {
-  0% {
-    background-position: -1000px 0;
-  }
-  100% {
-    background-position: 1000px 0;
-  }
-}
-
-.animate-float {
-  animation: float 6s ease-in-out infinite;
-}
-
-.animate-float-slow {
-  animation: float-slow 8s ease-in-out infinite;
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 4s ease-in-out infinite;
-}
-
-.animate-shimmer {
-  animation: shimmer 3s linear infinite;
-}
-
-/* Decorative background elements */
-.bg-decoration {
-  position: relative;
-  overflow: hidden;
-}
-
-.bg-decoration::before {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle, rgba(168, 85, 247, 0.1) 0%, transparent 70%);
-  animation: float-slow 20s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.bg-decoration::after {
-  content: '';
-  position: absolute;
-  bottom: -50%;
-  right: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle, rgba(236, 72, 153, 0.1) 0%, transparent 70%);
-  animation: float-slow 15s ease-in-out infinite reverse;
-  pointer-events: none;
-}
-
 /* Homepage cinematic GPU-only animations */
 @keyframes marquee-scroll {
   0% {
@@ -382,4 +258,20 @@ html, body {
 .animate-voice-bar {
   transform-origin: bottom;
   animation: voice-bar 1.1s ease-in-out infinite;
+}
+
+/* Honor the system setting: decorative loops stop, loading spinners keep turning */
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-route-dash,
+  .animate-voice-bar,
+  .animate-ping,
+  .animate-pulse {
+    animation: none;
+  }
+
+  .animate-marquee {
+    flex-wrap: wrap;
+    width: auto;
+  }
 }

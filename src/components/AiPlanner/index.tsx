@@ -12,8 +12,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Sparkles, Send, X, ChevronDown, ChevronUp, MapPin, Bot, User, ImageIcon, Trash2, Square } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { LazyMarkdown } from "./LazyMarkdown";
 import { API_BASE_URL, HttpError } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
@@ -58,6 +57,10 @@ interface Props {
   initialPrompt?: string;
   /** 当前规划 ID（编辑已有计划时存在）；用于按规划隔离聊天记录 */
   packetId?: string | null;
+  /** Id of the plan loaded in the editor; tells a first save apart from opening another plan */
+  savedPacketId?: string | number | null;
+  /** Position overrides for the floating button, so the page can keep it clear of its own panels */
+  buttonClassName?: string;
 }
 
 // ─── 聊天记录本地持久化 ───────────────────────────────────────────────────────
@@ -135,9 +138,10 @@ const RouteSuggestionCard: React.FC<{
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="mt-3 rounded-xl border-2 border-purple-200 bg-gradient-to-br from-purple-50 to-pink-50 overflow-hidden">
+    <div className="mt-3 rounded-xl border border-purple-200 bg-purple-50 overflow-hidden">
       <button
         onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded}
         className="w-full flex items-center justify-between px-4 py-3 text-left"
       >
         <div className="flex items-center gap-2">
@@ -147,16 +151,16 @@ const RouteSuggestionCard: React.FC<{
           </span>
         </div>
         {expanded ? (
-          <ChevronUp className="h-4 w-4 text-purple-400 flex-shrink-0" />
+          <ChevronUp className="h-4 w-4 text-purple-600 flex-shrink-0" />
         ) : (
-          <ChevronDown className="h-4 w-4 text-purple-400 flex-shrink-0" />
+          <ChevronDown className="h-4 w-4 text-purple-600 flex-shrink-0" />
         )}
       </button>
 
       {expanded && (
         <div className="px-4 pb-3 space-y-3">
           {suggestion.days.map((day, i) => (
-            <div key={i} className="rounded-lg bg-white/70 p-3 border border-purple-100">
+            <div key={i} className="rounded-lg bg-white p-3">
               <p className="font-medium text-purple-900 text-sm mb-1">{day.dayText}</p>
               {day.description && (
                 <p className="text-xs text-gray-500 mb-2">{day.description}</p>
@@ -167,7 +171,7 @@ const RouteSuggestionCard: React.FC<{
                     {place.travelTime && (
                       <div className="flex items-center gap-1.5 pl-1 py-1">
                         <div className="w-px h-4 bg-purple-200 ml-1.5" />
-                        <span className="text-xs text-purple-400">{place.travelTime}</span>
+                        <span className="text-xs text-purple-700">{place.travelTime}</span>
                       </div>
                     )}
                     <div className="flex items-start gap-2">
@@ -193,7 +197,7 @@ const RouteSuggestionCard: React.FC<{
         <Button
           size="sm"
           onClick={onApply}
-          className="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0"
+          className="flex-1 bg-purple-600 hover:bg-purple-700 text-white border-0"
         >
           {t.aiPlannerApplyRoute}
         </Button>
@@ -212,6 +216,8 @@ const AiPlanner: React.FC<Props> = ({
   defaultOpen = false,
   initialPrompt = "",
   packetId,
+  savedPacketId,
+  buttonClassName,
 }) => {
   const { language } = useLanguageStore();
   const t = useTranslation(language);
@@ -255,8 +261,31 @@ const AiPlanner: React.FC<Props> = ({
     }
   }, [messages, isOpen]);
 
+  const prevStorageKeyRef = useRef(storageKey);
+
   // 切换到另一个规划（packetId 变化）时，中断旧流并加载该规划的历史对话
   useEffect(() => {
+    const prevKey = prevStorageKeyRef.current;
+    prevStorageKeyRef.current = storageKey;
+
+    // First save of a new plan: same conversation, it only got an id. Move it instead of resetting,
+    // and let a reply that is still streaming finish.
+    if (
+      prevKey === chatStorageKey(null) &&
+      packetId &&
+      savedPacketId != null &&
+      String(savedPacketId) === String(packetId)
+    ) {
+      try {
+        const draft = window.localStorage.getItem(prevKey);
+        if (draft) window.localStorage.setItem(storageKey, draft);
+        window.localStorage.removeItem(prevKey);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+
     streamAbortRef.current?.abort();
     setIsLoading(false);
     setProgressLog([]);
@@ -416,7 +445,6 @@ const AiPlanner: React.FC<Props> = ({
               };
               return updated;
             });
-            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
           } else if (event.type === "stage" || event.type === "progress") {
             setProgressLog((prev) => [...prev, event.message].slice(-8));
           } else if (event.type === "route") {
@@ -539,12 +567,14 @@ const AiPlanner: React.FC<Props> = ({
         onClick={() => setIsOpen(true)}
         className={cn(
           "fixed z-40 flex items-center gap-2 px-4 py-3 rounded-full shadow-lg",
-          "bg-gradient-to-r from-purple-500 to-pink-500 text-white",
-          "hover:from-purple-600 hover:to-pink-600 active:scale-95 transition-all duration-200",
-          "bottom-6 right-6",
+          "bg-purple-600 hover:bg-purple-700 text-white active:scale-95 transition-all duration-300 ease-out",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          "bottom-6 right-4 md:right-6",
+          buttonClassName,
           isOpen && "hidden"
         )}
         title={t.aiPlannerTitle}
+        aria-label={t.aiPlannerTitle}
       >
         <Sparkles className="h-5 w-5" />
         <span className="text-sm font-semibold hidden sm:inline">{t.aiPlanner}</span>
@@ -567,12 +597,14 @@ const AiPlanner: React.FC<Props> = ({
             )}
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gradient-to-r from-purple-500 to-pink-500 rounded-t-2xl flex-shrink-0">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 flex-shrink-0">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-white" />
+                <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center flex-shrink-0">
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                </div>
                 <div>
-                  <p className="font-semibold text-white text-sm">{t.aiPlannerTitle}</p>
-                  <p className="text-purple-100 text-xs">{t.aiPlannerSubtitle}</p>
+                  <p className="font-semibold text-gray-900 text-sm">{t.aiPlannerTitle}</p>
+                  <p className="text-gray-500 text-xs">{t.aiPlannerSubtitle}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
@@ -580,17 +612,19 @@ const AiPlanner: React.FC<Props> = ({
                   <button
                     onClick={() => setShowClearConfirm(true)}
                     disabled={isLoading}
-                    className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors disabled:opacity-40"
+                    className="w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors disabled:opacity-40"
                     title={language === "zh" ? "清空对话" : "Clear chat"}
+                    aria-label={language === "zh" ? "清空对话" : "Clear chat"}
                   >
-                    <Trash2 className="h-4 w-4 text-white" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 )}
                 <button
                   onClick={() => setIsOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"
+                  aria-label={language === "zh" ? "关闭" : "Close"}
+                  className="w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors"
                 >
-                  <X className="h-4 w-4 text-white" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
@@ -610,14 +644,14 @@ const AiPlanner: React.FC<Props> = ({
                     className={cn(
                       "w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5",
                       msg.role === "user"
-                        ? "bg-gradient-to-br from-purple-500 to-pink-500"
-                        : "bg-gradient-to-br from-gray-100 to-gray-200"
+                        ? "bg-purple-600"
+                        : "bg-purple-50"
                     )}
                   >
                     {msg.role === "user" ? (
                       <User className="h-4 w-4 text-white" />
                     ) : (
-                      <Bot className="h-4 w-4 text-gray-600" />
+                      <Bot className="h-4 w-4 text-purple-600" />
                     )}
                   </div>
 
@@ -647,12 +681,12 @@ const AiPlanner: React.FC<Props> = ({
                                     "flex items-center gap-1.5 text-xs leading-snug",
                                     isCurrent
                                       ? "text-purple-700 font-medium"
-                                      : "text-gray-400"
+                                      : "text-gray-500"
                                   )}
                                 >
                                   <span className="flex-1">{entry}</span>
                                   {isCurrent && (
-                                    <div className="w-2 h-2 rounded-full bg-purple-500 shadow-sm shadow-purple-300 animate-pulse flex-shrink-0" />
+                                    <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse flex-shrink-0" />
                                   )}
                                 </div>
                               );
@@ -665,7 +699,7 @@ const AiPlanner: React.FC<Props> = ({
                         className={cn(
                           "rounded-2xl px-3 py-2 text-sm leading-relaxed max-w-[90%]",
                           msg.role === "user"
-                            ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-tr-sm"
+                            ? "bg-purple-600 text-white rounded-tr-sm"
                             : "bg-gray-100 text-gray-800 rounded-tl-sm"
                         )}
                       >
@@ -680,9 +714,7 @@ const AiPlanner: React.FC<Props> = ({
                             prose-code:text-purple-700 prose-code:bg-purple-50 prose-code:px-1 prose-code:rounded prose-code:text-xs
                             prose-hr:my-2
                             [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                              {msg.content}
-                            </ReactMarkdown>
+                            <LazyMarkdown content={msg.content} />
                             {msg.isStreaming && (
                               <span className="inline-block w-[3px] h-[1em] bg-purple-500 ml-1 rounded-sm animate-pulse align-text-bottom" />
                             )}
@@ -753,9 +785,10 @@ const AiPlanner: React.FC<Props> = ({
                     <button
                       key={idx}
                       onClick={() => sendMessage(promptText)}
-                      className="text-left text-xs px-3 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200/80 transition-colors"
+                      className="inline-flex items-center gap-1.5 text-left text-xs px-3 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200/80 transition-colors"
                     >
-                      ✨ {promptText}
+                      <Sparkles className="w-3 h-3 flex-shrink-0" aria-hidden="true" />
+                      {promptText}
                     </button>
                   ))}
                 </div>
@@ -831,7 +864,8 @@ const AiPlanner: React.FC<Props> = ({
                   <Button
                     onClick={() => sendMessage()}
                     disabled={!input.trim() && !pendingImage}
-                    className="h-10 w-10 rounded-xl p-0 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
+                    className="h-10 w-10 rounded-xl p-0 bg-purple-600 hover:bg-purple-700 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
+                    aria-label={language === "zh" ? "发送" : "Send"}
                   >
                     <Send className="h-4 w-4" />
                   </Button>
@@ -861,7 +895,7 @@ const AiPlanner: React.FC<Props> = ({
               {pendingRoute.days.map((day, i) => (
                 <div key={i} className="flex items-center gap-2 text-purple-800">
                   <span className="font-medium">{day.dayText}</span>
-                  <span className="text-purple-400 text-xs">
+                  <span className="text-purple-700 text-xs">
                     · {day.places.length} {t.aiPlannerPlaces}
                   </span>
                 </div>
@@ -887,7 +921,7 @@ const AiPlanner: React.FC<Props> = ({
             )}
             <Button
               onClick={() => handleConfirmApply("replace")}
-              className="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0"
+              className="flex-1 bg-purple-600 hover:bg-purple-700 text-white border-0"
             >
               {currentTracksCount > 0
                 ? language === "zh"
