@@ -121,8 +121,35 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
     map.current = createdMap;
     userMovedCameraRef.current = false;
 
-    // Publish map instance immediately so HTML Markers & search work even before vector tiles/glyphs finish loading
-    addMapboxMap(createdMap);
+    let resizeRaf: number | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && mapContainer.current) {
+      resizeObserver = new ResizeObserver(() => {
+        if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+          if (map.current === createdMap) {
+            try {
+              createdMap.resize();
+            } catch {}
+          }
+        });
+      });
+      resizeObserver.observe(mapContainer.current);
+    }
+
+    // Publish map instance once the style JSON has loaded (guarantees getStyle/addSource/addLayer never throw)
+    const publishMap = () => {
+      if (map.current === createdMap && useMapStore.getState().mapboxInstance !== createdMap) {
+        addMapboxMap(createdMap);
+      }
+    };
+
+    createdMap.once("style.load", () => {
+      publishMap();
+      if (map.current === createdMap) {
+        propsRef.current.onLoadMap();
+      }
+    });
 
     createdMap.on("dragstart", () => {
       userMovedCameraRef.current = true;
@@ -143,6 +170,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
     createdMap.addControl(new mapboxgl.ScaleControl());
 
     createdMap.on("load", () => {
+      publishMap();
       if (map.current === createdMap) {
         propsRef.current.onLoadMap();
         if (
@@ -288,6 +316,11 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
         canvas.removeEventListener('touchstart', touchHandlersRef.current.handleTouchStart);
         canvas.removeEventListener('touchend', touchHandlersRef.current.handleTouchEnd!);
         canvas.removeEventListener('touchmove', touchHandlersRef.current.handleTouchMove!);
+      }
+
+      resizeObserver?.disconnect();
+      if (resizeRaf !== null) {
+        cancelAnimationFrame(resizeRaf);
       }
       
       if (map.current === createdMap) {
