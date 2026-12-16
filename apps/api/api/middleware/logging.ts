@@ -41,7 +41,8 @@ function filterSensitiveData(obj: any, path: string = ''): any {
   }
 
   if (typeof obj === 'string') {
-    return obj;
+    // Chat images are private and can be megabytes long
+    return obj.startsWith('data:image/') ? `[IMAGE ${obj.length} chars]` : obj;
   }
 
   if (typeof obj === 'number' || typeof obj === 'boolean') {
