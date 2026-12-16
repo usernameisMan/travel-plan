@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { formatPrice } from "@/lib/credits";
 import {
   User,
   Receipt,
@@ -20,7 +21,8 @@ import {
   ExternalLink,
   ArrowRight,
   Map,
-  Sparkles,
+  Coins,
+  KeyRound,
   CheckCircle2,
   Clock,
   Pencil,
@@ -33,6 +35,9 @@ interface OrderItem {
   guideName: string;
   isPublic: boolean;
   totalPrice: number;
+  totalPriceUsd: number;
+  /** Credits bought by this order, null for anything else */
+  credits: number | null;
   status: string;
   channel: string;
   createdAt: string;
@@ -142,7 +147,7 @@ export default function ProfilePage() {
             </h1>
             <p className="text-sm text-gray-500">
               {isZh
-                ? "查看额度订单、兑换记录、收藏和路线副本。"
+                ? "查看积分订单、兑换记录、收藏和路线副本。"
                 : "View credit orders, redeemed routes, favorites and copies."}
             </p>
             <Button
@@ -201,11 +206,18 @@ export default function ProfilePage() {
               </Link>
               <Link href="/creator">
                 <Button
+                  variant="outline"
                   size="sm"
-                  className="rounded-xl bg-purple-600 text-white border-0"
+                  className="rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
                 >
-                  <Sparkles className="w-4 h-4 mr-1.5" />
-                  {isZh ? "生码工作台" : "Code Studio"}
+                  <KeyRound className="w-4 h-4 mr-1.5" />
+                  {isZh ? "解锁码管理" : "Access codes"}
+                </Button>
+              </Link>
+              <Link href="/credits">
+                <Button size="sm" className="rounded-xl bg-purple-600 text-white border-0">
+                  <Coins className="w-4 h-4 mr-1.5" />
+                  {isZh ? "购买积分" : "Buy credits"}
                 </Button>
               </Link>
             </div>
@@ -237,7 +249,7 @@ export default function ProfilePage() {
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {(
             [
-              { id: "orders", labelZh: `额度订单 & 兑换记录 (${orders.length})`, labelEn: `Credit Orders & Redemptions (${orders.length})`, icon: Receipt },
+              { id: "orders", labelZh: `积分订单 & 兑换记录 (${orders.length})`, labelEn: `Credit Orders & Redemptions (${orders.length})`, icon: Receipt },
               {
                 id: "library",
                 labelZh: `已兑换 & 收藏 (${purchasedGuides.length + favoriteGuides.length})`,
@@ -277,7 +289,7 @@ export default function ProfilePage() {
                 <div className="text-center py-12 space-y-3">
                   <Receipt className="w-10 h-10 text-gray-300 mx-auto" />
                   <p className="text-sm text-gray-500">
-                    {isZh ? "还没有额度订单或兑换记录" : "No credit orders or redemptions yet"}
+                    {isZh ? "还没有积分订单或兑换记录" : "No credit orders or redemptions yet"}
                   </p>
                   <Link href="/travelPlans">
                     <Button variant="outline" className="rounded-xl">
@@ -297,7 +309,11 @@ export default function ProfilePage() {
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-bold text-gray-900 text-sm truncate">
-                              {order.guideName}
+                              {order.credits
+                                ? isZh
+                                  ? `${order.credits} 积分`
+                                  : `${order.credits} credits`
+                                : order.guideName}
                             </span>
                             <span
                               className={cn(
@@ -345,7 +361,7 @@ export default function ProfilePage() {
                         <div className="flex items-center gap-3 flex-shrink-0">
                           {order.channel !== "redeem" && (
                             <span className="text-base font-extrabold text-gray-900">
-                              ¥{order.totalPrice.toFixed(2)}
+                              {formatPrice({ cny: order.totalPrice, usd: order.totalPriceUsd }, isZh)}
                             </span>
                           )}
                           {order.packetId && (

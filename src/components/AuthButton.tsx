@@ -7,7 +7,7 @@ import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LogOut, Map, Plus, Sparkles, User } from "lucide-react";
+import { ChevronDown, Coins, KeyRound, LogOut, Map, Plus, User } from "lucide-react";
 
 export default function AuthButton() {
   const setToken = useAuthStore((state) => state.setToken);
@@ -114,12 +114,20 @@ export default function AuthButton() {
               {t.myTravelPlans}
             </Link>
             <Link
+              href="/credits"
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
+            >
+              <Coins className="w-4 h-4 text-gray-500" />
+              {language === "zh" ? "购买积分" : "Buy credits"}
+            </Link>
+            <Link
               href="/creator"
               onClick={() => setMenuOpen(false)}
               className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
             >
-              <Sparkles className="w-4 h-4 text-gray-500" />
-              {language === "zh" ? "生码工作台" : "Code Studio"}
+              <KeyRound className="w-4 h-4 text-gray-500" />
+              {language === "zh" ? "解锁码管理" : "Access codes"}
             </Link>
             <Link
               href="/createTravelPlan"

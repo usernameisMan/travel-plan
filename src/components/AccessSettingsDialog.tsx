@@ -171,7 +171,7 @@ export function AccessSettingsDialog({ packet, open, onOpenChange, onSaved }: Ac
 
           {mode === "code_gated" && packet && (
             <p className="text-xs text-gray-600 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2">
-              {isZh ? "保存后，到生码工作台生成 1 日码或永久卡。" : "After saving, create 1-day or permanent codes in Code Studio."}{" "}
+              {isZh ? "保存后，到「解锁码管理」生成 1 日码或永久卡。" : "After saving, create 1-day or permanent codes in Access codes."}{" "}
               <Link href={`/creator?guide=${packet.id}`} className="font-semibold text-purple-700 hover:underline">
                 {isZh ? "去批量生成解锁码" : "Generate codes"}
               </Link>

@@ -14,26 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { Check, Copy, Download, ExternalLink, KeyRound, Loader2, Plus, Save } from "lucide-react";
-
-interface CreditPack {
-  id: string;
-  passType: PassType;
-  credits: number;
-  priceCny: number;
-  priceUsd: number;
-  titleZh: string;
-  titleEn: string;
-}
-
-interface CreditTransaction {
-  id: number;
-  passType: PassType;
-  delta: number;
-  txType: string;
-  note: string | null;
-  createdAt: string;
-}
+import { Check, Coins, Copy, Download, ExternalLink, KeyRound, Loader2, Plus, Save } from "lucide-react";
 
 interface StudioRoute {
   id: number;
@@ -57,10 +38,9 @@ interface CreatorProfile {
 
 interface Dashboard {
   profile: CreatorProfile | null;
-  creemEnabled: boolean;
-  credits: { dayCredits: number; permCredits: number };
-  creditPacks: CreditPack[];
-  creditTransactions: CreditTransaction[];
+  balance: number;
+  /** Credits used by one code of each type */
+  codeCosts: Record<PassType, number>;
   summary: {
     totalRedeemed: number;
     totalUnusedCodes: number;
@@ -97,14 +77,13 @@ function downloadFile(filename: string, content: string, mimeType: string) {
   URL.revokeObjectURL(url);
 }
 
-export default function CodeStudioPage() {
+export default function AccessCodesPage() {
   const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
   const [profile, setProfile] = useState({ displayName: "", bio: "", contactInfo: "" });
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -131,7 +110,7 @@ export default function CodeStudioPage() {
       setLoadFailed(false);
       return res.data;
     } catch (err) {
-      console.error("Failed to load Code Studio:", err);
+      console.error("Failed to load access codes page:", err);
       setLoadFailed(true);
       return null;
     }
@@ -168,18 +147,7 @@ export default function CodeStudioPage() {
     if (isLoading || !isAuthenticated || handledQueryRef.current) return;
     handledQueryRef.current = true;
 
-    const params = new URLSearchParams(window.location.search);
-    const returnedFromCheckout = params.get("paid") === "1";
-    const routeId = Number(params.get("guide"));
-    if (returnedFromCheckout) {
-      window.history.replaceState({}, "", window.location.pathname);
-      toast.success(
-        isZh ? "支付已提交，额度通常几秒内到账" : "Payment submitted. Credits usually arrive within seconds"
-      );
-      // Credits are granted by the payment webhook, which can land after the redirect
-      [2500, 7000].forEach((delay) => setTimeout(fetchDashboard, delay));
-    }
-
+    const routeId = Number(new URLSearchParams(window.location.search).get("guide"));
     fetchDashboard().then((data) => {
       if (!data) return;
       setProfile({
@@ -190,33 +158,14 @@ export default function CodeStudioPage() {
       const route = data.guides.find((g) => g.id === routeId);
       if (route) openRoute(route);
     });
-  }, [isLoading, isAuthenticated, fetchDashboard, openRoute, isZh]);
+  }, [isLoading, isAuthenticated, fetchDashboard, openRoute]);
 
-  const handleBuy = async (pack: CreditPack) => {
-    setBuyingPackId(pack.id);
-    try {
-      await ensureToken();
-      const res = await http.post<{ data?: { url?: string } }>("/api/credits/creem-checkout", {
-        packId: pack.id,
-      });
-      if (!res.data?.url) throw new Error("Checkout URL missing");
-      window.location.href = res.data.url;
-    } catch (err) {
-      console.error("Failed to create checkout:", err);
-      toast.error(isZh ? "无法创建订单，请稍后重试" : "Could not start checkout, please try again");
-      setBuyingPackId(null);
-    }
-  };
-
-  const balance = dashboard
-    ? passType === "1day"
-      ? dashboard.credits.dayCredits
-      : dashboard.credits.permCredits
-    : 0;
+  const balance = dashboard?.balance ?? 0;
   const parsedCount = Number(count);
   const isCountValid =
     Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= MAX_CODES_PER_BATCH;
-  const isShort = isCountValid && parsedCount > balance;
+  const cost = dashboard && isCountValid ? parsedCount * dashboard.codeCosts[passType] : 0;
+  const isShort = isCountValid && cost > balance;
 
   const handleMint = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -236,10 +185,10 @@ export default function CodeStudioPage() {
     } catch (err) {
       console.error("Failed to generate codes:", err);
       if (err instanceof HttpError && err.status === 402) {
-        toast.error(isZh ? "额度不足，请先购买额度包" : "Not enough credits. Buy a pack first");
+        toast.error(isZh ? "积分不足，请先购买积分" : "Not enough credits. Buy credits first");
         fetchDashboard();
       } else {
-        toast.error(isZh ? "生成失败，额度未扣除" : "Failed to generate codes. No credits were used");
+        toast.error(isZh ? "生成失败，积分未扣除" : "Failed to generate codes. No credits were used");
       }
     } finally {
       setMinting(false);
@@ -299,7 +248,7 @@ export default function CodeStudioPage() {
     return (
       <div className="w-full h-[calc(100vh-4rem)] flex flex-col items-center justify-center gap-4 px-4 text-center">
         <h1 className="text-2xl font-bold text-gray-900">
-          {isZh ? "登录后使用生码工作台" : "Sign in to use Code Studio"}
+          {isZh ? "登录后管理解锁码" : "Sign in to manage access codes"}
         </h1>
         <Button
           onClick={() =>
@@ -321,7 +270,7 @@ export default function CodeStudioPage() {
       <div className="w-full h-[calc(100vh-4rem)] flex flex-col items-center justify-center gap-4">
         {loadFailed ? (
           <>
-            <p className="text-sm text-gray-600">{isZh ? "工作台加载失败" : "Could not load Code Studio"}</p>
+            <p className="text-sm text-gray-600">{isZh ? "加载失败" : "Could not load your access codes"}</p>
             <Button variant="outline" className="rounded-xl" onClick={() => fetchDashboard()}>
               {isZh ? "重试" : "Try again"}
             </Button>
@@ -333,30 +282,14 @@ export default function CodeStudioPage() {
     );
   }
 
-  const { credits, creditPacks, creditTransactions, guides, summary } = dashboard;
-  const creditRows: Array<{ type: PassType; balance: number; desc: string }> = [
-    {
-      type: "1day",
-      balance: credits.dayCredits,
-      desc: isZh ? "¥5 / 个，兑换后可查看 24 小时" : "¥5 each, opens a route for 24 hours",
-    },
-    {
-      type: "permanent",
-      balance: credits.permCredits,
-      desc: isZh ? "¥29.9 / 个，路线永久保存到对方账号" : "¥29.9 each, saves the route for good",
-    },
-  ];
-  const txLabels: Record<string, string> = {
-    credit_pack_purchase: isZh ? "购买额度包" : "Credit pack",
-    batch_code_mint: isZh ? "生成解锁码" : "Codes generated",
-  };
+  const { codeCosts, guides, summary } = dashboard;
 
   return (
     <div className="w-full min-h-screen pb-16">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold text-gray-900">{isZh ? "生码工作台" : "Code Studio"}</h1>
+            <h1 className="text-3xl font-extrabold text-gray-900">{isZh ? "解锁码管理" : "Access codes"}</h1>
             <p className="text-sm text-gray-600 mt-1.5">
               {isZh
                 ? `${summary.codeGatedGuides} 条凭码路线 · ${summary.totalUnusedCodes} 个码未使用 · ${summary.totalRedeemed} 人已兑换`
@@ -370,64 +303,27 @@ export default function CodeStudioPage() {
           </Link>
         </header>
 
-        <section aria-labelledby="credits-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
-          <h2 id="credits-heading" className="text-lg font-bold text-gray-900">
-            {isZh ? "生码额度" : "Code credits"}
-          </h2>
-          <p className="text-sm text-gray-500 mt-1">
-            {isZh
-              ? "生成 1 个码消耗 1 点额度，额度不过期。以人民币计价，结账时折算为美元。"
-              : "Each code uses 1 credit. Credits never expire. Priced in CNY and charged in USD."}
-          </p>
-
-          <div className="mt-5 divide-y divide-gray-100">
-            {creditRows.map((row) => (
-              <div key={row.type} className="py-5 first:pt-0 last:pb-0 grid gap-4 lg:grid-cols-[220px_1fr] lg:items-center">
-                <div>
-                  <p className="text-sm font-semibold text-gray-700">{getPassLabel(row.type, isZh)}</p>
-                  <p className="text-3xl font-extrabold text-gray-900 mt-1">
-                    {row.balance}
-                    <span className="text-sm font-medium text-gray-500 ml-1.5">{isZh ? "点可用" : "available"}</span>
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">{row.desc}</p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {creditPacks
-                    .filter((pack) => pack.passType === row.type)
-                    .map((pack) => (
-                      <button
-                        key={pack.id}
-                        type="button"
-                        disabled={!dashboard.creemEnabled || buyingPackId !== null}
-                        onClick={() => handleBuy(pack)}
-                        aria-label={isZh ? `购买 ${pack.titleZh}` : `Buy ${pack.titleEn}`}
-                        className="rounded-2xl border border-gray-200 hover:border-purple-400 hover:bg-purple-50/50 p-4 text-left transition-colors disabled:opacity-50 disabled:pointer-events-none"
-                      >
-                        <span className="flex items-center justify-between text-sm font-bold text-gray-900">
-                          {isZh ? `${pack.credits} 点` : `${pack.credits} credits`}
-                          {buyingPackId === pack.id && <Loader2 className="w-4 h-4 animate-spin text-purple-600" />}
-                        </span>
-                        <span className="block mt-1 text-base font-extrabold text-purple-700">¥{pack.priceCny}</span>
-                        <span className="block text-xs text-gray-500">≈ ${pack.priceUsd.toFixed(2)} USD</span>
-                      </button>
-                    ))}
-                </div>
-              </div>
-            ))}
+        <section
+          aria-labelledby="credits-heading"
+          className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div>
+            <h2 id="credits-heading" className="text-sm font-semibold text-gray-700">
+              {isZh ? "剩余积分" : "Credits left"}
+            </h2>
+            <p className="text-3xl font-extrabold text-gray-900 mt-1 tabular-nums">{balance}</p>
+            <p className="text-sm text-gray-500 mt-1">
+              {isZh
+                ? `1 日码每个 ${codeCosts["1day"]} 积分，永久卡每个 ${codeCosts.permanent} 积分`
+                : `Credits per code: ${codeCosts["1day"]} for 1-day, ${codeCosts.permanent} for permanent`}
+            </p>
           </div>
-
-          <p className="mt-5 text-xs text-gray-500">
-            {dashboard.creemEnabled
-              ? isZh
-                ? "支付由 Creem 处理。付款或额度问题请联系 "
-                : "Payments are processed by Creem. For payment or credit issues, contact "
-              : isZh
-              ? "在线购买暂未开放，如需额度请联系 "
-              : "Online purchase is not available yet. For credits, contact "}
-            <a href="mailto:l2025y@foxmail.com" className="font-semibold text-purple-700 hover:underline">
-              l2025y@foxmail.com
-            </a>
-          </p>
+          <Link href="/credits">
+            <Button className="w-full sm:w-auto rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold">
+              <Coins className="w-4 h-4 mr-1.5" aria-hidden="true" />
+              {isZh ? "购买积分" : "Buy credits"}
+            </Button>
+          </Link>
         </section>
 
         <section aria-labelledby="routes-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
@@ -503,77 +399,48 @@ export default function CodeStudioPage() {
           )}
         </section>
 
-        <div className="grid gap-8 lg:grid-cols-2">
-          <section aria-labelledby="profile-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
-            <h2 id="profile-heading" className="text-lg font-bold text-gray-900">
-              {isZh ? "创作者名片" : "Creator profile"}
-            </h2>
-            <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="profile-name">{isZh ? "昵称" : "Display name"}</Label>
-                <Input
-                  id="profile-name"
-                  value={profile.displayName}
-                  onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
-                  className="rounded-xl"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="profile-contact">{isZh ? "默认联系方式（公开）" : "Default contact (public)"}</Label>
-                <Input
-                  id="profile-contact"
-                  value={profile.contactInfo}
-                  onChange={(e) => setProfile({ ...profile, contactInfo: e.target.value })}
-                  className="rounded-xl"
-                />
-                <p className="text-xs text-gray-500">
-                  {isZh ? "路线没有单独填写联系方式时显示这一项。" : "Shown when a route has no contact of its own."}
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="profile-bio">{isZh ? "简介" : "Bio"}</Label>
-                <Textarea
-                  id="profile-bio"
-                  rows={3}
-                  value={profile.bio}
-                  onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-                  className="rounded-xl"
-                />
-              </div>
-              <Button type="submit" disabled={savingProfile} variant="outline" className="rounded-xl">
-                {savingProfile ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Save className="w-4 h-4 mr-1.5" />}
-                {isZh ? "保存名片" : "Save profile"}
-              </Button>
-            </form>
-          </section>
-
-          <section aria-labelledby="history-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
-            <h2 id="history-heading" className="text-lg font-bold text-gray-900">
-              {isZh ? "额度记录" : "Credit history"}
-            </h2>
-            {creditTransactions.length === 0 ? (
-              <p className="text-sm text-gray-500 mt-3">{isZh ? "还没有记录" : "No activity yet"}</p>
-            ) : (
-              <ul className="mt-2 divide-y divide-gray-100 max-h-96 overflow-y-auto">
-                {creditTransactions.map((tx) => (
-                  <li key={tx.id} className="py-3 flex items-center justify-between gap-3 text-sm">
-                    <div className="min-w-0">
-                      <p className="font-medium text-gray-900 truncate">
-                        {txLabels[tx.txType] || tx.note || tx.txType} · {getPassLabel(tx.passType, isZh)}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {new Date(tx.createdAt).toLocaleString(isZh ? "zh-CN" : "en-US")}
-                      </p>
-                    </div>
-                    <span className={cn("font-bold flex-shrink-0", tx.delta > 0 ? "text-emerald-700" : "text-gray-700")}>
-                      {tx.delta > 0 ? `+${tx.delta}` : tx.delta}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
+        <section aria-labelledby="profile-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
+          <h2 id="profile-heading" className="text-lg font-bold text-gray-900">
+            {isZh ? "创作者名片" : "Creator profile"}
+          </h2>
+          <form onSubmit={handleSaveProfile} className="mt-4 space-y-4 max-w-2xl">
+            <div className="space-y-1.5">
+              <Label htmlFor="profile-name">{isZh ? "昵称" : "Display name"}</Label>
+              <Input
+                id="profile-name"
+                value={profile.displayName}
+                onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
+                className="rounded-xl"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="profile-contact">{isZh ? "默认联系方式（公开）" : "Default contact (public)"}</Label>
+              <Input
+                id="profile-contact"
+                value={profile.contactInfo}
+                onChange={(e) => setProfile({ ...profile, contactInfo: e.target.value })}
+                className="rounded-xl"
+              />
+              <p className="text-xs text-gray-500">
+                {isZh ? "路线没有单独填写联系方式时显示这一项。" : "Shown when a route has no contact of its own."}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="profile-bio">{isZh ? "简介" : "Bio"}</Label>
+              <Textarea
+                id="profile-bio"
+                rows={3}
+                value={profile.bio}
+                onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+                className="rounded-xl"
+              />
+            </div>
+            <Button type="submit" disabled={savingProfile} variant="outline" className="rounded-xl">
+              {savingProfile ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Save className="w-4 h-4 mr-1.5" />}
+              {isZh ? "保存名片" : "Save profile"}
+            </Button>
+          </form>
+        </section>
       </div>
 
       <Dialog open={Boolean(activeRoute)} onOpenChange={(open) => !open && setActiveRoute(null)}>
@@ -599,8 +466,8 @@ export default function CodeStudioPage() {
                   <span className="block text-sm font-bold text-gray-900">{getPassLabel(type, isZh)}</span>
                   <span className="block text-xs text-gray-500 mt-0.5">
                     {isZh
-                      ? `剩余 ${type === "1day" ? credits.dayCredits : credits.permCredits} 点`
-                      : `${type === "1day" ? credits.dayCredits : credits.permCredits} credits left`}
+                      ? `每个 ${codeCosts[type]} 积分`
+                      : `${codeCosts[type]} ${codeCosts[type] === 1 ? "credit" : "credits"} each`}
                   </span>
                 </button>
               ))}
@@ -648,11 +515,16 @@ export default function CodeStudioPage() {
                     : `Enter 1 to ${MAX_CODES_PER_BATCH}`
                   : isShort
                   ? isZh
-                    ? `额度不足，还差 ${parsedCount - balance} 点`
-                    : `${parsedCount - balance} more credits needed`
+                    ? `需要 ${cost} 积分，还差 ${cost - balance} `
+                    : `Needs ${cost} credits, ${cost - balance} short `
                   : isZh
-                  ? `将扣除 ${parsedCount} 点，剩余 ${balance - parsedCount} 点`
-                  : `Uses ${parsedCount} credits, ${balance - parsedCount} left`}
+                  ? `将扣除 ${cost} 积分，剩余 ${balance - cost}`
+                  : `Uses ${cost} credits, ${balance - cost} left`}
+                {isShort && (
+                  <Link href="/credits" className="font-semibold text-purple-700 hover:underline">
+                    {isZh ? "购买积分" : "Buy credits"}
+                  </Link>
+                )}
               </p>
               <Button
                 type="submit"
