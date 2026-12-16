@@ -9,7 +9,8 @@ import { useMapStore } from "@/app/store/mapStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
-import { Plus, Layers, Search, X } from "lucide-react";
+import { getMarkerLabel } from "@/constant";
+import { Plus, Layers, Search, X, Sparkles, HelpCircle } from "lucide-react";
 
 const MAP_STYLES = [
   { id: "streets", labelEn: "Streets", labelZh: "标准", url: "mapbox://styles/mapbox/streets-v12" },
@@ -49,6 +50,31 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
   const [isLongPressing, setIsLongPressing] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [markerTypeSelected, setMarkerTypeSelected] = useState(false);
+  const [selectedMarkerFile, setSelectedMarkerFile] = useState("");
+  const [dismissedGuideHint, setDismissedGuideHint] = useState(true);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("planpingo:editor-tip-dismissed");
+      setDismissedGuideHint(saved === "1");
+    } catch {
+      setDismissedGuideHint(false);
+    }
+  }, []);
+
+  const dismissTutorial = () => {
+    setDismissedGuideHint(true);
+    try {
+      window.localStorage.setItem("planpingo:editor-tip-dismissed", "1");
+    } catch {}
+  };
+
+  const reopenTutorial = () => {
+    setDismissedGuideHint(false);
+    try {
+      window.localStorage.removeItem("planpingo:editor-tip-dismissed");
+    } catch {}
+  };
   const [mapStyleId, setMapStyleId] = useState("streets");
   const [showStyleMenu, setShowStyleMenu] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -262,16 +288,13 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
     if (readOnly) return;
 
     const handleMapClick = (e: mapboxgl.MapMouseEvent) => {
-      const orig = e.originalEvent as PointerEvent & TouchEvent;
-      const isTouch =
-        orig.pointerType === "touch" ||
-        orig.type === "touchend" ||
-        (typeof TouchEvent !== "undefined" && orig instanceof TouchEvent);
-      if (isTouch) return;
+      // Close context menu if open
+      setContextMenu((prev) => (prev.lngLat ? { x: 0, y: 0, lngLat: null } : prev));
 
       if (currentSelectMarkerType.current) {
+        const chosenType = currentSelectMarkerType.current;
         propsRef.current.onAddOneMarker(
-          currentSelectMarkerType.current,
+          chosenType,
           e.lngLat.lng.toString(),
           e.lngLat.lat.toString()
         );
@@ -292,15 +315,27 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
       }
       currentSelectMarkerType.current = "";
       setMarkerTypeSelected(false);
+      setSelectedMarkerFile("");
     }
   }, [props.createMarkerDialogIsOpen, mapInstance]);
+
+  const cancelMarkerSelection = () => {
+    if (mapInstance?.getCanvas()?.style) {
+      mapInstance.getCanvas().style.cursor = "grab";
+    }
+    currentSelectMarkerType.current = "";
+    setMarkerTypeSelected(false);
+    setSelectedMarkerFile("");
+  };
 
   const selectMenu = (fileName: string) => {
     if (readOnly) return; // Disable in read-only mode
     if (mapInstance) {
-      mapInstance.getCanvas().style.cursor = `url('/markers/resized/${fileName}.png') 25 51, auto`;
+      mapInstance.getCanvas().style.cursor = `url('/markers/resized/${fileName}.png') 25 51, crosshair`;
       currentSelectMarkerType.current = fileName;
+      setSelectedMarkerFile(fileName);
       setMarkerTypeSelected(true);
+      setDismissedGuideHint(true);
     }
   };
 
@@ -385,11 +420,11 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
     }
   };
 
-  // Clamp context menu within viewport so it never clips off-screen
+  // Clamp context menu within viewport so a 290px card never clips or hits bottom sheet
   const clampedMenuX =
-    typeof window !== "undefined" ? Math.min(contextMenu.x + 5, window.innerWidth - 170) : contextMenu.x + 5;
+    typeof window !== "undefined" ? Math.min(contextMenu.x + 5, window.innerWidth - 300) : contextMenu.x + 5;
   const clampedMenuY =
-    typeof window !== "undefined" ? Math.min(contextMenu.y + 5, window.innerHeight - 320) : contextMenu.y + 5;
+    typeof window !== "undefined" ? Math.min(contextMenu.y + 5, window.innerHeight - 380) : contextMenu.y + 5;
 
   return (
     <div className={cn("relative", className)}>
@@ -475,6 +510,17 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
           )}
         </div>
 
+        {!readOnly && dismissedGuideHint && (
+          <button
+            type="button"
+            onClick={reopenTutorial}
+            className="h-10 w-10 rounded-xl bg-white/95 backdrop-blur-md border border-purple-200/80 shadow-md hover:bg-purple-50 text-purple-600 flex items-center justify-center transition"
+            title={language === "zh" ? "查看操作教程" : "Show tutorial"}
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+        )}
+
         {!readOnly && (
           <Button
             className={cn(
@@ -492,38 +538,82 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
         )}
       </div>
 
-      {/* Floating Add Marker Tools Menu - Only show in non-read-only mode */}
+      {/* Floating Add Marker Tools Menu & Interactive Hints - Only show in non-read-only mode */}
       {!readOnly && (
         <>
-          {/* Instruction text when a marker type is selected */}
+          {/* Step-2 Active Pin Placement Banner (positioned near top so Mobile Bottom Sheet never hides it!) */}
           {markerTypeSelected && !showFloatingMenu && (
-            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 bg-purple-600/95 text-white text-xs font-medium px-4 py-2 rounded-full shadow-lg border border-purple-400/50 backdrop-blur-sm animate-pulse">
-              {isMobile
-                ? language === "zh"
-                  ? "长按地图任意位置放置标记 📍"
-                  : "Long press anywhere on the map to place marker 📍"
-                : language === "zh"
-                ? "点击地图任意位置放置标记 📍"
-                : "Click anywhere on the map to place marker 📍"}
+            <div className="absolute top-16 inset-x-3 mx-auto w-fit max-w-[92%] z-40 bg-gradient-to-r from-purple-600 to-pink-500 text-white text-xs font-semibold pl-3.5 pr-2 py-2 rounded-full shadow-xl border border-white/25 flex items-center gap-2">
+              <span>
+                📍{" "}
+                {language === "zh"
+                  ? `已选「${getMarkerLabel(selectedMarkerFile || "studio", language)}」· 请点击地图任意位置落点`
+                  : `Selected "${getMarkerLabel(selectedMarkerFile || "studio", language)}" · Tap map to place`}
+              </span>
+              <button
+                type="button"
+                onClick={cancelMarkerSelection}
+                className="px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px]"
+              >
+                {language === "zh" ? "取消" : "Cancel"}
+              </button>
+            </div>
+          )}
+
+          {/* First-Time Dismissible Tutorial Card */}
+          {!markerTypeSelected && !showFloatingMenu && !contextMenu.lngLat && !dismissedGuideHint && (
+            <div className="absolute top-[104px] md:top-16 left-3 right-3 sm:right-auto sm:w-[360px] z-30 bg-gray-950/90 backdrop-blur-md text-white rounded-2xl p-3.5 shadow-2xl border border-white/15 space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                  <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
+                  {language === "zh" ? "快速上手教程" : "Quick Start Guide"}
+                </span>
+                <button
+                  type="button"
+                  onClick={dismissTutorial}
+                  className="inline-flex items-center gap-1 text-[11px] text-white/80 hover:text-white bg-white/10 hover:bg-white/20 px-2 py-0.5 rounded-full transition"
+                >
+                  <span>{language === "zh" ? "知道了" : "Got it"}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="space-y-1 text-[11px] text-gray-200 leading-relaxed">
+                <p>
+                  {language === "zh"
+                    ? "1️⃣ 搜地点：在顶部搜索框输入景点或餐厅直接添加"
+                    : "1. Search places in the top bar to add directly"}
+                </p>
+                <p>
+                  {language === "zh"
+                    ? "2️⃣ 手动标点：点右上角「+」选分类图标 → 再点击地图落点（或直接长按地图）"
+                    : "2. Tap '+' top-right → pick icon → tap map (or long-press map)"}
+                </p>
+                <p>
+                  {language === "zh"
+                    ? "3️⃣ 快捷导入 & AI：点「快捷标记」导入 GPS 收藏，或点右下角「✨」让 AI 自动规划"
+                    : "3. Import GPS Quick Pins or tap '✨' bottom-right for AI planning"}
+                </p>
+              </div>
             </div>
           )}
 
           {showFloatingMenu && (
             <>
-              {isMobile && (
-                <div
-                  className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40"
-                  onClick={() => setShowFloatingMenu(false)}
-                />
-              )}
+              <div
+                className="fixed inset-0 bg-black/25 backdrop-blur-[1px] z-40"
+                onClick={() => setShowFloatingMenu(false)}
+              />
               <div
                 className={cn(
                   "absolute z-50",
-                  isMobile ? "top-16 right-3 left-3" : "top-16 right-3"
+                  isMobile
+                    ? "top-16 inset-x-3 mx-auto max-w-[330px]"
+                    : "top-16 right-3 w-[300px]"
                 )}
               >
                 <ToolsMenu
-                  className={isMobile ? "w-full" : "w-[190px]"}
+                  className="w-full"
+                  hintMode="select-then-tap"
                   onClickMenu={(fileName) => {
                     setShowFloatingMenu(false);
                     selectMenu(fileName);
@@ -536,20 +626,37 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
         </>
       )}
 
-      {/* Context Menu (Right-click or Long-press) - Only show in non-read-only mode */}
+      {/* Context Menu (Right-click or Long-press) - Clean 4-col grid, never crushed into 160px! */}
       {!readOnly && contextMenu.lngLat && (
-        <div
-          className="fixed z-50 bg-white rounded-lg shadow-lg border border-gray-200"
-          style={{
-            left: Math.max(8, clampedMenuX),
-            top: Math.max(8, clampedMenuY),
-          }}
-        >
-          <ToolsMenu
-            className="w-[160px]"
-            onClickMenu={handleContextMenuClick}
+        <>
+          <div
+            className="fixed inset-0 bg-black/20 z-40"
+            onClick={() => setContextMenu({ x: 0, y: 0, lngLat: null })}
           />
-        </div>
+          <div
+            className={cn(
+              "fixed z-50",
+              isMobile
+                ? "inset-x-4 top-24 mx-auto max-w-[320px]"
+                : "w-[290px]"
+            )}
+            style={
+              isMobile
+                ? undefined
+                : {
+                    left: Math.max(8, clampedMenuX),
+                    top: Math.max(8, clampedMenuY),
+                  }
+            }
+          >
+            <ToolsMenu
+              className="w-full"
+              hintMode="place-here"
+              onClickMenu={handleContextMenuClick}
+              onClose={() => setContextMenu({ x: 0, y: 0, lngLat: null })}
+            />
+          </div>
+        </>
       )}
     </div>
   );
