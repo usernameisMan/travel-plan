@@ -80,7 +80,19 @@ function NavigationBar() {
                       passName?.startsWith("/travelPlans") && "text-purple-600"
                     )}
                   >
-                    {language === "zh" ? "攻略市场" : "Marketplace"}
+                    {language === "zh" ? "精选路线" : "Routes"}
+                  </NavigationMenuLink>
+                </Link>
+              </NavigationMenuItem>
+              <NavigationMenuItem>
+                <Link href="/redeem" legacyBehavior passHref>
+                  <NavigationMenuLink
+                    className={cn(
+                      navigationMenuTriggerStyle(),
+                      passName?.startsWith("/redeem") && "text-purple-600"
+                    )}
+                  >
+                    {language === "zh" ? "兑换码" : "Redeem"}
                   </NavigationMenuLink>
                 </Link>
               </NavigationMenuItem>
@@ -165,7 +177,19 @@ function NavigationBar() {
               )}
               onClick={() => setIsMobileMenuOpen(false)}
             >
-              {language === "zh" ? "攻略市场" : "Marketplace"}
+              {language === "zh" ? "精选路线" : "Routes"}
+            </Link>
+            <Link
+              href="/redeem"
+              className={cn(
+                "block px-3 py-2.5 rounded-xl text-base font-medium transition-all duration-200 active:scale-95",
+                passName?.startsWith("/redeem")
+                  ? "text-purple-600 bg-purple-100"
+                  : "text-gray-700 hover:text-purple-600 hover:bg-purple-50"
+              )}
+              onClick={() => setIsMobileMenuOpen(false)}
+            >
+              {language === "zh" ? "兑换码解锁" : "Redeem Code"}
             </Link>
             {isAuthenticated && (
               <Link

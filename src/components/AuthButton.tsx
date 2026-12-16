@@ -117,7 +117,7 @@ export default function AuthButton() {
               className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
             >
               <Sparkles className="w-4 h-4 text-amber-500" />
-              {language === "zh" ? "创作者中心" : "Creator Studio"}
+              {language === "zh" ? "生码工作台" : "Code Studio"}
             </Link>
             <Link
               href="/createTravelPlan"
