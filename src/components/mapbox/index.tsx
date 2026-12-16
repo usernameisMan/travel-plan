@@ -619,7 +619,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
         <>
           {/* Step-2 Active Pin Placement Banner (positioned near top so Mobile Bottom Sheet never hides it!) */}
           {markerTypeSelected && !showFloatingMenu && (
-            <div className="absolute top-16 inset-x-3 mx-auto w-fit max-w-[92%] z-40 bg-gradient-to-r from-purple-600 to-pink-500 text-white text-xs font-semibold pl-3.5 pr-2 py-2 rounded-full shadow-xl border border-white/25 flex items-center gap-2">
+            <div className="absolute top-[88px] inset-x-3 mx-auto w-fit max-w-[92%] z-40 bg-gradient-to-r from-purple-600 to-pink-500 text-white text-xs font-semibold pl-3.5 pr-2 py-2 rounded-full shadow-xl border border-white/25 flex items-center gap-2">
               <span>
                 📍{" "}
                 {language === "zh"
@@ -638,7 +638,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
 
           {/* First-Time Dismissible Tutorial Card */}
           {!markerTypeSelected && !showFloatingMenu && !contextMenu.lngLat && !dismissedGuideHint && (
-            <div className="absolute top-[86px] md:top-14 left-2.5 right-2.5 sm:right-auto sm:w-[360px] z-30 bg-gray-950/90 backdrop-blur-md text-white rounded-2xl p-3 shadow-2xl border border-white/15 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="absolute top-[88px] left-2.5 right-2.5 sm:right-auto sm:w-[360px] z-30 bg-gray-950/90 backdrop-blur-md text-white rounded-2xl p-3 shadow-2xl border border-white/15 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                   <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
