@@ -4,9 +4,14 @@ import { useAuthStore } from "@/store/authStore";
 // Support local development mode
 const USE_LOCAL_API = process.env.NEXT_PUBLIC_USE_LOCAL_API === 'true';
 const LOCAL_API_URL = 'http://localhost:3000';
+// 生产环境默认走同域相对路径 /api，由 vercel.json 的 rewrites 转发到后端
+// 如需直连其他后端，可通过 NEXT_PUBLIC_API_BASE_URL 覆盖
+const DEFAULT_PROD_API_URL = '';
+const DEFAULT_DEV_API_URL = 'https://travel-plan-server-less-node.vercel.app';
 export const API_BASE_URL = USE_LOCAL_API
-  ? LOCAL_API_URL 
-  : (process.env.NEXT_PUBLIC_API_BASE_URL || 'https://travel-plan-server-less-node.vercel.app');
+  ? LOCAL_API_URL
+  : (process.env.NEXT_PUBLIC_API_BASE_URL ||
+      (process.env.NODE_ENV === 'development' ? DEFAULT_DEV_API_URL : DEFAULT_PROD_API_URL));
 
 interface RequestOptions extends RequestInit {
   requiresAuth?: boolean;

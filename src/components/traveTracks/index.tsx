@@ -271,17 +271,22 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
           dayNumber: String(index + 1),
           sortOrder: index,
           markers:
-            track.markers?.map((marker, markerIndex) => ({
-              ...(marker.id ? { id: marker.id } : {}),
-              type: marker.type,
-              location: {
-                lng: String(marker.location.lng),
-                lat: String(marker.location.lat),
-              },
-              title: marker.title,
-              description: marker.description || "",
-              sortOrder: markerIndex,
-            })) || [],
+            track.markers?.map((marker, markerIndex) => {
+              const rawId = marker.id ? String(marker.id) : "";
+              const isPersistedId =
+                rawId && !rawId.startsWith("quick-") && !rawId.startsWith("pin-");
+              return {
+                ...(isPersistedId ? { id: rawId } : {}),
+                type: marker.type,
+                location: {
+                  lng: String(marker.location.lng),
+                  lat: String(marker.location.lat),
+                },
+                title: marker.title,
+                description: marker.description || "",
+                sortOrder: markerIndex,
+              };
+            }) || [],
         })),
       };
     }
@@ -295,8 +300,9 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
         day: track.day || `Day ${index + 1}`,
         dayText: track.dayText || track.day || `Day ${index + 1}`,
         description: track.description || "",
+        sortOrder: index,
         markers:
-          track.markers?.map((marker) => ({
+          track.markers?.map((marker, markerIndex) => ({
             type: marker.type,
             location: {
               lng: String(marker.location.lng),
@@ -304,6 +310,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             },
             title: marker.title,
             description: marker.description || "",
+            sortOrder: markerIndex,
           })) || [],
       })),
     };
@@ -455,42 +462,39 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     }
   };
 
-  // Expose imperative actions to parent (Mobile Bottom Sheet header)
-  const actionsObjRef = useRef({
-    save: () => {
-      saveAllItinerary();
-    },
-    openEditPlanInfo: () => {
-      setTempPacketName(packetName);
-      setTempPacketDescription(packetDescription);
-      setIsEditingPacket(true);
-    },
-    openPublish: () => {
-      handleOpenPublishDialog();
-    },
-  });
-  actionsObjRef.current = {
-    save: () => {
-      saveAllItinerary();
-    },
-    openEditPlanInfo: () => {
-      setTempPacketName(packetName);
-      setTempPacketDescription(packetDescription);
-      setIsEditingPacket(true);
-    },
-    openPublish: () => {
-      handleOpenPublishDialog();
-    },
-  };
-  useEffect(() => {
-    if (externalActionsRef) {
-      externalActionsRef.current = actionsObjRef.current;
-    }
-  }, [externalActionsRef]);
-
-  // Cmd/Ctrl + S keyboard shortcut to save itinerary (bound once via ref)
+  // Latest handler refs so mobile header buttons & Cmd+S always read fresh state (zero stale closures!)
   const saveRef = useRef(saveAllItinerary);
   saveRef.current = saveAllItinerary;
+
+  const openPublishRef = useRef(handleOpenPublishDialog);
+  openPublishRef.current = handleOpenPublishDialog;
+
+  const openEditPlanInfoRef = useRef(() => {
+    setTempPacketName(packetName);
+    setTempPacketDescription(packetDescription);
+    setIsEditingPacket(true);
+  });
+  openEditPlanInfoRef.current = () => {
+    setTempPacketName(packetName);
+    setTempPacketDescription(packetDescription);
+    setIsEditingPacket(true);
+  };
+
+  if (externalActionsRef) {
+    externalActionsRef.current = {
+      save: () => {
+        saveRef.current();
+      },
+      openEditPlanInfo: () => {
+        openEditPlanInfoRef.current();
+      },
+      openPublish: () => {
+        openPublishRef.current();
+      },
+    };
+  }
+
+  // Cmd/Ctrl + S keyboard shortcut to save itinerary (bound once via ref)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
