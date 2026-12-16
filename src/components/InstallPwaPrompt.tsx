@@ -2,33 +2,43 @@
 
 import React, { useEffect, useState } from "react";
 import { useLanguageStore } from "@/store/languageStore";
-import { X, Share, PlusSquare, Smartphone } from "lucide-react";
+import { X, Share, PlusSquare, Smartphone, MoreVertical, ExternalLink, Copy, Check } from "lucide-react";
 
 const DISMISS_KEY = "planpingo:pwa-prompt-dismissed-at";
 const DISMISS_DAYS = 7;
 
+type PromptMode =
+  | "hidden"
+  | "wechat"
+  | "ios-safari"
+  | "ios-other"
+  | "android-prompt"
+  | "android-manual";
+
 export const InstallPwaPrompt: React.FC = () => {
   const { language } = useLanguageStore();
-  const [visible, setVisible] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const [mode, setMode] = useState<PromptMode>("hidden");
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    // Already running as standalone installed App -> never show
+    // 已作为独立 App 运行 -> 不再提示
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as any).standalone === true;
     if (isStandalone) return;
 
-    // Only show on mobile devices
     const ua = window.navigator.userAgent;
-    const ios = /iPad|iPhone|iPod/.test(ua);
-    const mobile = ios || /Android|Mobile/i.test(ua);
-    if (!mobile) return;
+    const isIOS =
+      /iPad|iPhone|iPod/.test(ua) ||
+      (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    const isMobile = isIOS || isAndroid || /Mobile/i.test(ua);
+    if (!isMobile) return;
 
-    // Respect recent dismissal (7 days)
+    // 最近已关闭提示（7 天内）不再展示
     try {
       const lastDismissed = window.localStorage.getItem(DISMISS_KEY);
       if (lastDismissed) {
@@ -39,25 +49,45 @@ export const InstallPwaPrompt: React.FC = () => {
       // ignore storage error
     }
 
-    setIsIOS(ios);
-
-    if (ios) {
-      // Delay slightly so first paint stays super clean
-      const timer = setTimeout(() => setVisible(true), 2500);
+    // 微信内置浏览器：无法安装 PWA，引导用户在系统浏览器打开
+    if (/MicroMessenger|wxwork/i.test(ua)) {
+      const timer = setTimeout(() => setMode("wechat"), 1200);
       return () => clearTimeout(timer);
     }
 
-    const handleBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-      setVisible(true);
-    };
-    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
-    return () => window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+    if (isIOS) {
+      const isOtherBrowser = /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+      const timer = setTimeout(
+        () => setMode(isOtherBrowser ? "ios-other" : "ios-safari"),
+        2500
+      );
+      return () => clearTimeout(timer);
+    }
+
+    if (isAndroid) {
+      let prompted = false;
+      const handleBeforeInstall = (e: Event) => {
+        e.preventDefault();
+        prompted = true;
+        setDeferredPrompt(e);
+        setMode("android-prompt");
+      };
+      window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+
+      // 若浏览器未触发安装事件（如部分国产浏览器），展示手动添加指引
+      const fallbackTimer = setTimeout(() => {
+        if (!prompted) setMode("android-manual");
+      }, 2500);
+
+      return () => {
+        window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+        clearTimeout(fallbackTimer);
+      };
+    }
   }, []);
 
   const handleDismiss = () => {
-    setVisible(false);
+    setMode("hidden");
     try {
       window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
     } catch {
@@ -72,11 +102,34 @@ export const InstallPwaPrompt: React.FC = () => {
       await deferredPrompt.userChoice;
     } finally {
       setDeferredPrompt(null);
-      setVisible(false);
+      setMode("hidden");
     }
   };
 
-  if (!visible) return null;
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+    } catch {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = window.location.href;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        return;
+      }
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (mode === "hidden") return null;
+
+  const zh = language === "zh";
 
   return (
     <div className="md:hidden fixed top-[68px] left-3 right-3 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
@@ -85,36 +138,118 @@ export const InstallPwaPrompt: React.FC = () => {
           <Smartphone className="w-5 h-5" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-bold text-gray-900">
-            {language === "zh"
-              ? "添加到手机桌面，像原生 App 一样顺滑"
-              : "Add PlanPinGo to Home Screen"}
-          </p>
-          {isIOS ? (
-            <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
-              <span>{language === "zh" ? "点击底部" : "Tap"}</span>
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
-                <Share className="w-3 h-3" />
-                {language === "zh" ? "分享" : "Share"}
-              </span>
-              <span>→</span>
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
-                <PlusSquare className="w-3 h-3" />
-                {language === "zh" ? "添加到主屏幕" : "Add to Home Screen"}
-              </span>
-            </p>
-          ) : (
-            <div className="mt-1.5 flex items-center gap-2">
-              <button
-                onClick={handleAndroidInstall}
-                className="px-3 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] font-semibold shadow-sm"
-              >
-                {language === "zh" ? "立即添加到桌面" : "Install App"}
-              </button>
-              <span className="text-[11px] text-gray-400">
-                {language === "zh" ? "全屏运行 · 避免误触返回" : "Full-screen experience"}
-              </span>
-            </div>
+          {mode === "wechat" && (
+            <>
+              <p className="text-xs font-bold text-gray-900">
+                {zh ? "请在浏览器中打开，才能添加到桌面" : "Open in Browser to Add to Home Screen"}
+              </p>
+              <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
+                <span>{zh ? "点击右上角" : "Tap"}</span>
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                  <MoreVertical className="w-3 h-3" />
+                  ···
+                </span>
+                <span>→</span>
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                  <ExternalLink className="w-3 h-3" />
+                  {zh ? "在浏览器中打开" : "Open in Browser"}
+                </span>
+              </p>
+              <div className="mt-1.5">
+                <button
+                  onClick={handleCopyLink}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] font-semibold shadow-sm"
+                >
+                  {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  {copied
+                    ? zh ? "已复制，粘贴到浏览器打开" : "Copied, paste in browser"
+                    : zh ? "复制链接" : "Copy Link"}
+                </button>
+              </div>
+            </>
+          )}
+
+          {mode === "ios-safari" && (
+            <>
+              <p className="text-xs font-bold text-gray-900">
+                {zh ? "添加到手机桌面，像原生 App 一样顺滑" : "Add PlanPinGo to Home Screen"}
+              </p>
+              <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
+                <span>{zh ? "点击底部" : "Tap"}</span>
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                  <Share className="w-3 h-3" />
+                  {zh ? "分享" : "Share"}
+                </span>
+                <span>→</span>
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                  <PlusSquare className="w-3 h-3" />
+                  {zh ? "添加到主屏幕" : "Add to Home Screen"}
+                </span>
+              </p>
+            </>
+          )}
+
+          {mode === "ios-other" && (
+            <>
+              <p className="text-xs font-bold text-gray-900">
+                {zh ? "请用 Safari 打开后添加到桌面" : "Open in Safari to Add to Home Screen"}
+              </p>
+              <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed">
+                {zh
+                  ? "iPhone 仅 Safari 支持添加到主屏幕，请复制链接后在 Safari 中打开"
+                  : "On iPhone only Safari supports adding to Home Screen. Copy the link and open it in Safari."}
+              </p>
+              <div className="mt-1.5">
+                <button
+                  onClick={handleCopyLink}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] font-semibold shadow-sm"
+                >
+                  {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  {copied
+                    ? zh ? "已复制链接" : "Link copied"
+                    : zh ? "复制链接" : "Copy Link"}
+                </button>
+              </div>
+            </>
+          )}
+
+          {mode === "android-prompt" && (
+            <>
+              <p className="text-xs font-bold text-gray-900">
+                {zh ? "添加到手机桌面，像原生 App 一样顺滑" : "Add PlanPinGo to Home Screen"}
+              </p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <button
+                  onClick={handleAndroidInstall}
+                  className="px-3 py-1 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[11px] font-semibold shadow-sm"
+                >
+                  {zh ? "立即添加到桌面" : "Install App"}
+                </button>
+                <span className="text-[11px] text-gray-400">
+                  {zh ? "全屏运行 · 避免误触返回" : "Full-screen experience"}
+                </span>
+              </div>
+            </>
+          )}
+
+          {mode === "android-manual" && (
+            <>
+              <p className="text-xs font-bold text-gray-900">
+                {zh ? "添加到手机桌面，像原生 App 一样顺滑" : "Add PlanPinGo to Home Screen"}
+              </p>
+              <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
+                <span>{zh ? "点击浏览器菜单" : "Tap browser menu"}</span>
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                  <MoreVertical className="w-3 h-3" />
+                  ⋮
+                </span>
+                <span>→</span>
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                  <PlusSquare className="w-3 h-3" />
+                  {zh ? "添加到主屏幕" : "Add to Home Screen"}
+                </span>
+              </p>
+            </>
           )}
         </div>
         <button
