@@ -715,7 +715,7 @@ router.put(
   }
 );
 
-// PATCH /api/packets/:id/publish — Creator publish/unpublish & pricing for Marketplace
+// PATCH /api/packets/:id/publish — Creator visibility & Code-Gated access settings
 router.patch("/:id/publish", async (req: Request, res: Response) => {
   try {
     const userId = req.user?.sub;
@@ -727,12 +727,12 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
       return res.status(400).json(new PacketErrorResponseDto("Invalid packet ID"));
     }
 
-    const { isPublic, cost, currencyCode, description, coverImgUrl } = req.body as {
+    const { isPublic, publishMode, description, coverImgUrl, creatorContact } = req.body as {
       isPublic?: boolean;
-      cost?: string | number;
-      currencyCode?: string;
+      publishMode?: "private" | "free" | "code_gated";
       description?: string;
       coverImgUrl?: string;
+      creatorContact?: string;
     };
 
     const packetRepository = AppDataSource.getRepository(Packet);
@@ -741,16 +741,28 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
       return res.status(404).json(new PacketErrorResponseDto("Packet not found or access denied"));
     }
 
-    if (typeof isPublic === "boolean") {
+    if (publishMode === "code_gated") {
+      packet.isPublic = true;
+      packet.shareType = "code_gated";
+      packet.cost = "0.00";
+    } else if (publishMode === "free") {
+      packet.isPublic = true;
+      packet.shareType = "free";
+      packet.cost = "0.00";
+    } else if (publishMode === "private") {
+      packet.isPublic = false;
+      packet.shareType = "private";
+      packet.cost = "0.00";
+    } else if (typeof isPublic === "boolean") {
       packet.isPublic = isPublic;
+      if (!isPublic) {
+        packet.shareType = "private";
+      } else if (packet.shareType !== "code_gated") {
+        packet.shareType = "free";
+      }
+      packet.cost = "0.00";
     }
-    if (cost !== undefined) {
-      const parsed = Math.max(0, Number(cost) || 0);
-      packet.cost = parsed.toFixed(2);
-    }
-    if (currencyCode) {
-      packet.currencyCode = String(currencyCode).slice(0, 3).toUpperCase();
-    }
+
     if (typeof description === "string") {
       packet.description = description;
     }
@@ -759,9 +771,29 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
     }
 
     const saved = await packetRepository.save(packet);
-    res.json(new PacketSingleResponseDto(saved, "Marketplace listing updated successfully"));
+
+    if (typeof creatorContact === "string") {
+      await AppDataSource.query(
+        `CREATE TABLE IF NOT EXISTS packet_contacts (
+           packet_id INTEGER PRIMARY KEY,
+           user_id TEXT NOT NULL,
+           contact_info TEXT,
+           updated_at TIMESTAMPTZ DEFAULT NOW()
+         )`
+      );
+      await AppDataSource.query(
+        `INSERT INTO packet_contacts (packet_id, user_id, contact_info, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (packet_id) DO UPDATE SET
+           contact_info = EXCLUDED.contact_info,
+           updated_at = NOW()`,
+        [packetId, userId, creatorContact.trim().slice(0, 160)]
+      );
+    }
+
+    res.json(new PacketSingleResponseDto(saved, "Access settings updated successfully"));
   } catch (error) {
-    console.error("Error publishing packet to marketplace:", error);
+    console.error("Error updating packet access settings:", error);
     res.status(500).json(new PacketErrorResponseDto("Internal server error"));
   }
 });

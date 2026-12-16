@@ -24,6 +24,9 @@ export class PacketPurchase {
   @Column({ name: "acquired_at", type: "timestamp with time zone", nullable: true })
   acquiredAt: Date;
 
+  @Column({ name: "access_expires_at", type: "timestamp with time zone", nullable: true })
+  accessExpiresAt: Date | null;
+
   @Column({ type: "boolean", nullable: true })
   revoked: boolean;
 } 
