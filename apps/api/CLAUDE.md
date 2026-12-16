@@ -29,7 +29,7 @@ api/
 ├── packets.ts            # /api/packets 路由
 ├── shared.ts             # /api/shared 路由（公开，无需认证）
 ├── marketplace.ts        # /api/marketplace 路由（精选路线列表、详情、收藏、保存副本）
-├── creator.ts            # 生码额度、Creem、生码、兑换、评价、创作者资料
+├── creator.ts            # 积分、Creem、生码、兑换、评价、创作者资料
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
     ├── logging.ts        # 请求/错误日志中间件
@@ -38,7 +38,7 @@ api/
 lib/
 ├── data-source.ts        # TypeORM DataSource 配置与初始化
 ├── access.ts             # 凭码解锁和访问有效期判断
-├── creator-tables.ts     # 额度、解锁码、评价等表的建表语句（首次请求时执行）
+├── creator-tables.ts     # 积分、解锁码、评价等表的建表语句（首次请求时执行）
 ├── entities/             # TypeORM 实体
 └── dto/                  # Data Transfer Objects（class-validator）
 ```
@@ -74,7 +74,8 @@ lib/
   GET  /api/shared/:shareCode      # 访问公开分享的计划（凭码路线返回 403 CODE_GATED）
   GET  /api/marketplace            # 精选路线列表
   GET  /api/marketplace/:id        # 路线详情（未解锁时不返回站点内容）
-  POST /api/payments/creem/webhook # Creem 回调，验签后发放额度
+  GET  /api/credits/packs          # 积分包、每种码消耗的积分、支付是否开通（missingConfig 列出缺少的变量）
+  POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
 
 认证路由（需 Bearer JWT）：
   GET    /api/packets              # 当前用户的计划列表
@@ -85,12 +86,13 @@ lib/
   POST   /api/packets/:id/share    # 启用分享（body: { shareType: 'free' }）
   DELETE /api/packets/:id/share    # 停止分享
   PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）
-  POST   /api/credits/creem-checkout     # 购买额度包（body: { packId }）
-  GET    /api/creator/dashboard          # 生码工作台数据
+  GET    /api/credits/me                 # 积分余额和记录
+  POST   /api/credits/creem-checkout     # 购买积分包（body: { packId }）
+  GET    /api/creator/dashboard          # 解锁码管理页数据
   GET    /api/creator/guides/:id/codes   # 路线的解锁码
-  POST   /api/creator/guides/:id/codes   # 批量生码 1–200 个，额度不足返回 402
+  POST   /api/creator/guides/:id/codes   # 批量生码 1–200 个，积分不足返回 402
   POST   /api/redeem                     # 兑换解锁码（单事务）
-  GET    /api/me/activity                # 额度订单与兑换记录
+  GET    /api/me/activity                # 积分订单与兑换记录
   GET    /user/profile             # 当前用户信息
 ```
 
@@ -110,8 +112,11 @@ lib/
 AUTH0_AUDIENCE=
 AUTH0_ISSUER_BASE_URL=
 DATABASE_URL=          # PostgreSQL 连接串
-CREEM_API_KEY=         # Creem 密钥，未配置时关闭购买
-CREEM_WEBHOOK_SECRET=  # 必填，缺少时 webhook 一律拒绝
+AI_VISION_MODEL=       # 识别聊天图片的模型，必须支持图片；留空用 AI_MODEL
+AI_VISION_API_KEY=     # 留空用 OPENAI_API_KEY
+AI_VISION_BASE_URL=    # 留空用 OPENAI_BASE_URL
+CREEM_API_KEY=         # 与 CREEM_WEBHOOK_SECRET 都配置后才开放购买
+CREEM_WEBHOOK_SECRET=  # webhook 验签密钥，积分由 webhook 发放
 CNY_TO_USD_RATE=7.2    # 人民币定价折算美元的汇率
 ```
 
@@ -132,5 +137,6 @@ pnpm start  # node dist/api/index.js
 - 使用 **pnpm**，不要用 npm/yarn
 - 新增实体后需在 `lib/data-source.ts` 的 `entities` 数组中注册
 - DTO 校验通过 `api/middleware/validation.ts` 中的 `validateDto` 工具函数触发
-- 平台只售卖官方生码额度；路线没有价格，不做分成、提现和收款码
+- 积分只有一种：1 日码消耗 1 积分，永久卡消耗 6 积分（`CODE_CREDIT_COST`）。余额存在 `day_credits` 列，旧的 `perm_credits` 在首次读取时按 1:6 折算
+- 平台只售卖积分；路线没有价格，不做分成、提现和收款码
 - 凭码路线（`code_gated`）不能有免费分享链接；返回内容前先用 `lib/access.ts` 判断权限

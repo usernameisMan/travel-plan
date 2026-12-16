@@ -18,87 +18,37 @@ const authRouter: ExpressRouter = Router();
 
 export type PassType = "1day" | "permanent";
 
-export interface CreditPackDef {
+// There is one kind of credit. Code types only differ in how many credits one code uses.
+const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent: 6 };
+
+interface CreditPackDef {
   id: string;
-  passType: PassType;
   credits: number;
   priceCny: number;
-  titleZh: string;
-  titleEn: string;
-  badgeZh: string;
-  badgeEn: string;
   envProductKey: string;
 }
 
+// ¥5 per credit. Creem rejects products below $1.00, so a single credit (~$0.69) cannot be sold on its own
 const CREDIT_PACKS: CreditPackDef[] = [
-  // Creem rejects products below $1.00, so a single ¥5 code (~$0.69) cannot be sold on its own
-  {
-    id: "day_2",
-    passType: "1day",
-    credits: 2,
-    priceCny: 10.0,
-    titleZh: "2 点 · 1日分享码额度",
-    titleEn: "2 Credits · 1-Day Pass Code",
-    badgeZh: "体验",
-    badgeEn: "Starter",
-    envProductKey: "CREEM_PRODUCT_DAY_2",
-  },
-  {
-    id: "day_10",
-    passType: "1day",
-    credits: 10,
-    priceCny: 50.0,
-    titleZh: "10 点 · 1日分享码额度包",
-    titleEn: "10 Credits · 1-Day Pass Pack",
-    badgeZh: "常用",
-    badgeEn: "Popular",
-    envProductKey: "CREEM_PRODUCT_DAY_10",
-  },
-  {
-    id: "day_50",
-    passType: "1day",
-    credits: 50,
-    priceCny: 250.0,
-    titleZh: "50 点 · 1日分享码批量包",
-    titleEn: "50 Credits · 1-Day Volume Pack",
-    badgeZh: "批量",
-    badgeEn: "Volume",
-    envProductKey: "CREEM_PRODUCT_DAY_50",
-  },
-  {
-    id: "perm_1",
-    passType: "permanent",
-    credits: 1,
-    priceCny: 29.9,
-    titleZh: "1 点 · 永久解锁卡额度",
-    titleEn: "1 Credit · Permanent Pass Code",
-    badgeZh: "单张",
-    badgeEn: "Single",
-    envProductKey: "CREEM_PRODUCT_PERM_1",
-  },
-  {
-    id: "perm_5",
-    passType: "permanent",
-    credits: 5,
-    priceCny: 149.5,
-    titleZh: "5 点 · 永久解锁卡额度包",
-    titleEn: "5 Credits · Permanent Pass Pack",
-    badgeZh: "推荐",
-    badgeEn: "Best Value",
-    envProductKey: "CREEM_PRODUCT_PERM_5",
-  },
-  {
-    id: "perm_20",
-    passType: "permanent",
-    credits: 20,
-    priceCny: 598.0,
-    titleZh: "20 点 · 永久解锁卡批量包",
-    titleEn: "20 Credits · Permanent Studio Pack",
-    badgeZh: "工作室",
-    badgeEn: "Studio",
-    envProductKey: "CREEM_PRODUCT_PERM_20",
-  },
+  { id: "credits_2", credits: 2, priceCny: 10, envProductKey: "CREEM_PRODUCT_CREDITS_2" },
+  { id: "credits_10", credits: 10, priceCny: 50, envProductKey: "CREEM_PRODUCT_CREDITS_10" },
+  { id: "credits_30", credits: 30, priceCny: 150, envProductKey: "CREEM_PRODUCT_CREDITS_30" },
+  { id: "credits_120", credits: 120, priceCny: 600, envProductKey: "CREEM_PRODUCT_CREDITS_120" },
 ];
+
+// Packs sold before credits were unified. No longer for sale, but a pending order may still be paid
+const LEGACY_PACK_CREDITS: Record<string, number> = {
+  day_2: 2,
+  day_10: 10,
+  day_50: 50,
+  perm_1: 1 * CODE_CREDIT_COST.permanent,
+  perm_5: 5 * CODE_CREDIT_COST.permanent,
+  perm_20: 20 * CODE_CREDIT_COST.permanent,
+};
+
+function getPackCredits(packId: string): number | null {
+  return CREDIT_PACKS.find((p) => p.id === packId)?.credits ?? LEGACY_PACK_CREDITS[packId] ?? null;
+}
 
 const CREEM_MIN_PRICE_CENTS = 100;
 
@@ -111,8 +61,14 @@ function getCreemConfig() {
   ).replace(/\/$/, "");
   const webhookSecret = (process.env.CREEM_WEBHOOK_SECRET || "").trim();
   const cnyToUsdRate = parseFloat(process.env.CNY_TO_USD_RATE || "7.2") || 7.2;
+  // Without the webhook secret a buyer would pay and never receive credits, so both are required
+  const missingConfig = [
+    ...(apiKey ? [] : ["CREEM_API_KEY"]),
+    ...(webhookSecret ? [] : ["CREEM_WEBHOOK_SECRET"]),
+  ];
   return {
-    enabled: Boolean(apiKey),
+    enabled: missingConfig.length === 0,
+    missingConfig,
     apiKey,
     baseUrl,
     mode: isTest ? "test" : "live",
@@ -127,17 +83,11 @@ function cnyToUsdCents(cny: number, rate: number): number {
 }
 
 function formatPackWithUsd(pack: CreditPackDef, rate: number) {
-  const usdCents = cnyToUsdCents(pack.priceCny, rate);
   return {
     id: pack.id,
-    passType: pack.passType,
     credits: pack.credits,
     priceCny: pack.priceCny,
-    priceUsd: Number((usdCents / 100).toFixed(2)),
-    titleZh: pack.titleZh,
-    titleEn: pack.titleEn,
-    badgeZh: pack.badgeZh,
-    badgeEn: pack.badgeEn,
+    priceUsd: cnyToUsdCents(pack.priceCny, rate) / 100,
   };
 }
 
@@ -149,22 +99,50 @@ function verifyCreemSignature(rawBody: string, sigHeader: string, secret: string
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-async function ensureUserCreditAccount(userId: string) {
+// `day_credits` holds the single balance (a 1-day code has always cost 1). `perm_credits` is only
+// filled by accounts from before credits were unified; it is converted the first time it is read.
+async function ensureUserCreditAccount(userId: string): Promise<{ balance: number }> {
   await AppDataSource.query(
     `INSERT INTO user_code_credits (user_id, day_credits, perm_credits)
      VALUES ($1, 2, 0)
      ON CONFLICT (user_id) DO NOTHING`,
     [userId]
   );
-  const rows = await AppDataSource.query(
-    `SELECT day_credits AS "dayCredits",
-            perm_credits AS "permCredits",
-            total_day_purchased AS "totalDayPurchased",
-            total_perm_purchased AS "totalPermPurchased"
-     FROM user_code_credits WHERE user_id = $1 LIMIT 1`,
+  const readAccount = `SELECT day_credits AS "balance", perm_credits AS "legacyPerm"
+                       FROM user_code_credits WHERE user_id = $1`;
+  const [account] = await AppDataSource.query(readAccount, [userId]);
+  if (Number(account?.legacyPerm || 0) === 0) return { balance: Number(account?.balance || 0) };
+
+  return AppDataSource.transaction(async (manager) => {
+    // Read again under a lock, so concurrent requests cannot convert the same credits twice
+    const [locked] = await manager.query(`${readAccount} FOR UPDATE`, [userId]);
+    const legacyPerm = Number(locked.legacyPerm);
+    const converted = legacyPerm * CODE_CREDIT_COST.permanent;
+    const balance = Number(locked.balance) + converted;
+    if (legacyPerm > 0) {
+      await manager.query(
+        `UPDATE user_code_credits SET day_credits = $1, perm_credits = 0, updated_at = NOW() WHERE user_id = $2`,
+        [balance, userId]
+      );
+      await manager.query(
+        `INSERT INTO credit_transactions (user_id, pass_type, delta, tx_type, note)
+         VALUES ($1, 'credit', $2, 'credit_unification', $3)`,
+        [userId, converted, `${legacyPerm} permanent-card credits`]
+      );
+    }
+    return { balance };
+  });
+}
+
+function listCreditTransactions(userId: string) {
+  return AppDataSource.query(
+    `SELECT id, pass_type AS "passType", delta, tx_type AS "txType", packet_id AS "packetId", note, created_at AS "createdAt"
+     FROM credit_transactions
+     WHERE user_id = $1
+     ORDER BY created_at DESC, id DESC
+     LIMIT 30`,
     [userId]
   );
-  return rows[0] || { dayCredits: 0, permCredits: 0, totalDayPurchased: 0, totalPermPurchased: 0 };
 }
 
 function parseId(raw: string): number | null {
@@ -207,9 +185,10 @@ publicRouter.get("/credits/packs", async (_req: Request, res: Response) => {
   res.json({
     success: true,
     data: {
-      baseCurrency: "CNY",
-      cnyToUsdRate: creem.cnyToUsdRate,
       creemEnabled: creem.enabled,
+      // Variable names only, so a deployment can be checked without reading its logs
+      missingConfig: creem.missingConfig,
+      codeCosts: CODE_CREDIT_COST,
       packs: CREDIT_PACKS.map((p) => formatPackWithUsd(p, creem.cnyToUsdRate)),
     },
   });
@@ -341,32 +320,30 @@ publicRouter.post("/payments/creem/webhook", async (req: Request, res: Response)
         }
         if (order.status !== "pending") return true;
 
-        const packDef = CREDIT_PACKS.find((p) => p.id === String(order.itemId));
-        if (!packDef) {
+        const packId = String(order.itemId);
+        const credits = getPackCredits(packId);
+        if (credits === null) {
           // Roll back and return 500 so a paid order is retried instead of silently dropped
-          throw new Error(`Unknown credit pack "${order.itemId}" on order ${orderIdNum}`);
+          throw new Error(`Unknown credit pack "${packId}" on order ${orderIdNum}`);
         }
 
         await manager.query(`UPDATE orders SET status = 'paid', updated_at = NOW() WHERE id = $1`, [
           orderIdNum,
         ]);
 
-        const isDay = packDef.passType === "1day";
         await manager.query(
-          `INSERT INTO user_code_credits (user_id, day_credits, perm_credits, total_day_purchased, total_perm_purchased, updated_at)
-           VALUES ($1, $2, $3, $2, $3, NOW())
+          `INSERT INTO user_code_credits (user_id, day_credits, total_day_purchased, updated_at)
+           VALUES ($1, $2, $2, NOW())
            ON CONFLICT (user_id) DO UPDATE SET
              day_credits = user_code_credits.day_credits + EXCLUDED.day_credits,
-             perm_credits = user_code_credits.perm_credits + EXCLUDED.perm_credits,
              total_day_purchased = user_code_credits.total_day_purchased + EXCLUDED.total_day_purchased,
-             total_perm_purchased = user_code_credits.total_perm_purchased + EXCLUDED.total_perm_purchased,
              updated_at = NOW()`,
-          [order.buyerId, isDay ? packDef.credits : 0, isDay ? 0 : packDef.credits]
+          [order.buyerId, credits]
         );
         await manager.query(
           `INSERT INTO credit_transactions (user_id, pass_type, delta, tx_type, order_id, note)
-           VALUES ($1, $2, $3, 'credit_pack_purchase', $4, $5)`,
-          [order.buyerId, packDef.passType, packDef.credits, orderIdNum, `Creem ${packDef.id} (${checkoutId})`]
+           VALUES ($1, 'credit', $2, 'credit_pack_purchase', $3, $4)`,
+          [order.buyerId, credits, orderIdNum, `Creem ${packId} (${checkoutId})`]
         );
         return false;
       });
@@ -381,6 +358,22 @@ publicRouter.post("/payments/creem/webhook", async (req: Request, res: Response)
   }
 });
 
+// ─── AUTH: GET /api/credits/me — Balance and history for the credit store ─────
+authRouter.get("/credits/me", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    // Sequential on purpose: reading the account may add a conversion entry to the history
+    const { balance } = await ensureUserCreditAccount(userId);
+    res.json({ success: true, data: { balance, transactions: await listCreditTransactions(userId) } });
+  } catch (error) {
+    console.error("Error fetching credits:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
 // ─── AUTH: POST /api/credits/creem-checkout — 1st-Party SaaS Code Credits ────
 authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) => {
   try {
@@ -391,7 +384,7 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
     const packId = typeof req.body?.packId === "string" ? req.body.packId.trim() : "";
     const pack = CREDIT_PACKS.find((p) => p.id === packId);
     if (!pack) {
-      return res.status(400).json({ success: false, message: "无效的额度包选项" });
+      return res.status(400).json({ success: false, message: "无效的积分包选项" });
     }
 
     const creem = getCreemConfig();
@@ -399,7 +392,8 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
       return res.status(503).json({
         success: false,
         creemEnabled: false,
-        message: "Creem 支付暂未配置（请在环境变量配置 CREEM_API_KEY）",
+        missingConfig: creem.missingConfig,
+        message: `支付暂未开通，后端缺少环境变量：${creem.missingConfig.join("、")}`,
       });
     }
 
@@ -429,10 +423,8 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          name: `PlanPinGo SaaS - ${pack.titleEn}`.slice(0, 120),
-          description: `1st-party software quota for generating ${pack.credits} ${
-            pack.passType === "1day" ? "24-hour" : "permanent"
-          } Code-Gated travel map access key(s).`,
+          name: `PlanPinGo - ${pack.credits} Credits`,
+          description: `${pack.credits} PlanPinGo software credits for creating access codes to your own travel maps.`,
           price: priceCents,
           currency,
           billing_type: "onetime",
@@ -473,7 +465,7 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
     );
 
     const safeOrigin = sanitizeReturnOrigin(req.headers.origin);
-    const successUrl = `${safeOrigin}/creator?paid=1&pack=${encodeURIComponent(pack.id)}`;
+    const successUrl = `${safeOrigin}/credits?paid=1`;
 
     const checkoutResp = await fetch(`${creem.baseUrl}/checkouts`, {
       method: "POST",
@@ -488,7 +480,6 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
         metadata: {
           orderId: String(pendingOrder.id),
           packId: pack.id,
-          passType: pack.passType,
           credits: String(pack.credits),
           buyerId: userId,
         },
@@ -826,7 +817,6 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
     const userId = req.user?.sub;
     if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
 
-    const creem = getCreemConfig();
     const packetRepo = AppDataSource.getRepository(Packet);
     const favRepo = AppDataSource.getRepository(PacketFavorites);
     const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
@@ -838,7 +828,7 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
     const packetIds = myPackets.map((p) => p.id.toString());
     const packetNumIds = myPackets.map((p) => p.id);
 
-    const [credits, profileRows, favs, purchases, reviewStats, codeStats, packetContacts, creditTxs] =
+    const [credits, profileRows, favs, purchases, reviewStats, codeStats, packetContacts] =
       await Promise.all([
         ensureUserCreditAccount(userId),
         AppDataSource.query(
@@ -876,14 +866,6 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
               [packetNumIds]
             )
           : Promise.resolve([]),
-        AppDataSource.query(
-          `SELECT id, pass_type AS "passType", delta, tx_type AS "txType", packet_id AS "packetId", note, created_at AS "createdAt"
-           FROM credit_transactions
-           WHERE user_id = $1
-           ORDER BY created_at DESC
-           LIMIT 30`,
-          [userId]
-        ),
       ]);
 
     const favMap = new Map<string, number>();
@@ -985,11 +967,8 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
       success: true,
       data: {
         profile,
-        creemEnabled: creem.enabled,
-        cnyToUsdRate: creem.cnyToUsdRate,
-        credits,
-        creditPacks: CREDIT_PACKS.map((p) => formatPackWithUsd(p, creem.cnyToUsdRate)),
-        creditTransactions: creditTxs,
+        balance: credits.balance,
+        codeCosts: CODE_CREDIT_COST,
         summary: {
           totalGuides: guides.length,
           codeGatedGuides: guides.filter((g) => g.isCodeGated).length,
@@ -1040,7 +1019,7 @@ authRouter.put("/creator/profile", async (req: Request, res: Response) => {
   }
 });
 
-// ─── AUTH: Batch generate 1-200 codes by deducting 1day or permanent credits ──
+// ─── AUTH: Batch generate 1-200 codes; the code type sets how many credits each one uses ──
 authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response) => {
   try {
     await ensureCreatorTables();
@@ -1056,6 +1035,7 @@ authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response)
     const passType: PassType = req.body?.passType === "1day" ? "1day" : "permanent";
     const count = Math.min(200, Math.max(1, parseInt(String(req.body?.count || 10), 10) || 10));
     const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 100) : "";
+    const cost = count * CODE_CREDIT_COST[passType];
 
     await ensureUserCreditAccount(userId);
 
@@ -1066,43 +1046,27 @@ authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response)
     const createdCodes: any[] = [];
     try {
       const creditRows = await queryRunner.query(
-        `SELECT day_credits AS "dayCredits", perm_credits AS "permCredits"
-         FROM user_code_credits
-         WHERE user_id = $1
-         FOR UPDATE`,
+        `SELECT day_credits AS "balance" FROM user_code_credits WHERE user_id = $1 FOR UPDATE`,
         [userId]
       );
-      const currentBalance =
-        passType === "1day"
-          ? Number(creditRows[0]?.dayCredits || 0)
-          : Number(creditRows[0]?.permCredits || 0);
+      const currentBalance = Number(creditRows[0]?.balance || 0);
 
-      if (currentBalance < count) {
+      if (currentBalance < cost) {
         await queryRunner.rollbackTransaction();
         return res.status(402).json({
           success: false,
           code: "INSUFFICIENT_CREDITS",
           passType,
-          required: count,
+          required: cost,
           available: currentBalance,
-          message:
-            passType === "1day"
-              ? `1日分享码额度不足（需 ${count} 点，当前仅剩 ${currentBalance} 点），请先购买额度包`
-              : `永久卡额度不足（需 ${count} 点，当前仅剩 ${currentBalance} 点），请先购买额度包`,
+          message: `积分不足（需 ${cost} 积分，当前剩余 ${currentBalance} 积分），请先购买积分`,
         });
       }
 
-      if (passType === "1day") {
-        await queryRunner.query(
-          `UPDATE user_code_credits SET day_credits = day_credits - $1, updated_at = NOW() WHERE user_id = $2`,
-          [count, userId]
-        );
-      } else {
-        await queryRunner.query(
-          `UPDATE user_code_credits SET perm_credits = perm_credits - $1, updated_at = NOW() WHERE user_id = $2`,
-          [count, userId]
-        );
-      }
+      await queryRunner.query(
+        `UPDATE user_code_credits SET day_credits = day_credits - $1, updated_at = NOW() WHERE user_id = $2`,
+        [cost, userId]
+      );
 
       // Insert in one statement per round; collisions are skipped and topped up in the next round
       for (let round = 0; createdCodes.length < count && round < 5; round += 1) {
@@ -1128,7 +1092,7 @@ authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response)
         [
           userId,
           passType,
-          -createdCodes.length,
+          -cost,
           packetId,
           `${(packet.name || "").slice(0, 40)} ×${createdCodes.length}`,
         ]
@@ -1153,7 +1117,7 @@ authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response)
     res.status(201).json({
       success: true,
       data: createdCodes,
-      message: `已扣减 ${createdCodes.length} 点额度，生成 ${createdCodes.length} 个${
+      message: `已使用 ${cost} 积分，生成 ${createdCodes.length} 个${
         passType === "1day" ? "1日分享码" : "永久解锁卡"
       }`,
     });
@@ -1227,6 +1191,8 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
     const favRepo = AppDataSource.getRepository(PacketFavorites);
     const packetRepo = AppDataSource.getRepository(Packet);
 
+    const { cnyToUsdRate } = getCreemConfig();
+
     const [orders, purchases, favorites, myPacketsCount, cloneLogs] = await Promise.all([
       orderRepo.find({ where: { buyerId: userId }, order: { createdAt: "DESC" }, take: 50 }),
       purchaseRepo.find({
@@ -1277,17 +1243,19 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
         },
         orders: orders.map((o) => {
           const isCreditOrder = o.itemType === "credit_pack";
-          const packDef = isCreditOrder ? CREDIT_PACKS.find((p) => p.id === o.itemId) : null;
+          const totalPrice = Number(parseFloat(o.totalPrice || "0").toFixed(2));
           const pkt = !isCreditOrder ? packetMap.get(String(o.itemId)) : null;
           return {
             id: o.id,
             orderNumber: o.orderNumber,
             packetId: !isCreditOrder ? Number(o.itemId) || null : null,
             guideName: isCreditOrder
-              ? packDef?.titleZh || `SaaS 额度包 (${o.itemId})`
+              ? `${getPackCredits(String(o.itemId)) ?? o.quantity} 积分`
               : pkt?.name || `路线 #${o.itemId}`,
+            credits: isCreditOrder ? getPackCredits(String(o.itemId)) ?? o.quantity : null,
             isPublic: Boolean(pkt?.isPublic),
-            totalPrice: Number(parseFloat(o.totalPrice || "0").toFixed(2)),
+            totalPrice,
+            totalPriceUsd: totalPrice > 0 ? cnyToUsdCents(totalPrice, cnyToUsdRate) / 100 : 0,
             status: o.status || "pending",
             channel: o.orderNumber?.startsWith("CRD-")
               ? "creem"
