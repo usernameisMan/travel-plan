@@ -26,7 +26,7 @@ const ToolsMenu: React.FC<Props> = ({
   return (
     <div
       className={cn(
-        "bg-white rounded-2xl shadow-xl border border-purple-100 overflow-hidden",
+        "bg-white rounded-2xl shadow-xl border border-brand-100 overflow-hidden",
         "animate-in fade-in-0 zoom-in-95 duration-150",
         className
       )}
@@ -35,7 +35,7 @@ const ToolsMenu: React.FC<Props> = ({
       <div className="border-b border-gray-100 px-3.5 py-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-gray-900 font-semibold text-sm">
-            <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-purple-600" aria-hidden="true" />
+            <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-brand-600" aria-hidden="true" />
             <span>{isZh ? "选择标记类型" : "Choose Pin Category"}</span>
           </div>
           <p className="text-xs text-gray-500 mt-0.5 leading-snug">
@@ -73,11 +73,11 @@ const ToolsMenu: React.FC<Props> = ({
                 title={displayName}
                 className={cn(
                   "flex flex-col items-center justify-center gap-1 px-1.5 py-2 rounded-xl",
-                  "bg-purple-50/50 hover:bg-purple-100/70 border border-purple-100/80 hover:border-purple-300",
+                  "bg-brand-50/50 hover:bg-brand-100/70 border border-brand-100/80 hover:border-brand-300",
                   "transition-all duration-150 active:scale-95 min-w-0"
                 )}
               >
-                <div className="w-8 h-8 rounded-lg bg-white border border-purple-100 flex items-center justify-center shadow-sm flex-shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-white border border-brand-100 flex items-center justify-center shadow-sm flex-shrink-0">
                   <Image
                     src={`/markers/resized/${marker.fileName}.png`}
                     alt={displayName}

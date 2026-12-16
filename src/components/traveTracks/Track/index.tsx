@@ -6,6 +6,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { BRAND_HEX } from "@/lib/dayColors";
 import { cn } from "@/lib/utils";
 import { getMarkerLabel } from "../../../constant";
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,7 @@ export interface DayTrack {
 
 const Track: React.FC<Props> = ({
   step,
-  dayColor = "#7C3AED",
+  dayColor = BRAND_HEX,
   isActive = false,
   dayLabels = [],
   currentDayIndex = 0,
@@ -118,8 +119,8 @@ const Track: React.FC<Props> = ({
       className={cn(
         "w-full cursor-pointer border transition-all duration-200 bg-white",
         isActive
-          ? "border-purple-400 ring-2 ring-purple-200/80 shadow-md shadow-purple-500/10"
-          : "border-gray-100 hover:border-purple-300 hover:shadow-md hover:shadow-purple-500/10",
+          ? "border-brand-400 ring-2 ring-brand-200/80 shadow-md shadow-brand-500/10"
+          : "border-gray-100 hover:border-brand-300 hover:shadow-md hover:shadow-brand-500/10",
         "active:scale-[0.99]"
       )}
       onClick={onClick}
@@ -143,7 +144,7 @@ const Track: React.FC<Props> = ({
               >
                 {title}
               </button>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-purple-700 bg-purple-50 rounded-full px-2 py-0.5 mt-1">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5 mt-1">
                 {categoryLabel}
               </span>
             </CardTitle>
@@ -167,7 +168,7 @@ const Track: React.FC<Props> = ({
                 </Button>
                 {showMoveMenu && (
                   <div
-                    className="absolute right-0 mt-1 w-36 bg-white rounded-xl shadow-xl border border-purple-100 py-1 z-50"
+                    className="absolute right-0 mt-1 w-36 bg-white rounded-xl shadow-xl border border-brand-100 py-1 z-50"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <p className="px-2.5 py-1 text-[11px] font-medium text-gray-500">
@@ -182,7 +183,7 @@ const Track: React.FC<Props> = ({
                             setShowMoveMenu(false);
                             onMoveToDay(idx);
                           }}
-                          className="w-full text-left px-2.5 max-md:min-h-11 py-1.5 text-xs text-gray-700 hover:bg-purple-50 hover:text-purple-700 truncate transition-colors"
+                          className="w-full text-left px-2.5 max-md:min-h-11 py-1.5 text-xs text-gray-700 hover:bg-brand-50 hover:text-brand-700 truncate transition-colors"
                         >
                           {label}
                         </button>
@@ -196,7 +197,7 @@ const Track: React.FC<Props> = ({
               <Button
                 variant="ghost"
                 size="icon"
-                className="w-10 h-11 -my-1.5 md:w-8 md:h-8 md:my-0 rounded-lg text-gray-500 hover:text-purple-600 hover:bg-purple-50 transition-colors"
+                className="w-10 h-11 -my-1.5 md:w-8 md:h-8 md:my-0 rounded-lg text-gray-500 hover:text-brand-600 hover:bg-brand-50 transition-colors"
                 onClick={handleEdit}
                 aria-label={t.edit}
               >

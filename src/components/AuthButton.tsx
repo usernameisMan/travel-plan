@@ -2,6 +2,7 @@
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
+import { clearOfflineCopies } from "@/lib/offlineTrips";
 
 import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
@@ -45,8 +46,8 @@ export default function AuthButton() {
 
   if (isLoading)
     return (
-      <div className="px-3 md:px-4 py-2 rounded-xl bg-purple-50 text-purple-700 font-semibold text-sm flex items-center gap-2">
-        <div className="w-3.5 h-3.5 rounded-full border-2 border-purple-200 border-t-purple-600 animate-spin" />
+      <div className="px-3 md:px-4 py-2 rounded-xl bg-brand-50 text-brand-700 font-semibold text-sm flex items-center gap-2">
+        <div className="w-3.5 h-3.5 rounded-full border-2 border-brand-200 border-t-brand-600 animate-spin" />
         {t.loading}
       </div>
     );
@@ -71,7 +72,7 @@ export default function AuthButton() {
               unoptimized
             />
           ) : (
-            <div className="w-6 h-6 rounded-full bg-purple-600 flex items-center justify-center">
+            <div className="w-6 h-6 rounded-full bg-brand-600 flex items-center justify-center">
               <span className="text-white text-xs font-semibold">
                 {user?.name?.charAt(0).toUpperCase() || "U"}
               </span>
@@ -100,7 +101,7 @@ export default function AuthButton() {
             <Link
               href="/profile"
               onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
+              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700 transition-colors"
             >
               <User className="w-4 h-4 text-gray-500" />
               {language === "zh" ? "个人中心 & 订单" : "Profile & Orders"}
@@ -108,7 +109,7 @@ export default function AuthButton() {
             <Link
               href="/packets"
               onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
+              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700 transition-colors"
             >
               <Map className="w-4 h-4 text-gray-500" />
               {t.myTravelPlans}
@@ -116,7 +117,7 @@ export default function AuthButton() {
             <Link
               href="/credits"
               onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
+              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700 transition-colors"
             >
               <Coins className="w-4 h-4 text-gray-500" />
               {language === "zh" ? "购买积分" : "Buy credits"}
@@ -124,7 +125,7 @@ export default function AuthButton() {
             <Link
               href="/creator"
               onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
+              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700 transition-colors"
             >
               <KeyRound className="w-4 h-4 text-gray-500" />
               {language === "zh" ? "解锁码管理" : "Access codes"}
@@ -132,7 +133,7 @@ export default function AuthButton() {
             <Link
               href="/createTravelPlan"
               onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-700 transition-colors"
+              className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700 transition-colors"
             >
               <Plus className="w-4 h-4 text-gray-500" />
               {t.createNewPlan}
@@ -143,6 +144,7 @@ export default function AuthButton() {
               onClick={() => {
                 setMenuOpen(false);
                 clearAuth();
+                clearOfflineCopies();
                 logout({
                   logoutParams: { returnTo: window.location.origin },
                 });
@@ -159,7 +161,7 @@ export default function AuthButton() {
   return (
     <Link
       href="/login"
-      className="inline-flex items-center h-10 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      className="inline-flex items-center h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       {t.login}
     </Link>

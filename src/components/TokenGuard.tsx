@@ -1,14 +1,21 @@
 "use client";
 import { useAuth0 } from "@auth0/auth0-react";
 import { useAuthStore } from "@/store/authStore";
+import { setSessionRefresher } from "@/lib/http";
+import { claimOfflineCopies } from "@/lib/offlineTrips";
 import { useEffect, useRef, useState } from "react";
 
 interface TokenGuardProps {
   children: React.ReactNode;
 }
 
+// The session itself is over, as opposed to Auth0 being unreachable
+const isSessionOver = (error: any) =>
+  ['login_required', 'consent_required', 'invalid_grant', 'missing_refresh_token'].includes(error?.error) ||
+  String(error?.message || '').includes('Missing Refresh Token');
+
 export default function TokenGuard({ children }: TokenGuardProps) {
-  const { isAuthenticated, isLoading, logout, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading, logout, user, getAccessTokenSilently } = useAuth0();
   const { token, setToken, clearAuth } = useAuthStore();
   const tokenCheckInterval = useRef<NodeJS.Timeout | null>(null);
   const latestTokenRef = useRef(token);
@@ -31,16 +38,8 @@ export default function TokenGuard({ children }: TokenGuardProps) {
       }
     } catch (error: any) {
       console.error('Token validation failed:', error);
-      const authErrorCode = error?.error;
-      const errMsg = String(error?.message || '');
       // Force clean re-auth on genuine session expiration or missing refresh token
-      if (
-        authErrorCode === 'login_required' ||
-        authErrorCode === 'consent_required' ||
-        authErrorCode === 'invalid_grant' ||
-        authErrorCode === 'missing_refresh_token' ||
-        errMsg.includes('Missing Refresh Token')
-      ) {
+      if (isSessionOver(error)) {
         clearAuth();
         // Clear stale Auth0 localStorage keys so user isn't stuck in a zombie logged-in state
         if (typeof window !== 'undefined') {
@@ -82,6 +81,37 @@ export default function TokenGuard({ children }: TokenGuardProps) {
       }
     };
   }, [isAuthenticated, isLoading, clearAuth]);
+
+  // Timers stop while a phone sleeps, so check again when the page returns
+  useEffect(() => {
+    if (isLoading || !isAuthenticated) return;
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) validateTokenRef.current();
+    };
+    document.addEventListener('visibilitychange', handleVisible);
+    return () => document.removeEventListener('visibilitychange', handleVisible);
+  }, [isAuthenticated, isLoading]);
+
+  // Lets lib/http renew a token the server rejected
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    setSessionRefresher(async () => {
+      try {
+        const freshToken = await getAccessTokenSilently({ cacheMode: 'off' });
+        setToken(freshToken);
+        return freshToken;
+      } catch (error) {
+        if (isSessionOver(error)) return null;
+        throw error;
+      }
+    });
+    return () => setSessionRefresher(null);
+  }, [isAuthenticated, getAccessTokenSilently, setToken]);
+
+  const userId = user?.sub;
+  useEffect(() => {
+    if (userId) claimOfflineCopies(userId);
+  }, [userId]);
 
   // Global error handler for token expiration
   useEffect(() => {

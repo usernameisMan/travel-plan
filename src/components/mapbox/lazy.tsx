@@ -32,7 +32,7 @@ export const preloadMap = () => {
 };
 
 export const LazyMapboxMap = dynamic(loadMap, {
-  loading: () => <div className="w-full h-full bg-[#eceaf1] animate-pulse" aria-hidden="true" />,
+  loading: () => <div className="w-full h-full bg-[#e8edf2] animate-pulse" aria-hidden="true" />,
 });
 
 export const LazyInAppNavigator = dynamic(loadNavigator);

@@ -20,8 +20,25 @@ html, body {
       --popover: 0 0% 100%;
       --popover-foreground: 222.2 84% 4.9%;
 
-      /* Brand purple (purple-600). White text on it is 5.4:1 */
-      --primary: 271.5 81.3% 55.9%;
+      /*
+       * Theme color: the blue of road signs. White text on 600 is 6.2:1, and 600 on 50 is 5.8:1.
+       * To change the theme, edit these together with BRAND_HEX in src/lib/dayColors.ts,
+       * theme_color in public/manifest.json and the icons in public/icons.
+       */
+      --brand-50: 239 248 255;
+      --brand-100: 219 240 255;
+      --brand-200: 184 225 253;
+      --brand-300: 131 202 250;
+      --brand-400: 73 172 237;
+      --brand-500: 29 135 204;
+      --brand-600: 4 101 160;
+      --brand-700: 2 82 133;
+      --brand-800: 8 65 107;
+      --brand-900: 11 50 83;
+      --brand-950: 6 29 51;
+
+      /* Same as brand-600 */
+      --primary: 203 95% 32%;
       --primary-foreground: 0 0% 100%;
 
       --secondary: 210 40% 96.1%;
@@ -30,15 +47,15 @@ html, body {
       --muted: 210 40% 96.1%;
       --muted-foreground: 215.4 16.3% 43%;
 
-      --accent: 270 100% 98%;
-      --accent-foreground: 272.9 67.2% 39.4%;
+      --accent: 206 100% 97%;
+      --accent-foreground: 203 97% 26%;
 
       --destructive: 0 84.2% 60.2%;
       --destructive-foreground: 210 40% 98%;
 
       --border: 214.3 31.8% 91.4%;
       --input: 214.3 31.8% 91.4%;
-      --ring: 271.5 81.3% 55.9%;
+      --ring: 203 95% 32%;
 
       --radius: 0.5rem;
     }
@@ -80,7 +97,7 @@ html, body {
     }
     body {
       @apply text-foreground font-poppins;
-      background-color: #faf9fc;
+      background-color: #f8fafc;
       font-feature-settings: 'liga' 1, 'kern' 1;
       text-rendering: optimizeLegibility;
       -webkit-font-smoothing: antialiased;
@@ -103,8 +120,8 @@ html, body {
     }
     
     ::selection {
-      background-color: #e9d5ff;
-      color: #3b0764;
+      background-color: rgb(var(--brand-200));
+      color: rgb(var(--brand-950));
     }
 
     .font-medium {
@@ -302,4 +319,9 @@ html, body {
   html[data-navigating] [data-nav-hide] {
     display: none !important;
   }
+}
+
+/* Set before the first paint for visitors who read English; see LANGUAGE_PENDING_SCRIPT */
+html[data-language-pending] body {
+  visibility: hidden;
 }

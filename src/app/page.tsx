@@ -67,8 +67,8 @@ const DEMO_CITIES: DemoCity[] = [
     statsEn: "4 stops · 18.6 km · 52 min",
     navHintZh: "地铁 3 号线 · 熊猫大道站 A 口出",
     navHintEn: "Metro Line 3 · Panda Ave Exit A",
-    accent: "#9333ea",
-    accentSoft: "rgba(147,51,234,0.35)",
+    accent: "#0465a0",
+    accentSoft: "rgba(29,135,204,0.35)",
     pathD: "M 72 232 C 115 190, 140 160, 178 148 S 250 142, 276 112 S 332 76, 368 88",
     stops: [
       { x: 72, y: 232, labelZh: "大熊猫基地", labelEn: "Panda Base", tagZh: "07:30 开园", tagEn: "07:30 Open" },
@@ -357,7 +357,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
                   ? `帮我规划一个${city.nameZh}经典3日游`
                   : `Plan a classic 3-day trip to ${city.nameEn}`
               )}`}
-              className="flex-shrink-0 px-3 py-1.5 rounded-xl bg-white text-gray-950 text-xs font-bold hover:bg-purple-50 transition-colors flex items-center gap-1"
+              className="flex-shrink-0 px-3 py-1.5 rounded-xl bg-white text-gray-950 text-xs font-bold hover:bg-brand-50 transition-colors flex items-center gap-1"
             >
               {language === "zh" ? "同款" : "Try"}
               <ArrowRight className="w-3 h-3" />
@@ -387,7 +387,7 @@ function SpotlightCard({
         card.style.setProperty("--spot-y", `${e.clientY - rect.top}px`);
       }}
       className={cn(
-        "group/spot relative rounded-3xl bg-[#0d1021] border border-white/10 overflow-hidden transition-colors duration-300 hover:border-purple-400/40",
+        "group/spot relative rounded-3xl bg-[#0d1021] border border-white/10 overflow-hidden transition-colors duration-300 hover:border-brand-400/40",
         className
       )}
     >
@@ -395,7 +395,7 @@ function SpotlightCard({
         className="pointer-events-none absolute -inset-px opacity-0 group-hover/spot:opacity-100 transition-opacity duration-300"
         style={{
           background:
-            "radial-gradient(360px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(168,85,247,0.18), transparent 65%)",
+            "radial-gradient(360px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(29,135,204,0.18), transparent 65%)",
         }}
       />
       <div className="relative z-10 h-full">{children}</div>
@@ -628,7 +628,7 @@ export default function Home() {
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              "radial-gradient(ellipse 68% 55% at 18% 15%, rgba(139,92,246,0.26), transparent 65%)",
+              "radial-gradient(ellipse 68% 55% at 18% 15%, rgba(29,135,204,0.26), transparent 65%)",
           }}
         />
         {/* Crisp subtle dot grid */}
@@ -648,14 +648,14 @@ export default function Home() {
                 {isZh ? (
                   <>
                     一句话，生成你的
-                    <span className="block mt-1.5 text-purple-300">
+                    <span className="block mt-1.5 text-brand-300">
                       3D 交互旅行地图
                     </span>
                   </>
                 ) : (
                   <>
                     Turn Ideas into
-                    <span className="block mt-1.5 text-purple-300">
+                    <span className="block mt-1.5 text-brand-300">
                       Live 3D Travel Maps
                     </span>
                   </>
@@ -676,8 +676,8 @@ export default function Home() {
                 }}
                 className="max-w-xl"
               >
-                <div className="flex items-center gap-2 bg-[#12142a] border border-white/25 rounded-2xl p-1.5 pl-4 transition-shadow focus-within:border-purple-400 focus-within:ring-2 focus-within:ring-purple-400/60">
-                  <Sparkles className="w-4 h-4 text-purple-400 flex-shrink-0" />
+                <div className="flex items-center gap-2 bg-[#12142a] border border-white/25 rounded-2xl p-1.5 pl-4 transition-shadow focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-400/60">
+                  <Sparkles className="w-4 h-4 text-brand-400 flex-shrink-0" />
                   <input
                     type="text"
                     aria-label={isZh ? "想去哪儿" : "Where do you want to go"}
@@ -692,7 +692,7 @@ export default function Home() {
                   />
                   <Button
                     type="submit"
-                    className="rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold px-4 h-11 flex items-center gap-1.5 flex-shrink-0"
+                    className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 h-11 flex items-center gap-1.5 flex-shrink-0"
                   >
                     <span className="text-xs sm:text-sm">{isZh ? "AI 生成" : "Generate"}</span>
                     <Send className="w-3.5 h-3.5" />
@@ -711,7 +711,7 @@ export default function Home() {
                       onClick={() => handleQuickStart(chip.prompt)}
                       className="tap-area px-3 py-2 rounded-full text-xs font-medium bg-white/[0.06] hover:bg-white/[0.14] border border-white/15 text-gray-200 transition-colors flex items-center gap-1.5"
                     >
-                      <ChipIcon className="w-3.5 h-3.5 text-purple-300" />
+                      <ChipIcon className="w-3.5 h-3.5 text-brand-300" />
                       <span>{chip.label}</span>
                     </button>
                   );
@@ -726,7 +726,7 @@ export default function Home() {
                     variant="outline"
                     className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
-                    <KeyRound className="w-4 h-4 mr-2 text-purple-300" />
+                    <KeyRound className="w-4 h-4 mr-2 text-brand-300" />
                     {isZh ? "输入兑换码解锁路线" : "Redeem Access Code"}
                   </Button>
                 </Link>
@@ -736,7 +736,7 @@ export default function Home() {
                     variant="outline"
                     className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
-                    <MapPin className="w-4 h-4 mr-2 text-purple-300" />
+                    <MapPin className="w-4 h-4 mr-2 text-brand-300" />
                     {isZh ? "空白地图自由创作" : "Open Map Editor"}
                   </Button>
                 </Link>
@@ -764,7 +764,7 @@ export default function Home() {
                 aria-hidden={idx >= marqueeItems.length || undefined}
                 className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.05] border border-white/10 text-xs sm:text-sm font-medium text-gray-200 whitespace-nowrap"
               >
-                <Icon className="w-3.5 h-3.5 text-purple-400 flex-shrink-0" />
+                <Icon className="w-3.5 h-3.5 text-brand-400 flex-shrink-0" />
                 <span>{item.text}</span>
               </div>
             );
@@ -794,9 +794,9 @@ export default function Home() {
             {/* Quick Redeem Box pointing straight to /redeem */}
             <form
               onSubmit={handleGoRedeem}
-              className="w-full lg:w-auto flex items-center gap-2 bg-white p-2 rounded-2xl border border-gray-300 focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-200"
+              className="w-full lg:w-auto flex items-center gap-2 bg-white p-2 rounded-2xl border border-gray-300 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-200"
             >
-              <KeyRound className="w-4 h-4 text-purple-600 ml-2 flex-shrink-0" />
+              <KeyRound className="w-4 h-4 text-brand-600 ml-2 flex-shrink-0" />
               <input
                 type="text"
                 aria-label={isZh ? "解锁码" : "Access code"}
@@ -824,15 +824,15 @@ export default function Home() {
                     <>
                       <span
                         aria-hidden="true"
-                        className="sm:hidden absolute left-5 top-12 -bottom-7 border-l-2 border-dashed border-purple-200"
+                        className="sm:hidden absolute left-5 top-12 -bottom-7 border-l-2 border-dashed border-brand-200"
                       />
                       <span
                         aria-hidden="true"
-                        className="hidden lg:block absolute left-12 -right-4 top-5 border-t-2 border-dashed border-purple-200"
+                        className="hidden lg:block absolute left-12 -right-4 top-5 border-t-2 border-dashed border-brand-200"
                       />
                     </>
                   )}
-                  <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-purple-600 text-base font-bold text-white">
+                  <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-brand-600 text-base font-bold text-white">
                     {idx + 1}
                   </span>
                   <div className="min-w-0 pt-1.5 lg:pt-5 lg:pr-4">
@@ -854,7 +854,7 @@ export default function Home() {
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              "radial-gradient(ellipse 60% 45% at 50% 0%, rgba(124,58,237,0.2), transparent 65%)",
+              "radial-gradient(ellipse 60% 45% at 50% 0%, rgba(29,135,204,0.2), transparent 65%)",
           }}
         />
         <div className="relative z-10 max-w-7xl mx-auto">
@@ -868,7 +868,7 @@ export default function Home() {
             {/* Bento 1 (Wide): Dual-Engine Global AI */}
             <SpotlightCard className="md:col-span-4 p-6 sm:p-8 flex flex-col justify-between">
               <div className="max-w-lg">
-                <div className="w-11 h-11 rounded-2xl bg-purple-500/15 border border-purple-400/30 flex items-center justify-center text-purple-300 mb-4">
+                <div className="w-11 h-11 rounded-2xl bg-brand-500/15 border border-brand-400/30 flex items-center justify-center text-brand-300 mb-4">
                   <Globe2 className="w-5 h-5" />
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold mb-2">
@@ -893,7 +893,7 @@ export default function Home() {
                     key={node.title}
                     className="rounded-2xl bg-white/[0.04] border border-white/10 p-3"
                   >
-                    <NodeIcon className="w-4 h-4 mb-2 text-purple-300" />
+                    <NodeIcon className="w-4 h-4 mb-2 text-brand-300" />
                     <div className="text-xs font-bold text-white">{node.title}</div>
                     <div className="text-[11px] text-gray-400 mt-0.5">{node.sub}</div>
                   </div>
@@ -972,7 +972,7 @@ export default function Home() {
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300">
                     <Ticket className="w-3 h-3" /> {isZh ? "免门票直入" : "Free Entry"}
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-400/15 text-purple-300">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-400/15 text-brand-300">
                     {isZh ? "建议 2 小时" : "2 hrs"}
                   </span>
                 </div>
@@ -1000,7 +1000,7 @@ export default function Home() {
                     icon: Lock,
                     label: isZh ? "Code-Gated 零泄露锁图" : "Code-Gated Map Lock",
                     sub: "PPG-8K4M-9X2P",
-                    accent: "text-purple-300",
+                    accent: "text-brand-300",
                   },
                   {
                     icon: FileSpreadsheet,
@@ -1058,7 +1058,7 @@ export default function Home() {
                 className={cn(
                   "rounded-3xl p-6 sm:p-8 flex flex-col justify-between transition-all",
                   pack.highlight
-                    ? "bg-[#0b0e1f] text-white border-2 border-purple-500"
+                    ? "bg-[#0b0e1f] text-white border-2 border-brand-500"
                     : "bg-white text-gray-900 border border-gray-200/90 shadow-sm"
                 )}
               >
@@ -1069,8 +1069,8 @@ export default function Home() {
                       className={cn(
                         "text-[11px] font-bold px-2.5 py-0.5 rounded-full",
                         pack.highlight
-                          ? "bg-purple-600 text-white"
-                          : "bg-purple-50 text-purple-700"
+                          ? "bg-brand-600 text-white"
+                          : "bg-brand-50 text-brand-700"
                       )}
                     >
                       {pack.tag}
@@ -1082,7 +1082,7 @@ export default function Home() {
                     <span
                       className={cn(
                         "text-xs font-semibold",
-                        pack.highlight ? "text-purple-300" : "text-purple-600"
+                        pack.highlight ? "text-brand-300" : "text-brand-600"
                       )}
                     >
                       · {pack.priceNote}
@@ -1103,7 +1103,7 @@ export default function Home() {
                         <CheckCircle2
                           className={cn(
                             "w-4 h-4 flex-shrink-0 mt-0.5",
-                            pack.highlight ? "text-emerald-400" : "text-purple-600"
+                            pack.highlight ? "text-emerald-400" : "text-brand-600"
                           )}
                         />
                         <span className={pack.highlight ? "text-gray-200" : "text-gray-600"}>
@@ -1119,7 +1119,7 @@ export default function Home() {
                     className={cn(
                       "w-full h-11 rounded-2xl font-bold text-xs sm:text-sm",
                       pack.highlight
-                        ? "bg-purple-600 hover:bg-purple-700 text-white"
+                        ? "bg-brand-600 hover:bg-brand-700 text-white"
                         : "bg-slate-900 hover:bg-slate-800 text-white border-0"
                     )}
                   >
@@ -1143,7 +1143,7 @@ export default function Home() {
               className="absolute inset-0 pointer-events-none"
               style={{
                 background:
-                  "radial-gradient(circle at 20% 20%, rgba(168,85,247,0.32), transparent 60%)",
+                  "radial-gradient(circle at 20% 20%, rgba(29,135,204,0.32), transparent 60%)",
               }}
             />
             <div className="relative z-10 max-w-2xl mx-auto space-y-5">
@@ -1159,7 +1159,7 @@ export default function Home() {
                 <Link href="/createTravelPlan?ai=true" className="w-full sm:w-auto">
                   <Button
                     size="lg"
-                    className="w-full sm:w-auto rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-bold px-8 h-12"
+                    className="w-full sm:w-auto rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold px-8 h-12"
                   >
                     <Sparkles className="w-4 h-4 mr-2" />
                     {isZh ? "立即体验 AI 规划" : "Try AI Planner Free"}
@@ -1188,31 +1188,31 @@ export default function Home() {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-gray-500">
           <div className="flex items-center gap-2">
             <span className="font-black text-base text-gray-900">
-              Plan<span className="text-purple-600">Pin</span>Go
+              Plan<span className="text-brand-600">Pin</span>Go
             </span>
             <span className="text-gray-300">·</span>
             <span>{isZh ? "AI 3D 交互旅行地图 SaaS 工具" : "AI 3D Interactive Travel Map SaaS"}</span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-5 font-medium">
-            <Link href="/travelPlans" className="hover:text-purple-600 transition-colors">
+            <Link href="/travelPlans" className="hover:text-brand-600 transition-colors">
               {isZh ? "精选路线广场" : "Explore Routes"}
             </Link>
-            <Link href="/createTravelPlan?ai=true" className="hover:text-purple-600 transition-colors">
+            <Link href="/createTravelPlan?ai=true" className="hover:text-brand-600 transition-colors">
               {isZh ? "AI 地图规划" : "AI Map Planner"}
             </Link>
-            <Link href="/redeem" className="hover:text-purple-600 transition-colors">
+            <Link href="/redeem" className="hover:text-brand-600 transition-colors">
               {isZh ? "兑换码解锁" : "Redeem Code"}
             </Link>
-            <Link href="/credits" className="hover:text-purple-600 transition-colors">
+            <Link href="/credits" className="hover:text-brand-600 transition-colors">
               {isZh ? "购买积分" : "Buy Credits"}
             </Link>
-            <Link href="/creator" className="hover:text-purple-600 transition-colors">
+            <Link href="/creator" className="hover:text-brand-600 transition-colors">
               {isZh ? "解锁码管理" : "Access Codes"}
             </Link>
             <a
               href="mailto:l2025y@foxmail.com"
-              className="hover:text-purple-600 transition-colors"
+              className="hover:text-brand-600 transition-colors"
             >
               l2025y@foxmail.com
             </a>

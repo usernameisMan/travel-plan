@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { http } from "@/lib/http";
+import { loadWithOfflineCopy } from "@/lib/offlineTrips";
+import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
@@ -73,7 +75,7 @@ const PacketsPage = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadErrorKind | null>(null);
   const [deletingPacket, setDeletingPacket] = useState<Packet | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -95,12 +97,13 @@ const PacketsPage = () => {
       setLoading(true);
       setError(null);
 
-      // Ensure token exists in store with retry logic
-      let token = useAuthStore.getState().token;
-      if (!token) {
-        try {
-          token = await getAccessTokenSilently({
-            cacheMode: 'on'  // Use cached token if available
+      const response = await loadWithOfflineCopy("list", async () => {
+        // Ensure token exists in store with retry logic
+        let token = useAuthStore.getState().token;
+        if (!token) {
+          try {
+            token = await getAccessTokenSilently({
+              cacheMode: 'on'  // Use cached token if available
           });
           useAuthStore.getState().setToken(token);
         } catch (tokenError: any) {
@@ -118,11 +121,12 @@ const PacketsPage = () => {
               window.dispatchEvent(new CustomEvent("auth-unauthorized"));
             }
           }
-          throw new Error("Authentication failed. Please log in again.");
+          throw tokenError;
         }
       }
 
-      const response = await http.get("/api/packets") as any;
+      return (await http.get("/api/packets")) as any;
+      });
       
       if (response && response.data) {
         const data = response.data.map((item: any) => {
@@ -137,7 +141,7 @@ const PacketsPage = () => {
       }
     } catch (error) {
       console.error("Error fetching packets:", error);
-      setError("failed");
+      setError(getLoadErrorKind(error));
       setPackets([]);
     } finally {
       setLoading(false);
@@ -145,7 +149,8 @@ const PacketsPage = () => {
   }, [getAccessTokenSilently]);
 
   useEffect(() => {
-    if (isAuthenticated && !isLoading) {
+    // Without a connection the session may not load either; the saved copy still can
+    if (!isLoading && (isAuthenticated || !navigator.onLine)) {
       // fetchPackets gets the token itself when TokenGuard has not stored it yet
       fetchPackets();
     }
@@ -357,28 +362,15 @@ const PacketsPage = () => {
       )
     : packets;
 
-  if (isLoading) {
+  if (!isLoading && !isAuthenticated && packets.length === 0 && error !== "network") {
     return (
       <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-base font-medium text-gray-600 mb-4">
-            {t.verifyingLogin}
-          </div>
-          <Loader2 className="w-8 h-8 mx-auto text-purple-600 animate-spin" />
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center p-8 bg-white rounded-3xl max-w-md mx-4 border border-purple-100">
-          <Lock className="w-10 h-10 text-purple-600 mx-auto mb-5" />
+        <div className="text-center p-8 bg-white rounded-3xl max-w-md mx-4 border border-brand-100">
+          <Lock className="w-10 h-10 text-brand-600 mx-auto mb-5" />
           <h1 className="text-2xl font-bold text-gray-900 mb-2">{t.loginRequired}</h1>
           <p className="text-gray-600 mb-6">{t.loginRequiredMessage}</p>
           <Link href="/login">
-            <Button className="bg-purple-600 hover:bg-purple-700 text-white px-8 h-11 rounded-xl font-semibold">
+            <Button className="bg-brand-600 hover:bg-brand-700 text-white px-8 h-11 rounded-xl font-semibold">
               {t.goToLogin}
             </Button>
           </Link>
@@ -424,13 +416,13 @@ const PacketsPage = () => {
                 type="button"
                 variant="outline"
                 onClick={() => setShowQuickPinsModal(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border-purple-200 text-purple-700 bg-white hover:bg-purple-50 px-4 h-11 font-semibold shrink-0"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border-brand-200 text-brand-700 bg-white hover:bg-brand-50 px-4 h-11 font-semibold shrink-0"
               >
                 <ListChecks className="h-4 w-4" />
                 <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
               </Button>
               <Link href="/createTravelPlan">
-                <Button className="bg-purple-600 hover:bg-purple-700 text-white px-5 h-11 rounded-xl font-semibold flex items-center gap-2 shrink-0">
+                <Button className="bg-brand-600 hover:bg-brand-700 text-white px-5 h-11 rounded-xl font-semibold flex items-center gap-2 shrink-0">
                   <Plus className="h-5 w-5" />
                   {t.createNewPlan}
                 </Button>
@@ -447,8 +439,8 @@ const PacketsPage = () => {
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6"
           >
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="rounded-2xl bg-white border border-purple-100 overflow-hidden animate-pulse">
-                <div className="h-36 bg-purple-100/60" />
+              <div key={n} className="rounded-2xl bg-white border border-brand-100 overflow-hidden animate-pulse">
+                <div className="h-36 bg-brand-100/60" />
                 <div className="p-5 space-y-3">
                   <div className="h-5 bg-gray-200 rounded w-3/4" />
                   <div className="h-3 bg-gray-100 rounded w-full" />
@@ -458,36 +450,23 @@ const PacketsPage = () => {
             ))}
           </div>
         ) : error ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center">
-              <svg className="h-8 w-8 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-            </div>
-            <div className="text-center">
-              <p className="font-semibold text-gray-800">{t.failedToFetch}</p>
-            </div>
-            <Button
-              onClick={fetchPackets}
-              className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl"
-            >
-              {t.reload}
-            </Button>
-          </div>
+          <LoadError kind={error} onRetry={fetchPackets} className="h-auto py-10" />
         ) : packets.length === 0 ? (
-          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-purple-100">
-            <MapIcon className="w-10 h-10 text-purple-600 mx-auto mb-4" />
+          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-brand-100">
+            <MapIcon className="w-10 h-10 text-brand-600 mx-auto mb-4" />
             <h2 className="text-xl font-bold text-gray-900 mb-2">{t.noPlansYet}</h2>
             <p className="text-sm text-gray-600 leading-relaxed mb-6 max-w-md mx-auto">
               {t.noPlansMessage}
             </p>
             <Link href="/createTravelPlan">
-              <Button className="bg-purple-600 hover:bg-purple-700 text-white px-6 h-11 rounded-xl font-semibold">
+              <Button className="bg-brand-600 hover:bg-brand-700 text-white px-6 h-11 rounded-xl font-semibold">
                 <Plus className="h-4 w-4 mr-1.5" />
                 {t.createFirstPlan}
               </Button>
             </Link>
           </div>
         ) : visiblePackets.length === 0 ? (
-          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-purple-100">
+          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-brand-100">
             <SearchX className="w-10 h-10 text-gray-400 mx-auto mb-4" />
             <h2 className="text-xl font-bold text-gray-900 mb-2 break-words">
               {language === "zh" ? `没有找到「${searchQuery.trim()}」` : `No plans match "${searchQuery.trim()}"`}
@@ -503,10 +482,10 @@ const PacketsPage = () => {
                 return (
               <Card
                 key={packet.id}
-                className="group relative overflow-hidden bg-white shadow-none hover:shadow-lg transition-shadow duration-200 border border-purple-100 hover:border-purple-300 rounded-2xl flex flex-col"
+                className="group relative overflow-hidden bg-white shadow-none hover:shadow-lg transition-shadow duration-200 border border-brand-100 hover:border-brand-300 rounded-2xl flex flex-col"
               >
                 {/* Mapbox Static Map Cover Thumbnail */}
-                <Link href={`/packets/${packet.id}/view`} className="block relative h-36 w-full overflow-hidden bg-purple-100">
+                <Link href={`/packets/${packet.id}/view`} className="block relative h-36 w-full overflow-hidden bg-brand-100">
                   {mapCoverUrl && !failedCovers[packet.id] ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -520,7 +499,7 @@ const PacketsPage = () => {
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <MapPin className="h-8 w-8 text-purple-400" />
+                      <MapPin className="h-8 w-8 text-brand-400" />
                     </div>
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
@@ -530,7 +509,7 @@ const PacketsPage = () => {
                       <div
                         className={cn(
                           "px-2.5 py-1 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1",
-                          getAccessMode(packet) === "code_gated" ? "bg-purple-700" : "bg-emerald-700"
+                          getAccessMode(packet) === "code_gated" ? "bg-brand-700" : "bg-emerald-700"
                         )}
                       >
                         {getAccessMode(packet) === "code_gated" ? (
@@ -543,7 +522,7 @@ const PacketsPage = () => {
                     )}
                     {/* Published routes already carry the same label; the share button shows the link is on */}
                     {packet.shareCode && !packet.isPublic && getAccessMode(packet) !== "code_gated" && (
-                      <div className="px-2.5 py-1 bg-purple-600 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1">
+                      <div className="px-2.5 py-1 bg-brand-600 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1">
                         <Sparkles className="h-3 w-3" />
                         {t.publicBadge}
                       </div>
@@ -566,7 +545,7 @@ const PacketsPage = () => {
                   <CardTitle className="text-base font-bold text-gray-900 overflow-hidden">
                     <Link
                       href={`/packets/${packet.id}/view`}
-                      className="line-clamp-1 group-hover:text-purple-600 transition-colors duration-200"
+                      className="line-clamp-1 group-hover:text-brand-600 transition-colors duration-200"
                     >
                       {packet.title || t.untitledPlan}
                     </Link>
@@ -591,7 +570,7 @@ const PacketsPage = () => {
                     <Link href={`/packets/${packet.id}/view`} className="flex-1">
                       <Button
                         size="sm"
-                        className="tap-area w-full h-9 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs"
+                        className="tap-area w-full h-9 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs"
                       >
                         <Eye className="h-3.5 w-3.5 mr-1.5" />
                         {language === "zh" ? "查看路线" : t.view}
@@ -601,7 +580,7 @@ const PacketsPage = () => {
                       <Button
                         variant="outline"
                         size="icon"
-                        className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200 transition-colors"
+                        className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200 transition-colors"
                         title={t.edit}
                         aria-label={t.edit}
                       >
@@ -630,8 +609,8 @@ const PacketsPage = () => {
                       className={cn(
                         "tap-area w-9 h-9 rounded-xl transition-colors",
                         packet.shareCode
-                          ? "border-purple-300 bg-purple-50 text-purple-600 hover:bg-purple-100"
-                          : "border-gray-200 text-gray-600 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200"
+                          ? "border-brand-300 bg-brand-50 text-brand-600 hover:bg-brand-100"
+                          : "border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200"
                       )}
                       title={packet.shareCode ? t.shared : t.shareAction}
                       aria-label={packet.shareCode ? t.shared : t.shareAction}
@@ -715,14 +694,14 @@ const PacketsPage = () => {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl">
-              <Share2 className="h-5 w-5 text-purple-600" />
+              <Share2 className="h-5 w-5 text-brand-600" />
               {t.sharePlanTitle}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-gray-700">{t.shareDialogIntro}</p>
 
-            <div className="p-4 rounded-xl border border-purple-200 bg-purple-50">
+            <div className="p-4 rounded-xl border border-brand-200 bg-brand-50">
               <p className="font-semibold text-gray-900">{t.freeSharing}</p>
               <p className="text-sm text-gray-600 mt-1">{t.freeSharingDesc}</p>
             </div>
@@ -743,7 +722,7 @@ const PacketsPage = () => {
             <Button
               onClick={handleConfirmShare}
               disabled={shareLoading}
-              className="bg-purple-600 hover:bg-purple-700 text-white border-0 shadow-lg"
+              className="bg-brand-600 hover:bg-brand-700 text-white border-0 shadow-lg"
             >
               {shareLoading ? (
                 <>
@@ -790,7 +769,7 @@ const PacketsPage = () => {
                     "transition-all duration-300",
                     copied
                       ? "bg-emerald-700 hover:bg-emerald-800"
-                      : "bg-purple-600 hover:bg-purple-700"
+                      : "bg-brand-600 hover:bg-brand-700"
                   )}
                 >
                   {copied ? (
@@ -810,7 +789,7 @@ const PacketsPage = () => {
                 <Button
                   type="button"
                   onClick={() => shareLink({ title: sharingPacket?.title, url: shareUrl })}
-                  className="w-full h-11 mt-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white"
+                  className="w-full h-11 mt-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white"
                 >
                   <Share2 className="h-4 w-4 mr-1.5" />
                   {language === "zh" ? "发送给朋友" : "Send to a friend"}
@@ -823,13 +802,13 @@ const PacketsPage = () => {
             </div>
 
             {sharingPacket?.shareViews !== undefined && sharingPacket.shareViews > 0 && (
-              <div className="bg-purple-50 rounded-xl p-4">
+              <div className="bg-brand-50 rounded-xl p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Eye className="h-5 w-5 text-purple-600" />
+                    <Eye className="h-5 w-5 text-brand-600" />
                     <span className="text-sm font-medium text-gray-700">{t.totalViews}</span>
                   </div>
-                  <span className="text-2xl font-bold text-purple-700 tabular-nums">
+                  <span className="text-2xl font-bold text-brand-700 tabular-nums">
                     {sharingPacket.shareViews}
                   </span>
                 </div>
@@ -837,8 +816,8 @@ const PacketsPage = () => {
             )}
 
             <div className="grid grid-cols-3 gap-3 pt-2">
-              <div className="bg-white rounded-lg p-3 text-center border border-purple-100">
-                <Share2 className="h-5 w-5 text-purple-500 mx-auto mb-1" />
+              <div className="bg-white rounded-lg p-3 text-center border border-brand-100">
+                <Share2 className="h-5 w-5 text-brand-500 mx-auto mb-1" />
                 <div className="text-xs text-gray-600">{t.shareable}</div>
               </div>
               <div className="bg-white rounded-lg p-3 text-center border border-pink-100">
@@ -873,7 +852,7 @@ const PacketsPage = () => {
             </Button>
             <Button
               onClick={() => { setShowShareLinkDialog(false); setSharingPacket(null); setShareError(null); }}
-              className="bg-purple-600 hover:bg-purple-700 text-white border-0"
+              className="bg-brand-600 hover:bg-brand-700 text-white border-0"
             >
               {t.done}
             </Button>

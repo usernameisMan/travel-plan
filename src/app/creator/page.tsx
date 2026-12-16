@@ -257,7 +257,7 @@ export default function AccessCodesPage() {
               authorizationParams: { ui_locales: getAuth0UiLocale(language) },
             })
           }
-          className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl px-6"
+          className="bg-brand-600 hover:bg-brand-700 text-white rounded-xl px-6"
         >
           {isZh ? "登录" : "Sign in"}
         </Button>
@@ -276,7 +276,7 @@ export default function AccessCodesPage() {
             </Button>
           </>
         ) : (
-          <Loader2 className="w-10 h-10 text-purple-600 animate-spin" />
+          <Loader2 className="w-10 h-10 text-brand-600 animate-spin" />
         )}
       </div>
     );
@@ -305,7 +305,7 @@ export default function AccessCodesPage() {
 
         <section
           aria-labelledby="credits-heading"
-          className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         >
           <div>
             <h2 id="credits-heading" className="text-sm font-semibold text-gray-700">
@@ -319,21 +319,21 @@ export default function AccessCodesPage() {
             </p>
           </div>
           <Link href="/credits">
-            <Button className="w-full sm:w-auto rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold">
+            <Button className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold">
               <Coins className="w-4 h-4 mr-1.5" aria-hidden="true" />
               {isZh ? "购买积分" : "Buy credits"}
             </Button>
           </Link>
         </section>
 
-        <section aria-labelledby="routes-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
+        <section aria-labelledby="routes-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6">
           <h2 id="routes-heading" className="text-lg font-bold text-gray-900">
             {isZh ? "为路线生成解锁码" : "Generate codes for a route"}
           </h2>
           {guides.length === 0 ? (
             <p className="text-sm text-gray-500 mt-3">
               {isZh ? "还没有行程。" : "You have no plans yet."}{" "}
-              <Link href="/createTravelPlan" className="font-semibold text-purple-700 hover:underline">
+              <Link href="/createTravelPlan" className="font-semibold text-brand-700 hover:underline">
                 {isZh ? "创建第一条路线" : "Create your first route"}
               </Link>
             </p>
@@ -348,7 +348,7 @@ export default function AccessCodesPage() {
                         className={cn(
                           "px-2 py-0.5 rounded-full text-[11px] font-semibold flex-shrink-0",
                           route.isCodeGated
-                            ? "bg-purple-100 text-purple-800"
+                            ? "bg-brand-100 text-brand-800"
                             : route.isPublic
                             ? "bg-emerald-100 text-emerald-800"
                             : "bg-gray-100 text-gray-600"
@@ -378,7 +378,7 @@ export default function AccessCodesPage() {
                     <Button
                       size="sm"
                       onClick={() => openRoute(route)}
-                      className="rounded-xl bg-purple-600 hover:bg-purple-700 text-white"
+                      className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white"
                     >
                       <KeyRound className="w-4 h-4 mr-1.5" />
                       {isZh ? "管理解锁码" : "Manage codes"}
@@ -387,7 +387,7 @@ export default function AccessCodesPage() {
                       <Link
                         href={`/travelPlans/${route.id}`}
                         aria-label={isZh ? "打开路线页面" : "Open route page"}
-                        className="w-9 h-9 rounded-xl flex items-center justify-center text-gray-500 hover:text-purple-700 hover:bg-purple-50"
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
                       >
                         <ExternalLink className="w-4 h-4" />
                       </Link>
@@ -399,7 +399,7 @@ export default function AccessCodesPage() {
           )}
         </section>
 
-        <section aria-labelledby="profile-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
+        <section aria-labelledby="profile-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6">
           <h2 id="profile-heading" className="text-lg font-bold text-gray-900">
             {isZh ? "创作者名片" : "Creator profile"}
           </h2>
@@ -460,7 +460,7 @@ export default function AccessCodesPage() {
                   onClick={() => setPassType(type)}
                   className={cn(
                     "rounded-2xl border-2 p-3 text-left transition-colors",
-                    passType === type ? "border-purple-500 bg-purple-50/50" : "border-gray-100 hover:border-gray-200"
+                    passType === type ? "border-brand-500 bg-brand-50/50" : "border-gray-100 hover:border-gray-200"
                   )}
                 >
                   <span className="block text-sm font-bold text-gray-900">{getPassLabel(type, isZh)}</span>
@@ -521,7 +521,7 @@ export default function AccessCodesPage() {
                   ? `将扣除 ${cost} 积分，剩余 ${balance - cost}`
                   : `Uses ${cost} credits, ${balance - cost} left`}
                 {isShort && (
-                  <Link href="/credits" className="font-semibold text-purple-700 hover:underline">
+                  <Link href="/credits" className="font-semibold text-brand-700 hover:underline">
                     {isZh ? "购买积分" : "Buy credits"}
                   </Link>
                 )}
@@ -529,7 +529,7 @@ export default function AccessCodesPage() {
               <Button
                 type="submit"
                 disabled={minting || !isCountValid || isShort}
-                className="rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold"
+                className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
               >
                 {minting ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Plus className="w-4 h-4 mr-1.5" />}
                 {isZh ? "生成解锁码" : "Generate codes"}
@@ -583,7 +583,7 @@ export default function AccessCodesPage() {
 
             {codesLoading ? (
               <div className="flex justify-center py-8">
-                <Loader2 className="w-6 h-6 text-purple-600 animate-spin" />
+                <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
               </div>
             ) : codes.length === 0 ? (
               <p className="text-center py-6 text-sm text-gray-500">
@@ -609,7 +609,7 @@ export default function AccessCodesPage() {
                         type="button"
                         onClick={() => handleCopy(c.code, c.code)}
                         aria-label={isZh ? `复制 ${c.code}` : `Copy ${c.code}`}
-                        className="w-9 h-9 rounded-xl flex items-center justify-center text-purple-700 hover:bg-purple-50 flex-shrink-0"
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-brand-700 hover:bg-brand-50 flex-shrink-0"
                       >
                         {copied === c.code ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                       </button>

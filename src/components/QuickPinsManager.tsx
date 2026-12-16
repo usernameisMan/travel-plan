@@ -290,12 +290,12 @@ export const QuickPinsManager: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setListOpen(true)}
-            className="h-12 px-4 rounded-2xl bg-white hover:bg-purple-50 text-gray-800 border border-purple-200 shadow-lg flex items-center gap-2 text-xs sm:text-sm font-bold transition-all active:scale-95"
+            className="h-12 px-4 rounded-2xl bg-white hover:bg-brand-50 text-gray-800 border border-brand-200 shadow-lg flex items-center gap-2 text-xs sm:text-sm font-bold transition-all active:scale-95"
           >
-            <ListChecks className="w-4 h-4 text-purple-600" />
+            <ListChecks className="w-4 h-4 text-brand-600" />
             <span>{isZh ? "快捷标记列表" : "Quick Pins"}</span>
             {pins.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[11px] font-extrabold">
+              <span className="px-1.5 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-extrabold">
                 {pins.length}
               </span>
             )}
@@ -305,7 +305,7 @@ export const QuickPinsManager: React.FC<Props> = ({
             type="button"
             disabled={locatingGps}
             onClick={handleTriggerGpsQuickPin}
-            className="h-12 px-5 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white shadow-lg flex items-center gap-2 text-xs sm:text-sm font-extrabold transition-all active:scale-95 disabled:opacity-75"
+            className="h-12 px-5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white shadow-lg flex items-center gap-2 text-xs sm:text-sm font-extrabold transition-all active:scale-95 disabled:opacity-75"
           >
             {locatingGps ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -332,7 +332,7 @@ export const QuickPinsManager: React.FC<Props> = ({
             <div className="flex items-center justify-between gap-3 pr-6">
               <div className="min-w-0">
                 <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold text-gray-900">
-                  <div className="w-7 h-7 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center flex-shrink-0">
+                  <div className="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center flex-shrink-0">
                     <MapPin className="w-3.5 h-3.5" />
                   </div>
                   <span className="truncate">
@@ -357,7 +357,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                 size="sm"
                 disabled={locatingGps}
                 onClick={handleTriggerGpsQuickPin}
-                className="rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0 text-xs h-8 px-3 flex-shrink-0"
+                className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 text-xs h-8 px-3 flex-shrink-0"
               >
                 {locatingGps ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
@@ -396,11 +396,11 @@ export const QuickPinsManager: React.FC<Props> = ({
           <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5">
             {loadingPins ? (
               <div className="py-12 flex justify-center">
-                <Loader2 className="w-7 h-7 text-purple-600 animate-spin" />
+                <Loader2 className="w-7 h-7 text-brand-600 animate-spin" />
               </div>
             ) : filteredPins.length === 0 ? (
               <div className="text-center py-12 px-4 space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-500 flex items-center justify-center mx-auto">
+                <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center mx-auto">
                   <Crosshair className="w-6 h-6" />
                 </div>
                 <p className="text-sm font-semibold text-gray-800">
@@ -419,10 +419,10 @@ export const QuickPinsManager: React.FC<Props> = ({
                 return (
                   <div
                     key={pin.id}
-                    className="rounded-2xl border border-gray-100 hover:border-purple-200 bg-white p-3.5 shadow-sm transition-all flex items-start gap-3"
+                    className="rounded-2xl border border-gray-100 hover:border-brand-200 bg-white p-3.5 shadow-sm transition-all flex items-start gap-3"
                   >
                     {/* Marker Category Icon */}
-                    <div className="w-10 h-10 rounded-xl bg-purple-50/70 border border-purple-100 flex items-center justify-center flex-shrink-0 p-1.5">
+                    <div className="w-10 h-10 rounded-xl bg-brand-50/70 border border-brand-100 flex items-center justify-center flex-shrink-0 p-1.5">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={`/markers/resized/${pin.type || "studio"}.png`}
@@ -435,7 +435,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="text-sm font-bold text-gray-900 truncate">{pin.title}</h4>
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium">
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
                           {getMarkerLabel(pin.type || "studio", language)}
                         </span>
                       </div>
@@ -497,7 +497,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                           onClick={() => {
                             onPickMarker(pin);
                           }}
-                          className="h-8 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0 text-xs font-bold"
+                          className="h-8 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 text-xs font-bold"
                         >
                           <Plus className="w-3.5 h-3.5 mr-1" />
                           {targetDayLabel
@@ -517,7 +517,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                           setDialogMode("edit");
                           setMarkerDialogOpen(true);
                         }}
-                        className="p-2 rounded-xl text-gray-500 hover:text-purple-600 hover:bg-purple-50 transition-colors"
+                        className="p-2 rounded-xl text-gray-500 hover:text-brand-600 hover:bg-brand-50 transition-colors"
                         title={isZh ? "编辑" : "Edit"}
                         aria-label={isZh ? "编辑" : "Edit"}
                       >

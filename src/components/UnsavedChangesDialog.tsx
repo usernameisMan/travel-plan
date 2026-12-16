@@ -119,7 +119,7 @@ export function UnsavedChangesDialog({ active, saving = false, onSave, onDiscard
             autoFocus
             disabled={saving}
             onClick={saveAndLeave}
-            className="bg-purple-600 hover:bg-purple-700 text-white border-0"
+            className="bg-brand-600 hover:bg-brand-700 text-white border-0"
           >
             {saving && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" aria-hidden="true" />}
             {isZh ? "保存并离开" : "Save and leave"}

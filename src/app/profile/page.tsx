@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http } from "@/lib/http";
+import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
@@ -69,6 +70,7 @@ export default function ProfilePage() {
   const isZh = language === "zh";
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<LoadErrorKind | null>(null);
   const [activeTab, setActiveTab] = useState<"orders" | "library" | "clones">("orders");
   const [summary, setSummary] = useState({
     ordersCount: 0,
@@ -85,6 +87,7 @@ export default function ProfilePage() {
   const fetchActivity = useCallback(async () => {
     if (!isAuthenticated) return;
     setLoading(true);
+    setError(null);
     try {
       let token = useAuthStore.getState().token;
       if (!token) {
@@ -101,11 +104,11 @@ export default function ProfilePage() {
       }
     } catch (err) {
       console.error("Failed to fetch user activity:", err);
-      toast.error(isZh ? "加载个人记录失败" : "Failed to load activity");
+      setError(getLoadErrorKind(err));
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, getAccessTokenSilently, isZh]);
+  }, [isAuthenticated, getAccessTokenSilently]);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
@@ -129,7 +132,7 @@ export default function ProfilePage() {
   if (isLoading || (isAuthenticated && loading)) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center">
-        <Loader2 className="w-9 h-9 text-purple-600 animate-spin" />
+        <Loader2 className="w-9 h-9 text-brand-600 animate-spin" />
       </div>
     );
   }
@@ -137,9 +140,9 @@ export default function ProfilePage() {
   if (!isAuthenticated) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center px-4">
-        <Card className="max-w-md w-full rounded-3xl border-purple-100 shadow-lg">
+        <Card className="max-w-md w-full rounded-3xl border-brand-100 shadow-lg">
           <CardContent className="p-8 text-center space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto">
               <User className="w-7 h-7" />
             </div>
             <h1 className="text-xl font-bold text-gray-900">
@@ -152,7 +155,7 @@ export default function ProfilePage() {
             </p>
             <Button
               onClick={() => loginWithRedirect({ appState: { returnTo: "/profile" }, authorizationParams: { ui_locales: getAuth0UiLocale(language) } })}
-              className="w-full h-11 rounded-xl bg-purple-600 text-white border-0 font-semibold"
+              className="w-full h-11 rounded-xl bg-brand-600 text-white border-0 font-semibold"
             >
               {isZh ? "立即登录" : "Sign In"}
             </Button>
@@ -160,6 +163,10 @@ export default function ProfilePage() {
         </Card>
       </div>
     );
+  }
+
+  if (error) {
+    return <LoadError kind={error === "notFound" ? "failed" : error} onRetry={fetchActivity} />;
   }
 
   return (
@@ -171,7 +178,7 @@ export default function ProfilePage() {
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                "radial-gradient(circle at 12% 20%, rgba(168,85,247,0.28), transparent 60%)",
+                "radial-gradient(circle at 12% 20%, rgba(29,135,204,0.28), transparent 60%)",
             }}
           />
           <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
@@ -180,10 +187,10 @@ export default function ProfilePage() {
                 <img
                   src={user.picture}
                   alt={user.name || "User"}
-                  className="w-16 h-16 rounded-2xl object-cover ring-2 ring-purple-400/50"
+                  className="w-16 h-16 rounded-2xl object-cover ring-2 ring-brand-400/50"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-purple-600 flex items-center justify-center text-2xl font-black">
+                <div className="w-16 h-16 rounded-2xl bg-brand-600 flex items-center justify-center text-2xl font-black">
                   {user?.name?.charAt(0).toUpperCase() || "U"}
                 </div>
               )}
@@ -215,7 +222,7 @@ export default function ProfilePage() {
                 </Button>
               </Link>
               <Link href="/credits">
-                <Button size="sm" className="rounded-xl bg-purple-600 text-white border-0">
+                <Button size="sm" className="rounded-xl bg-brand-600 text-white border-0">
                   <Coins className="w-4 h-4 mr-1.5" />
                   {isZh ? "购买积分" : "Buy credits"}
                 </Button>
@@ -226,7 +233,7 @@ export default function ProfilePage() {
           {/* 4 Quick Stats */}
           <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-white/10">
             {[
-              { label: isZh ? "订单与兑换" : "Orders & codes", value: summary.ordersCount, icon: Receipt, color: "text-purple-300" },
+              { label: isZh ? "订单与兑换" : "Orders & codes", value: summary.ordersCount, icon: Receipt, color: "text-brand-300" },
               { label: isZh ? "已兑换路线" : "Redeemed", value: summary.purchasedCount, icon: BookmarkCheck, color: "text-emerald-300" },
               { label: isZh ? "收藏路线" : "Favorites", value: summary.favoritesCount, icon: Heart, color: "text-pink-300" },
               { label: isZh ? "路线副本" : "Copies", value: summary.clonesCount, icon: GitFork, color: "text-cyan-300" },
@@ -246,7 +253,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
           {(
             [
               { id: "orders", labelZh: `积分订单 & 兑换记录 (${orders.length})`, labelEn: `Credit Orders & Redemptions (${orders.length})`, icon: Receipt },
@@ -270,8 +277,8 @@ export default function ProfilePage() {
                 className={cn(
                   "px-4 py-2.5 rounded-2xl text-sm font-semibold flex items-center gap-2 whitespace-nowrap transition-all",
                   active
-                    ? "bg-purple-600 text-white shadow-md"
-                    : "bg-white border border-gray-200 text-gray-600 hover:border-purple-200 hover:text-purple-700"
+                    ? "bg-brand-600 text-white shadow-md"
+                    : "bg-white border border-gray-200 text-gray-600 hover:border-brand-200 hover:text-brand-700"
                 )}
               >
                 <Icon className="w-4 h-4" />
@@ -304,7 +311,7 @@ export default function ProfilePage() {
                     return (
                       <div
                         key={order.id}
-                        className="rounded-2xl border border-gray-100 hover:border-purple-200 bg-gray-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
+                        className="rounded-2xl border border-gray-100 hover:border-brand-200 bg-gray-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -340,7 +347,7 @@ export default function ProfilePage() {
                                 ? "待支付"
                                 : "Pending"}
                             </span>
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium">
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
                               {order.channel === "creem"
                                 ? "Creem"
                                 : order.channel === "redeem"
@@ -399,7 +406,7 @@ export default function ProfilePage() {
                       <Link
                         key={g.id}
                         href={`/travelPlans/${g.id}`}
-                        className="rounded-2xl border border-gray-100 hover:border-purple-300 bg-white p-4 flex items-center justify-between gap-3 transition hover:shadow-sm"
+                        className="rounded-2xl border border-gray-100 hover:border-brand-300 bg-white p-4 flex items-center justify-between gap-3 transition hover:shadow-sm"
                       >
                         <div className="min-w-0">
                           <div className="font-bold text-sm text-gray-900 truncate">{g.name}</div>
@@ -413,7 +420,7 @@ export default function ProfilePage() {
                               : "1-day access ended"}
                           </div>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-purple-500 flex-shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-brand-500 flex-shrink-0" />
                       </Link>
                     ))}
                   </div>
@@ -471,7 +478,7 @@ export default function ProfilePage() {
                   {cloneLogs.map((log) => (
                     <div
                       key={log.id}
-                      className="rounded-2xl border border-gray-100 hover:border-purple-200 bg-gray-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
+                      className="rounded-2xl border border-gray-100 hover:border-brand-200 bg-gray-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -502,7 +509,7 @@ export default function ProfilePage() {
 
                       <div className="flex items-center gap-2 flex-shrink-0">
                         <Link href={`/createTravelPlan?packetId=${log.clonedPacketId}`}>
-                          <Button size="sm" className="rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs h-8">
+                          <Button size="sm" className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs h-8">
                             <Pencil className="w-3 h-3 mr-1" />
                             {isZh ? "编辑我的副本" : "Edit My Copy"}
                           </Button>

@@ -35,7 +35,7 @@ export function ClampedText({ text, className }: { text: string; className?: str
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
-          className="tap-area md:hidden text-xs font-semibold text-purple-700"
+          className="tap-area md:hidden text-xs font-semibold text-brand-700"
         >
           {expanded
             ? language === "zh"

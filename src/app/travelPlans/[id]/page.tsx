@@ -16,6 +16,8 @@ import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { http } from "@/lib/http";
+import { loadWithOfflineCopy } from "@/lib/offlineTrips";
+import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
 import { toast } from "@/components/ui/toaster";
 import { ClampedText } from "@/components/ClampedText";
@@ -184,7 +186,7 @@ export default function RouteDetailPage() {
 
   const [guide, setGuide] = useState<MarketGuideDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<"notFound" | "failed" | null>(null);
+  const [error, setError] = useState<LoadErrorKind | null>(null);
   const [selectedDay, setSelectedDay] = useState(0);
   const [selectedSpot, setSelectedSpot] = useState<SpotDetailData | null>(null);
   const [cloning, setCloning] = useState(false);
@@ -253,18 +255,24 @@ export default function RouteDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      await ensureToken();
-      const res = (await http.get(`/api/marketplace/${guideId}`, {
-        requiresAuth: false,
-        optionalAuth: true,
-      })) as any;
+      const res = await loadWithOfflineCopy(
+        `route:${guideId}`,
+        async () => {
+          await ensureToken();
+          return (await http.get(`/api/marketplace/${guideId}`, {
+            requiresAuth: false,
+            optionalAuth: true,
+          })) as any;
+        },
+        (data) => data?.data?.accessExpiresAt
+      );
       if (res?.data) {
         setGuide(res.data);
       } else {
         setError("notFound");
       }
-    } catch {
-      setError("failed");
+    } catch (err) {
+      setError(getLoadErrorKind(err));
     } finally {
       setLoading(false);
     }
@@ -818,20 +826,16 @@ export default function RouteDetailPage() {
 
   if (error || !guide) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-4 px-4">
-        <p className="text-red-600 font-medium">
-          {error === "failed"
-            ? language === "zh"
-              ? "加载攻略失败或该攻略未公开"
-              : "Failed to load guide"
-            : language === "zh"
-            ? "未找到该攻略"
-            : "Guide not found"}
-        </p>
-        <Link href="/travelPlans">
-          <Button variant="outline">{language === "zh" ? "返回精选路线" : "Back to Routes"}</Button>
-        </Link>
-      </div>
+      <LoadError
+        kind={error || "notFound"}
+        notFoundTitle={language === "zh" ? "找不到这条路线" : "Route not found"}
+        notFoundText={language === "zh" ? "它可能已被作者删除，或改为私密。" : "The author may have deleted it or made it private."}
+        onRetry={fetchGuide}
+      >
+        <Button asChild variant="outline" className="h-11 rounded-xl">
+          <Link href="/travelPlans">{language === "zh" ? "返回精选路线" : "Back to Routes"}</Link>
+        </Button>
+      </LoadError>
     );
   }
 
@@ -876,7 +880,7 @@ export default function RouteDetailPage() {
             <div className="flex items-center gap-2">
               <h1 className="font-bold text-gray-900 text-sm sm:text-base leading-snug line-clamp-2 sm:line-clamp-1">{guide.name}</h1>
               {guide.isCodeGated ? (
-                <span className="hidden sm:inline px-2 py-0.5 rounded-full bg-purple-700 text-white text-[11px] font-bold flex-shrink-0">
+                <span className="hidden sm:inline px-2 py-0.5 rounded-full bg-brand-700 text-white text-[11px] font-bold flex-shrink-0">
                   {language === "zh" ? "凭码解锁" : "Code-Gated"}
                 </span>
               ) : (
@@ -885,7 +889,7 @@ export default function RouteDetailPage() {
                 </span>
               )}
               {guide.isOwner && (
-                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-semibold">
+                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[10px] font-semibold">
                   {language === "zh" ? "我的攻略" : "Owner"}
                 </span>
               )}
@@ -894,7 +898,7 @@ export default function RouteDetailPage() {
               <span
                 className={cn(
                   "sm:hidden font-bold flex-shrink-0",
-                  guide.isCodeGated ? "text-purple-700" : "text-emerald-700"
+                  guide.isCodeGated ? "text-brand-700" : "text-emerald-700"
                 )}
               >
                 {guide.isCodeGated
@@ -1012,7 +1016,7 @@ export default function RouteDetailPage() {
                 size="sm"
                 disabled={cloning}
                 onClick={handleClone}
-                className="hidden sm:inline-flex h-9 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0 shadow-sm"
+                className="hidden sm:inline-flex h-9 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 shadow-sm"
               >
                 {cloning ? (
                   <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
@@ -1036,7 +1040,7 @@ export default function RouteDetailPage() {
                   <MenubarContent align="end" className="rounded-xl">
                     {guide.canClone && (
                       <MenubarItem disabled={cloning} onSelect={handleClone} className="h-11 gap-2.5">
-                        <BookmarkPlus className="w-4 h-4 text-purple-600" />
+                        <BookmarkPlus className="w-4 h-4 text-brand-600" />
                         {language === "zh" ? "克隆到我的行程" : "Clone to my trips"}
                       </MenubarItem>
                     )}
@@ -1067,7 +1071,7 @@ export default function RouteDetailPage() {
             <Button
               size="sm"
               onClick={handleUnlock}
-              className="tap-area h-9 px-3 sm:px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0"
+              className="tap-area h-9 px-3 sm:px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0"
             >
               <KeyRound className="w-4 h-4 mr-1.5" />
               <span className="text-xs font-semibold">
@@ -1100,7 +1104,7 @@ export default function RouteDetailPage() {
             onClick={() => setIsMobilePanelCollapsed((v) => !v)}
             aria-expanded={!isMobilePanelCollapsed}
             className={cn(
-              "md:hidden h-[44px] px-4 items-center justify-between bg-purple-50/70 hover:bg-purple-50 border-b border-purple-100 flex-shrink-0 text-xs font-semibold text-purple-700",
+              "md:hidden h-[44px] px-4 items-center justify-between bg-brand-50/70 hover:bg-brand-50 border-b border-brand-100 flex-shrink-0 text-xs font-semibold text-brand-700",
               isMobilePanelCollapsed || selectedSpot ? "flex" : "hidden"
             )}
           >
@@ -1147,7 +1151,7 @@ export default function RouteDetailPage() {
               className={cn(
                 "flex-1 max-md:h-11 py-2 text-xs font-semibold border-b-2 transition",
                 sidebarTab === "itinerary"
-                  ? "border-purple-600 text-purple-700"
+                  ? "border-brand-600 text-brand-700"
                   : "border-transparent text-gray-500 hover:text-gray-800"
               )}
             >
@@ -1158,7 +1162,7 @@ export default function RouteDetailPage() {
               className={cn(
                 "flex-1 max-md:h-11 py-2 text-xs font-semibold border-b-2 transition flex items-center justify-center gap-1.5",
                 sidebarTab === "reviews"
-                  ? "border-purple-600 text-purple-700"
+                  ? "border-brand-600 text-brand-700"
                   : "border-transparent text-gray-500 hover:text-gray-800"
               )}
             >
@@ -1177,7 +1181,7 @@ export default function RouteDetailPage() {
               type="button"
               onClick={() => setIsMobilePanelCollapsed(true)}
               aria-label={language === "zh" ? "收起路线面板，全屏看地图" : "Collapse panel to see the map"}
-              className="md:hidden flex-shrink-0 w-11 h-11 flex items-center justify-center text-purple-600"
+              className="md:hidden flex-shrink-0 w-11 h-11 flex items-center justify-center text-brand-600"
             >
               <ChevronUp className="w-5 h-5" />
             </button>
@@ -1186,7 +1190,7 @@ export default function RouteDetailPage() {
           {sidebarTab === "reviews" ? (
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
               {/* Creator Profile Card */}
-              <div className="rounded-2xl bg-purple-50 border border-purple-100 p-3.5 space-y-1.5">
+              <div className="rounded-2xl bg-brand-50 border border-brand-100 p-3.5 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-bold text-gray-900">
                     {creatorProfile?.displayName || (language === "zh" ? "攻略创作者" : "Guide Creator")}
@@ -1202,7 +1206,7 @@ export default function RouteDetailPage() {
                   <p className="text-xs text-gray-600 leading-relaxed">{creatorProfile.bio}</p>
                 )}
                 {creatorContact && (
-                  <p className="text-[11px] text-purple-700 font-medium">
+                  <p className="text-[11px] text-brand-700 font-medium">
                     {language === "zh" ? "联系作者：" : "Contact: "}
                     <span className="select-all break-all">{creatorContact}</span>
                   </p>
@@ -1259,7 +1263,7 @@ export default function RouteDetailPage() {
                   type="submit"
                   size="sm"
                   disabled={submittingReview}
-                  className="w-full h-11 md:h-8 rounded-xl text-xs bg-purple-600 text-white border-0"
+                  className="w-full h-11 md:h-8 rounded-xl text-xs bg-brand-600 text-white border-0"
                 >
                   {submittingReview ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
@@ -1304,23 +1308,23 @@ export default function RouteDetailPage() {
           {/* Guide Summary + Value Highlights (highlights stay off phones, where the first stop matters more) */}
           <div
             className={cn(
-              "px-4 py-2.5 bg-purple-50/60 border-b border-purple-100 space-y-1.5",
+              "px-4 py-2.5 bg-brand-50/60 border-b border-brand-100 space-y-1.5",
               !guide.description && "hidden md:block"
             )}
           >
             {guide.description && (
               <ClampedText text={guide.description} className="text-xs text-gray-700 leading-relaxed" />
             )}
-            <div className="hidden md:flex flex-wrap gap-1.5 text-[11px] text-purple-700">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
+            <div className="hidden md:flex flex-wrap gap-1.5 text-[11px] text-brand-700">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-brand-100 font-medium">
                 <ShieldCheck className="w-3 h-3 text-emerald-500" />
                 {language === "zh" ? "精准地图打点" : "Verified Map Pins"}
               </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-brand-100 font-medium">
                 <TravelModeIcon mode="transit" className="w-3 h-3" />
                 {language === "zh" ? "公交/地铁换乘" : "Transit Routes"}
               </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-purple-100 font-medium">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-brand-100 font-medium">
                 <Compass className="w-3 h-3" aria-hidden="true" />
                 {language === "zh" ? "站内实时导航" : "1-Tap Navigation"}
               </span>
@@ -1341,7 +1345,7 @@ export default function RouteDetailPage() {
                     className={cn(
                       "tap-area px-3 max-md:h-9 md:py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition",
                       selectedDay === idx
-                        ? "bg-purple-600 text-white shadow-sm"
+                        ? "bg-brand-600 text-white shadow-sm"
                         : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                     )}
                   >
@@ -1386,11 +1390,11 @@ export default function RouteDetailPage() {
             {/* Route Summary Pills */}
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 border border-gray-200">
-                <MapPin className="w-3 h-3 text-purple-500" />
+                <MapPin className="w-3 h-3 text-brand-500" />
                 {language === "zh" ? `${visibleMarkers.length} 站` : plural(visibleMarkers.length, "stop")}
               </span>
               {isRouting ? (
-                <span className="inline-flex items-center gap-1 text-purple-600">
+                <span className="inline-flex items-center gap-1 text-brand-600">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   {language === "zh" ? "规划路线中…" : "Routing…"}
                 </span>
@@ -1423,8 +1427,8 @@ export default function RouteDetailPage() {
               </p>
             )}
             {!effectiveUnlocked && (
-              <div className="mb-3 rounded-2xl bg-purple-50 border border-purple-200 p-4 space-y-2.5">
-                <p className="flex items-center gap-2 text-purple-900 font-bold text-sm">
+              <div className="mb-3 rounded-2xl bg-brand-50 border border-brand-200 p-4 space-y-2.5">
+                <p className="flex items-center gap-2 text-brand-900 font-bold text-sm">
                   <Lock className="w-4 h-4" />
                   {guide.passExpired
                     ? language === "zh"
@@ -1441,14 +1445,14 @@ export default function RouteDetailPage() {
                   {creatorContact && (
                     <>
                       {language === "zh" ? " 联系创作者：" : " Contact: "}
-                      <span className="font-semibold text-purple-800 select-all break-all">{creatorContact}</span>
+                      <span className="font-semibold text-brand-800 select-all break-all">{creatorContact}</span>
                     </>
                   )}
                 </p>
                 <Button
                   size="sm"
                   onClick={handleUnlock}
-                  className="w-full rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0 font-semibold text-xs h-9"
+                  className="w-full rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold text-xs h-9"
                 >
                   <Unlock className="w-3.5 h-3.5 mr-1.5" />
                   {guide.isOwner
@@ -1515,8 +1519,8 @@ export default function RouteDetailPage() {
                     className={cn(
                       "cursor-pointer rounded-xl border bg-white p-3 transition",
                       selectedSpot?.trackIndex === idx && selectedSpot?.dayIndex === selectedDay
-                        ? "border-purple-400 ring-2 ring-purple-100 shadow-md"
-                        : "border-gray-100 hover:border-purple-300 hover:shadow-md"
+                        ? "border-brand-400 ring-2 ring-brand-100 shadow-md"
+                        : "border-gray-100 hover:border-brand-300 hover:shadow-md"
                     )}
                   >
                     <div className="flex items-start gap-2.5">
@@ -1534,7 +1538,7 @@ export default function RouteDetailPage() {
                             </button>
                           </h4>
                           <div className="flex items-center gap-1 flex-shrink-0">
-                            <span className="text-[10px] font-medium text-purple-700 bg-purple-50 rounded-full px-2 py-0.5">
+                            <span className="text-[10px] font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5">
                               {getMarkerLabel(m.type, language)}
                             </span>
                             <button
@@ -1543,7 +1547,7 @@ export default function RouteDetailPage() {
                                 e.stopPropagation();
                                 setNavTarget({ title: m.title, lng, lat });
                               }}
-                              className="tap-area w-8 h-8 -my-1 rounded-lg hover:bg-purple-50 text-gray-500 hover:text-purple-600 flex items-center justify-center transition"
+                              className="tap-area w-8 h-8 -my-1 rounded-lg hover:bg-brand-50 text-gray-500 hover:text-brand-600 flex items-center justify-center transition"
                               title={language === "zh" ? "导航前往" : "Navigate"}
                               aria-label={language === "zh" ? `导航前往${m.title}` : `Navigate to ${m.title}`}
                             >
@@ -1583,7 +1587,7 @@ export default function RouteDetailPage() {
                   {idx < visibleMarkers.length - 1 && !visibleMarkers[idx + 1]?.locked && (
                     <div className="pl-5 py-1">
                       <div className="flex items-start gap-2">
-                        <div className="w-0.5 self-stretch min-h-[18px] bg-purple-200 rounded-full mt-0.5" />
+                        <div className="w-0.5 self-stretch min-h-[18px] bg-brand-200 rounded-full mt-0.5" />
                         {legStat ? (
                           <div className="flex-1 min-w-0">
                             <button
@@ -1599,13 +1603,13 @@ export default function RouteDetailPage() {
                               className={cn(
                                 "tap-area inline-flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1 text-left transition",
                                 legStat.transitSteps?.length
-                                  ? "hover:bg-purple-50 hover:border-purple-200 cursor-pointer"
+                                  ? "hover:bg-brand-50 hover:border-brand-200 cursor-pointer"
                                   : "cursor-default"
                               )}
                             >
                               <TravelModeIcon mode={legStat.mode || transportMode} />
                               {legStat.transitSummary && (
-                                <span className="font-semibold text-purple-700">
+                                <span className="font-semibold text-brand-700">
                                   {legStat.transitSummary}
                                 </span>
                               )}
@@ -1623,7 +1627,7 @@ export default function RouteDetailPage() {
                                 </>
                               ) : null}
                               {legStat.transitSteps && legStat.transitSteps.length > 0 && (
-                                <span className="text-[10px] text-purple-500 ml-0.5">
+                                <span className="text-[10px] text-brand-500 ml-0.5">
                                   {expandedTransitLegs[legKey]
                                     ? language === "zh"
                                       ? "收起"
@@ -1638,10 +1642,10 @@ export default function RouteDetailPage() {
                             {expandedTransitLegs[legKey] &&
                               legStat.transitSteps &&
                               legStat.transitSteps.length > 0 && (
-                                <div className="mt-1.5 p-2.5 rounded-xl bg-purple-50/70 border border-purple-100 space-y-1.5 text-[11px] text-gray-700">
+                                <div className="mt-1.5 p-2.5 rounded-xl bg-brand-50/70 border border-brand-100 space-y-1.5 text-[11px] text-gray-700">
                                   {legStat.transitSteps.map((st, sIdx) => (
                                     <div key={sIdx} className="flex items-start gap-1.5">
-                                      <TravelModeIcon mode={st.type} className="mt-0.5 text-purple-600" />
+                                      <TravelModeIcon mode={st.type} className="mt-0.5 text-brand-600" />
                                       <span className="leading-snug">{st.text}</span>
                                     </div>
                                   ))}
@@ -1662,7 +1666,7 @@ export default function RouteDetailPage() {
               <Button
                 disabled={cloning}
                 onClick={handleClone}
-                className="sm:hidden w-full h-11 mt-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0 font-semibold"
+                className="sm:hidden w-full h-11 mt-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold"
               >
                 {cloning ? (
                   <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
@@ -1703,10 +1707,10 @@ export default function RouteDetailPage() {
           {!effectiveUnlocked && guide.isCodeGated && (
             <div className={cn(
               "absolute inset-0 z-40 flex items-center justify-center p-6",
-              canLoadMap ? "bg-[#0b0d1b]/75 backdrop-blur-lg" : "bg-[#14122b]"
+              canLoadMap ? "bg-[#0b0d1b]/75 backdrop-blur-lg" : "bg-[#0a1626]"
             )}>
               <div className="max-w-sm w-full rounded-3xl bg-white/10 border border-white/15 p-6 sm:p-7 text-center text-white shadow-2xl space-y-4">
-                <div className="w-20 h-20 rounded-2xl overflow-hidden mx-auto ring-2 ring-amber-300/70 shadow-[0_12px_36px_rgba(168,85,247,0.45)]">
+                <div className="w-20 h-20 rounded-2xl overflow-hidden mx-auto ring-2 ring-amber-300/70 shadow-[0_12px_36px_rgba(29,135,204,0.45)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/images/paid-lock.webp"
@@ -1727,7 +1731,7 @@ export default function RouteDetailPage() {
                 <Button
                   type="button"
                   onClick={handleUnlock}
-                  className="w-full h-11 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white border-0 font-bold"
+                  className="w-full h-11 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-bold"
                 >
                   <KeyRound className="w-4 h-4 mr-2" />
                   {guide.isOwner
@@ -1754,10 +1758,10 @@ export default function RouteDetailPage() {
             <button
               type="button"
               onClick={handleFitView}
-              className="absolute bottom-[4.5rem] left-3 z-30 h-11 md:h-9 px-3.5 md:px-3 rounded-full bg-white/95 shadow-lg border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1.5 text-xs font-medium transition-colors"
+              className="absolute bottom-[4.5rem] left-3 z-30 h-11 md:h-9 px-3.5 md:px-3 rounded-full bg-white/95 shadow-lg border border-brand-100 text-gray-700 hover:text-brand-700 hover:bg-brand-50 flex items-center gap-1.5 text-xs font-medium transition-colors"
               title={language === "zh" ? "一键居中显示全部标记" : "Fit all markers"}
             >
-              <Crosshair className="w-3.5 h-3.5 text-purple-600" />
+              <Crosshair className="w-3.5 h-3.5 text-brand-600" />
               <span>{language === "zh" ? "居中" : "Fit"}</span>
             </button>
           )}
@@ -1787,7 +1791,7 @@ export default function RouteDetailPage() {
         <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
-              <KeyRound className="w-5 h-5 text-purple-600" />
+              <KeyRound className="w-5 h-5 text-brand-600" />
               {language === "zh" ? "输入分享码解锁" : "Unlock with a code"}
             </DialogTitle>
           </DialogHeader>
@@ -1814,7 +1818,7 @@ export default function RouteDetailPage() {
               <Button
                 type="submit"
                 disabled={redeeming || !redeemCodeInput.trim()}
-                className="h-10 rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0 font-semibold px-4"
+                className="h-10 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold px-4"
               >
                 {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : language === "zh" ? "兑换" : "Redeem"}
               </Button>
@@ -1827,7 +1831,7 @@ export default function RouteDetailPage() {
             {creatorContact && (
               <p className="text-sm text-gray-600">
                 {language === "zh" ? "还没有码？联系创作者：" : "No code yet? Contact the creator: "}
-                <span className="font-semibold text-purple-800 select-all break-all">{creatorContact}</span>
+                <span className="font-semibold text-brand-800 select-all break-all">{creatorContact}</span>
               </p>
             )}
           </form>
@@ -1882,7 +1886,7 @@ export default function RouteDetailPage() {
                     setNavTarget(null);
                   }
                 }}
-                className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-purple-300 hover:bg-purple-50/50 transition text-left"
+                className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-brand-300 hover:bg-brand-50/50 transition text-left"
               >
                 <span className="text-xl">{app.icon}</span>
                 <span className="text-sm font-semibold text-gray-800">{app.name}</span>

@@ -21,7 +21,9 @@ import { LanguageInitializer } from "@/components/language-initializer";
 import { LanguageDetectionStatus } from "@/components/language-detection-status";
 import { Toaster } from "@/components/ui/toaster";
 import { InstallPwaPrompt } from "@/components/InstallPwaPrompt";
-import { useLanguageStore } from "@/store/languageStore";
+import { OfflineSupport } from "@/components/OfflineSupport";
+import { PageTitle } from "@/components/PageTitle";
+import { LANGUAGE_PENDING_SCRIPT, useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { LEAVE_GUARD_SCRIPT } from "@/lib/leaveGuard";
 import { Analytics } from "@vercel/analytics/react";
@@ -38,13 +40,13 @@ const desktopLinkClass = (active?: boolean) =>
   cn(
     navigationMenuTriggerStyle(),
     "rounded-xl bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    active ? "bg-purple-50 text-purple-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+    active ? "bg-brand-50 text-brand-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
   );
 
 const mobileLinkClass = (active?: boolean) =>
   cn(
     "block px-3 py-3 rounded-xl text-base font-medium transition-colors",
-    active ? "text-purple-700 bg-purple-50" : "text-gray-700 hover:text-gray-900 hover:bg-gray-100"
+    active ? "text-brand-700 bg-brand-50" : "text-gray-700 hover:text-gray-900 hover:bg-gray-100"
   );
 
 function NavigationBar() {
@@ -58,13 +60,13 @@ function NavigationBar() {
     <section
       data-nav-hide
       className={cn(
-        "w-full sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-purple-100"
+        "w-full sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-brand-100"
       )}
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
         <Link
           href={isAuthenticated ? "/packets" : "/"}
-          className="text-lg md:text-2xl font-bold text-purple-700 tracking-tight select-none rounded-md"
+          className="text-lg md:text-2xl font-bold text-brand-700 tracking-tight select-none rounded-md"
         >
           PlanPinGo
         </Link>
@@ -170,7 +172,7 @@ function NavigationBar() {
 
       {/* Mobile Menu */}
       {isMobileMenuOpen && (
-        <div id="mobile-menu" className="md:hidden border-t border-purple-100 bg-white animate-in slide-in-from-top-2 duration-200">
+        <div id="mobile-menu" className="md:hidden border-t border-brand-100 bg-white animate-in slide-in-from-top-2 duration-200">
           <div className="px-4 py-3 space-y-1">
             <Link
               href={isAuthenticated ? "/?home=1" : "/"}
@@ -227,26 +229,29 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN" className={cn("w-full", poppins.variable)}>
+    <html lang="zh-CN" suppressHydrationWarning className={cn("w-full", poppins.variable)}>
       <head>
         {/* Must run before the app router starts listening; see lib/leaveGuard */}
         <script dangerouslySetInnerHTML={{ __html: LEAVE_GUARD_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: LANGUAGE_PENDING_SCRIPT }} />
         <title>PlanPinGo — AI 旅行地图攻略</title>
         <meta name="description" content="AI 智能旅行规划、精细地图攻略创作与实景导航" />
         <meta property="og:site_name" content="PlanPinGo" />
         <link rel="dns-prefetch" href="https://api.mapbox.com" />
         <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#9333ea" />
+        <meta name="theme-color" content="#0465a0" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="PlanPinGo" />
-        <link rel="apple-touch-icon" href="/markers/studio.png" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
       <body className={cn(poppins.className, "flex flex-col w-full min-h-dvh font-poppins relative")}>
         <ErrorBoundary>
           <AuthProvider>
             <LanguageInitializer />
+            <PageTitle />
             <NavigationBar />
+            <OfflineSupport />
             <InstallPwaPrompt />
             <main className="w-full flex-1 relative z-10 overflow-y-auto">{children}</main>
             <Toaster />

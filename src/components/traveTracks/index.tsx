@@ -56,7 +56,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { SortableTrack } from "./SortableTrack";
-import { http } from "@/lib/http";
+import { http, HttpError } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useAuth0 } from "@auth0/auth0-react";
 import { useRouter } from "next/navigation";
@@ -380,7 +380,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
       if (error instanceof Error) {
         if (error.message.includes("Network error")) {
           toast.error(t.networkError);
-        } else if (error.message.includes("401")) {
+        } else if (error instanceof HttpError && error.status === 401) {
           toast.error(t.authenticationFailed);
         } else {
           toast.error(t.errorSaving);
@@ -517,13 +517,13 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
               setTempPacketDescription(packetDescription);
               setIsEditingPacket(true);
             }}
-            className="group inline-flex items-center gap-1.5 max-w-full text-left rounded-lg px-1.5 py-0.5 -ml-1.5 hover:bg-purple-50 transition"
+            className="group inline-flex items-center gap-1.5 max-w-full text-left rounded-lg px-1.5 py-0.5 -ml-1.5 hover:bg-brand-50 transition"
             title={t.editPlanName}
           >
-            <h2 className="text-base font-bold text-gray-900 truncate group-hover:text-purple-700 transition-colors">
+            <h2 className="text-base font-bold text-gray-900 truncate group-hover:text-brand-700 transition-colors">
               {packetName}
             </h2>
-            <Pencil className="h-3.5 w-3.5 text-purple-500 opacity-75 group-hover:opacity-100 flex-shrink-0" />
+            <Pencil className="h-3.5 w-3.5 text-brand-500 opacity-75 group-hover:opacity-100 flex-shrink-0" />
             {hasUnsavedChanges && (
               <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" title="Unsaved" />
             )}
@@ -538,7 +538,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             size="sm"
             disabled={isSaving}
             onClick={() => saveAllItinerary()}
-            className="h-8 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold border-0 flex items-center gap-1"
+            className="h-8 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold border-0 flex items-center gap-1"
           >
             {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             <span>{isSaving ? (language === "zh" ? "保存中" : "Saving") : t.save}</span>
@@ -554,7 +554,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
               "h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all",
               accessMode !== "private"
                 ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                : "border-purple-200 text-purple-700 hover:bg-purple-50"
+                : "border-brand-200 text-brand-700 hover:bg-brand-50"
             )}
           >
             <ShieldCheck className="h-3.5 w-3.5" />
@@ -605,7 +605,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
         <button
           type="button"
           onClick={addNewDay}
-          className="tap-area px-2.5 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border border-dashed border-purple-300 text-purple-600 hover:bg-purple-50 transition-all flex items-center gap-1 flex-shrink-0"
+          className="tap-area px-2.5 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border border-dashed border-brand-300 text-brand-600 hover:bg-brand-50 transition-all flex items-center gap-1 flex-shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{language === "zh" ? "新一天" : "Add Day"}</span>
@@ -635,7 +635,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     <Button
                       size="sm"
                       onClick={saveDayEdit}
-                      className="flex-1 rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0"
+                      className="flex-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0"
                     >
                       {t.save}
                     </Button>
@@ -667,7 +667,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                         variant="ghost"
                         onClick={() => startEditingDay(safeDayIndex)}
                         aria-label={language === "zh" ? "编辑当天标题和说明" : "Edit day title and notes"}
-                        className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-lg text-gray-500 hover:text-purple-600 hover:bg-purple-50"
+                        className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-lg text-gray-500 hover:text-brand-600 hover:bg-brand-50"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
@@ -705,7 +705,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   {/* Daily Route Summary Pills */}
                   <div className="hidden md:flex flex-wrap items-center gap-1.5 mt-2.5">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
-                      <MapIcon className="w-3 h-3 text-purple-500" />
+                      <MapIcon className="w-3 h-3 text-brand-500" />
                       {language === "zh" ? `${markersCount} 个地点` : plural(markersCount, "stop")}
                     </span>
                     {hasDayRouteStats && (
@@ -747,12 +747,12 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   size="sm"
                   disabled={isRouting}
                   onClick={() => createTracksPath?.(transportMode)}
-                  className="tap-area flex-1 h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-purple-50 hover:text-purple-700 hover:border-purple-300"
+                  className="tap-area flex-1 h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300"
                 >
                   {isRouting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Navigation className="h-3.5 w-3.5 text-purple-500" />
+                    <Navigation className="h-3.5 w-3.5 text-brand-500" />
                   )}
                   <span className="truncate">
                     {language === "zh" ? "生成路线" : "Route"}
@@ -777,7 +777,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     size="sm"
                     disabled={isRouting}
                     onClick={() => createAllTracksPath?.(transportMode)}
-                    className="tap-area h-9 px-2 rounded-xl text-xs font-medium text-gray-600 hover:bg-purple-50 hover:text-purple-700"
+                    className="tap-area h-9 px-2 rounded-xl text-xs font-medium text-gray-600 hover:bg-brand-50 hover:text-brand-700"
                     title={t.generateAllRoutes}
                   >
                     {language === "zh" ? "全部" : "All"}
@@ -822,7 +822,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                             {index < currentDay.markers.length - 1 && (
                               <div className="pl-10 py-1">
                                 <div className="flex items-start gap-2">
-                                  <div className="w-0.5 self-stretch min-h-[20px] bg-purple-200 rounded-full mt-0.5" />
+                                  <div className="w-0.5 self-stretch min-h-[20px] bg-brand-200 rounded-full mt-0.5" />
                                   {legStat ? (
                                     <div className="flex-1 min-w-0">
                                       <button
@@ -840,16 +840,16 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                         }
                                         className={`tap-area inline-flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1 text-left transition ${
                                           legStat.transitSteps?.length
-                                            ? "hover:bg-purple-50 hover:border-purple-200 cursor-pointer"
+                                            ? "hover:bg-brand-50 hover:border-brand-200 cursor-pointer"
                                             : "cursor-default"
                                         }`}
                                       >
                                         <TravelModeIcon
                                           mode={legStat.mode || transportMode}
-                                          className="text-purple-600"
+                                          className="text-brand-600"
                                         />
                                         {legStat.transitSummary && (
-                                          <span className="font-semibold text-purple-700">
+                                          <span className="font-semibold text-brand-700">
                                             {legStat.transitSummary}
                                           </span>
                                         )}
@@ -867,7 +867,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                           </>
                                         ) : null}
                                         {legStat.transitSteps && legStat.transitSteps.length > 0 && (
-                                          <span className="inline-flex items-center gap-0.5 text-[11px] text-purple-700 ml-0.5">
+                                          <span className="inline-flex items-center gap-0.5 text-[11px] text-brand-700 ml-0.5">
                                             {expandedTransitLegs[key]
                                               ? language === "zh"
                                                 ? "收起"
@@ -887,10 +887,10 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                       {expandedTransitLegs[key] &&
                                         legStat.transitSteps &&
                                         legStat.transitSteps.length > 0 && (
-                                          <div className="mt-1.5 p-2.5 rounded-xl bg-purple-50/70 border border-purple-100 space-y-1.5 text-[11px] text-gray-700">
+                                          <div className="mt-1.5 p-2.5 rounded-xl bg-brand-50/70 border border-brand-100 space-y-1.5 text-[11px] text-gray-700">
                                             {legStat.transitSteps.map((st, sIdx) => (
                                               <div key={sIdx} className="flex items-start gap-1.5">
-                                                <TravelModeIcon mode={st.type} className="mt-0.5 text-purple-600" />
+                                                <TravelModeIcon mode={st.type} className="mt-0.5 text-brand-600" />
                                                 <span className="leading-snug">{st.text}</span>
                                               </div>
                                             ))}
@@ -910,16 +910,16 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   </SortableContext>
                 </DndContext>
               ) : (
-                <div className="rounded-2xl border border-dashed border-purple-200 bg-purple-50/40 p-4 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold text-purple-900">
-                    <Sparkles className="w-4 h-4 text-purple-600 flex-shrink-0" />
+                <div className="rounded-2xl border border-dashed border-brand-200 bg-brand-50/40 p-4 space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs font-bold text-brand-900">
+                    <Sparkles className="w-4 h-4 text-brand-600 flex-shrink-0" />
                     <span>
                       {language === "zh" ? "还没有添加地点 · 4 种方式轻松开始：" : "No stops yet · 4 ways to start:"}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 gap-1.5 text-xs leading-relaxed text-gray-600">
                     <div className="flex items-start gap-2 px-2.5 py-0.5">
-                      <span className="font-semibold tabular-nums text-purple-700">1</span>
+                      <span className="font-semibold tabular-nums text-brand-700">1</span>
                       <span>
                         {language === "zh"
                           ? "在地图顶部「搜索框」输入景点或餐厅直接添加"
@@ -927,7 +927,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       </span>
                     </div>
                     <div className="flex items-start gap-2 px-2.5 py-0.5">
-                      <span className="font-semibold tabular-nums text-purple-700">2</span>
+                      <span className="font-semibold tabular-nums text-brand-700">2</span>
                       <span>
                         {language === "zh"
                           ? "点地图右上角「+」选分类图标 → 再点击地图任意位置落点（或长按地图）"
@@ -937,9 +937,9 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => onOpenQuickPins?.()}
-                      className="w-full text-left flex items-center gap-2 bg-white hover:bg-purple-50 rounded-xl px-2.5 py-2 border border-purple-200 transition cursor-pointer"
+                      className="w-full text-left flex items-center gap-2 bg-white hover:bg-brand-50 rounded-xl px-2.5 py-2 border border-brand-200 transition cursor-pointer"
                     >
-                      <span className="font-semibold tabular-nums text-purple-700">3</span>
+                      <span className="font-semibold tabular-nums text-brand-700">3</span>
                       <span className="flex-1">
                         {language === "zh"
                           ? "点这里或地图「快捷标记」按 GPS 记录 / 一键导入收藏点"
@@ -947,7 +947,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       </span>
                     </button>
                     <div className="flex items-start gap-2 px-2.5 py-0.5">
-                      <span className="font-semibold tabular-nums text-purple-700">4</span>
+                      <span className="font-semibold tabular-nums text-brand-700">4</span>
                       <span>
                         {language === "zh"
                           ? "点右下角「AI」按钮输入目的地或上传截图，自动生成整套路线"
@@ -999,7 +999,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             </Button>
             <Button
               onClick={handleSavePacketEdit}
-              className="bg-purple-600 hover:bg-purple-700 text-white border-0"
+              className="bg-brand-600 hover:bg-brand-700 text-white border-0"
             >
               {t.save}
             </Button>
@@ -1057,7 +1057,7 @@ const TravelTracksLoading: React.FC = () => {
   return (
     <div className="w-full md:w-[400px] h-full flex items-center justify-center bg-white border-r border-gray-200">
       <div className="text-center">
-        <Loader2 className="w-6 h-6 mx-auto mb-2 text-purple-600 animate-spin" aria-hidden="true" />
+        <Loader2 className="w-6 h-6 mx-auto mb-2 text-brand-600 animate-spin" aria-hidden="true" />
         <p className="text-sm text-gray-600">{t.loading}</p>
       </div>
     </div>

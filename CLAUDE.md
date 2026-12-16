@@ -73,6 +73,16 @@ src/components/
 ## HTTP 请求
 
 `src/lib/http.ts` — 封装的 HTTP 客户端，自动从 authStore 注入 Bearer token。
+- 收到 401 会先续期登录并重试一次，仍失败才登出；加载失败统一用 `components/LoadError.tsx`
+- 看过的行程离线可看：数据用 `lib/offlineTrips.ts` 的 `loadWithOfflineCopy`，页面和脚本由 `public/sw.js` 缓存（只在生产环境注册）
+- 编辑器未保存的修改存在本机：`lib/tripDraft.ts`
+
+---
+
+## 主题色
+
+- 用 `brand-50` 到 `brand-950`，色值在 `src/app/globals.css`；不要再写 `purple-*`
+- 地图图层等读不到 CSS 变量的地方用 `lib/dayColors.ts` 的 `BRAND_HEX`
 
 ---
 

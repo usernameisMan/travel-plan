@@ -57,7 +57,7 @@ export function SortableTrack({
       id={`stop-card-${step}`}
       ref={setNodeRef}
       style={style}
-      className={`relative group ${isDragging ? 'shadow-xl shadow-purple-500/20 opacity-60 scale-[1.02] z-10' : ''} transition-shadow duration-200`}
+      className={`relative group ${isDragging ? 'shadow-xl shadow-brand-500/20 opacity-60 scale-[1.02] z-10' : ''} transition-shadow duration-200`}
     >
       <div className="flex items-stretch gap-1">
         <div

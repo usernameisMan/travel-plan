@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http } from "@/lib/http";
+import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
@@ -96,6 +97,7 @@ export default function RoutesPage() {
   const [favorites, setFavorites] = useState<RouteCard[]>([]);
   const [redeemed, setRedeemed] = useState<RouteCard[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<LoadErrorKind | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");
   const [sortBy, setSortBy] = useState<SortBy>("newest");
@@ -118,6 +120,7 @@ export default function RoutesPage() {
   const fetchRoutes = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     setLoading(true);
+    setError(null);
     try {
       await ensureOptionalToken();
       const params = new URLSearchParams();
@@ -133,7 +136,7 @@ export default function RoutesPage() {
     } catch (error) {
       console.error("Failed to fetch routes:", error);
       if (requestId !== requestIdRef.current) return;
-      toast.error(useLanguageStore.getState().language === "zh" ? "加载路线失败，请重试" : "Failed to load routes");
+      setError(getLoadErrorKind(error));
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
@@ -143,6 +146,7 @@ export default function RoutesPage() {
     if (!isAuthenticated) return;
     const requestId = ++requestIdRef.current;
     setLoading(true);
+    setError(null);
     try {
       await ensureOptionalToken();
       const res = await http.get<{ data?: { favorites?: RouteCard[]; purchases?: RouteCard[] } }>(
@@ -152,7 +156,7 @@ export default function RoutesPage() {
       setRedeemed(res?.data?.purchases || []);
     } catch (error) {
       console.error("Failed to load library:", error);
-      toast.error(useLanguageStore.getState().language === "zh" ? "加载失败，请重试" : "Failed to load, please try again");
+      if (requestId === requestIdRef.current) setError(getLoadErrorKind(error));
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
@@ -229,7 +233,7 @@ export default function RoutesPage() {
 
   return (
     <div className="w-full min-h-screen pb-16">
-      <div className="bg-white border-b border-purple-100">
+      <div className="bg-white border-b border-brand-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
@@ -244,13 +248,13 @@ export default function RoutesPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Link href="/redeem">
-                <Button variant="outline" className="rounded-xl h-11 px-5 font-semibold bg-white border-purple-200 text-purple-700">
+                <Button variant="outline" className="rounded-xl h-11 px-5 font-semibold bg-white border-brand-200 text-brand-700">
                   <KeyRound className="w-4 h-4 mr-1.5" />
                   {isZh ? "我有兑换码" : "I have a code"}
                 </Button>
               </Link>
               <Link href={isAuthenticated ? "/packets" : "/createTravelPlan"}>
-                <Button className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl border-0 h-11 px-5 font-semibold">
+                <Button className="bg-brand-600 hover:bg-brand-700 text-white rounded-xl border-0 h-11 px-5 font-semibold">
                   <Plus className="w-4 h-4 mr-1.5" />
                   {isZh ? "分享我的路线" : "Share my route"}
                 </Button>
@@ -270,7 +274,7 @@ export default function RoutesPage() {
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
                       "flex items-center gap-1.5 px-3.5 h-11 md:h-9 rounded-lg text-sm font-semibold transition-colors",
-                      activeTab === tab.id ? "bg-white text-purple-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
+                      activeTab === tab.id ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
                     )}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -312,7 +316,7 @@ export default function RoutesPage() {
                       onClick={() => setAccessFilter(filter.id)}
                       className={cn(
                         "px-3 h-11 md:h-8 rounded-lg transition-colors",
-                        accessFilter === filter.id ? "bg-white text-purple-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
+                        accessFilter === filter.id ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
                       )}
                     >
                       {filter.label}
@@ -340,8 +344,8 @@ export default function RoutesPage() {
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="rounded-2xl bg-white border border-purple-100 overflow-hidden animate-pulse">
-                <div className="h-40 bg-purple-100/60" />
+              <div key={n} className="rounded-2xl bg-white border border-brand-100 overflow-hidden animate-pulse">
+                <div className="h-40 bg-brand-100/60" />
                 <div className="p-4 space-y-3">
                   <div className="h-5 bg-gray-200 rounded w-3/4" />
                   <div className="h-3 bg-gray-100 rounded w-full" />
@@ -350,9 +354,15 @@ export default function RoutesPage() {
               </div>
             ))}
           </div>
+        ) : error ? (
+          <LoadError
+            kind={error === "notFound" ? "failed" : error}
+            onRetry={activeTab === "discover" ? fetchRoutes : fetchLibrary}
+            className="h-auto py-6"
+          />
         ) : displayedList.length === 0 ? (
-          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-purple-100">
-            <MapPin className="w-10 h-10 text-purple-600 mx-auto" />
+          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-brand-100">
+            <MapPin className="w-10 h-10 text-brand-600 mx-auto" />
             <h2 className="text-xl font-bold text-gray-800 mt-4">{emptyTitle}</h2>
             <p className="text-sm text-gray-500 mt-2 max-w-md mx-auto">
               {activeTab === "redeemed"
@@ -375,9 +385,9 @@ export default function RoutesPage() {
               return (
                 <Card
                   key={route.id}
-                  className="group relative h-full overflow-hidden bg-white rounded-2xl border border-purple-100 shadow-none hover:border-purple-300 hover:shadow-lg transition-shadow duration-200 flex flex-col"
+                  className="group relative h-full overflow-hidden bg-white rounded-2xl border border-brand-100 shadow-none hover:border-brand-300 hover:shadow-lg transition-shadow duration-200 flex flex-col"
                 >
-                  <div className="relative h-40 w-full overflow-hidden bg-purple-950">
+                  <div className="relative h-40 w-full overflow-hidden bg-brand-950">
                     {coverUrl && !failedCovers[route.id] ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -404,7 +414,7 @@ export default function RoutesPage() {
                     <span
                       className={cn(
                         "absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-white text-xs font-bold",
-                        route.isCodeGated ? "bg-purple-700" : "bg-emerald-700"
+                        route.isCodeGated ? "bg-brand-700" : "bg-emerald-700"
                       )}
                     >
                       {route.isCodeGated ? (isZh ? "凭码解锁" : "Code-Gated") : isZh ? "免费" : "Free"}
@@ -442,14 +452,14 @@ export default function RoutesPage() {
                         <button
                           type="button"
                           onClick={() => setPreviewRoute(route)}
-                          className="text-left group-hover:text-purple-600 after:absolute after:inset-0 after:z-10"
+                          className="text-left group-hover:text-brand-600 after:absolute after:inset-0 after:z-10"
                         >
                           {route.name}
                         </button>
                       ) : (
                         <Link
                           href={`/travelPlans/${route.id}`}
-                          className="group-hover:text-purple-600 after:absolute after:inset-0 after:z-10"
+                          className="group-hover:text-brand-600 after:absolute after:inset-0 after:z-10"
                         >
                           {route.name}
                         </Link>
@@ -459,7 +469,7 @@ export default function RoutesPage() {
                       <p className="text-xs text-gray-500 line-clamp-2 mt-1 leading-relaxed">{route.description}</p>
                     )}
                     {route.creatorContact && (
-                      <p className="relative z-20 flex items-center gap-1.5 text-xs text-purple-800 mt-2.5 w-fit max-w-full">
+                      <p className="relative z-20 flex items-center gap-1.5 text-xs text-brand-800 mt-2.5 w-fit max-w-full">
                         <MessageCircle className="w-3.5 h-3.5 flex-shrink-0" />
                         <span className="truncate select-all" title={route.creatorContact}>
                           {route.creatorContact}
@@ -484,7 +494,7 @@ export default function RoutesPage() {
                         <button
                           type="button"
                           onClick={() => setPreviewRoute(route)}
-                          className="tap-area relative z-20 inline-flex items-center gap-1 font-semibold text-purple-700 hover:underline"
+                          className="tap-area relative z-20 inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"
                         >
                           <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
                           {route.reviewCount > 0

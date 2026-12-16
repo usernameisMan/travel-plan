@@ -19,7 +19,8 @@ import { markers } from "@/constant";
 import { parseMarkerDescription, serializeMarkerDescription } from "@/lib/markerMeta";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import { Ticket, DoorOpen, Clock, Lightbulb, ImageIcon, Link2, Tag } from "lucide-react";
+import { PhotoField, parsePhotoUrls } from "./PhotoField";
+import { Ticket, DoorOpen, Clock, Lightbulb, Link2, Tag } from "lucide-react";
 
 const PRESET_TAGS_ZH = ["必打卡", "免费", "需预约", "美食推荐", "拍照机位", "夜游推荐", "亲子友好", "小众秘境"];
 const PRESET_TAGS_EN = ["Must-Visit", "Free", "Booking Req.", "Food", "Photo Spot", "Night View", "Family", "Hidden Gem"];
@@ -46,6 +47,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
   const [duration, setDuration] = useState("");
   const [tips, setTips] = useState("");
   const [imagesText, setImagesText] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [refUrl, setRefUrl] = useState("");
   const [selectedType, setSelectedType] = useState("");
@@ -77,10 +79,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
       setActiveTab("basic");
       return;
     }
-    const parsedImages = imagesText
-      .split(/[\n,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const parsedImages = parsePhotoUrls(imagesText);
     const serialized = serializeMarkerDescription({
       summary,
       ticket,
@@ -131,7 +130,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
               className={cn(
                 "flex-1 py-1.5 text-xs font-semibold rounded-lg transition",
                 activeTab === "basic"
-                  ? "bg-white text-purple-700 shadow-sm"
+                  ? "bg-white text-brand-700 shadow-sm"
                   : "text-gray-600 hover:text-gray-900"
               )}
             >
@@ -143,7 +142,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
               className={cn(
                 "flex-1 py-1.5 text-xs font-semibold rounded-lg transition",
                 activeTab === "guide"
-                  ? "bg-white text-purple-700 shadow-sm"
+                  ? "bg-white text-brand-700 shadow-sm"
                   : "text-gray-600 hover:text-gray-900"
               )}
             >
@@ -198,8 +197,8 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                         className={cn(
                           "flex flex-col items-center p-1.5 rounded-lg border text-[11px] transition",
                           selectedType === m.fileName
-                            ? "border-purple-500 bg-purple-50 ring-1 ring-purple-300"
-                            : "border-gray-200 hover:border-purple-300"
+                            ? "border-brand-500 bg-brand-50 ring-1 ring-brand-300"
+                            : "border-gray-200 hover:border-brand-300"
                         )}
                       >
                         <Image
@@ -290,7 +289,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1.5">
                 <Label className="flex items-center gap-1.5 text-xs">
-                  <Tag className="w-3.5 h-3.5 text-purple-500" />
+                  <Tag className="w-3.5 h-3.5 text-brand-500" />
                   {language === "zh" ? "亮点标签（可多选）" : "Highlight Tags"}
                 </Label>
                 <div className="flex flex-wrap gap-1.5">
@@ -308,8 +307,8 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                         className={cn(
                           "px-2.5 py-1 rounded-full text-[11px] font-medium border transition",
                           active
-                            ? "border-purple-600 bg-purple-600 text-white"
-                            : "border-gray-200 bg-white text-gray-600 hover:border-purple-300"
+                            ? "border-brand-600 bg-brand-600 text-white"
+                            : "border-gray-200 bg-white text-gray-600 hover:border-brand-300"
                         )}
                       >
                         {tag}
@@ -320,22 +319,8 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
               </div>
 
               <div className="space-y-1">
-                <Label htmlFor="marker-img" className="flex items-center gap-1.5 text-xs">
-                  <ImageIcon className="w-3.5 h-3.5 text-purple-500" />
-                  {language === "zh" ? "攻略配图 URL（支持多张，每行一个）" : "Photo URLs (one per line)"}
-                </Label>
-                <Textarea
-                  id="marker-img"
-                  rows={2}
-                  value={imagesText}
-                  placeholder={"https://example.com/photo1.jpg\nhttps://example.com/photo2.jpg"}
-                  onChange={(e) => setImagesText(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1">
                 <Label htmlFor="marker-ref" className="flex items-center gap-1.5 text-xs">
-                  <Link2 className="w-3.5 h-3.5 text-purple-500" />
+                  <Link2 className="w-3.5 h-3.5 text-brand-500" />
                   {language === "zh" ? "购票/参考链接（可选）" : "Reference Link (optional)"}
                 </Label>
                 <Input
@@ -348,6 +333,11 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
             </div>
           )}
 
+          {/* Stays mounted on both tabs, so switching does not cancel an upload */}
+          <div className={cn("pb-4", activeTab !== "basic" && "hidden")}>
+            <PhotoField value={imagesText} onChange={setImagesText} onUploadingChange={setIsUploading} />
+          </div>
+
           <DialogFooter>
             <Button
               type="button"
@@ -358,7 +348,8 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
             </Button>
             <Button
               type="submit"
-              className="bg-purple-600 hover:bg-purple-700 text-white border-0"
+              disabled={isUploading}
+              className="bg-brand-600 hover:bg-brand-700 text-white border-0"
             >
               {t.confirm}
             </Button>
