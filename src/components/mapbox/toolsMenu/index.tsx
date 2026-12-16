@@ -1,91 +1,100 @@
 "use client";
-import * as React from 'react'
+import * as React from "react";
 import { cn } from "@/lib/utils";
-import { markers } from '../../../constant'
-import Image from 'next/image';
+import { markers } from "../../../constant";
+import Image from "next/image";
 import { useLanguageStore } from "@/store/languageStore";
-import { useTranslation } from "@/lib/i18n";
-import { X } from 'lucide-react';
+import { X, MapPin } from "lucide-react";
 
 interface Props {
-  className?: string
-  onClickMenu?: (fileName: string) => void
-  onClose?: () => void
+  className?: string;
+  onClickMenu?: (fileName: string) => void;
+  onClose?: () => void;
+  /** "select-then-tap" = opened from '+' button; "place-here" = opened from right-click / long-press on map */
+  hintMode?: "select-then-tap" | "place-here";
 }
 
-const ToolsMenu: React.FC<Props> = ({ className, onClickMenu = (fileName: string) => { }, onClose }) => {
+const ToolsMenu: React.FC<Props> = ({
+  className,
+  onClickMenu = () => {},
+  onClose,
+  hintMode = "select-then-tap",
+}) => {
   const { language } = useLanguageStore();
-  const t = useTranslation(language);
-  const [isMobile, setIsMobile] = React.useState(false);
-  
-  React.useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 640 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
-    };
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
-  
+  const isZh = language === "zh";
+
   return (
-    <div className={cn(
-      "bg-white rounded-2xl shadow-2xl border-2 border-purple-100 overflow-hidden",
-      "animate-in fade-in-0 zoom-in-95 duration-200",
-      className
-    )}>
-      {/* Header */}
-      <div className="bg-gradient-to-r from-purple-500 to-pink-500 px-4 py-3 flex items-center justify-between">
-        <h3 className="text-white font-semibold text-sm">{t.quickMarkers}</h3>
-        {isMobile && onClose && (
+    <div
+      className={cn(
+        "bg-white/98 backdrop-blur-md rounded-2xl shadow-2xl border border-purple-100 overflow-hidden",
+        "animate-in fade-in-0 zoom-in-95 duration-150",
+        className
+      )}
+    >
+      {/* Header + Clear Operation Hint */}
+      <div className="bg-gradient-to-r from-purple-600 to-pink-500 px-3.5 py-2.5 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-white font-bold text-xs sm:text-sm">
+            <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>{isZh ? "选择标记类型" : "Choose Pin Category"}</span>
+          </div>
+          <p className="text-[11px] text-white/90 mt-0.5 leading-snug">
+            {hintMode === "place-here"
+              ? isZh
+                ? "点选下方分类，立即在此位置添加地点"
+                : "Tap a category to pin this exact spot"
+              : isZh
+              ? "第1步：选分类图标 → 第2步：点击地图放置"
+              : "Step 1: Pick icon → Step 2: Tap map to place"}
+          </p>
+        </div>
+        {onClose && (
           <button
+            type="button"
             onClick={onClose}
-            className="w-6 h-6 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors active:scale-95"
+            className="w-6 h-6 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors flex-shrink-0 mt-0.5"
+            aria-label="Close"
           >
-            <X className="h-4 w-4 text-white" />
+            <X className="h-3.5 w-3.5 text-white" />
           </button>
         )}
       </div>
-      
-      {/* Markers Grid */}
-      <div className={cn(
-        "p-3",
-        isMobile ? "grid grid-cols-4 gap-2" : "grid grid-cols-3 gap-2"
-      )}>
-        {Array.isArray(markers) && markers.map((marker) => {
-          const displayName = language === 'zh' ? marker.zhName : marker.name;
-          return (
-          <button
-            key={marker.fileName}
-            onClick={() => onClickMenu(marker.fileName)}
-            title={displayName}
-            className={cn(
-              "flex flex-col items-center gap-1.5 p-2 rounded-xl min-h-[60px]",
-              "bg-gradient-to-br from-purple-50 to-pink-50",
-              "border-2 border-purple-100 hover:border-purple-300",
-              "transition-all duration-200 active:scale-95",
-              "hover:shadow-lg hover:shadow-purple-100"
-            )}
-          >
-            <div className="w-10 h-10 rounded-lg bg-white border-2 border-purple-200 flex items-center justify-center shadow-sm">
-              <Image
-                src={`/markers/resized/${marker.fileName}.png`}
-                alt={displayName}
-                width={28}
-                height={28}
-                className="object-contain"
-              />
-            </div>
-            {!isMobile && (
-              <span className="text-xs font-medium text-gray-700 text-center line-clamp-1 w-full">
-                {displayName}
-              </span>
-            )}
-          </button>
-          );
-        })}
+
+      {/* Clean 4-Column Labeled Icon Grid (never overflows or hides labels!) */}
+      <div className="p-2.5 grid grid-cols-4 gap-1.5 max-h-[62vh] overflow-y-auto">
+        {Array.isArray(markers) &&
+          markers.map((marker) => {
+            const displayName = isZh ? marker.zhName : marker.name;
+            return (
+              <button
+                key={marker.fileName}
+                type="button"
+                onClick={() => onClickMenu(marker.fileName)}
+                title={displayName}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 px-1.5 py-2 rounded-xl",
+                  "bg-purple-50/50 hover:bg-purple-100/70 border border-purple-100/80 hover:border-purple-300",
+                  "transition-all duration-150 active:scale-95 min-w-0"
+                )}
+              >
+                <div className="w-8 h-8 rounded-lg bg-white border border-purple-100 flex items-center justify-center shadow-sm flex-shrink-0">
+                  <Image
+                    src={`/markers/resized/${marker.fileName}.png`}
+                    alt={displayName}
+                    width={22}
+                    height={22}
+                    className="object-contain"
+                  />
+                </div>
+                <span className="text-[10px] font-medium text-gray-700 text-center truncate w-full leading-tight">
+                  {displayName}
+                </span>
+              </button>
+            );
+          })}
       </div>
     </div>
   );
-}
+};
 
-export default ToolsMenu; 
+export default ToolsMenu;

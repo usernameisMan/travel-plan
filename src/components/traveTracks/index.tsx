@@ -563,57 +563,51 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
 
   return (
     <div className="w-full md:w-[400px] h-full flex flex-col bg-white border-r border-gray-200">
-      {/* Desktop-Only Header (Mobile already displays Title, Save & Publish in the Sheet Drag Bar!) */}
-      <div className="hidden md:block p-4 border-b border-gray-100 space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-gray-900 truncate">{packetName}</h2>
-              {hasUnsavedChanges && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 flex-shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  {language === "zh" ? "未保存" : "Unsaved"}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-gray-500 truncate mt-0.5">{packetDescription}</p>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
+      {/* Desktop-Only Header (Compact text-sized title + compact Save & Publish buttons on one clean row) */}
+      <div className="hidden md:flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
             onClick={() => {
               setTempPacketName(packetName);
               setTempPacketDescription(packetDescription);
               setIsEditingPacket(true);
             }}
-            className="w-8 h-8 rounded-lg text-gray-400 hover:text-purple-600 hover:bg-purple-50 flex-shrink-0"
+            className="group inline-flex items-center gap-1.5 max-w-full text-left rounded-lg px-1.5 py-0.5 -ml-1.5 hover:bg-purple-50 transition"
             title={t.editPlanName}
           >
-            <Pencil className="h-4 w-4" />
-          </Button>
+            <h2 className="text-base font-bold text-gray-900 truncate group-hover:text-purple-700 transition-colors">
+              {packetName}
+            </h2>
+            <Pencil className="h-3.5 w-3.5 text-purple-500 opacity-75 group-hover:opacity-100 flex-shrink-0" />
+            {hasUnsavedChanges && (
+              <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" title="Unsaved" />
+            )}
+          </button>
+          <p className="text-xs text-gray-500 truncate mt-0.5">{packetDescription}</p>
         </div>
 
-        {/* Desktop Save + Publish Row */}
-        <div className="flex gap-2">
+        {/* Compact Content-Sized Save + Publish Buttons */}
+        <div className="flex items-center gap-1.5 flex-shrink-0">
           <Button
             variant="default"
+            size="sm"
             disabled={isSaving}
             onClick={() => saveAllItinerary()}
-            className="flex items-center justify-center gap-1.5 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white flex-1 h-9 rounded-xl transition-all active:scale-95 shadow-sm border-0"
+            className="h-8 px-3 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white text-xs font-semibold shadow-sm border-0 flex items-center gap-1"
           >
-            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            <span className="truncate text-xs font-semibold">
-              {isSaving ? (language === "zh" ? "保存中…" : "Saving…") : t.save}
-            </span>
+            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            <span>{isSaving ? (language === "zh" ? "保存中" : "Saving") : t.save}</span>
           </Button>
 
           <Button
             type="button"
             variant="outline"
+            size="sm"
             disabled={isSaving || publishLoading}
             onClick={handleOpenPublishDialog}
             className={cn(
-              "flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold transition-all active:scale-95",
+              "h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all",
               isListedPublic
                 ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                 : "border-purple-200 text-purple-700 hover:bg-purple-50"
@@ -623,14 +617,12 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             <span>
               {isListedPublic
                 ? listedPrice > 0
-                  ? language === "zh"
-                    ? `已上架 ¥${listedPrice}`
-                    : `Listed ¥${listedPrice}`
+                  ? `¥${listedPrice}`
                   : language === "zh"
                   ? "已上架"
-                  : "Published"
+                  : "Live"
                 : language === "zh"
-                ? "发布上架"
+                ? "发布"
                 : "Publish"}
             </span>
           </Button>
@@ -969,16 +961,47 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   </SortableContext>
                 </DndContext>
               ) : (
-                <div className="flex flex-col items-center justify-center py-10 text-center">
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center mb-3 shadow-sm">
-                    <MapIcon className="h-7 w-7 text-purple-400" />
+                <div className="rounded-2xl border border-dashed border-purple-200 bg-purple-50/40 p-4 space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs font-bold text-purple-900">
+                    <Sparkles className="w-4 h-4 text-purple-600 flex-shrink-0" />
+                    <span>
+                      {language === "zh" ? "还没有添加地点 · 4 种方式轻松开始：" : "No stops yet · 4 ways to start:"}
+                    </span>
                   </div>
-                  <p className="font-medium text-gray-700 text-sm">{t.noTracksAvailable}</p>
-                  <p className="text-xs text-gray-400 mt-1 max-w-[240px]">
-                    {language === "zh"
-                      ? "在地图顶部搜索地点、点击右上角「添加地点」，或让右下角 AI 助手帮你规划"
-                      : t.tapToAddMarker}
-                  </p>
+                  <div className="grid grid-cols-1 gap-1.5 text-[11px] text-gray-600">
+                    <div className="flex items-center gap-2 bg-white/90 rounded-xl px-2.5 py-1.5 border border-purple-100/80">
+                      <span className="font-bold text-purple-600">1</span>
+                      <span>
+                        {language === "zh"
+                          ? "在地图顶部「搜索框」输入景点或餐厅直接添加"
+                          : "Search any place in the top search bar"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 bg-white/90 rounded-xl px-2.5 py-1.5 border border-purple-100/80">
+                      <span className="font-bold text-purple-600">2</span>
+                      <span>
+                        {language === "zh"
+                          ? "点地图右上角「+」选分类图标 → 再点击地图任意位置落点（或长按地图）"
+                          : "Tap '+' top-right → pick icon → tap map to place"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 bg-white/90 rounded-xl px-2.5 py-1.5 border border-purple-100/80">
+                      <span className="font-bold text-purple-600">3</span>
+                      <span>
+                        {language === "zh"
+                          ? "点地图「快捷标记」从你户外 GPS 记录的地点一键导入"
+                          : "Tap 'Quick Pins' to import your GPS saved spots"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 bg-white/90 rounded-xl px-2.5 py-1.5 border border-purple-100/80">
+                      <span className="font-bold text-purple-600">4</span>
+                      <span>
+                        {language === "zh"
+                          ? "点右下角「✨ AI」输入目的地或上传截图，自动生成整套路线"
+                          : "Tap the '✨ AI' button bottom-right to auto-plan"}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

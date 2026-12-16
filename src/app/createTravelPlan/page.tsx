@@ -24,7 +24,7 @@ import { InAppNavigator, NavDestination, requestCompassPermission } from "@/comp
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
-import { Crosshair, ChevronUp, ChevronDown, ListChecks } from "lucide-react";
+import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, Store, Pencil, Loader2 } from "lucide-react";
 
 function haversineKm(a: { lng: string; lat: string }, b: { lng: string; lat: string }): number {
   const R = 6371;
@@ -584,6 +584,12 @@ const TravelPlanWithSearchParams = () => {
   );
 
   const [showQuickPinsPicker, setShowQuickPinsPicker] = useState(false);
+  const [isChildSaving, setIsChildSaving] = useState(false);
+  const tracksActionsRef = useRef<{
+    save: () => void;
+    openEditPlanInfo: () => void;
+    openPublish: () => void;
+  } | null>(null);
 
   const handlePickQuickMarker = (pin: QuickMarkerItem) => {
     const lngNum = parseFloat(String(pin.lng));
@@ -1154,48 +1160,105 @@ const TravelPlanWithSearchParams = () => {
           className={cn(
             "md:static md:block md:flex-shrink-0 md:h-full md:w-[400px] md:rounded-none md:shadow-none md:z-auto",
             "absolute bottom-0 inset-x-0 z-30 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.14)] border-t border-purple-100 md:border-t-0 flex flex-col overflow-hidden transition-[height] duration-300 ease-out",
-            mobileSheetSnap === "peek" && "h-[74px]",
-            mobileSheetSnap === "half" && "h-[48%]",
+            mobileSheetSnap === "peek" && "h-[78px]",
+            mobileSheetSnap === "half" && "h-[50%]",
             mobileSheetSnap === "full" && "h-[88%]"
           )}
         >
-          {/* Mobile Bottom Sheet Drag Handle Bar */}
+          {/* Mobile Bottom Sheet Drag Handle Bar (Clickable Editable Title + Publish + Save + Snap Toggle) */}
           <div
-            className="md:hidden flex flex-col items-center pt-2 pb-2 px-4 border-b border-gray-100 bg-white flex-shrink-0 select-none touch-none cursor-grab active:cursor-grabbing"
+            className="md:hidden flex flex-col items-center pt-2 pb-2.5 px-3 border-b border-gray-100 bg-white flex-shrink-0 select-none touch-none cursor-grab active:cursor-grabbing"
             onTouchStart={handleSheetTouchStart}
             onTouchEnd={handleSheetTouchEnd}
             onClick={cycleSheetSnap}
           >
             <div className="w-10 h-1 rounded-full bg-gray-300 mb-2" />
-            <div className="w-full flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-bold text-sm text-gray-900 truncate">{packetName}</span>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 flex-shrink-0">
-                  {tracks[currentDayIndex]?.dayText || (language === "zh" ? `第${currentDayIndex + 1}天` : `Day ${currentDayIndex + 1}`)}
-                  {" · "}
-                  {tracks[currentDayIndex]?.markers?.length || 0}
-                  {language === "zh" ? "站" : ""}
+            <div className="w-full flex items-center justify-between gap-1.5">
+              {/* Left: Compact Text-Sized Editable Title */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  tracksActionsRef.current?.openEditPlanInfo();
+                }}
+                className="inline-flex items-center gap-1 min-w-0 max-w-[48%] px-1.5 py-0.5 -ml-1 rounded-lg hover:bg-purple-50 text-left transition active:scale-95"
+                title={language === "zh" ? "点击修改计划标题与简介" : "Tap to rename plan"}
+              >
+                <span className="font-bold text-sm text-gray-900 truncate underline decoration-dashed decoration-purple-300 underline-offset-4">
+                  {packetName}
                 </span>
-              </div>
-              <div className="flex items-center gap-1 text-xs text-purple-600 font-medium flex-shrink-0">
-                <span>
-                  {mobileSheetSnap === "peek"
-                    ? language === "zh"
-                      ? "展开"
-                      : "Expand"
-                    : mobileSheetSnap === "half"
-                    ? language === "zh"
-                      ? "全屏"
-                      : "Full"
-                    : language === "zh"
-                    ? "收起"
-                    : "Map"}
-                </span>
-                {mobileSheetSnap === "full" ? (
-                  <ChevronDown className="w-4 h-4" />
-                ) : (
-                  <ChevronUp className="w-4 h-4" />
+                <Pencil className="w-3.5 h-3.5 text-purple-500 flex-shrink-0" />
+                {hasUnsavedChanges && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
                 )}
+              </button>
+
+              {/* Right: Prominent Publish Button + Save Button + Expand/Collapse */}
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    tracksActionsRef.current?.openPublish();
+                  }}
+                  className={cn(
+                    "h-7 px-2.5 rounded-full text-[11px] font-bold flex items-center gap-1 border shadow-sm transition active:scale-95",
+                    currentPacket?.isPublic
+                      ? "bg-emerald-500 border-emerald-500 text-white"
+                      : "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100"
+                  )}
+                >
+                  <Store className="w-3 h-3" />
+                  <span>
+                    {currentPacket?.isPublic
+                      ? parseFloat(currentPacket?.cost || "0") > 0
+                        ? `已发布 ¥${parseFloat(currentPacket.cost)}`
+                        : language === "zh"
+                        ? "已发布"
+                        : "Live"
+                      : language === "zh"
+                      ? "发布"
+                      : "Publish"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isChildSaving}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    tracksActionsRef.current?.save();
+                  }}
+                  className="h-7 px-2.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm active:scale-95 disabled:opacity-60"
+                >
+                  {isChildSaving ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Save className="w-3 h-3" />
+                  )}
+                  <span>{language === "zh" ? "保存" : "Save"}</span>
+                </button>
+
+                <div className="flex items-center gap-0.5 text-[11px] text-gray-500 font-semibold pl-0.5">
+                  <span>
+                    {mobileSheetSnap === "peek"
+                      ? language === "zh"
+                        ? "展开"
+                        : "Open"
+                      : mobileSheetSnap === "half"
+                      ? language === "zh"
+                        ? "全屏"
+                        : "Full"
+                      : language === "zh"
+                      ? "收起"
+                      : "Map"}
+                  </span>
+                  {mobileSheetSnap === "full" ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -1264,6 +1327,8 @@ const TravelPlanWithSearchParams = () => {
                 setPacketDescription(desc);
                 setHasUnsavedChanges(true);
               }}
+              externalActionsRef={tracksActionsRef}
+              onSavingChange={setIsChildSaving}
             />
             </div>
           </div>
