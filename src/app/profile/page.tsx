@@ -42,9 +42,9 @@ interface GuideItem {
   id: number;
   name: string;
   description: string;
-  price: number;
   isPublic: boolean;
   acquiredAt?: string;
+  accessExpiresAt?: string | null;
   favoritedAt?: string;
 }
 
@@ -54,7 +54,7 @@ interface CloneLogItem {
   sourcePacketName: string;
   clonedPacketId: number;
   clonedPacketName: string;
-  sourceType: "marketplace" | "shared";
+  sourceType: "marketplace" | "shared" | "showcase" | "redeem";
   createdAt: string;
 }
 
@@ -142,11 +142,11 @@ export default function ProfilePage() {
             </h1>
             <p className="text-sm text-gray-500">
               {isZh
-                ? "查看你的攻略购买订单、已解锁攻略、收藏夹与克隆历史记录。"
-                : "View your guide orders, unlocked library, favorites, and clone history."}
+                ? "查看额度订单、兑换记录、收藏和路线副本。"
+                : "View credit orders, redeemed routes, favorites and copies."}
             </p>
             <Button
-              onClick={() => loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } })}
+              onClick={() => loginWithRedirect({ appState: { returnTo: "/profile" }, authorizationParams: { ui_locales: getAuth0UiLocale(language) } })}
               className="w-full h-11 rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0 font-semibold"
             >
               {isZh ? "立即登录" : "Sign In"}
@@ -205,7 +205,7 @@ export default function ProfilePage() {
                   className="rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0"
                 >
                   <Sparkles className="w-4 h-4 mr-1.5" />
-                  {isZh ? "创作者中心" : "Creator Studio"}
+                  {isZh ? "生码工作台" : "Code Studio"}
                 </Button>
               </Link>
             </div>
@@ -214,10 +214,10 @@ export default function ProfilePage() {
           {/* 4 Quick Stats */}
           <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-white/10">
             {[
-              { label: isZh ? "购买订单" : "Orders", value: summary.ordersCount, icon: Receipt, color: "text-purple-300" },
-              { label: isZh ? "已解锁攻略" : "Unlocked", value: summary.purchasedCount, icon: BookmarkCheck, color: "text-emerald-300" },
-              { label: isZh ? "收藏攻略" : "Favorites", value: summary.favoritesCount, icon: Heart, color: "text-pink-300" },
-              { label: isZh ? "克隆记录" : "Clones", value: summary.clonesCount, icon: GitFork, color: "text-cyan-300" },
+              { label: isZh ? "订单与兑换" : "Orders & codes", value: summary.ordersCount, icon: Receipt, color: "text-purple-300" },
+              { label: isZh ? "已兑换路线" : "Redeemed", value: summary.purchasedCount, icon: BookmarkCheck, color: "text-emerald-300" },
+              { label: isZh ? "收藏路线" : "Favorites", value: summary.favoritesCount, icon: Heart, color: "text-pink-300" },
+              { label: isZh ? "路线副本" : "Copies", value: summary.clonesCount, icon: GitFork, color: "text-cyan-300" },
             ].map((s) => {
               const Icon = s.icon;
               return (
@@ -237,14 +237,14 @@ export default function ProfilePage() {
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {(
             [
-              { id: "orders", labelZh: `购买记录 (${orders.length})`, labelEn: `Orders (${orders.length})`, icon: Receipt },
+              { id: "orders", labelZh: `额度订单 & 兑换记录 (${orders.length})`, labelEn: `Credit Orders & Redemptions (${orders.length})`, icon: Receipt },
               {
                 id: "library",
-                labelZh: `已购 & 收藏 (${purchasedGuides.length + favoriteGuides.length})`,
+                labelZh: `已兑换 & 收藏 (${purchasedGuides.length + favoriteGuides.length})`,
                 labelEn: `Library (${purchasedGuides.length + favoriteGuides.length})`,
                 icon: BookmarkCheck,
               },
-              { id: "clones", labelZh: `克隆记录 (${cloneLogs.length})`, labelEn: `Clones (${cloneLogs.length})`, icon: GitFork },
+              { id: "clones", labelZh: `路线副本 (${cloneLogs.length})`, labelEn: `Copies (${cloneLogs.length})`, icon: GitFork },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -276,11 +276,11 @@ export default function ProfilePage() {
                 <div className="text-center py-12 space-y-3">
                   <Receipt className="w-10 h-10 text-gray-300 mx-auto" />
                   <p className="text-sm text-gray-500">
-                    {isZh ? "暂无购买订单记录" : "No purchase orders yet"}
+                    {isZh ? "还没有额度订单或兑换记录" : "No credit orders or redemptions yet"}
                   </p>
                   <Link href="/travelPlans">
                     <Button variant="outline" className="rounded-xl">
-                      {isZh ? "去逛逛攻略市场" : "Explore Marketplace"}
+                      {isZh ? "去看精选路线" : "Explore Routes"}
                     </Button>
                   </Link>
                 </div>
@@ -312,7 +312,11 @@ export default function ProfilePage() {
                                 <Clock className="w-3 h-3" />
                               )}
                               {isPaid
-                                ? isZh
+                                ? order.channel === "redeem"
+                                  ? isZh
+                                    ? "已兑换"
+                                    : "Redeemed"
+                                  : isZh
                                   ? "已支付"
                                   : "Paid"
                                 : isZh
@@ -338,13 +342,15 @@ export default function ProfilePage() {
                         </div>
 
                         <div className="flex items-center gap-3 flex-shrink-0">
-                          <span className="text-base font-extrabold text-gray-900">
-                            ¥{order.totalPrice.toFixed(2)}
-                          </span>
+                          {order.channel !== "redeem" && (
+                            <span className="text-base font-extrabold text-gray-900">
+                              ¥{order.totalPrice.toFixed(2)}
+                            </span>
+                          )}
                           {order.packetId && (
                             <Link href={`/travelPlans/${order.packetId}`}>
                               <Button size="sm" variant="outline" className="rounded-xl text-xs h-8">
-                                {isZh ? "查看攻略" : "Open"}
+                                {isZh ? "查看路线" : "Open"}
                                 <ExternalLink className="w-3 h-3 ml-1" />
                               </Button>
                             </Link>
@@ -366,10 +372,10 @@ export default function ProfilePage() {
               <CardContent className="p-5 sm:p-6 space-y-4">
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
                   <BookmarkCheck className="w-4 h-4 text-emerald-600" />
-                  {isZh ? `已解锁攻略 (${purchasedGuides.length})` : `Unlocked Guides (${purchasedGuides.length})`}
+                  {isZh ? `已兑换路线 (${purchasedGuides.length})` : `Redeemed Routes (${purchasedGuides.length})`}
                 </h2>
                 {purchasedGuides.length === 0 ? (
-                  <p className="text-xs text-gray-400 py-4">{isZh ? "暂无已解锁攻略" : "No unlocked guides yet"}</p>
+                  <p className="text-xs text-gray-400 py-4">{isZh ? "还没有兑换过路线" : "No redeemed routes yet"}</p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {purchasedGuides.map((g) => (
@@ -381,7 +387,13 @@ export default function ProfilePage() {
                         <div className="min-w-0">
                           <div className="font-bold text-sm text-gray-900 truncate">{g.name}</div>
                           <div className="text-xs text-gray-500 mt-0.5 truncate">
-                            {formatTime(g.acquiredAt)}
+                            {!g.accessExpiresAt
+                              ? formatTime(g.acquiredAt)
+                              : new Date(g.accessExpiresAt).getTime() > Date.now()
+                              ? `${isZh ? "1 日码有效至" : "1-day access until"} ${formatTime(g.accessExpiresAt)}`
+                              : isZh
+                              ? "1 日码已过期"
+                              : "1-day access ended"}
                           </div>
                         </div>
                         <ArrowRight className="w-4 h-4 text-purple-500 flex-shrink-0" />
@@ -396,10 +408,10 @@ export default function ProfilePage() {
               <CardContent className="p-5 sm:p-6 space-y-4">
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
                   <Heart className="w-4 h-4 text-pink-500" />
-                  {isZh ? `收藏的攻略 (${favoriteGuides.length})` : `Favorited Guides (${favoriteGuides.length})`}
+                  {isZh ? `收藏的路线 (${favoriteGuides.length})` : `Favorite Routes (${favoriteGuides.length})`}
                 </h2>
                 {favoriteGuides.length === 0 ? (
-                  <p className="text-xs text-gray-400 py-4">{isZh ? "暂无收藏攻略" : "No favorites yet"}</p>
+                  <p className="text-xs text-gray-400 py-4">{isZh ? "还没有收藏的路线" : "No favorites yet"}</p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {favoriteGuides.map((g) => (
@@ -411,7 +423,7 @@ export default function ProfilePage() {
                         <div className="min-w-0">
                           <div className="font-bold text-sm text-gray-900 truncate">{g.name}</div>
                           <div className="text-xs text-gray-500 mt-0.5">
-                            {g.price > 0 ? `¥${g.price}` : isZh ? "免费" : "Free"} · {formatTime(g.favoritedAt)}
+                            {formatTime(g.favoritedAt)}
                           </div>
                         </div>
                         <ArrowRight className="w-4 h-4 text-pink-500 flex-shrink-0" />
@@ -433,8 +445,8 @@ export default function ProfilePage() {
                   <GitFork className="w-10 h-10 text-gray-300 mx-auto" />
                   <p className="text-sm text-gray-500">
                     {isZh
-                      ? "暂无克隆记录。从攻略市场或分享链接一键克隆行程后，会在这里记录来源。"
-                      : "No clone records yet. Fork any guide or shared trip to see it tracked here."}
+                      ? "还没有路线副本。兑换永久卡，或保存免费路线、分享链接后，会显示在这里。"
+                      : "No copies yet. Redeem a permanent code or save a free route to see it here."}
                   </p>
                 </div>
               ) : (
@@ -454,13 +466,17 @@ export default function ProfilePage() {
                               ? isZh
                                 ? "来自好友分享"
                                 : "From Share Link"
+                              : log.sourceType === "redeem"
+                              ? isZh
+                                ? "来自兑换码"
+                                : "From Code"
                               : isZh
-                              ? "来自攻略市场"
-                              : "From Marketplace"}
+                              ? "来自精选路线"
+                              : "From Routes"}
                           </span>
                         </div>
                         <p className="text-xs text-gray-500">
-                          {isZh ? "源攻略：" : "Source: "}
+                          {isZh ? "原路线：" : "Source: "}
                           <span className="text-gray-700 font-medium">{log.sourcePacketName}</span>
                           <span className="mx-2 text-gray-300">·</span>
                           <span>{formatTime(log.createdAt)}</span>
@@ -477,7 +493,7 @@ export default function ProfilePage() {
                         {log.sourceType === "marketplace" && (
                           <Link href={`/travelPlans/${log.sourcePacketId}`}>
                             <Button size="sm" variant="outline" className="rounded-xl text-xs h-8">
-                              {isZh ? "看原攻略" : "Original"}
+                              {isZh ? "看原路线" : "Original"}
                             </Button>
                           </Link>
                         )}

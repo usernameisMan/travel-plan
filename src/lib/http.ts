@@ -18,8 +18,14 @@ interface RequestOptions extends RequestInit {
   optionalAuth?: boolean;
 }
 
+export interface ApiErrorBody {
+  code?: string;
+  message?: string;
+  [key: string]: unknown;
+}
+
 export class HttpError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public body?: ApiErrorBody) {
     super(message);
     this.name = 'HttpError';
   }
@@ -66,9 +72,11 @@ export async function httpRequest<T>(
         throw new HttpError(401, 'Authentication token has expired. Please log in again.');
       }
       
+      const body = (await response.json().catch(() => undefined)) as ApiErrorBody | undefined;
       throw new HttpError(
         response.status,
-        `HTTP error! status: ${response.status}`
+        `HTTP error! status: ${response.status}`,
+        body
       );
     }
 

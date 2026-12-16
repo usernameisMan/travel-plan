@@ -22,11 +22,9 @@ import {
   Clock,
   Route,
   Sparkles,
-  Store,
-  Check,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Label } from "../ui/label";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import {
@@ -57,6 +55,8 @@ import { useRouter } from "next/navigation";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { toast } from "@/components/ui/toaster";
+import { AccessSettingsDialog } from "@/components/AccessSettingsDialog";
+import { getAccessLabel, getAccessMode } from "@/lib/access";
 
 export const DAY_COLORS = [
   "#7C3AED", // violet
@@ -188,14 +188,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   const [dayPendingDelete, setDayPendingDelete] = useState<number | null>(null);
   const [expandedTransitLegs, setExpandedTransitLegs] = useState<Record<string, boolean>>({});
 
-  // Direct Marketplace Publish & Pricing Dialog state
-  const [showPublishModal, setShowPublishModal] = useState(false);
-  const [publishIsPublic, setPublishIsPublic] = useState(false);
-  const [publishPricingMode, setPublishPricingMode] = useState<"free" | "paid">("free");
-  const [publishPrice, setPublishPrice] = useState("9.9");
-  const [publishDesc, setPublishDesc] = useState("");
-  const [publishCover, setPublishCover] = useState("");
-  const [publishLoading, setPublishLoading] = useState(false);
+  const [showAccessDialog, setShowAccessDialog] = useState(false);
 
   useEffect(() => {
     onSavingChange?.(isSaving);
@@ -402,66 +395,12 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   };
 
   const handleOpenPublishDialog = async () => {
-    let targetPacket = currentPacket;
-    if (!targetPacket?.id || hasUnsavedChanges) {
+    // Access settings apply to the saved plan, so persist pending edits first
+    if (!currentPacket?.id || hasUnsavedChanges) {
       const saved = await saveAllItinerary({ silent: true });
       if (!saved?.id) return;
-      targetPacket = saved;
     }
-    const existingPrice = parseFloat(targetPacket.cost || "0") || 0;
-    setPublishIsPublic(Boolean(targetPacket.isPublic));
-    setPublishPricingMode(existingPrice > 0 ? "paid" : "free");
-    setPublishPrice(existingPrice > 0 ? String(existingPrice) : "9.9");
-    setPublishDesc(targetPacket.description || packetDescription || "");
-    setPublishCover(targetPacket.coverImgUrl || "");
-    setShowPublishModal(true);
-  };
-
-  const handleConfirmPublish = async () => {
-    if (!currentPacket?.id) return;
-    const finalCost =
-      publishPricingMode === "paid"
-        ? Math.max(0.5, parseFloat(publishPrice || "0") || 9.9).toFixed(2)
-        : "0.00";
-    setPublishLoading(true);
-    try {
-      let token = useAuthStore.getState().token;
-      if (!token) {
-        token = await getAccessTokenSilently();
-        useAuthStore.getState().setToken(token);
-      }
-      await http.patch(`/api/packets/${currentPacket.id}/publish`, {
-        isPublic: publishIsPublic,
-        cost: finalCost,
-        currencyCode: "CNY",
-        description: publishDesc,
-        coverImgUrl: publishCover.trim() || "",
-      });
-      const updated = {
-        ...currentPacket,
-        isPublic: publishIsPublic,
-        cost: finalCost,
-        description: publishDesc,
-        coverImgUrl: publishCover.trim() || undefined,
-      };
-      onPacketUpdate?.(updated);
-      if (publishDesc) onPacketDescriptionChange?.(publishDesc);
-      setShowPublishModal(false);
-      toast.success(
-        publishIsPublic
-          ? language === "zh"
-            ? "已发布上架到「攻略市场」！🎉"
-            : "Published to Marketplace! 🎉"
-          : language === "zh"
-          ? "已从攻略市场下架"
-          : "Unpublished from Marketplace"
-      );
-    } catch (err) {
-      console.error("Failed to publish packet:", err);
-      toast.error(language === "zh" ? "上架设置保存失败，请重试" : "Failed to update listing");
-    } finally {
-      setPublishLoading(false);
-    }
+    setShowAccessDialog(true);
   };
 
   // Latest handler refs so mobile header buttons & Cmd+S always read fresh state (zero stale closures!)
@@ -564,8 +503,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     }
   }
 
-  const isListedPublic = Boolean(currentPacket?.isPublic);
-  const listedPrice = parseFloat(currentPacket?.cost || "0") || 0;
+  const accessMode = getAccessMode(currentPacket);
 
   return (
     <div className="w-full md:w-[400px] h-full flex flex-col bg-white border-r border-gray-200">
@@ -610,26 +548,22 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             type="button"
             variant="outline"
             size="sm"
-            disabled={isSaving || publishLoading}
+            disabled={isSaving}
             onClick={handleOpenPublishDialog}
             className={cn(
               "h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all",
-              isListedPublic
+              accessMode !== "private"
                 ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                 : "border-purple-200 text-purple-700 hover:bg-purple-50"
             )}
           >
-            <Store className="h-3.5 w-3.5" />
+            <ShieldCheck className="h-3.5 w-3.5" />
             <span>
-              {isListedPublic
-                ? listedPrice > 0
-                  ? `¥${listedPrice}`
-                  : language === "zh"
-                  ? "已上架"
-                  : "Live"
-                : language === "zh"
-                ? "发布"
-                : "Publish"}
+              {accessMode === "private"
+                ? language === "zh"
+                  ? "权限"
+                  : "Access"
+                : getAccessLabel(accessMode, language === "zh")}
             </span>
           </Button>
         </div>
@@ -1094,189 +1028,15 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
         </DialogContent>
       </Dialog>
 
-      {/* Marketplace Publish & Pricing Dialog (directly inside Editor!) */}
-      <Dialog open={showPublishModal} onOpenChange={setShowPublishModal}>
-        <DialogContent className="sm:max-w-md rounded-3xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold">
-              <Store className="w-5 h-5 text-emerald-600" />
-              {language === "zh" ? "上架到攻略市场 & 定价售卖" : "Publish & Price Guide"}
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-4 py-1">
-            {/* Public Switch */}
-            <div className="flex items-center justify-between gap-3 rounded-2xl bg-gray-50 border border-gray-100 p-3.5">
-              <div>
-                <div className="text-sm font-bold text-gray-900">
-                  {language === "zh" ? "公开上架到攻略市场" : "List publicly in Marketplace"}
-                </div>
-                <div className="text-[11px] text-gray-500 mt-0.5">
-                  {language === "zh"
-                    ? "开启后所有用户都能在「攻略市场」浏览与搜索该攻略"
-                    : "Allow travelers to discover this guide in Marketplace"}
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={publishIsPublic}
-                onClick={() => setPublishIsPublic((v) => !v)}
-                className={cn(
-                  "relative inline-flex h-7 w-12 flex-shrink-0 rounded-full transition-colors duration-200",
-                  publishIsPublic ? "bg-emerald-500" : "bg-gray-300"
-                )}
-              >
-                <span
-                  className={cn(
-                    "inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 mt-1",
-                    publishIsPublic ? "translate-x-6" : "translate-x-1"
-                  )}
-                />
-              </button>
-            </div>
-
-            {/* Free vs Paid Mode */}
-            <div className="space-y-2">
-              <Label className="text-xs font-bold text-gray-700">
-                {language === "zh" ? "售卖模式" : "Pricing Mode"}
-              </Label>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setPublishPricingMode("free")}
-                  className={cn(
-                    "p-3 rounded-2xl border-2 text-left transition-all",
-                    publishPricingMode === "free"
-                      ? "border-purple-500 bg-purple-50/50"
-                      : "border-gray-100 hover:border-gray-200"
-                  )}
-                >
-                  <div className="text-xs font-bold text-gray-900">
-                    {language === "zh" ? "免费共享" : "Free Guide"}
-                  </div>
-                  <div className="text-[11px] text-gray-500 mt-0.5">
-                    {language === "zh" ? "全部站点免费开放与克隆" : "All pins open for free"}
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPublishPricingMode("paid")}
-                  className={cn(
-                    "p-3 rounded-2xl border-2 text-left transition-all",
-                    publishPricingMode === "paid"
-                      ? "border-purple-500 bg-purple-50/50"
-                      : "border-gray-100 hover:border-gray-200"
-                  )}
-                >
-                  <div className="text-xs font-bold text-gray-900">
-                    {language === "zh" ? "付费精品攻略" : "Paid Guide"}
-                  </div>
-                  <div className="text-[11px] text-gray-500 mt-0.5">
-                    {language === "zh" ? "全图模糊锁定，支付或兑换码解锁" : "Full map locked until paid"}
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {publishPricingMode === "paid" && (
-              <div className="space-y-2">
-                <Label className="text-xs font-bold text-gray-700">
-                  {language === "zh" ? "定价（人民币 ¥）" : "Price (CNY ¥)"}
-                </Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="number"
-                    step="0.1"
-                    min="0.5"
-                    value={publishPrice}
-                    onChange={(e) => setPublishPrice(e.target.value)}
-                    className="w-28 h-9 rounded-xl text-sm font-bold"
-                  />
-                  {["9.9", "19.9", "29.9"].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setPublishPrice(preset)}
-                      className={cn(
-                        "px-2.5 py-1.5 rounded-xl text-xs font-bold border transition",
-                        publishPrice === preset
-                          ? "border-purple-500 bg-purple-50 text-purple-700"
-                          : "border-gray-200 text-gray-600 hover:border-purple-200"
-                      )}
-                    >
-                      ¥{preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-gray-700">
-                {language === "zh" ? "市场推荐语（吸引买家点击）" : "Marketplace Summary"}
-              </Label>
-              <Textarea
-                rows={2}
-                value={publishDesc}
-                onChange={(e) => setPublishDesc(e.target.value)}
-                placeholder={
-                  language === "zh"
-                    ? "用一两句话介绍这份攻略的独家亮点、适合人群…"
-                    : "Highlight why travelers will love this guide…"
-                }
-                className="rounded-xl text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-gray-700">
-                {language === "zh"
-                  ? "自定义封面图 URL（留空则自动用地图封面）"
-                  : "Custom Cover URL (optional)"}
-              </Label>
-              <Input
-                value={publishCover}
-                onChange={(e) => setPublishCover(e.target.value)}
-                placeholder="https://..."
-                className="rounded-xl h-9 text-xs"
-              />
-            </div>
-          </div>
-
-          <DialogFooter className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setShowPublishModal(false)}
-              disabled={publishLoading}
-              className="rounded-xl"
-            >
-              {t.cancel}
-            </Button>
-            <Button
-              type="button"
-              onClick={handleConfirmPublish}
-              disabled={publishLoading}
-              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-            >
-              {publishLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-              ) : (
-                <Check className="w-4 h-4 mr-1.5" />
-              )}
-              {publishIsPublic
-                ? language === "zh"
-                  ? "确认上架"
-                  : "Confirm Publish"
-                : language === "zh"
-                ? "保存设置"
-                : "Save"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AccessSettingsDialog
+        packet={currentPacket?.id ? currentPacket : null}
+        open={showAccessDialog}
+        onOpenChange={setShowAccessDialog}
+        onSaved={(update) => {
+          onPacketUpdate?.({ ...currentPacket, ...update });
+          if (update.description) onPacketDescriptionChange?.(update.description);
+        }}
+      />
     </div>
   );
 };

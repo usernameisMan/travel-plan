@@ -452,6 +452,8 @@ export default function Home() {
   // Logged-in users default to My Travel Plans (/packets) unless explicitly visiting /?home=1
   useEffect(() => {
     if (authLoading || !isAuthenticated || typeof window === "undefined") return;
+    // AuthProvider is already leaving for the page that started the login
+    if (window.location.pathname !== "/") return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get("home") !== "1") {
       router.replace("/packets");
@@ -569,7 +571,7 @@ export default function Home() {
           accent: "from-amber-500 to-pink-500",
           badge: "Distribute Anywhere",
           title: "Deliver via Your Own Channels",
-          desc: "Load exported codes into your own Gumroad, Patreon, newsletter, or social storefront for automated delivery. PlanPinGo is a pure SaaS software tool — no on-site marketplace or fund splitting.",
+          desc: "Load exported codes into your own Gumroad, Patreon, newsletter, or social storefront for automated delivery. PlanPinGo is a software tool and never handles payments between you and your audience.",
         },
         {
           step: "04",
@@ -606,11 +608,11 @@ export default function Home() {
           credits: "¥5 / 个",
           price: "¥5",
           usdApprox: "≈ $0.69",
-          sub: "买家核销后 24 小时内畅享完整地图与 3D 导航（支持按 1/10/50 个购入）",
+          sub: "对方兑换后 24 小时内畅享完整地图与 3D 导航（支持按 2/10/50 个购入）",
           highlight: false,
           features: [
             "每个短码消耗 1 点「1日码额度」",
-            "自动按实时汇率换算 CNY / USD 结账",
+            "以人民币计价，结账时折算为美元",
             "支持一键导出 TXT / CSV 批量卡密",
             "一码一用，核销起倒计时 24 小时",
           ],
@@ -623,12 +625,12 @@ export default function Home() {
           credits: "¥29.9 / 个",
           price: "¥29.9",
           usdApprox: "≈ $4.15",
-          sub: "买家核销后永久绑定至个人账号，随时查看、导航与克隆（支持 1/5/20 个）",
+          sub: "对方兑换后永久绑定至个人账号，随时查看、导航与克隆（支持 1/5/20 个）",
           highlight: true,
           features: [
             "每个短码消耗 1 点「永久卡额度」",
             "开启「凭码解锁（Code-Gated）」零泄露锁图",
-            "核销后该码作废并永久绑定买家账号",
+            "兑换后该码作废，路线永久绑定对方账号",
             "支持自由留联系方式，0% 平台抽成",
           ],
           ctaText: "前往生码工作台",
@@ -659,11 +661,11 @@ export default function Home() {
           credits: "¥5 / code",
           price: "$0.69",
           usdApprox: "¥5.00 CNY",
-          sub: "Grants 24-hour full map & 3D navigation upon redemption (1/10/50 packs)",
+          sub: "Grants 24-hour full map & 3D navigation upon redemption (2/10/50 packs)",
           highlight: false,
           features: [
             "1 credit = 1 single-use 24-hour pass code",
-            "Automatic CNY ↔ USD multi-currency checkout",
+            "Priced in CNY, charged in USD equivalent",
             "1-click TXT / CSV batch key export",
             "Burns on redeem; 24h access timer starts",
           ],
@@ -1275,7 +1277,7 @@ export default function Home() {
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          7. CLEAN MODERN FOOTER (ZERO MARKETPLACE REFERENCES)
+          7. CLEAN MODERN FOOTER
       ═══════════════════════════════════════════════════════════════════════ */}
       <footer className="border-t border-gray-100 bg-slate-50/70 py-10 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-gray-500">
