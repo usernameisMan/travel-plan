@@ -66,6 +66,15 @@ const DAY_COLORS = [
   "#14B8A6",
 ];
 
+function safeGetStyle(map: mapboxgl.Map | null): ReturnType<mapboxgl.Map["getStyle"]> | null {
+  if (!map) return null;
+  try {
+    return map.getStyle() || null;
+  } catch {
+    return null;
+  }
+}
+
 type TravelProfile = "driving" | "walking" | "cycling" | "transit";
 
 interface ViewMarker {
@@ -241,7 +250,7 @@ const ViewPacketPage = () => {
   // Track Mapbox load & style.load reliably
   useEffect(() => {
     if (!mapInstance) return;
-    if (mapInstance.loaded() || Boolean(mapInstance.getStyle())) {
+    if (mapInstance.loaded() || Boolean(safeGetStyle(mapInstance))) {
       setMapLoaded(true);
     }
     const onLoad = () => setMapLoaded(true);
@@ -256,6 +265,25 @@ const ViewPacketPage = () => {
       mapInstance.off("style.load", onStyleLoad);
     };
   }, [mapInstance]);
+
+  // Resize Mapbox canvas smoothly when mobile itinerary panel collapses/expands
+  useEffect(() => {
+    if (!mapInstance) return;
+    const raf = requestAnimationFrame(() => {
+      try {
+        mapInstance.resize();
+      } catch {}
+    });
+    const timer = setTimeout(() => {
+      try {
+        mapInstance.resize();
+      } catch {}
+    }, 340);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [mobilePanelCollapsed, mapInstance]);
 
   const isOverview = selectedDay === -1;
   const currentTrack = isOverview ? undefined : tracks[selectedDay];
@@ -378,9 +406,10 @@ const ViewPacketPage = () => {
   const clearMapOverlay = useCallback(() => {
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
-    if (!mapInstance || !mapInstance.getStyle()) return;
-    const layers = mapInstance.getStyle().layers || [];
-    const sources = mapInstance.getStyle().sources || {};
+    const style = safeGetStyle(mapInstance);
+    if (!mapInstance || !style) return;
+    const layers = style.layers || [];
+    const sources = style.sources || {};
     layers.forEach((layer: any) => {
       if (layer.id.startsWith("view-route-")) {
         try {
@@ -528,7 +557,7 @@ const ViewPacketPage = () => {
     };
 
     const drawRouteLayer = (srcId: string, geometry: any, color: string, dashed: boolean) => {
-      if (!geometry || !mapInstance.getStyle()) return;
+      if (!geometry || !safeGetStyle(mapInstance)) return;
       try {
         if (!mapInstance.getSource(srcId)) {
           mapInstance.addSource(srcId, {
