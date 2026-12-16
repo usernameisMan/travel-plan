@@ -2,8 +2,13 @@ import { create } from 'zustand';
 
 export type Language = 'en' | 'zh';
 
+// Auth0 Universal Login 的 ui_locales 参数值
+export const getAuth0UiLocale = (language: Language): string =>
+  language === 'zh' ? 'zh-CN' : 'en';
+
 interface LanguageState {
   language: Language;
+  initialized: boolean;
   setLanguage: (language: Language) => void;
   initializeLanguage: () => Promise<void>;
 }
@@ -78,6 +83,7 @@ const detectLocationLanguage = async (): Promise<Language> => {
 
 export const useLanguageStore = create<LanguageState>((set, get) => ({
   language: 'en',
+  initialized: false,
   setLanguage: (language) => {
     set({ language });
     // 保存到localStorage
@@ -101,7 +107,7 @@ export const useLanguageStore = create<LanguageState>((set, get) => ({
     // 这确保用户的选择优先级最高
     const savedLanguage = localStorage.getItem('user-language') as Language;
     if (savedLanguage && ['en', 'zh'].includes(savedLanguage)) {
-      set({ language: savedLanguage });
+      set({ language: savedLanguage, initialized: true });
       console.log(`Language loaded from user preference: ${savedLanguage}`);
       return;
     }
@@ -119,5 +125,6 @@ export const useLanguageStore = create<LanguageState>((set, get) => ({
       set({ language: browserLang });
       console.log(`Language auto-detected: ${browserLang} (based on browser language)`);
     }
+    set({ initialized: true });
   },
 }));

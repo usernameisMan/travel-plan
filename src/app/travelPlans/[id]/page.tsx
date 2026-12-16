@@ -8,7 +8,7 @@ import mapboxgl from "mapbox-gl";
 import MapboxMap from "@/components/mapbox";
 import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
-import { useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { http, API_BASE_URL } from "@/lib/http";
 import { toast } from "@/components/ui/toaster";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
@@ -684,7 +684,7 @@ export default function MarketplaceGuideDetailPage() {
   const handleToggleFavorite = async () => {
     if (!guide) return;
     if (!isAuthenticated) {
-      loginWithRedirect();
+      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
       return;
     }
     try {
@@ -709,7 +709,7 @@ export default function MarketplaceGuideDetailPage() {
   const handleUnlock = async () => {
     if (!guide) return;
     if (!isAuthenticated) {
-      loginWithRedirect();
+      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
       return;
     }
     if (guide.isOwner && previewAsBuyer) {
@@ -823,7 +823,7 @@ export default function MarketplaceGuideDetailPage() {
     e.preventDefault();
     if (!guide) return;
     if (!isAuthenticated) {
-      loginWithRedirect();
+      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
       return;
     }
     if (newComment.trim().length < 2) {
@@ -852,7 +852,7 @@ export default function MarketplaceGuideDetailPage() {
   const handleClone = async () => {
     if (!guide) return;
     if (!isAuthenticated) {
-      loginWithRedirect();
+      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
       return;
     }
     setCloning(true);
