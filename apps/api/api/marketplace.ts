@@ -7,12 +7,26 @@ import { Marker } from "../lib/entities/Marker";
 import { PacketFavorites } from "../lib/entities/PacketFavorites";
 import { PacketPurchase } from "../lib/entities/PacketPurchase";
 import { recordCloneLog } from "./creator";
+import { ensureCreatorTables } from "../lib/creator-tables";
+import { isCodeGatedPacket, isPurchaseActive } from "../lib/access";
 import { checkJwt, extractUser } from "./middleware/auth";
 import { In } from "typeorm";
 import { v4 as uuidV4 } from "uuid";
 
 const publicRouter: ExpressRouter = Router();
 const authRouter: ExpressRouter = Router();
+
+// PacketPurchase reads access_expires_at, which is added by ensureCreatorTables:
+// without this, every route below fails on a database that has not been migrated yet
+publicRouter.use(async (_req, res, next) => {
+  try {
+    await ensureCreatorTables();
+    next();
+  } catch (error) {
+    console.error("Failed to prepare creator tables:", error);
+    res.status(503).json({ success: false, message: "Database temporarily unavailable, please retry" });
+  }
+});
 
 function parseId(raw: string): number | null {
   if (!/^\d+$/.test(raw)) return null;
@@ -38,16 +52,6 @@ const optionalAuth = (req: Request, res: Response, next: NextFunction) => {
     extractUser(req, res, () => next());
   });
 };
-
-function isCodeGatedPacket(packet: Packet): boolean {
-  return packet.shareType === "code_gated" || (parseFloat(packet.cost || "0") || 0) > 0;
-}
-
-function isPurchaseActive(purchase?: PacketPurchase | null): boolean {
-  if (!purchase || purchase.revoked) return false;
-  if (!purchase.accessExpiresAt) return true;
-  return new Date(purchase.accessExpiresAt).getTime() > Date.now();
-}
 
 // Helper to enrich a list of packets with stats, previewCoords, creator contact, reviews & redemption counts
 async function enrichMarketplacePackets(packets: Packet[], currentUserId?: string) {
@@ -90,7 +94,7 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
         : Promise.resolve([]),
       packetNumIds.length > 0
         ? AppDataSource.query(
-            `SELECT packet_id AS "packetId", COUNT(*) FILTER (WHERE used_by IS NOT NULL)::int AS "usedCodes"
+            `SELECT packet_id AS "packetId", COUNT(DISTINCT used_by)::int AS "usedCodes"
              FROM guide_redeem_codes WHERE packet_id = ANY($1::int[]) GROUP BY packet_id`,
             [packetNumIds]
           ).catch(() => [])
@@ -292,11 +296,20 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
     const packetRepo = AppDataSource.getRepository(Packet);
     const packet = await packetRepo.findOne({ where: { id: packetId } });
 
-    if (!packet || (!packet.isPublic && packet.userId !== req.user?.sub)) {
+    const currentUserId = req.user?.sub;
+    const purchaseRow =
+      packet && currentUserId
+        ? await AppDataSource.getRepository(PacketPurchase).findOne({
+            where: { itemId: packet.id.toString(), itemType: "packet", userId: currentUserId },
+          })
+        : null;
+    const hasValidPass = isPurchaseActive(purchaseRow);
+
+    // Redeemed routes stay reachable for pass holders even after the creator unlists them
+    if (!packet || (!packet.isPublic && packet.userId !== currentUserId && !hasValidPass)) {
       return res.status(404).json({ success: false, message: "Guide not found" });
     }
 
-    const currentUserId = req.user?.sub;
     const isCodeGated = isCodeGatedPacket(packet);
     const isOwner = Boolean(currentUserId && packet.userId === currentUserId);
 
@@ -305,21 +318,16 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
     const favRepo = AppDataSource.getRepository(PacketFavorites);
     const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
 
-    const [rawDays, favCount, userFav, purchaseRow, salesCount, codeUsedRows, packetContactRows, profileContactRows] =
+    const [rawDays, favCount, userFav, salesCount, codeUsedRows, packetContactRows, profileContactRows] =
       await Promise.all([
         dayRepo.find({ where: { packetId: packet.id.toString() }, order: { sortOrder: "ASC" } }),
         favRepo.count({ where: { packetId: packet.id.toString() } }),
         currentUserId
           ? favRepo.findOne({ where: { packetId: packet.id.toString(), userId: currentUserId } })
           : Promise.resolve(null),
-        currentUserId
-          ? purchaseRepo.findOne({
-              where: { itemId: packet.id.toString(), itemType: "packet", userId: currentUserId },
-            })
-          : Promise.resolve(null),
         purchaseRepo.count({ where: { itemId: packet.id.toString(), itemType: "packet" } }),
         AppDataSource.query(
-          `SELECT COUNT(*) FILTER (WHERE used_by IS NOT NULL)::int AS "usedCodes"
+          `SELECT COUNT(DISTINCT used_by)::int AS "usedCodes"
            FROM guide_redeem_codes WHERE packet_id = $1`,
           [packet.id]
         ).catch(() => []),
@@ -335,7 +343,6 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
           : Promise.resolve([]),
       ]);
 
-    const hasValidPass = isPurchaseActive(purchaseRow);
     const passExpired = Boolean(
       purchaseRow && !purchaseRow.revoked && purchaseRow.accessExpiresAt && !hasValidPass
     );
@@ -389,7 +396,8 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
 
       return {
         id: day.id,
-        name: day.name,
+        // Day titles often contain place names, so they are content too
+        name: unlocked ? day.name : "",
         dayNumber: day.dayNumber,
         description: unlocked ? day.description : "",
         sortOrder: day.sortOrder,
@@ -420,6 +428,8 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
         isFavorited: Boolean(userFav),
         isOwner,
         unlocked,
+        // 1-day passes are view-only: a clone would outlive the pass
+        canClone: isOwner || !isCodeGated || (hasValidPass && !purchaseRow?.accessExpiresAt),
         totalStops,
         lockedStops,
         createdAt: packet.createdAt,
@@ -575,17 +585,26 @@ authRouter.post("/:id/clone", async (req: Request, res: Response) => {
     if (packetId === null) return res.status(400).json({ success: false, message: "Invalid guide ID" });
 
     const packetRepo = AppDataSource.getRepository(Packet);
-    const sourcePacket = await packetRepo.findOne({ where: { id: packetId, isPublic: true } });
+    const sourcePacket = await packetRepo.findOne({ where: { id: packetId } });
     if (!sourcePacket) return res.status(404).json({ success: false, message: "Guide not found" });
 
     const isOwner = sourcePacket.userId === userId;
-    if (isCodeGatedPacket(sourcePacket) && !isOwner) {
-      const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
-      const purchase = await purchaseRepo.findOne({
+    const isOpenRoute = Boolean(sourcePacket.isPublic) && !isCodeGatedPacket(sourcePacket);
+    if (!isOwner && !isOpenRoute) {
+      const purchase = await AppDataSource.getRepository(PacketPurchase).findOne({
         where: { userId, itemId: packetId.toString(), itemType: "packet" },
       });
       if (!isPurchaseActive(purchase)) {
-        return res.status(403).json({ success: false, message: "请先凭分享码解锁该路线" });
+        return sourcePacket.isPublic
+          ? res.status(403).json({ success: false, message: "请先凭分享码解锁该路线" })
+          : res.status(404).json({ success: false, message: "Guide not found" });
+      }
+      if (purchase!.accessExpiresAt) {
+        return res.status(403).json({
+          success: false,
+          code: "PERMANENT_PASS_REQUIRED",
+          message: "1日分享码仅支持限时查看，使用永久解锁卡后才能保存副本",
+        });
       }
     }
 

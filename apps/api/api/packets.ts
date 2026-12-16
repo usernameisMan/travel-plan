@@ -24,6 +24,8 @@ import * as _ from "lodash";
 import { In } from "typeorm";
 import { PacketShareAccess } from "../lib/entities/PacketShareAccess";
 import { recordCloneLog } from "./creator";
+import { ensureCreatorTables } from "../lib/creator-tables";
+import { isCodeGatedPacket } from "../lib/access";
 import {
   CreateShareDto,
   ShareResponseDto,
@@ -44,6 +46,17 @@ function sortDays<T extends { sortOrder?: number | null; dayNumber?: string | nu
     if (orderDiff !== 0) return orderDiff;
     return (parseInt(a.dayNumber || "0", 10) || 0) - (parseInt(b.dayNumber || "0", 10) || 0);
   });
+}
+
+// Per-route contact shown on the public card; empty when the table has not been created yet
+async function loadCreatorContacts(packetIds: number[]): Promise<Map<number, string>> {
+  if (packetIds.length === 0) return new Map();
+  const rows: Array<{ packetId: number; contactInfo: string | null }> = await AppDataSource.query(
+    `SELECT packet_id AS "packetId", contact_info AS "contactInfo"
+     FROM packet_contacts WHERE packet_id = ANY($1::int[])`,
+    [packetIds]
+  ).catch(() => []);
+  return new Map(rows.map((row) => [Number(row.packetId), row.contactInfo || ""]));
 }
 
 // GET /api/packets - Get all packets for current user
@@ -138,6 +151,7 @@ router.get("/", async (req: Request, res: Response) => {
     }, {} as Record<string, typeof markers>);
 
     // Calculate days, places, and preview coordinates for each packet
+    const contacts = await loadCreatorContacts(userPackets.map((packet) => packet.id));
     const packetsWithStats = userPackets.map((packet) => {
       const packetIdStr = packet.id.toString();
       const packetDays = sortDays(itineraryDaysByPacketId[packetIdStr] || []);
@@ -166,6 +180,7 @@ router.get("/", async (req: Request, res: Response) => {
         days,
         places,
         previewCoords,
+        creatorContact: contacts.get(packet.id) || "",
       };
     });
 
@@ -246,9 +261,10 @@ router.get("/:id", async (req: Request, res: Response) => {
       markers: markers.filter((marker) => marker.dayId === itineraryDay.id),
     }));
 
+    const contacts = await loadCreatorContacts([userPacket.id]);
     res.json(
       new PacketSingleResponseDto(
-        userPacket,
+        { ...userPacket, creatorContact: contacts.get(userPacket.id) || "" },
         "Packet details retrieved successfully"
       )
     );
@@ -278,7 +294,7 @@ router.post(
           .json(new PacketErrorResponseDto("User not authenticated"));
       }
 
-      const { name, description, cost, currencyCode, coverImgUrl, isPublic, itineraryDays = [] } = req.body;
+      const { name, description, currencyCode, coverImgUrl, isPublic, itineraryDays = [] } = req.body;
 
       const allMarker: any[] = [];
 
@@ -320,8 +336,9 @@ router.post(
           name,
           userId,
           description: description || null,
-          cost: cost ?? null,
-          currencyCode: currencyCode || "USD",
+          // Routes have no price: access is either free or Code-Gated
+          cost: "0.00",
+          currencyCode: currencyCode || "CNY",
           coverImgUrl: coverImgUrl || null,
           isPublic: typeof isPublic === "boolean" ? isPublic : false,
         });
@@ -406,7 +423,8 @@ router.post("/clone/:shareCode", async (req: Request, res: Response) => {
       where: { shareCode },
     });
 
-    if (!sourcePacket || sourcePacket.shareType === "private") {
+    // Share links only ever expose free routes: Code-Gated content requires redeeming a code
+    if (!sourcePacket || sourcePacket.shareType !== "free" || isCodeGatedPacket(sourcePacket)) {
       return res
         .status(404)
         .json(new PacketErrorResponseDto("Shared plan not found"));
@@ -445,8 +463,8 @@ router.post("/clone/:shareCode", async (req: Request, res: Response) => {
           name: `${sourcePacket.name} (Copy)`,
           userId,
           description: sourcePacket.description,
-          cost: sourcePacket.cost,
-          currencyCode: sourcePacket.currencyCode || "USD",
+          cost: "0.00",
+          currencyCode: sourcePacket.currencyCode || "CNY",
           coverImgUrl: sourcePacket.coverImgUrl,
           isPublic: false,
           shareType: "private",
@@ -537,7 +555,7 @@ router.put(
     try {
       const userId = req.user?.sub;
       const packetId = parsePacketId(req.params.id);
-      const { name, description, cost, currencyCode, coverImgUrl, isPublic, itineraryDays = [] } = req.body;
+      const { name, description, coverImgUrl, isPublic, itineraryDays = [] } = req.body;
 
       if (!userId) {
         return res
@@ -579,8 +597,7 @@ router.put(
         Object.assign(existingPacket, {
           name,
           description: description || null,
-          cost: cost ?? null,
-          currencyCode: currencyCode || "USD",
+          // cost is deliberately not writable here: clearing it would unlock legacy priced listings
           ...(coverImgUrl !== undefined ? { coverImgUrl } : {}),
           ...(typeof isPublic === "boolean" ? { isPublic } : {}),
         });
@@ -727,8 +744,9 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
       return res.status(400).json(new PacketErrorResponseDto("Invalid packet ID"));
     }
 
-    const { isPublic, publishMode, description, coverImgUrl, creatorContact } = req.body as {
+    const { isPublic, publishMode, description, coverImgUrl, creatorContact, cost } = req.body as {
       isPublic?: boolean;
+      cost?: string | number;
       publishMode?: "private" | "free" | "code_gated";
       description?: string;
       coverImgUrl?: string;
@@ -754,12 +772,11 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
       packet.shareType = "private";
       packet.cost = "0.00";
     } else if (typeof isPublic === "boolean") {
+      // Clients that predate publishMode: a priced route must stay locked, never become free
+      const wasLocked =
+        packet.shareType === "code_gated" || Number(packet.cost) > 0 || Number(cost) > 0;
       packet.isPublic = isPublic;
-      if (!isPublic) {
-        packet.shareType = "private";
-      } else if (packet.shareType !== "code_gated") {
-        packet.shareType = "free";
-      }
+      packet.shareType = !isPublic ? "private" : wasLocked ? "code_gated" : "free";
       packet.cost = "0.00";
     }
 
@@ -773,14 +790,7 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
     const saved = await packetRepository.save(packet);
 
     if (typeof creatorContact === "string") {
-      await AppDataSource.query(
-        `CREATE TABLE IF NOT EXISTS packet_contacts (
-           packet_id INTEGER PRIMARY KEY,
-           user_id TEXT NOT NULL,
-           contact_info TEXT,
-           updated_at TIMESTAMPTZ DEFAULT NOW()
-         )`
-      );
+      await ensureCreatorTables();
       await AppDataSource.query(
         `INSERT INTO packet_contacts (packet_id, user_id, contact_info, updated_at)
          VALUES ($1, $2, $3, NOW())
@@ -791,7 +801,13 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
       );
     }
 
-    res.json(new PacketSingleResponseDto(saved, "Access settings updated successfully"));
+    const contacts = await loadCreatorContacts([saved.id]);
+    res.json(
+      new PacketSingleResponseDto(
+        { ...saved, creatorContact: contacts.get(saved.id) || "" },
+        "Access settings updated successfully"
+      )
+    );
   } catch (error) {
     console.error("Error updating packet access settings:", error);
     res.status(500).json(new PacketErrorResponseDto("Internal server error"));
@@ -1125,6 +1141,13 @@ router.post(
           );
       }
 
+      // A free share link would expose the full content of a Code-Gated route
+      if (isCodeGatedPacket(packet)) {
+        return res
+          .status(409)
+          .json(new ShareErrorResponseDto("Code-Gated routes cannot have a free share link"));
+      }
+
       // Preserve existing shareCode & shareViews if already shared
       if (!packet.shareCode) {
         let shareCode = generateShareCode();
@@ -1224,7 +1247,8 @@ router.delete("/:id/share", async (req: Request, res: Response) => {
 
     // Disable sharing
     packet.shareCode = null;
-    packet.shareType = "private";
+    // Keep Code-Gated routes locked: resetting to private would leave a public listing unlocked
+    if (packet.shareType !== "code_gated") packet.shareType = "private";
     packet.shareEnabledAt = null;
 
     await packetRepository.save(packet);

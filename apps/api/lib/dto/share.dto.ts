@@ -4,7 +4,7 @@ import { IsNotEmpty, IsOptional, IsString, IsIn } from 'class-validator';
 export class CreateShareDto {
   @IsNotEmpty()
   @IsString()
-  @IsIn(['free', 'paid'])
+  @IsIn(['free'])
   shareType: string;
 
   @IsOptional()

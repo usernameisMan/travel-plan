@@ -197,6 +197,7 @@ export class PacketResponseDto {
   shareType?: string;
   shareViews?: number;
   previewCoords?: Array<[number, number]>;
+  creatorContact?: string;
 
   constructor(packet: any) {
     this.id = packet.id;
@@ -216,6 +217,7 @@ export class PacketResponseDto {
     this.shareType = packet.shareType;
     this.shareViews = packet.shareViews;
     this.previewCoords = packet.previewCoords;
+    this.creatorContact = packet.creatorContact;
   }
 }
 

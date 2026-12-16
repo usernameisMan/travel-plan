@@ -2,13 +2,15 @@ import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import * as crypto from "crypto";
 import { AppDataSource } from "../lib/data-source";
+import { ensureCreatorTables } from "../lib/creator-tables";
+import { isCodeGatedPacket, isPurchaseActive } from "../lib/access";
 import { Packet } from "../lib/entities/Packet";
 import { ItineraryDay } from "../lib/entities/ItineraryDay";
 import { Marker } from "../lib/entities/Marker";
 import { PacketFavorites } from "../lib/entities/PacketFavorites";
 import { PacketPurchase } from "../lib/entities/PacketPurchase";
 import { Orders } from "../lib/entities/Orders";
-import { In } from "typeorm";
+import { EntityManager, In } from "typeorm";
 import { v4 as uuidV4 } from "uuid";
 
 const publicRouter: ExpressRouter = Router();
@@ -29,16 +31,17 @@ export interface CreditPackDef {
 }
 
 const CREDIT_PACKS: CreditPackDef[] = [
+  // Creem rejects products below $1.00, so a single ¥5 code (~$0.69) cannot be sold on its own
   {
-    id: "day_1",
+    id: "day_2",
     passType: "1day",
-    credits: 1,
-    priceCny: 5.0,
-    titleZh: "1 点 · 1日分享码额度",
-    titleEn: "1 Credit · 1-Day Pass Code",
+    credits: 2,
+    priceCny: 10.0,
+    titleZh: "2 点 · 1日分享码额度",
+    titleEn: "2 Credits · 1-Day Pass Code",
     badgeZh: "体验",
-    badgeEn: "Single",
-    envProductKey: "CREEM_PRODUCT_DAY_1",
+    badgeEn: "Starter",
+    envProductKey: "CREEM_PRODUCT_DAY_2",
   },
   {
     id: "day_10",
@@ -97,6 +100,8 @@ const CREDIT_PACKS: CreditPackDef[] = [
   },
 ];
 
+const CREEM_MIN_PRICE_CENTS = 100;
+
 function getCreemConfig() {
   const apiKey = (process.env.CREEM_API_KEY || "").trim();
   const isTest = apiKey.startsWith("creem_test_");
@@ -118,7 +123,7 @@ function getCreemConfig() {
 
 function cnyToUsdCents(cny: number, rate: number): number {
   const usd = cny / (rate > 0 ? rate : 7.2);
-  return Math.max(50, Math.round(usd * 100));
+  return Math.max(CREEM_MIN_PRICE_CENTS, Math.round(usd * 100));
 }
 
 function formatPackWithUsd(pack: CreditPackDef, rate: number) {
@@ -139,139 +144,9 @@ function formatPackWithUsd(pack: CreditPackDef, rate: number) {
 function verifyCreemSignature(rawBody: string, sigHeader: string, secret: string): boolean {
   const computed = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
   const cleanHeader = sigHeader.trim().replace(/^sha256=/i, "");
-  try {
-    const a = Buffer.from(computed, "hex");
-    const b = Buffer.from(cleanHeader, "hex");
-    if (a.length !== b.length) return false;
-    return crypto.timingSafeEqual(a, b);
-  } catch {
-    return computed === cleanHeader;
-  }
-}
-
-let tablesReadyPromise: Promise<void> | null = null;
-
-async function ensureCreatorTables(): Promise<void> {
-  if (tablesReadyPromise) return tablesReadyPromise;
-  tablesReadyPromise = (async () => {
-    await AppDataSource.query(`
-      CREATE TABLE IF NOT EXISTS guide_redeem_codes (
-        id SERIAL PRIMARY KEY,
-        code TEXT UNIQUE NOT NULL,
-        packet_id INTEGER NOT NULL,
-        creator_id TEXT NOT NULL,
-        pass_type TEXT NOT NULL DEFAULT 'permanent',
-        used_by TEXT,
-        used_at TIMESTAMPTZ,
-        note TEXT,
-        created_at TIMESTAMPTZ DEFAULT NOW()
-      );
-    `);
-    await AppDataSource.query(`
-      ALTER TABLE guide_redeem_codes
-      ADD COLUMN IF NOT EXISTS pass_type TEXT NOT NULL DEFAULT 'permanent';
-    `);
-    await AppDataSource.query(`
-      ALTER TABLE packet_purchase
-      ADD COLUMN IF NOT EXISTS access_expires_at TIMESTAMPTZ;
-    `);
-    await AppDataSource.query(`
-      CREATE TABLE IF NOT EXISTS user_code_credits (
-        user_id TEXT PRIMARY KEY,
-        day_credits INTEGER NOT NULL DEFAULT 0 CHECK (day_credits >= 0),
-        perm_credits INTEGER NOT NULL DEFAULT 0 CHECK (perm_credits >= 0),
-        total_day_purchased INTEGER NOT NULL DEFAULT 0,
-        total_perm_purchased INTEGER NOT NULL DEFAULT 0,
-        updated_at TIMESTAMPTZ DEFAULT NOW()
-      );
-    `);
-    await AppDataSource.query(`
-      CREATE TABLE IF NOT EXISTS credit_transactions (
-        id SERIAL PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        pass_type TEXT NOT NULL,
-        delta INTEGER NOT NULL,
-        tx_type TEXT NOT NULL,
-        order_id INTEGER,
-        packet_id INTEGER,
-        note TEXT,
-        created_at TIMESTAMPTZ DEFAULT NOW()
-      );
-    `);
-    await AppDataSource.query(`
-      CREATE TABLE IF NOT EXISTS packet_contacts (
-        packet_id INTEGER PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        contact_info TEXT,
-        updated_at TIMESTAMPTZ DEFAULT NOW()
-      );
-    `);
-    await AppDataSource.query(`
-      CREATE TABLE IF NOT EXISTS guide_reviews (
-        id SERIAL PRIMARY KEY,
-        packet_id INTEGER NOT NULL,
-        user_id TEXT NOT NULL,
-        user_name TEXT,
-        rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
-        comment TEXT NOT NULL,
-        created_at TIMESTAMPTZ DEFAULT NOW()
-      );
-    `);
-    await AppDataSource.query(`
-      CREATE TABLE IF NOT EXISTS creator_profiles (
-        user_id TEXT PRIMARY KEY,
-        display_name TEXT,
-        bio TEXT,
-        payment_qr_url TEXT,
-        payment_note TEXT,
-        contact_info TEXT,
-        updated_at TIMESTAMPTZ DEFAULT NOW()
-      );
-    `);
-    await AppDataSource.query(`
-      CREATE TABLE IF NOT EXISTS creem_saas_product_cache (
-        pack_id TEXT NOT NULL,
-        price_cents INTEGER NOT NULL,
-        currency TEXT NOT NULL,
-        creem_mode TEXT NOT NULL,
-        creem_product_id TEXT NOT NULL,
-        created_at TIMESTAMPTZ DEFAULT NOW(),
-        PRIMARY KEY (pack_id, price_cents, currency, creem_mode)
-      );
-    `);
-    await AppDataSource.query(`
-      CREATE TABLE IF NOT EXISTS guide_clone_logs (
-        id SERIAL PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        source_packet_id INTEGER NOT NULL,
-        source_packet_name TEXT NOT NULL,
-        cloned_packet_id INTEGER NOT NULL,
-        cloned_packet_name TEXT NOT NULL,
-        source_type TEXT NOT NULL DEFAULT 'showcase',
-        created_at TIMESTAMPTZ DEFAULT NOW()
-      );
-    `);
-    await AppDataSource.query(`
-      CREATE TABLE IF NOT EXISTS quick_markers (
-        id SERIAL PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        title TEXT NOT NULL,
-        description TEXT,
-        type TEXT NOT NULL DEFAULT 'studio',
-        lng TEXT NOT NULL,
-        lat TEXT NOT NULL,
-        address TEXT,
-        created_at TIMESTAMPTZ DEFAULT NOW(),
-        updated_at TIMESTAMPTZ DEFAULT NOW()
-      );
-    `);
-  })();
-  try {
-    await tablesReadyPromise;
-  } catch (err) {
-    tablesReadyPromise = null;
-    throw err;
-  }
+  const a = Buffer.from(computed, "hex");
+  const b = Buffer.from(cleanHeader, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 async function ensureUserCreditAccount(userId: string) {
@@ -351,7 +226,7 @@ publicRouter.get("/marketplace/:id/extras", async (req: Request, res: Response) 
 
     const packetRepo = AppDataSource.getRepository(Packet);
     const packet = await packetRepo.findOne({ where: { id: packetId } });
-    if (!packet) {
+    if (!packet || !packet.isPublic) {
       return res.status(404).json({ success: false, message: "Route not found" });
     }
 
@@ -451,56 +326,52 @@ publicRouter.post("/payments/creem/webhook", async (req: Request, res: Response)
       }
 
       const orderIdNum = Number(orderIdRaw);
-      const queryRunner = AppDataSource.createQueryRunner();
-      await queryRunner.connect();
-      await queryRunner.startTransaction();
-      try {
-        const updatedOrders = await queryRunner.query(
-          `UPDATE orders
-           SET status = 'paid'
-           WHERE id = $1 AND status = 'pending'
-           RETURNING id, buyer_id AS "buyerId", item_id AS "itemId", item_type AS "itemType", quantity`,
+      const duplicate = await AppDataSource.transaction(async (manager) => {
+        // Lock the order so concurrent webhook deliveries cannot grant credits twice
+        const [order] = await manager.query(
+          `SELECT id, buyer_id AS "buyerId", item_id AS "itemId", item_type AS "itemType", status
+           FROM orders
+           WHERE id = $1
+           FOR UPDATE`,
           [orderIdNum]
         );
+        if (!order || order.itemType !== "credit_pack") {
+          console.error(`[Creem Webhook] Order ${orderIdNum} is not a credit pack order — ignored`);
+          return false;
+        }
+        if (order.status !== "pending") return true;
 
-        if (!Array.isArray(updatedOrders) || updatedOrders.length === 0) {
-          await queryRunner.commitTransaction();
-          return res.json({ received: true, duplicate: true });
+        const packDef = CREDIT_PACKS.find((p) => p.id === String(order.itemId));
+        if (!packDef) {
+          // Roll back and return 500 so a paid order is retried instead of silently dropped
+          throw new Error(`Unknown credit pack "${order.itemId}" on order ${orderIdNum}`);
         }
 
-        const dbOrder = updatedOrders[0];
-        const buyerId = String(dbOrder.buyerId);
-        const packId = String(dbOrder.itemId);
-        const packDef = CREDIT_PACKS.find((p) => p.id === packId);
+        await manager.query(`UPDATE orders SET status = 'paid', updated_at = NOW() WHERE id = $1`, [
+          orderIdNum,
+        ]);
 
-        if (packDef) {
-          const isDay = packDef.passType === "1day";
-          await queryRunner.query(
-            `INSERT INTO user_code_credits (user_id, day_credits, perm_credits, total_day_purchased, total_perm_purchased, updated_at)
-             VALUES ($1, $2, $3, $2, $3, NOW())
-             ON CONFLICT (user_id) DO UPDATE SET
-               day_credits = user_code_credits.day_credits + EXCLUDED.day_credits,
-               perm_credits = user_code_credits.perm_credits + EXCLUDED.perm_credits,
-               total_day_purchased = user_code_credits.total_day_purchased + EXCLUDED.total_day_purchased,
-               total_perm_purchased = user_code_credits.total_perm_purchased + EXCLUDED.total_perm_purchased,
-               updated_at = NOW()`,
-            [buyerId, isDay ? packDef.credits : 0, isDay ? 0 : packDef.credits]
-          );
+        const isDay = packDef.passType === "1day";
+        await manager.query(
+          `INSERT INTO user_code_credits (user_id, day_credits, perm_credits, total_day_purchased, total_perm_purchased, updated_at)
+           VALUES ($1, $2, $3, $2, $3, NOW())
+           ON CONFLICT (user_id) DO UPDATE SET
+             day_credits = user_code_credits.day_credits + EXCLUDED.day_credits,
+             perm_credits = user_code_credits.perm_credits + EXCLUDED.perm_credits,
+             total_day_purchased = user_code_credits.total_day_purchased + EXCLUDED.total_day_purchased,
+             total_perm_purchased = user_code_credits.total_perm_purchased + EXCLUDED.total_perm_purchased,
+             updated_at = NOW()`,
+          [order.buyerId, isDay ? packDef.credits : 0, isDay ? 0 : packDef.credits]
+        );
+        await manager.query(
+          `INSERT INTO credit_transactions (user_id, pass_type, delta, tx_type, order_id, note)
+           VALUES ($1, $2, $3, 'credit_pack_purchase', $4, $5)`,
+          [order.buyerId, packDef.passType, packDef.credits, orderIdNum, `Creem ${packDef.id} (${checkoutId})`]
+        );
+        return false;
+      });
 
-          await queryRunner.query(
-            `INSERT INTO credit_transactions (user_id, pass_type, delta, tx_type, order_id, note)
-             VALUES ($1, $2, $3, 'credit_pack_purchase', $4, $5)`,
-            [buyerId, packDef.passType, packDef.credits, orderIdNum, `Creem ${packDef.id} (${checkoutId})`]
-          );
-        }
-
-        await queryRunner.commitTransaction();
-      } catch (txErr) {
-        await queryRunner.rollbackTransaction();
-        throw txErr;
-      } finally {
-        await queryRunner.release();
-      }
+      if (duplicate) return res.json({ received: true, duplicate: true });
     }
 
     res.json({ received: true });
@@ -650,9 +521,14 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
 });
 
 // ─── Helper: Clone & bind permanent copy to buyer account on permanent redeem ─
-async function bindPermanentCopyToBuyer(sourcePacket: Packet, buyerId: string): Promise<number> {
-  const dayRepo = AppDataSource.getRepository(ItineraryDay);
-  const markerRepo = AppDataSource.getRepository(Marker);
+async function bindPermanentCopyToBuyer(
+  manager: EntityManager,
+  sourcePacket: Packet,
+  buyerId: string
+): Promise<Packet> {
+  const packetRepo = manager.getRepository(Packet);
+  const dayRepo = manager.getRepository(ItineraryDay);
+  const markerRepo = manager.getRepository(Marker);
   const sourceDays = (
     await dayRepo.find({ where: { packetId: sourcePacket.id.toString() }, order: { sortOrder: "ASC" } })
   ).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
@@ -662,73 +538,147 @@ async function bindPermanentCopyToBuyer(sourcePacket: Packet, buyerId: string): 
       ? await markerRepo.find({ where: { dayId: In(sourceDayIds) }, order: { sortOrder: "ASC" } })
       : [];
 
-  const queryRunner = AppDataSource.createQueryRunner();
-  await queryRunner.connect();
-  await queryRunner.startTransaction();
-  try {
-    const txPacketRepo = queryRunner.manager.getRepository(Packet);
-    const txDayRepo = queryRunner.manager.getRepository(ItineraryDay);
-    const txMarkerRepo = queryRunner.manager.getRepository(Marker);
+  const boundPacket = await packetRepo.save(
+    packetRepo.create({
+      name: sourcePacket.name,
+      userId: buyerId,
+      description: sourcePacket.description,
+      cost: "0.00",
+      currencyCode: "CNY",
+      coverImgUrl: sourcePacket.coverImgUrl,
+      isPublic: false,
+      shareType: "private",
+      shareCode: null,
+      shareViews: 0,
+    })
+  );
 
-    const boundPacket = await txPacketRepo.save(
-      txPacketRepo.create({
-        name: sourcePacket.name,
-        userId: buyerId,
-        description: sourcePacket.description,
-        cost: "0.00",
-        currencyCode: "CNY",
-        coverImgUrl: sourcePacket.coverImgUrl,
-        isPublic: false,
-        shareType: "private",
-        shareCode: null,
-        shareViews: 0,
+  const newDays: ItineraryDay[] = [];
+  const newMarkers: Marker[] = [];
+  sourceDays.forEach((day, dayIndex) => {
+    const newDayId = uuidV4();
+    newDays.push(
+      dayRepo.create({
+        id: newDayId,
+        name: day.name,
+        dayNumber: (dayIndex + 1).toString(),
+        sortOrder: dayIndex,
+        description: day.description,
+        packetId: boundPacket.id.toString(),
+      })
+    );
+    const dayMarkers = sourceMarkers.filter((m) => String(m.dayId) === String(day.id));
+    dayMarkers.forEach((marker, markerIndex) => {
+      newMarkers.push(
+        markerRepo.create({
+          id: uuidV4(),
+          title: marker.title,
+          description: marker.description,
+          type: marker.type,
+          lng: marker.lng,
+          lat: marker.lat,
+          sortOrder: markerIndex,
+          dayId: newDayId,
+          packetId: boundPacket.id.toString(),
+          userId: buyerId,
+        })
+      );
+    });
+  });
+
+  if (newDays.length > 0) await dayRepo.save(newDays);
+  if (newMarkers.length > 0) await markerRepo.save(newMarkers);
+
+  return boundPacket;
+}
+
+class RedeemError extends Error {
+  constructor(public status: number, public code: string, message: string) {
+    super(message);
+  }
+}
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+// Burn the code, grant access and bind the buyer's copy atomically:
+// any failure rolls everything back, so a code is never lost without access being granted.
+async function redeemCode(userId: string, code: string, expectedPacketId?: number | null) {
+  return AppDataSource.transaction(async (manager) => {
+    const [codeRow] = await manager.query(
+      `SELECT id, packet_id AS "packetId", pass_type AS "passType", used_by AS "usedBy"
+       FROM guide_redeem_codes
+       WHERE code = $1
+       FOR UPDATE`,
+      [code]
+    );
+    const packetId = Number(codeRow?.packetId);
+    if (!codeRow || codeRow.usedBy || (expectedPacketId && packetId !== expectedPacketId)) {
+      throw new RedeemError(400, "INVALID_CODE", "兑换码无效或已被使用，请核对后重试");
+    }
+    const passType: PassType = codeRow.passType === "1day" ? "1day" : "permanent";
+
+    const packet = await manager.getRepository(Packet).findOne({ where: { id: packetId } });
+    if (!packet) {
+      throw new RedeemError(404, "ROUTE_NOT_FOUND", "该兑换码对应的路线不存在");
+    }
+    if (packet.userId === userId) {
+      throw new RedeemError(409, "OWN_ROUTE", "这是你自己创作的路线，无需兑换，该兑换码未被消耗");
+    }
+
+    // Serialize redemptions of the same route by the same user (two different codes at once)
+    await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`redeem:${userId}:${packetId}`]);
+
+    const purchaseRepo = manager.getRepository(PacketPurchase);
+    const existing = await purchaseRepo.findOne({
+      where: { userId, itemId: packetId.toString(), itemType: "packet" },
+    });
+    const hasActivePass = isPurchaseActive(existing);
+    if (hasActivePass && !existing!.accessExpiresAt) {
+      throw new RedeemError(409, "ALREADY_UNLOCKED", "你已永久解锁该路线，该兑换码未被消耗");
+    }
+
+    await manager.query(`UPDATE guide_redeem_codes SET used_by = $1, used_at = NOW() WHERE id = $2`, [
+      userId,
+      codeRow.id,
+    ]);
+
+    // A second 1-day code extends the remaining time instead of overwriting it
+    let accessExpiresAt: Date | null = null;
+    if (passType === "1day") {
+      const start =
+        hasActivePass && existing!.accessExpiresAt
+          ? new Date(existing!.accessExpiresAt).getTime()
+          : Date.now();
+      accessExpiresAt = new Date(start + ONE_DAY_MS);
+    }
+
+    const orderRepo = manager.getRepository(Orders);
+    const order = await orderRepo.save(
+      orderRepo.create({
+        orderNumber: `RDM-${Date.now()}-${crypto.randomInt(100, 999)}`,
+        buyerId: userId,
+        sellerId: packet.userId,
+        itemId: packetId.toString(),
+        itemType: "packet",
+        quantity: 1,
+        totalPrice: "0.00",
+        status: "paid",
       })
     );
 
-    const newDays: ItineraryDay[] = [];
-    const newMarkers: Marker[] = [];
-    sourceDays.forEach((day, dayIndex) => {
-      const newDayId = uuidV4();
-      newDays.push(
-        txDayRepo.create({
-          id: newDayId,
-          name: day.name,
-          dayNumber: (dayIndex + 1).toString(),
-          sortOrder: dayIndex,
-          description: day.description,
-          packetId: boundPacket.id.toString(),
-        })
-      );
-      const dayMarkers = sourceMarkers.filter((m) => String(m.dayId) === String(day.id));
-      dayMarkers.forEach((marker, markerIndex) => {
-        newMarkers.push(
-          txMarkerRepo.create({
-            id: uuidV4(),
-            title: marker.title,
-            description: marker.description,
-            type: marker.type,
-            lng: marker.lng,
-            lat: marker.lat,
-            sortOrder: markerIndex,
-            dayId: newDayId,
-            packetId: boundPacket.id.toString(),
-            userId: buyerId,
-          })
-        );
-      });
-    });
+    const purchase =
+      existing || purchaseRepo.create({ userId, itemId: packetId.toString(), itemType: "packet" });
+    purchase.orderId = order.id;
+    purchase.acquiredAt = new Date();
+    purchase.accessExpiresAt = accessExpiresAt;
+    purchase.revoked = false;
+    await purchaseRepo.save(purchase);
 
-    if (newDays.length > 0) await txDayRepo.save(newDays);
-    if (newMarkers.length > 0) await txMarkerRepo.save(newMarkers);
+    const boundPacket =
+      passType === "permanent" ? await bindPermanentCopyToBuyer(manager, packet, userId) : null;
 
-    await queryRunner.commitTransaction();
-    return boundPacket.id;
-  } catch (err) {
-    await queryRunner.rollbackTransaction();
-    throw err;
-  } finally {
-    await queryRunner.release();
-  }
+    return { packet, packetId, passType, accessExpiresAt, boundPacket };
+  });
 }
 
 // ─── Core Redeem Handler (used by /api/redeem, /api/marketplace/redeem-code, /api/marketplace/:id/redeem) ─
@@ -743,87 +693,21 @@ async function handleRedeemCode(req: Request, res: Response, expectedPacketId?: 
       return res.status(400).json({ success: false, message: "请输入有效的兑换码" });
     }
 
-    const updated = await AppDataSource.query(
+    const { packet, packetId, passType, accessExpiresAt, boundPacket } = await redeemCode(
+      userId,
+      rawCode,
       expectedPacketId
-        ? `UPDATE guide_redeem_codes
-           SET used_by = $1, used_at = NOW()
-           WHERE code = $2 AND packet_id = $3 AND used_by IS NULL
-           RETURNING id, code, packet_id AS "packetId", pass_type AS "passType"`
-        : `UPDATE guide_redeem_codes
-           SET used_by = $1, used_at = NOW()
-           WHERE code = $2 AND used_by IS NULL
-           RETURNING id, code, packet_id AS "packetId", pass_type AS "passType"`,
-      expectedPacketId ? [userId, rawCode, expectedPacketId] : [userId, rawCode]
     );
 
-    if (!Array.isArray(updated) || updated.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "兑换码无效或已被使用，请核对后重试",
+    if (boundPacket) {
+      await recordCloneLog({
+        userId,
+        sourcePacketId: packetId,
+        sourcePacketName: packet.name || "",
+        clonedPacketId: boundPacket.id,
+        clonedPacketName: boundPacket.name || "",
+        sourceType: "redeem",
       });
-    }
-
-    const packetId = Number(updated[0].packetId);
-    const passType: PassType = updated[0].passType === "1day" ? "1day" : "permanent";
-
-    const packetRepo = AppDataSource.getRepository(Packet);
-    const packet = await packetRepo.findOne({ where: { id: packetId } });
-    if (!packet) {
-      return res.status(404).json({ success: false, message: "该兑换码对应的路线不存在" });
-    }
-
-    const accessExpiresAt =
-      passType === "1day" ? new Date(Date.now() + 24 * 60 * 60 * 1000) : null;
-
-    const orderRepo = AppDataSource.getRepository(Orders);
-    const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
-
-    const order = await orderRepo.save(
-      orderRepo.create({
-        orderNumber: `RDM-${Date.now()}-${crypto.randomInt(100, 999)}`,
-        buyerId: userId,
-        sellerId: packet.userId,
-        itemId: packetId.toString(),
-        itemType: "packet",
-        quantity: 1,
-        totalPrice: "0.00",
-        status: "paid",
-      })
-    );
-
-    const existingPurchase = await purchaseRepo.findOne({
-      where: { userId, itemId: packetId.toString(), itemType: "packet" },
-    });
-    if (!existingPurchase) {
-      await purchaseRepo.save(
-        purchaseRepo.create({
-          userId,
-          itemId: packetId.toString(),
-          itemType: "packet",
-          orderId: order.id,
-          acquiredAt: new Date(),
-          accessExpiresAt,
-          revoked: false,
-        })
-      );
-    } else {
-      // Never downgrade an existing permanent pass to 1day
-      const keepPermanent =
-        existingPurchase.revoked === false && existingPurchase.accessExpiresAt === null;
-      existingPurchase.revoked = false;
-      existingPurchase.orderId = order.id;
-      existingPurchase.acquiredAt = new Date();
-      existingPurchase.accessExpiresAt = keepPermanent ? null : accessExpiresAt;
-      await purchaseRepo.save(existingPurchase);
-    }
-
-    let boundPacketId: number | null = null;
-    if (passType === "permanent" && packet.userId !== userId) {
-      try {
-        boundPacketId = await bindPermanentCopyToBuyer(packet, userId);
-      } catch (cloneErr) {
-        console.warn("[Redeem] Permanent copy bind warning:", cloneErr);
-      }
     }
 
     res.json({
@@ -831,7 +715,7 @@ async function handleRedeemCode(req: Request, res: Response, expectedPacketId?: 
       data: {
         unlocked: true,
         packetId,
-        boundPacketId,
+        boundPacketId: boundPacket?.id ?? null,
         guideName: packet.name,
         passType,
         accessExpiresAt: accessExpiresAt ? accessExpiresAt.toISOString() : null,
@@ -842,6 +726,11 @@ async function handleRedeemCode(req: Request, res: Response, expectedPacketId?: 
           : `兑换成功！已永久绑定「${packet.name}」至你的账号`,
     });
   } catch (error) {
+    if (error instanceof RedeemError) {
+      return res
+        .status(error.status)
+        .json({ success: false, code: error.code, message: error.message });
+    }
     console.error("Error redeeming code:", error);
     res.status(500).json({ success: false, message: "兑换失败，请稍后重试" });
   }
@@ -881,6 +770,20 @@ authRouter.post("/marketplace/:id/reviews", async (req: Request, res: Response) 
     }
     if (comment.length > 500) {
       return res.status(400).json({ success: false, message: "评价内容不能超过 500 字" });
+    }
+
+    const packet = await AppDataSource.getRepository(Packet).findOne({ where: { id: packetId } });
+    const purchase = await AppDataSource.getRepository(PacketPurchase).findOne({
+      where: { userId, itemId: packetId.toString(), itemType: "packet" },
+    });
+    if (!packet || (!packet.isPublic && !purchase)) {
+      return res.status(404).json({ success: false, message: "Route not found" });
+    }
+    // Expired 1-day passes may still review: the traveler did use the route
+    if (isCodeGatedPacket(packet) && (!purchase || purchase.revoked)) {
+      return res
+        .status(403)
+        .json({ success: false, code: "REDEEM_REQUIRED", message: "兑换该路线后才能发表评价" });
     }
 
     const inserted = await AppDataSource.query(
@@ -960,7 +863,8 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
                       COUNT(*) FILTER (WHERE used_by IS NULL)::int AS "unusedCodes",
                       COUNT(*) FILTER (WHERE used_by IS NULL AND pass_type = '1day')::int AS "unusedDayCodes",
                       COUNT(*) FILTER (WHERE used_by IS NULL AND pass_type <> '1day')::int AS "unusedPermCodes",
-                      COUNT(*) FILTER (WHERE used_by IS NOT NULL)::int AS "usedCodes"
+                      COUNT(*) FILTER (WHERE used_by IS NOT NULL)::int AS "usedCodes",
+                      COUNT(DISTINCT used_by)::int AS "redeemers"
                FROM guide_redeem_codes WHERE packet_id = ANY($1::int[]) GROUP BY packet_id`,
               [packetNumIds]
             )
@@ -1006,7 +910,7 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
 
     const codeMap = new Map<
       number,
-      { unusedCodes: number; unusedDayCodes: number; unusedPermCodes: number; usedCodes: number }
+      { unusedCodes: number; unusedDayCodes: number; unusedPermCodes: number; usedCodes: number; redeemers: number }
     >();
     codeStats.forEach((c: any) =>
       codeMap.set(Number(c.packetId), {
@@ -1014,6 +918,7 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
         unusedDayCodes: Number(c.unusedDayCodes) || 0,
         unusedPermCodes: Number(c.unusedPermCodes) || 0,
         usedCodes: Number(c.usedCodes) || 0,
+        redeemers: Number(c.redeemers) || 0,
       })
     );
 
@@ -1023,6 +928,7 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
     let totalViews = 0;
     let totalRedeemed = 0;
     let totalUnusedCodes = 0;
+    let totalUsedCodes = 0;
     let totalReviews = 0;
     let weightedRating = 0;
 
@@ -1036,13 +942,15 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
         unusedDayCodes: 0,
         unusedPermCodes: 0,
         usedCodes: 0,
+        redeemers: 0,
       };
-      const redeemedCount = Math.max(redeemedMap.get(pidStr) || 0, codes.usedCodes);
-      const isCodeGated = p.shareType === "code_gated" || (parseFloat(p.cost || "0") || 0) > 0;
+      const redeemedCount = Math.max(redeemedMap.get(pidStr) || 0, codes.redeemers);
+      const isCodeGated = isCodeGatedPacket(p);
 
       totalViews += views;
       totalRedeemed += redeemedCount;
       totalUnusedCodes += codes.unusedCodes;
+      totalUsedCodes += codes.usedCodes;
       totalReviews += rev.reviewCount;
       weightedRating += rev.avgRating * rev.reviewCount;
 
@@ -1088,6 +996,7 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
           totalViews,
           totalRedeemed,
           totalUnusedCodes,
+          totalUsedCodes,
           avgRating: totalReviews > 0 ? Number((weightedRating / totalReviews).toFixed(1)) : 0,
           totalReviews,
         },
@@ -1195,18 +1104,22 @@ authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response)
         );
       }
 
-      let attempts = 0;
-      while (createdCodes.length < count && attempts < count * 4) {
-        attempts += 1;
-        const code = generateRedeemCode();
+      // Insert in one statement per round; collisions are skipped and topped up in the next round
+      for (let round = 0; createdCodes.length < count && round < 5; round += 1) {
+        const batch = new Set<string>();
+        while (batch.size < count - createdCodes.length) batch.add(generateRedeemCode());
         const rows = await queryRunner.query(
           `INSERT INTO guide_redeem_codes (code, packet_id, creator_id, pass_type, note)
-           VALUES ($1, $2, $3, $4, $5)
+           SELECT minted.code, $2::int, $3::text, $4::text, $5::text
+           FROM unnest($1::text[]) AS minted(code)
            ON CONFLICT (code) DO NOTHING
            RETURNING id, code, pass_type AS "passType", note, created_at AS "createdAt"`,
-          [code, packetId, userId, passType, note || null]
+          [Array.from(batch), packetId, userId, passType, note || null]
         );
-        if (rows[0]) createdCodes.push(rows[0]);
+        createdCodes.push(...rows);
+      }
+      if (createdCodes.length !== count) {
+        throw new Error(`Only generated ${createdCodes.length}/${count} unique codes`);
       }
 
       await queryRunner.query(
@@ -1217,7 +1130,7 @@ authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response)
           passType,
           -createdCodes.length,
           packetId,
-          `${packet.name.slice(0, 40)} ×${createdCodes.length}`,
+          `${(packet.name || "").slice(0, 40)} ×${createdCodes.length}`,
         ]
       );
 
@@ -1263,8 +1176,8 @@ authRouter.get("/creator/guides/:id/codes", async (req: Request, res: Response) 
       `SELECT id, code, pass_type AS "passType", used_by AS "usedBy", used_at AS "usedAt", note, created_at AS "createdAt"
        FROM guide_redeem_codes
        WHERE packet_id = $1 AND creator_id = $2
-       ORDER BY created_at DESC
-       LIMIT 300`,
+       ORDER BY created_at DESC, id DESC
+       LIMIT 5000`,
       [packetId, userId]
     );
 
@@ -1281,7 +1194,7 @@ export async function recordCloneLog(params: {
   sourcePacketName: string;
   clonedPacketId: number;
   clonedPacketName: string;
-  sourceType: "marketplace" | "shared" | "showcase";
+  sourceType: "marketplace" | "shared" | "showcase" | "redeem";
 }): Promise<void> {
   try {
     await ensureCreatorTables();
@@ -1489,7 +1402,8 @@ authRouter.put("/quick-markers/:id", async (req: Request, res: Response) => {
     const type = typeof req.body?.type === "string" && req.body.type.trim() ? req.body.type.trim().slice(0, 40) : "studio";
     if (!title) return res.status(400).json({ success: false, message: "请输入地点名称" });
 
-    const rows = await AppDataSource.query(
+    // TypeORM resolves UPDATE ... RETURNING to [rows, affectedCount] on PostgreSQL
+    const [rows] = await AppDataSource.query(
       `UPDATE quick_markers
        SET title = $1, description = $2, type = $3, updated_at = NOW()
        WHERE id = $4 AND user_id = $5

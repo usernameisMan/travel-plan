@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { AppDataSource } from "../lib/data-source";
+import { isCodeGatedPacket } from "../lib/access";
 import { Packet } from "../lib/entities/Packet";
 import { ItineraryDay } from "../lib/entities/ItineraryDay";
 import { Marker } from "../lib/entities/Marker";
@@ -45,6 +46,16 @@ router.get("/:shareCode", async (req: Request, res: Response) => {
       return res
         .status(404)
         .json(new ShareErrorResponseDto("Shared content not found"));
+    }
+
+    // Code-Gated routes never expose content through a share link: point the client at the locked page
+    if (isCodeGatedPacket(packet)) {
+      return res.status(403).json({
+        success: false,
+        code: "CODE_GATED",
+        packetId: packet.id,
+        message: "This route requires an access code",
+      });
     }
 
     // For free sharing, return complete content
@@ -105,14 +116,6 @@ router.get("/:shareCode", async (req: Request, res: Response) => {
           "Shared content retrieved successfully"
         )
       );
-    }
-
-    // For paid sharing (future implementation)
-    if (packet.shareType === "paid") {
-      // For now, return error since we're only implementing free sharing
-      return res
-        .status(501)
-        .json(new ShareErrorResponseDto("Paid sharing not yet implemented"));
     }
 
     return res

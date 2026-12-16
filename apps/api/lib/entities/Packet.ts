@@ -44,7 +44,7 @@ export class Packet {
   shareCode: string | null;
 
   @Column({ name: "share_type", type: "text", nullable: true, default: "private" })
-  shareType: string; // 'private', 'free', 'paid'
+  shareType: string; // 'private', 'free', 'code_gated'
 
   @Column({ name: "share_enabled_at", type: "timestamp", nullable: true })
   shareEnabledAt: Date | null;

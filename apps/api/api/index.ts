@@ -86,7 +86,7 @@ app.use(handleAuthError);
 // Register authenticated marketplace routes (favorite, acquire, clone, library)
 app.use("/api/marketplace", ensureDbReady, marketplaceAuthRouter);
 
-// Register authenticated creator/redeem/review/stripe routes
+// Register authenticated creator/credits/redeem/review routes
 app.use("/api", ensureDbReady, creatorAuthRouter);
 
 // Example route: demonstrate how to get user ID
