@@ -1,0 +1,127 @@
+import { AppDataSource } from "./data-source";
+
+let tablesReadyPromise: Promise<void> | null = null;
+
+// Idempotently create the tables/columns that are not covered by TypeORM entities
+export async function ensureCreatorTables(): Promise<void> {
+  if (tablesReadyPromise) return tablesReadyPromise;
+  tablesReadyPromise = (async () => {
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS guide_redeem_codes (
+        id SERIAL PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        packet_id INTEGER NOT NULL,
+        creator_id TEXT NOT NULL,
+        pass_type TEXT NOT NULL DEFAULT 'permanent',
+        used_by TEXT,
+        used_at TIMESTAMPTZ,
+        note TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      ALTER TABLE guide_redeem_codes
+      ADD COLUMN IF NOT EXISTS pass_type TEXT NOT NULL DEFAULT 'permanent';
+    `);
+    await AppDataSource.query(`
+      ALTER TABLE packet_purchase
+      ADD COLUMN IF NOT EXISTS access_expires_at TIMESTAMPTZ;
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS user_code_credits (
+        user_id TEXT PRIMARY KEY,
+        day_credits INTEGER NOT NULL DEFAULT 0 CHECK (day_credits >= 0),
+        perm_credits INTEGER NOT NULL DEFAULT 0 CHECK (perm_credits >= 0),
+        total_day_purchased INTEGER NOT NULL DEFAULT 0,
+        total_perm_purchased INTEGER NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS credit_transactions (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        pass_type TEXT NOT NULL,
+        delta INTEGER NOT NULL,
+        tx_type TEXT NOT NULL,
+        order_id INTEGER,
+        packet_id INTEGER,
+        note TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS packet_contacts (
+        packet_id INTEGER PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        contact_info TEXT,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS guide_reviews (
+        id SERIAL PRIMARY KEY,
+        packet_id INTEGER NOT NULL,
+        user_id TEXT NOT NULL,
+        user_name TEXT,
+        rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+        comment TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS creator_profiles (
+        user_id TEXT PRIMARY KEY,
+        display_name TEXT,
+        bio TEXT,
+        payment_qr_url TEXT,
+        payment_note TEXT,
+        contact_info TEXT,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS creem_saas_product_cache (
+        pack_id TEXT NOT NULL,
+        price_cents INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        creem_mode TEXT NOT NULL,
+        creem_product_id TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (pack_id, price_cents, currency, creem_mode)
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS guide_clone_logs (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        source_packet_id INTEGER NOT NULL,
+        source_packet_name TEXT NOT NULL,
+        cloned_packet_id INTEGER NOT NULL,
+        cloned_packet_name TEXT NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'showcase',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS quick_markers (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT,
+        type TEXT NOT NULL DEFAULT 'studio',
+        lng TEXT NOT NULL,
+        lat TEXT NOT NULL,
+        address TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+  })();
+  try {
+    await tablesReadyPromise;
+  } catch (err) {
+    tablesReadyPromise = null;
+    throw err;
+  }
+}
