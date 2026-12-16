@@ -1398,6 +1398,7 @@ const TravelPlanWithSearchParams = () => {
               }}
               externalActionsRef={tracksActionsRef}
               onSavingChange={setIsChildSaving}
+              onOpenQuickPins={() => setShowQuickPinsPicker(true)}
             />
             </div>
           </div>
@@ -1445,8 +1446,8 @@ const TravelPlanWithSearchParams = () => {
             }}
           />
 
-          {/* Map Controls: Day Focus Toggle + Fit View + Quick Pins */}
-          <div className="absolute top-12 left-2.5 right-2.5 md:top-auto md:right-auto md:bottom-6 md:left-4 z-20 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
+          {/* Map Controls: Day Focus Toggle + Fit View + Quick Pins (consistent top-left on both mobile & desktop) */}
+          <div className="absolute top-12 left-2.5 right-2.5 md:right-auto z-20 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
             {tracks.length > 1 && (
               <div className="flex items-center bg-white/95 backdrop-blur-md rounded-full p-0.5 shadow-md border border-purple-100 text-[11px] font-medium">
                 <button

@@ -10,7 +10,7 @@ import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
-import { Plus, MapPin, Calendar, Eye, Edit3, Trash2, Share2, Copy, Check, Sparkles, Search, X, Store } from "lucide-react";
+import { Plus, MapPin, Calendar, Eye, Edit3, Trash2, Share2, Copy, Check, Sparkles, Search, X, Store, ListChecks } from "lucide-react";
 import { toast } from "@/components/ui/toaster";
 import { QuickPinsManager } from "@/components/QuickPinsManager";
 import { Textarea } from "@/components/ui/textarea";
@@ -92,6 +92,7 @@ const PacketsPage = () => {
   const [publishDesc, setPublishDesc] = useState('');
   const [publishCover, setPublishCover] = useState('');
   const [publishLoading, setPublishLoading] = useState(false);
+  const [showQuickPinsModal, setShowQuickPinsModal] = useState(false);
 
   const openPublishDialog = (packet: Packet) => {
     setPublishingPacket(packet);
@@ -480,6 +481,15 @@ const PacketsPage = () => {
                   )}
                 </div>
               )}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowQuickPinsModal(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border-purple-200 text-purple-700 bg-white hover:bg-purple-50 px-4 py-2.5 font-semibold shrink-0"
+              >
+                <ListChecks className="h-4 w-4" />
+                <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
+              </Button>
               <Link href="/createTravelPlan">
                 <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-5 py-2.5 rounded-xl font-semibold transition-all duration-300 flex items-center gap-2 border-0 shadow-lg hover:shadow-xl shrink-0">
                   <Plus className="h-5 w-5" />
@@ -1133,7 +1143,11 @@ const PacketsPage = () => {
       </Dialog>
 
       {/* Floating GPS Quick Pin & Quick Pins List */}
-      <QuickPinsManager variant="fab" />
+      <QuickPinsManager
+        variant="fab"
+        open={showQuickPinsModal}
+        onOpenChange={setShowQuickPinsModal}
+      />
     </div>
   );
 };

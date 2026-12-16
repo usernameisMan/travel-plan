@@ -143,6 +143,7 @@ interface Props {
     openPublish: () => void;
   } | null>;
   onSavingChange?: (saving: boolean) => void;
+  onOpenQuickPins?: () => void;
 }
 
 const TravelTracksWithSearchParams: React.FC<Props> = ({
@@ -173,6 +174,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   onPacketDescriptionChange,
   externalActionsRef,
   onSavingChange,
+  onOpenQuickPins,
 }) => {
   const { language } = useLanguageStore();
   const t = useTranslation(language);
@@ -989,14 +991,18 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                           : "Tap '+' top-right → pick icon → tap map to place"}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 bg-white/90 rounded-xl px-2.5 py-1.5 border border-purple-100/80">
+                    <button
+                      type="button"
+                      onClick={() => onOpenQuickPins?.()}
+                      className="w-full text-left flex items-center gap-2 bg-white/90 hover:bg-purple-100/70 rounded-xl px-2.5 py-1.5 border border-purple-200/80 transition cursor-pointer"
+                    >
                       <span className="font-bold text-purple-600">3</span>
-                      <span>
+                      <span className="flex-1">
                         {language === "zh"
-                          ? "点地图「快捷标记」从你户外 GPS 记录的地点一键导入"
-                          : "Tap 'Quick Pins' to import your GPS saved spots"}
+                          ? "点这里或地图「快捷标记」按 GPS 记录 / 一键导入收藏点"
+                          : "Tap here or 'Quick Pins' to capture GPS / import saved spots"}
                       </span>
-                    </div>
+                    </button>
                     <div className="flex items-center gap-2 bg-white/90 rounded-xl px-2.5 py-1.5 border border-purple-100/80">
                       <span className="font-bold text-purple-600">4</span>
                       <span>
