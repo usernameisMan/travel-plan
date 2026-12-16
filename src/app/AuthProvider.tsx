@@ -1,6 +1,17 @@
 "use client";
-import { Auth0Provider } from "@auth0/auth0-react";
+import { Auth0Provider, type AppState } from "@auth0/auth0-react";
 import TokenGuard from "@/components/TokenGuard";
+
+// Auth0 always returns to the site root; send the user back to the page that started the login
+function handleRedirectCallback(appState?: AppState) {
+  const returnTo = appState?.returnTo;
+  if (typeof returnTo === "string" && /^\/(?![\/\\])/.test(returnTo)) {
+    window.history.replaceState({}, document.title, returnTo);
+    window.location.replace(returnTo);
+    return;
+  }
+  window.history.replaceState({}, document.title, window.location.pathname);
+}
 
 export default function AuthProvider({ children }: { children: React.ReactNode }) {
   const domain = process.env.NEXT_PUBLIC_AUTH0_DOMAIN || "dev-jm3p0fl7ukqun2o5.us.auth0.com";
@@ -27,6 +38,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         audience: "https://travel-plan-api",
         scope: "openid profile email offline_access",
       }}
+      onRedirectCallback={handleRedirectCallback}
       cacheLocation="localstorage"
       useRefreshTokens={true}
       useRefreshTokensFallback={true}

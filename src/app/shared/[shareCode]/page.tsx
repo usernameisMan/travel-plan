@@ -14,7 +14,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { http, API_BASE_URL } from "@/lib/http";
+import { http, HttpError, API_BASE_URL } from "@/lib/http";
 import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
@@ -227,12 +227,17 @@ const SharedPacketPage = () => {
         setError(t.sharedPlanNotFound);
       }
     } catch (err) {
+      // The creator switched this route to code-gated after sharing the link
+      if (err instanceof HttpError && err.body?.code === "CODE_GATED" && err.body.packetId) {
+        router.replace(`/travelPlans/${err.body.packetId}`);
+        return;
+      }
       console.error("Error fetching shared packet:", err);
       setError(err instanceof Error ? err.message : t.sharedPlanNotFound);
     } finally {
       setLoading(false);
     }
-  }, [shareCode, t.sharedPlanNotFound]);
+  }, [shareCode, t.sharedPlanNotFound, router]);
 
   useEffect(() => {
     fetchSharedPacket();
@@ -777,7 +782,7 @@ const SharedPacketPage = () => {
             className="rounded-xl border-purple-200 text-purple-600 hover:bg-purple-50"
             onClick={() => router.push("/travelPlans")}
           >
-            {language === "zh" ? "去逛逛攻略广场" : "Explore Guides"}
+            {language === "zh" ? "去看精选路线" : "Explore Routes"}
           </Button>
         </div>
       </div>

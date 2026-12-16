@@ -220,9 +220,6 @@ export const translations = {
     freeSharingDesc: 'Anyone with the link can view your travel plan for free',
     recommended: 'Recommended',
     perfectForSharing: 'Perfect for sharing with friends and family',
-    premiumSharing: 'Premium Sharing',
-    comingSoon: 'Coming Soon',
-    premiumSharingDesc: 'Charge for access to your travel plan',
     travelDates: 'Travel Dates',
     places: 'Places',
     // View page
@@ -486,9 +483,6 @@ export const translations = {
     freeSharingDesc: '任何人通过链接免费查看您的旅行计划',
     recommended: '推荐',
     perfectForSharing: '非常适合与亲朋好友分享',
-    premiumSharing: '付费分享',
-    comingSoon: '即将推出',
-    premiumSharingDesc: '收费开放您的旅行计划访问权限',
     travelDates: '旅行日期',
     places: '地点数',
     // 查看页面

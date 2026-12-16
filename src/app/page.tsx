@@ -452,6 +452,8 @@ export default function Home() {
   // Logged-in users default to My Travel Plans (/packets) unless explicitly visiting /?home=1
   useEffect(() => {
     if (authLoading || !isAuthenticated || typeof window === "undefined") return;
+    // AuthProvider is already leaving for the page that started the login
+    if (window.location.pathname !== "/") return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get("home") !== "1") {
       router.replace("/packets");
@@ -569,7 +571,7 @@ export default function Home() {
           accent: "from-amber-500 to-pink-500",
           badge: "Distribute Anywhere",
           title: "Deliver via Your Own Channels",
-          desc: "Load exported codes into your own Gumroad, Patreon, newsletter, or social storefront for automated delivery. PlanPinGo is a pure SaaS software tool — no on-site marketplace or fund splitting.",
+          desc: "Load exported codes into your own Gumroad, Patreon, newsletter, or social storefront for automated delivery. PlanPinGo is a software tool and never handles payments between you and your audience.",
         },
         {
           step: "04",
@@ -585,50 +587,53 @@ export default function Home() {
     ? [
         {
           name: "个人探索版",
-          tag: "免费使用",
+          tag: "免费创作",
           credits: "免费",
-          price: "$0",
-          sub: "适合个人出游规划与好友公开分享",
+          price: "¥0",
+          usdApprox: "$0.00",
+          sub: "个人出行规划与完全免费公开分享",
           highlight: false,
           features: [
             "AI 国内 + 全球双引擎路线规划",
             "网页内 3D 实时语音导航与罗盘跟随",
             "户外 GPS 快捷标记随手采集",
-            "生成免费公开分享链接供好友查看",
+            "发布彻底免费公开路线或私密保存",
           ],
           ctaText: "免费开始创作",
           ctaHref: "/createTravelPlan?ai=true",
         },
         {
-          name: "创作者标准额度包",
-          tag: "最受欢迎 · SaaS 额度",
-          credits: "50 点生码额度",
-          price: "$9.90",
-          sub: "1 点额度 = 1 个一次性高熵解锁码 · 永久有效",
-          highlight: true,
+          name: "短期 1 日分享码",
+          tag: "24 小时有效期 · 基准 CNY",
+          credits: "¥5 / 个",
+          price: "¥5",
+          usdApprox: "≈ $0.69",
+          sub: "对方兑换后 24 小时内畅享完整地图与 3D 导航（支持按 2/10/50 个购入）",
+          highlight: false,
           features: [
-            "可批量生成 50 个 PPG-XXXX-XXXX 解锁短码",
-            "开启「凭码解锁（Code-Gated）」加密保护",
-            "支持单条复制与一键导出 TXT / CSV 卡密文件",
-            "额度不过期，核销后永久绑定读者账号",
+            "每个短码消耗 1 点「1日码额度」",
+            "以人民币计价，结账时折算为美元",
+            "支持一键导出 TXT / CSV 批量卡密",
+            "一码一用，核销起倒计时 24 小时",
           ],
-          ctaText: "前往生码工作台",
+          ctaText: "购入 1 日码额度",
           ctaHref: "/creator",
         },
         {
-          name: "工作室批量额度包",
-          tag: "高频分发首选",
-          credits: "200 点生码额度",
-          price: "$29.90",
-          sub: "适合旅行博主、定制师与私域社群批量交付",
-          highlight: false,
+          name: "永久解锁卡",
+          tag: "永久绑定 · 最受欢迎",
+          credits: "¥29.9 / 个",
+          price: "¥29.9",
+          usdApprox: "≈ $4.15",
+          sub: "对方兑换后永久绑定至个人账号，随时查看、导航与克隆（支持 1/5/20 个）",
+          highlight: true,
           features: [
-            "可批量生成 200 个一次性防伪解锁短码",
-            "按批次添加备注，实时追踪各码核销状态",
-            "无缝导入小红书 / Gumroad / Patreon 自动发货",
-            "全功能 3D 导航与多图复合景点攻略卡",
+            "每个短码消耗 1 点「永久卡额度」",
+            "开启「凭码解锁（Code-Gated）」零泄露锁图",
+            "兑换后该码作废，路线永久绑定对方账号",
+            "支持自由留联系方式，0% 平台抽成",
           ],
-          ctaText: "购买批量额度",
+          ctaText: "前往生码工作台",
           ctaHref: "/creator",
         },
       ]
@@ -637,48 +642,51 @@ export default function Home() {
           name: "Personal Explorer",
           tag: "Free Forever",
           credits: "Free",
-          price: "$0",
-          sub: "For solo travelers & public link sharing with friends",
+          price: "¥0",
+          usdApprox: "$0.00",
+          sub: "Solo travel planning & free public route sharing",
           highlight: false,
           features: [
             "Dual-engine Global & China AI route planner",
             "In-browser 3D voice navigation & live compass",
             "Live GPS Quick Pins for field capture",
-            "Public share links with multi-day overview",
+            "Publish completely free routes or keep private",
           ],
           ctaText: "Start Free",
           ctaHref: "/createTravelPlan?ai=true",
         },
         {
-          name: "Creator Credit Pack",
-          tag: "Most Popular · SaaS Quota",
-          credits: "50 Code Credits",
-          price: "$9.90",
-          sub: "1 credit = 1 one-time access code · Never expires",
-          highlight: true,
+          name: "1-Day Pass Code",
+          tag: "24h Access · CNY Base",
+          credits: "¥5 / code",
+          price: "$0.69",
+          usdApprox: "¥5.00 CNY",
+          sub: "Grants 24-hour full map & 3D navigation upon redemption (2/10/50 packs)",
+          highlight: false,
           features: [
-            "Mint 50 cryptographic PPG-XXXX-XXXX access codes",
-            "Enable Code-Gated zero-leak map protection",
-            "Single-click copy & batch TXT / CSV file export",
-            "Credits never expire; permanent account binding",
+            "1 credit = 1 single-use 24-hour pass code",
+            "Priced in CNY, charged in USD equivalent",
+            "1-click TXT / CSV batch key export",
+            "Burns on redeem; 24h access timer starts",
           ],
-          ctaText: "Open Code Studio",
+          ctaText: "Get 1-Day Credits",
           ctaHref: "/creator",
         },
         {
-          name: "Studio Volume Pack",
-          tag: "High-Volume Creators",
-          credits: "200 Code Credits",
-          price: "$29.90",
-          sub: "For travel writers, agencies & automated storefronts",
-          highlight: false,
+          name: "Permanent Pass Code",
+          tag: "Forever Bound · Popular",
+          credits: "¥29.9 / code",
+          price: "$4.15",
+          usdApprox: "¥29.90 CNY",
+          sub: "Permanently binds full interactive map to recipient's account (1/5/20 packs)",
+          highlight: true,
           features: [
-            "Mint 200 one-time high-entropy access codes",
-            "Batch notes & real-time redemption status tracking",
-            "Ready for Gumroad, Patreon & automated key delivery",
-            "Full 3D navigation & rich multi-photo spot cards",
+            "1 credit = 1 permanent Code-Gated unlock key",
+            "Zero-leak blurred lock until code redemption",
+            "Burns on use & binds permanently to buyer",
+            "Show creator contact on route cards · 0% fee",
           ],
-          ctaText: "Get Studio Quota",
+          ctaText: "Open Code Studio",
           ctaHref: "/creator",
         },
       ];
@@ -1160,7 +1168,7 @@ export default function Home() {
                     </span>
                   </div>
 
-                  <div className="flex items-baseline gap-2 mb-1">
+                  <div className="flex items-baseline flex-wrap gap-2 mb-1">
                     <span className="text-3xl sm:text-4xl font-black">{pack.price}</span>
                     <span
                       className={cn(
@@ -1168,7 +1176,7 @@ export default function Home() {
                         pack.highlight ? "text-purple-300" : "text-purple-600"
                       )}
                     >
-                      / {pack.credits}
+                      · {pack.usdApprox} · {pack.credits}
                     </span>
                   </div>
                   <p
@@ -1269,7 +1277,7 @@ export default function Home() {
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          7. CLEAN MODERN FOOTER (ZERO MARKETPLACE REFERENCES)
+          7. CLEAN MODERN FOOTER
       ═══════════════════════════════════════════════════════════════════════ */}
       <footer className="border-t border-gray-100 bg-slate-50/70 py-10 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-gray-500">
@@ -1282,6 +1290,9 @@ export default function Home() {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-5 font-medium">
+            <Link href="/travelPlans" className="hover:text-purple-600 transition-colors">
+              {isZh ? "精选路线广场" : "Explore Routes"}
+            </Link>
             <Link href="/createTravelPlan?ai=true" className="hover:text-purple-600 transition-colors">
               {isZh ? "AI 地图规划" : "AI Map Planner"}
             </Link>

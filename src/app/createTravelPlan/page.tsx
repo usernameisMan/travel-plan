@@ -12,6 +12,7 @@ import _ from "lodash";
 import { DayTrack } from "@/components/traveTracks/Track";
 import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
+import { getAccessLabel, getAccessMode } from "@/lib/access";
 import { http, API_BASE_URL } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useSearchParams } from "next/navigation";
@@ -1280,14 +1281,10 @@ const TravelPlanWithSearchParams = () => {
                   <Store className="w-3 h-3" />
                   <span>
                     {currentPacket?.isPublic
-                      ? parseFloat(currentPacket?.cost || "0") > 0
-                        ? `已发布 ¥${parseFloat(currentPacket.cost)}`
-                        : language === "zh"
-                        ? "已发布"
-                        : "Live"
+                      ? getAccessLabel(getAccessMode(currentPacket), language === "zh")
                       : language === "zh"
-                      ? "发布"
-                      : "Publish"}
+                      ? "权限"
+                      : "Access"}
                   </span>
                 </button>
 

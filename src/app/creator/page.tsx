@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
-import { http } from "@/lib/http";
+import { http, HttpError } from "@/lib/http";
+import { getPassLabel, type PassType } from "@/lib/access";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
@@ -11,882 +12,741 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import {
-  Eye,
-  Heart,
-  TrendingUp,
-  Star,
-  KeyRound,
-  Copy,
-  Check,
-  Loader2,
-  Plus,
-  QrCode,
-  ExternalLink,
-  Save,
-  Sparkles,
-  CreditCard,
-  Wallet,
-  ArrowUpRight,
-} from "lucide-react";
+import { Check, Copy, Download, ExternalLink, KeyRound, Loader2, Plus, Save } from "lucide-react";
 
-interface CreatorPayoutRow {
+interface CreditPack {
+  id: string;
+  passType: PassType;
+  credits: number;
+  priceCny: number;
+  priceUsd: number;
+  titleZh: string;
+  titleEn: string;
+}
+
+interface CreditTransaction {
   id: number;
-  amount: number;
-  status: string;
-  accountInfo: string;
-  transferredAt?: string | null;
+  passType: PassType;
+  delta: number;
+  txType: string;
+  note: string | null;
+  createdAt: string;
 }
 
-interface CreatorLedger {
-  platformFeeRate: number;
-  grossEarnings: number;
-  platformFees: number;
-  netEarnings: number;
-  paidOut: number;
-  pendingPayout: number;
-  availableBalance: number;
-}
-
-interface CreatorGuideStat {
+interface StudioRoute {
   id: number;
   name: string;
-  description: string;
   isPublic: boolean;
-  price: number;
-  currencyCode: string;
+  isCodeGated: boolean;
   views: number;
-  favoritesCount: number;
-  salesCount: number;
-  revenue: number;
+  redeemedCount: number;
   avgRating: number;
   reviewCount: number;
-  unusedCodes: number;
+  unusedDayCodes: number;
+  unusedPermCodes: number;
   usedCodes: number;
-  updatedAt: string;
 }
 
-interface RedeemCodeRow {
+interface CreatorProfile {
+  displayName?: string;
+  bio?: string;
+  contactInfo?: string;
+}
+
+interface Dashboard {
+  profile: CreatorProfile | null;
+  creemEnabled: boolean;
+  credits: { dayCredits: number; permCredits: number };
+  creditPacks: CreditPack[];
+  creditTransactions: CreditTransaction[];
+  summary: {
+    totalRedeemed: number;
+    totalUnusedCodes: number;
+    codeGatedGuides: number;
+  };
+  guides: StudioRoute[];
+}
+
+interface UnlockCode {
   id: number;
   code: string;
+  passType: PassType;
   usedBy: string | null;
   usedAt: string | null;
   note: string | null;
   createdAt: string;
 }
 
-export default function CreatorStudioPage() {
+const MAX_CODES_PER_BATCH = 200;
+const PASS_TYPES: PassType[] = ["1day", "permanent"];
+
+// Quote every cell and neutralize leading formula characters so notes cannot run in Excel
+function toCsvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function downloadFile(filename: string, content: string, mimeType: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: `${mimeType};charset=utf-8` }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export default function CodeStudioPage() {
   const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
   const { language } = useLanguageStore();
+  const isZh = language === "zh";
 
-  const [loading, setLoading] = useState(true);
-  const [creemEnabled, setCreemEnabled] = useState(false);
-  const [stripeEnabled, setStripeEnabled] = useState(false);
-  const [ledger, setLedger] = useState<CreatorLedger>({
-    platformFeeRate: 0.1,
-    grossEarnings: 0,
-    platformFees: 0,
-    netEarnings: 0,
-    paidOut: 0,
-    pendingPayout: 0,
-    availableBalance: 0,
-  });
-  const [payouts, setPayouts] = useState<CreatorPayoutRow[]>([]);
-  const [showPayoutModal, setShowPayoutModal] = useState(false);
-  const [payoutAmount, setPayoutAmount] = useState("");
-  const [payoutAccount, setPayoutAccount] = useState("");
-  const [submittingPayout, setSubmittingPayout] = useState(false);
-  const [summary, setSummary] = useState({
-    totalGuides: 0,
-    publishedGuides: 0,
-    totalViews: 0,
-    totalFavorites: 0,
-    totalSales: 0,
-    totalRevenue: 0,
-    avgRating: 0,
-    totalReviews: 0,
-  });
-  const [guides, setGuides] = useState<CreatorGuideStat[]>([]);
-
-  // Creator profile & payment settings
-  const [displayName, setDisplayName] = useState("");
-  const [bio, setBio] = useState("");
-  const [paymentQrUrl, setPaymentQrUrl] = useState("");
-  const [paymentNote, setPaymentNote] = useState("");
-  const [contactInfo, setContactInfo] = useState("");
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [profile, setProfile] = useState({ displayName: "", bio: "", contactInfo: "" });
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Redeem code manager dialog
-  const [codeGuide, setCodeGuide] = useState<CreatorGuideStat | null>(null);
-  const [codes, setCodes] = useState<RedeemCodeRow[]>([]);
+  const [activeRoute, setActiveRoute] = useState<StudioRoute | null>(null);
+  const [codes, setCodes] = useState<UnlockCode[]>([]);
   const [codesLoading, setCodesLoading] = useState(false);
-  const [generatingCodes, setGeneratingCodes] = useState(false);
-  const [genCount, setGenCount] = useState(5);
-  const [genNote, setGenNote] = useState("");
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [passType, setPassType] = useState<PassType>("1day");
+  const [count, setCount] = useState("10");
+  const [note, setNote] = useState("");
+  const [minting, setMinting] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const handledQueryRef = useRef(false);
 
   const ensureToken = useCallback(async () => {
-    let token = useAuthStore.getState().token;
-    if (!token) {
-      token = await getAccessTokenSilently({ cacheMode: "on" });
-      useAuthStore.getState().setToken(token);
-    }
-    return token;
+    if (useAuthStore.getState().token) return;
+    useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
   }, [getAccessTokenSilently]);
 
-  const fetchDashboard = useCallback(async () => {
-    if (!isAuthenticated) return;
-    setLoading(true);
+  const fetchDashboard = useCallback(async (): Promise<Dashboard | null> => {
     try {
       await ensureToken();
-      const res = (await http.get("/api/creator/dashboard")) as any;
-      if (res?.data) {
-        setSummary(res.data.summary);
-        setGuides(res.data.guides || []);
-        setCreemEnabled(Boolean(res.data.creemEnabled));
-        setStripeEnabled(Boolean(res.data.stripeEnabled));
-        if (res.data.ledger) setLedger(res.data.ledger);
-        setPayouts(res.data.payouts || []);
-        const p = res.data.profile || {};
-        setDisplayName(p.displayName || "");
-        setBio(p.bio || "");
-        setPaymentQrUrl(p.paymentQrUrl || "");
-        setPaymentNote(p.paymentNote || "");
-        setContactInfo(p.contactInfo || "");
-      }
+      const res = await http.get<{ data: Dashboard }>("/api/creator/dashboard");
+      setDashboard(res.data);
+      setLoadFailed(false);
+      return res.data;
     } catch (err) {
-      console.error("Failed to fetch creator dashboard:", err);
-      toast.error(language === "zh" ? "加载创作者看板失败" : "Failed to load dashboard");
-    } finally {
-      setLoading(false);
+      console.error("Failed to load Code Studio:", err);
+      setLoadFailed(true);
+      return null;
     }
-  }, [isAuthenticated, ensureToken, language]);
+  }, [ensureToken]);
+
+  const loadCodes = useCallback(
+    async (routeId: number) => {
+      setCodesLoading(true);
+      try {
+        await ensureToken();
+        const res = await http.get<{ data: UnlockCode[] }>(`/api/creator/guides/${routeId}/codes`);
+        setCodes(res.data || []);
+      } catch (err) {
+        console.error("Failed to load codes:", err);
+        toast.error(isZh ? "加载解锁码失败" : "Failed to load codes");
+      } finally {
+        setCodesLoading(false);
+      }
+    },
+    [ensureToken, isZh]
+  );
+
+  const openRoute = useCallback(
+    (route: StudioRoute) => {
+      setActiveRoute(route);
+      setCodes([]);
+      setNote("");
+      loadCodes(route.id);
+    },
+    [loadCodes]
+  );
 
   useEffect(() => {
-    if (!isLoading && isAuthenticated) {
-      fetchDashboard();
+    if (isLoading || !isAuthenticated || handledQueryRef.current) return;
+    handledQueryRef.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const returnedFromCheckout = params.get("paid") === "1";
+    const routeId = Number(params.get("guide"));
+    if (returnedFromCheckout) {
+      window.history.replaceState({}, "", window.location.pathname);
+      toast.success(
+        isZh ? "支付已提交，额度通常几秒内到账" : "Payment submitted. Credits usually arrive within seconds"
+      );
+      // Credits are granted by the payment webhook, which can land after the redirect
+      [2500, 7000].forEach((delay) => setTimeout(fetchDashboard, delay));
     }
-  }, [isLoading, isAuthenticated, fetchDashboard]);
+
+    fetchDashboard().then((data) => {
+      if (!data) return;
+      setProfile({
+        displayName: data.profile?.displayName || "",
+        bio: data.profile?.bio || "",
+        contactInfo: data.profile?.contactInfo || "",
+      });
+      const route = data.guides.find((g) => g.id === routeId);
+      if (route) openRoute(route);
+    });
+  }, [isLoading, isAuthenticated, fetchDashboard, openRoute, isZh]);
+
+  const handleBuy = async (pack: CreditPack) => {
+    setBuyingPackId(pack.id);
+    try {
+      await ensureToken();
+      const res = await http.post<{ data?: { url?: string } }>("/api/credits/creem-checkout", {
+        packId: pack.id,
+      });
+      if (!res.data?.url) throw new Error("Checkout URL missing");
+      window.location.href = res.data.url;
+    } catch (err) {
+      console.error("Failed to create checkout:", err);
+      toast.error(isZh ? "无法创建订单，请稍后重试" : "Could not start checkout, please try again");
+      setBuyingPackId(null);
+    }
+  };
+
+  const balance = dashboard
+    ? passType === "1day"
+      ? dashboard.credits.dayCredits
+      : dashboard.credits.permCredits
+    : 0;
+  const parsedCount = Number(count);
+  const isCountValid =
+    Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= MAX_CODES_PER_BATCH;
+  const isShort = isCountValid && parsedCount > balance;
+
+  const handleMint = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeRoute || !isCountValid || isShort) return;
+    setMinting(true);
+    try {
+      await ensureToken();
+      const res = await http.post<{ data: UnlockCode[] }>(`/api/creator/guides/${activeRoute.id}/codes`, {
+        passType,
+        count: parsedCount,
+        note: note.trim(),
+      });
+      toast.success(isZh ? `已生成 ${res.data.length} 个解锁码` : `Generated ${res.data.length} codes`);
+      setNote("");
+      setActiveRoute({ ...activeRoute, isCodeGated: true, isPublic: true });
+      await Promise.all([loadCodes(activeRoute.id), fetchDashboard()]);
+    } catch (err) {
+      console.error("Failed to generate codes:", err);
+      if (err instanceof HttpError && err.status === 402) {
+        toast.error(isZh ? "额度不足，请先购买额度包" : "Not enough credits. Buy a pack first");
+        fetchDashboard();
+      } else {
+        toast.error(isZh ? "生成失败，额度未扣除" : "Failed to generate codes. No credits were used");
+      }
+    } finally {
+      setMinting(false);
+    }
+  };
+
+  const handleCopy = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      setTimeout(() => setCopied(null), 1500);
+    } catch {
+      toast.error(isZh ? "复制失败" : "Copy failed");
+    }
+  };
+
+  const unusedCodes = codes.filter((c) => !c.usedBy);
+  const fileBase = `planpingo-${activeRoute?.id}-codes`;
+
+  const handleExportTxt = () =>
+    downloadFile(`${fileBase}.txt`, unusedCodes.map((c) => c.code).join("\n"), "text/plain");
+
+  const handleExportCsv = () => {
+    const header = isZh
+      ? ["解锁码", "路线", "类型", "备注", "状态", "生成时间", "兑换时间"]
+      : ["Code", "Route", "Type", "Note", "Status", "Created", "Redeemed"];
+    const rows = codes.map((c) => [
+      c.code,
+      activeRoute?.name || "",
+      getPassLabel(c.passType, isZh),
+      c.note || "",
+      c.usedBy ? (isZh ? "已使用" : "Used") : isZh ? "未使用" : "Unused",
+      c.createdAt,
+      c.usedAt || "",
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(toCsvCell).join(",")).join("\r\n");
+    // The BOM lets Excel detect UTF-8, otherwise Chinese text is garbled
+    downloadFile(`${fileBase}.csv`, `﻿${csv}`, "text/csv");
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingProfile(true);
     try {
       await ensureToken();
-      await http.put("/api/creator/profile", {
-        displayName,
-        bio,
-        paymentQrUrl,
-        paymentNote,
-        contactInfo,
-      });
-      toast.success(language === "zh" ? "收款与创作者资料已保存" : "Creator settings saved");
-    } catch {
-      toast.error(language === "zh" ? "保存失败" : "Failed to save");
+      await http.put("/api/creator/profile", profile);
+      toast.success(isZh ? "资料已保存" : "Profile saved");
+    } catch (err) {
+      console.error("Failed to save profile:", err);
+      toast.error(isZh ? "保存失败，请重试" : "Failed to save, please try again");
     } finally {
       setSavingProfile(false);
     }
   };
 
-  const handleRequestPayout = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amt = parseFloat(payoutAmount);
-    if (Number.isNaN(amt) || amt <= 0) {
-      toast.error(language === "zh" ? "请输入有效的提现金额" : "Enter a valid amount");
-      return;
-    }
-    if (!payoutAccount.trim()) {
-      toast.error(language === "zh" ? "请填写收款账号" : "Enter payout account");
-      return;
-    }
-    setSubmittingPayout(true);
-    try {
-      await ensureToken();
-      const res = (await http.post("/api/creator/payouts", {
-        amount: amt,
-        payoutAccount: payoutAccount.trim(),
-      })) as any;
-      toast.success(
-        res?.message || (language === "zh" ? "提现申请已提交" : "Payout requested")
-      );
-      setShowPayoutModal(false);
-      setPayoutAmount("");
-      await fetchDashboard();
-    } catch (err: any) {
-      toast.error(
-        err?.message || (language === "zh" ? "提现申请失败，请检查余额" : "Payout request failed")
-      );
-    } finally {
-      setSubmittingPayout(false);
-    }
-  };
-
-  const openCodeManager = async (guide: CreatorGuideStat) => {
-    setCodeGuide(guide);
-    setCodes([]);
-    setCodesLoading(true);
-    try {
-      await ensureToken();
-      const res = (await http.get(`/api/creator/guides/${guide.id}/codes`)) as any;
-      setCodes(res?.data || []);
-    } catch {
-      toast.error(language === "zh" ? "获取兑换码失败" : "Failed to load codes");
-    } finally {
-      setCodesLoading(false);
-    }
-  };
-
-  const handleGenerateCodes = async () => {
-    if (!codeGuide) return;
-    setGeneratingCodes(true);
-    try {
-      await ensureToken();
-      const res = (await http.post(`/api/creator/guides/${codeGuide.id}/codes`, {
-        count: genCount,
-        note: genNote,
-      })) as any;
-      toast.success(
-        language === "zh"
-          ? `已生成 ${res?.data?.length || genCount} 个一次性兑换码`
-          : `Generated ${res?.data?.length || genCount} codes`
-      );
-      setGenNote("");
-      await openCodeManager(codeGuide);
-      fetchDashboard();
-    } catch {
-      toast.error(language === "zh" ? "生成失败" : "Failed to generate codes");
-    } finally {
-      setGeneratingCodes(false);
-    }
-  };
-
-  const handleCopy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedCode(text);
-      toast.success(language === "zh" ? "已复制到剪贴板" : "Copied!");
-      setTimeout(() => setCopiedCode(null), 1500);
-    } catch {
-      toast.error(language === "zh" ? "复制失败" : "Copy failed");
-    }
-  };
-
-  if (isLoading || (isAuthenticated && loading)) {
+  if (!isLoading && !isAuthenticated) {
     return (
-      <div className="w-full h-[calc(100vh-4rem)] flex items-center justify-center">
-        <Loader2 className="w-10 h-10 text-purple-600 animate-spin" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="w-full h-[calc(100vh-4rem)] flex flex-col items-center justify-center gap-4 px-4">
-        <h1 className="text-2xl font-bold text-gray-800">
-          {language === "zh" ? "请先登录进入创作者中心" : "Log in to access Creator Studio"}
+      <div className="w-full h-[calc(100vh-4rem)] flex flex-col items-center justify-center gap-4 px-4 text-center">
+        <h1 className="text-2xl font-bold text-gray-900">
+          {isZh ? "登录后使用生码工作台" : "Sign in to use Code Studio"}
         </h1>
         <Button
-          onClick={() => loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } })}
-          className="bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0 rounded-xl px-6"
+          onClick={() =>
+            loginWithRedirect({
+              appState: { returnTo: `${window.location.pathname}${window.location.search}` },
+              authorizationParams: { ui_locales: getAuth0UiLocale(language) },
+            })
+          }
+          className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl px-6"
         >
-          {language === "zh" ? "立即登录" : "Log In"}
+          {isZh ? "登录" : "Sign in"}
         </Button>
       </div>
     );
   }
 
-  const unusedCodesList = codes.filter((c) => !c.usedBy);
+  if (!dashboard) {
+    return (
+      <div className="w-full h-[calc(100vh-4rem)] flex flex-col items-center justify-center gap-4">
+        {loadFailed ? (
+          <>
+            <p className="text-sm text-gray-600">{isZh ? "工作台加载失败" : "Could not load Code Studio"}</p>
+            <Button variant="outline" className="rounded-xl" onClick={() => fetchDashboard()}>
+              {isZh ? "重试" : "Try again"}
+            </Button>
+          </>
+        ) : (
+          <Loader2 className="w-10 h-10 text-purple-600 animate-spin" />
+        )}
+      </div>
+    );
+  }
+
+  const { credits, creditPacks, creditTransactions, guides, summary } = dashboard;
+  const creditRows: Array<{ type: PassType; balance: number; desc: string }> = [
+    {
+      type: "1day",
+      balance: credits.dayCredits,
+      desc: isZh ? "¥5 / 个，兑换后可查看 24 小时" : "¥5 each, opens a route for 24 hours",
+    },
+    {
+      type: "permanent",
+      balance: credits.permCredits,
+      desc: isZh ? "¥29.9 / 个，路线永久保存到对方账号" : "¥29.9 each, saves the route for good",
+    },
+  ];
+  const txLabels: Record<string, string> = {
+    credit_pack_purchase: isZh ? "购买额度包" : "Credit pack",
+    batch_code_mint: isZh ? "生成解锁码" : "Codes generated",
+  };
 
   return (
     <div className="w-full min-h-screen pb-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-100 text-purple-700 text-xs font-semibold mb-2">
-              <Sparkles className="w-3.5 h-3.5" />
-              {language === "zh" ? "创作者商业化控制台" : "Creator Studio"}
-            </div>
-            <h1 className="text-3xl font-extrabold text-gray-900">
-              {language === "zh" ? "创作者中心" : "Creator Dashboard"}
-            </h1>
-            <p className="text-sm text-gray-500 mt-1">
-              {language === "zh"
-                ? "查看攻略浏览、收藏、销量收益，管理微信/支付宝收款码与一次性兑换码"
-                : "Track views, favorites, sales, revenue, payment QR and one-time redeem codes"}
+            <h1 className="text-3xl font-extrabold text-gray-900">{isZh ? "生码工作台" : "Code Studio"}</h1>
+            <p className="text-sm text-gray-600 mt-1.5">
+              {isZh
+                ? `${summary.codeGatedGuides} 条凭码路线 · ${summary.totalUnusedCodes} 个码未使用 · ${summary.totalRedeemed} 人已兑换`
+                : `${summary.codeGatedGuides} code-gated routes · ${summary.totalUnusedCodes} unused codes · ${summary.totalRedeemed} redeemed`}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Link href="/packets">
-              <Button variant="outline" className="rounded-xl">
-                {language === "zh" ? "管理我的行程" : "My Plans"}
-              </Button>
-            </Link>
-            <Link href="/travelPlans">
-              <Button className="bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0 rounded-xl">
-                {language === "zh" ? "查看攻略市场" : "Marketplace"}
-              </Button>
-            </Link>
-          </div>
-        </div>
+          <Link href="/packets">
+            <Button variant="outline" className="rounded-xl">
+              {isZh ? "管理我的行程" : "My plans"}
+            </Button>
+          </Link>
+        </header>
 
-        {/* 4 KPI Summary Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="rounded-2xl border-purple-100 bg-white/90">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between text-xs text-gray-500 font-medium">
-                <span>{language === "zh" ? "累计收益（估算）" : "Est. Revenue"}</span>
-                <TrendingUp className="w-4 h-4 text-emerald-500" />
-              </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-2">
-                ¥{summary.totalRevenue.toFixed(2)}
-              </p>
-              <p className="text-xs text-emerald-600 mt-1">
-                {summary.totalSales} {language === "zh" ? "次解锁/购买" : "unlocks"}
-              </p>
-            </CardContent>
-          </Card>
+        <section aria-labelledby="credits-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
+          <h2 id="credits-heading" className="text-lg font-bold text-gray-900">
+            {isZh ? "生码额度" : "Code credits"}
+          </h2>
+          <p className="text-sm text-gray-500 mt-1">
+            {isZh
+              ? "生成 1 个码消耗 1 点额度，额度不过期。以人民币计价，结账时折算为美元。"
+              : "Each code uses 1 credit. Credits never expire. Priced in CNY and charged in USD."}
+          </p>
 
-          <Card className="rounded-2xl border-purple-100 bg-white/90">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between text-xs text-gray-500 font-medium">
-                <span>{language === "zh" ? "总浏览量" : "Total Views"}</span>
-                <Eye className="w-4 h-4 text-sky-500" />
-              </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-2">
-                {summary.totalViews}
-              </p>
-              <p className="text-xs text-gray-400 mt-1">
-                {summary.publishedGuides}/{summary.totalGuides}{" "}
-                {language === "zh" ? "已上架市场" : "published"}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-2xl border-purple-100 bg-white/90">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between text-xs text-gray-500 font-medium">
-                <span>{language === "zh" ? "总收藏数" : "Favorites"}</span>
-                <Heart className="w-4 h-4 text-pink-500" />
-              </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-2">
-                {summary.totalFavorites}
-              </p>
-              <p className="text-xs text-gray-400 mt-1">
-                {language === "zh" ? "高意向潜客收藏" : "Saved by travelers"}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-2xl border-purple-100 bg-white/90">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between text-xs text-gray-500 font-medium">
-                <span>{language === "zh" ? "综合口碑评分" : "Avg Rating"}</span>
-                <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
-              </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-gray-900 mt-2">
-                {summary.avgRating > 0 ? summary.avgRating.toFixed(1) : "—"}
-              </p>
-              <p className="text-xs text-gray-400 mt-1">
-                {summary.totalReviews} {language === "zh" ? "条买家评价" : "reviews"}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Automated 10% Commission Settlement & Payout Ledger */}
-        <Card className="rounded-2xl border-purple-200/80 bg-gradient-to-br from-[#0e1022] via-[#151833] to-[#1a1333] text-white shadow-lg overflow-hidden">
-          <CardContent className="p-5 sm:p-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-white/10">
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-purple-200 bg-white/10 px-2.5 py-0.5 rounded-full mb-2">
-                  <Wallet className="w-3.5 h-3.5 text-emerald-400" />
-                  {language === "zh"
-                    ? `自动结算账本 · 创作者分成 ${Math.round((1 - ledger.platformFeeRate) * 100)}%（平台服务费 ${Math.round(ledger.platformFeeRate * 100)}%）`
-                    : `Automated Ledger · ${Math.round((1 - ledger.platformFeeRate) * 100)}% Creator Split (${Math.round(ledger.platformFeeRate * 100)}% Platform Fee)`}
+          <div className="mt-5 divide-y divide-gray-100">
+            {creditRows.map((row) => (
+              <div key={row.type} className="py-5 first:pt-0 last:pb-0 grid gap-4 lg:grid-cols-[220px_1fr] lg:items-center">
+                <div>
+                  <p className="text-sm font-semibold text-gray-700">{getPassLabel(row.type, isZh)}</p>
+                  <p className="text-3xl font-extrabold text-gray-900 mt-1">
+                    {row.balance}
+                    <span className="text-sm font-medium text-gray-500 ml-1.5">{isZh ? "点可用" : "available"}</span>
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">{row.desc}</p>
                 </div>
-                <div className="flex items-baseline gap-3">
-                  <span className="text-xs text-gray-300">
-                    {language === "zh" ? "当前可提现余额" : "Available Balance"}
-                  </span>
-                  <span className="text-3xl sm:text-4xl font-black text-emerald-400">
-                    ¥{ledger.availableBalance.toFixed(2)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setPayoutAmount(ledger.availableBalance > 0 ? ledger.availableBalance.toFixed(2) : "");
-                    setPayoutAccount(contactInfo || "");
-                    setShowPayoutModal(true);
-                  }}
-                  disabled={ledger.availableBalance <= 0}
-                  className="rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white border-0 font-bold h-10 px-5 disabled:opacity-40"
-                >
-                  <ArrowUpRight className="w-4 h-4 mr-1.5" />
-                  {language === "zh" ? "申请提现" : "Request Payout"}
-                </Button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 text-xs">
-              <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3">
-                <div className="text-gray-400">{language === "zh" ? "在线自动收款总额" : "Gross Online Sales"}</div>
-                <div className="text-base font-bold text-white mt-1">¥{ledger.grossEarnings.toFixed(2)}</div>
-              </div>
-              <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3">
-                <div className="text-gray-400">
-                  {language === "zh"
-                    ? `平台抽成 (${Math.round(ledger.platformFeeRate * 100)}%)`
-                    : `Platform Fee (${Math.round(ledger.platformFeeRate * 100)}%)`}
-                </div>
-                <div className="text-base font-bold text-amber-300 mt-1">-¥{ledger.platformFees.toFixed(2)}</div>
-              </div>
-              <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3">
-                <div className="text-gray-400">{language === "zh" ? "累计净收益 (90%)" : "Net Earnings (90%)"}</div>
-                <div className="text-base font-bold text-purple-200 mt-1">¥{ledger.netEarnings.toFixed(2)}</div>
-              </div>
-              <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3">
-                <div className="text-gray-400">{language === "zh" ? "提现中 / 已打款" : "Pending / Paid"}</div>
-                <div className="text-base font-bold text-white mt-1">
-                  ¥{ledger.pendingPayout.toFixed(2)}{" "}
-                  <span className="text-gray-400 font-normal">/ ¥{ledger.paidOut.toFixed(2)}</span>
-                </div>
-              </div>
-            </div>
-
-            {payouts.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-white/10 space-y-1.5">
-                <div className="text-[11px] font-semibold text-gray-300">
-                  {language === "zh" ? "最近提现记录" : "Recent Payout Requests"}
-                </div>
-                <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                  {payouts.slice(0, 5).map((po) => (
-                    <div
-                      key={po.id}
-                      className="flex items-center justify-between text-xs bg-white/[0.04] rounded-lg px-3 py-2"
-                    >
-                      <span className="text-gray-200 truncate mr-2">
-                        #{po.id} · {po.accountInfo || "—"}
-                      </span>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <span className="font-bold text-white">¥{po.amount.toFixed(2)}</span>
-                        <span
-                          className={cn(
-                            "px-2 py-0.5 rounded-full text-[10px] font-semibold",
-                            po.status === "paid"
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-amber-500/20 text-amber-300"
-                          )}
-                        >
-                          {po.status === "paid"
-                            ? language === "zh"
-                              ? "已打款"
-                              : "Paid"
-                            : language === "zh"
-                            ? "打款审核中"
-                            : "Pending"}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {creditPacks
+                    .filter((pack) => pack.passType === row.type)
+                    .map((pack) => (
+                      <button
+                        key={pack.id}
+                        type="button"
+                        disabled={!dashboard.creemEnabled || buyingPackId !== null}
+                        onClick={() => handleBuy(pack)}
+                        aria-label={isZh ? `购买 ${pack.titleZh}` : `Buy ${pack.titleEn}`}
+                        className="rounded-2xl border border-gray-200 hover:border-purple-400 hover:bg-purple-50/50 p-4 text-left transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                      >
+                        <span className="flex items-center justify-between text-sm font-bold text-gray-900">
+                          {isZh ? `${pack.credits} 点` : `${pack.credits} credits`}
+                          {buyingPackId === pack.id && <Loader2 className="w-4 h-4 animate-spin text-purple-600" />}
                         </span>
-                      </div>
-                    </div>
-                  ))}
+                        <span className="block mt-1 text-base font-extrabold text-purple-700">¥{pack.priceCny}</span>
+                        <span className="block text-xs text-gray-500">≈ ${pack.priceUsd.toFixed(2)} USD</span>
+                      </button>
+                    ))}
                 </div>
               </div>
-            )}
-          </CardContent>
-        </Card>
+            ))}
+          </div>
 
-        {/* Main 2-Column Layout: Guide Performance + Creator Payment Profile */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left 2 cols: Guides & Redeem Codes Table */}
-          <Card className="lg:col-span-2 rounded-2xl border-purple-100 bg-white/95">
-            <CardHeader className="border-b border-gray-100 pb-4">
-              <CardTitle className="text-lg font-bold flex items-center justify-between">
-                <span>{language === "zh" ? "我的攻略数据 & 兑换码分发" : "Guides & Redeem Codes"}</span>
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full",
-                    creemEnabled || stripeEnabled
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-amber-50 text-amber-700"
-                  )}
-                >
-                  <CreditCard className="w-3.5 h-3.5" />
-                  {creemEnabled
-                    ? language === "zh"
-                      ? "Creem 自动收款已启用"
-                      : "Creem Checkout Active"
-                    : stripeEnabled
-                    ? language === "zh"
-                      ? "在线收款已启用"
-                      : "Online Checkout Active"
-                    : language === "zh"
-                    ? "当前模式：收款码 + 兑换码"
-                    : "Mode: QR + Redeem Codes"}
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4">
-              {guides.length === 0 ? (
-                <div className="text-center py-12 text-sm text-gray-400">
-                  {language === "zh" ? "还没有创建行程，快去创建第一份攻略吧！" : "No guides yet."}
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {guides.map((g) => (
-                    <div
-                      key={g.id}
-                      className="rounded-xl border border-gray-100 hover:border-purple-200 bg-gray-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Link
-                            href={g.isPublic ? `/travelPlans/${g.id}` : `/createTravelPlan?packetId=${g.id}`}
-                            className="font-bold text-gray-900 hover:text-purple-600 truncate"
-                          >
-                            {g.name}
-                          </Link>
-                          {g.isPublic ? (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
-                              {g.price > 0 ? `¥${g.price}` : language === "zh" ? "免费上架" : "Free"}
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 text-[10px] font-semibold">
-                              {language === "zh" ? "未上架" : "Draft"}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500 mt-1.5">
-                          <span>👁 {g.views}</span>
-                          <span>❤️ {g.favoritesCount}</span>
-                          <span>🛒 {g.salesCount}</span>
-                          <span className="font-semibold text-emerald-600">¥{g.revenue}</span>
-                          {g.reviewCount > 0 && <span>★ {g.avgRating} ({g.reviewCount})</span>}
-                          <span className="text-purple-600">
-                            🔑 {language === "zh" ? `可用码 ${g.unusedCodes} / 已用 ${g.usedCodes}` : `Codes ${g.unusedCodes}/${g.usedCodes}`}
-                          </span>
-                        </div>
-                      </div>
+          <p className="mt-5 text-xs text-gray-500">
+            {dashboard.creemEnabled
+              ? isZh
+                ? "支付由 Creem 处理。付款或额度问题请联系 "
+                : "Payments are processed by Creem. For payment or credit issues, contact "
+              : isZh
+              ? "在线购买暂未开放，如需额度请联系 "
+              : "Online purchase is not available yet. For credits, contact "}
+            <a href="mailto:l2025y@foxmail.com" className="font-semibold text-purple-700 hover:underline">
+              l2025y@foxmail.com
+            </a>
+          </p>
+        </section>
 
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openCodeManager(g)}
-                          className="h-8 rounded-xl text-xs border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100"
-                        >
-                          <KeyRound className="w-3.5 h-3.5 mr-1" />
-                          {language === "zh" ? "兑换码" : "Codes"}
-                        </Button>
-                        {g.isPublic && (
-                          <Link href={`/travelPlans/${g.id}`}>
-                            <Button size="icon" variant="ghost" className="w-8 h-8 rounded-xl text-gray-400 hover:text-purple-600">
-                              <ExternalLink className="w-4 h-4" />
-                            </Button>
-                          </Link>
+        <section aria-labelledby="routes-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
+          <h2 id="routes-heading" className="text-lg font-bold text-gray-900">
+            {isZh ? "为路线生成解锁码" : "Generate codes for a route"}
+          </h2>
+          {guides.length === 0 ? (
+            <p className="text-sm text-gray-500 mt-3">
+              {isZh ? "还没有行程。" : "You have no plans yet."}{" "}
+              <Link href="/createTravelPlan" className="font-semibold text-purple-700 hover:underline">
+                {isZh ? "创建第一条路线" : "Create your first route"}
+              </Link>
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-gray-100">
+              {guides.map((route) => (
+                <li key={route.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-bold text-gray-900 truncate">{route.name}</span>
+                      <span
+                        className={cn(
+                          "px-2 py-0.5 rounded-full text-[11px] font-semibold flex-shrink-0",
+                          route.isCodeGated
+                            ? "bg-purple-100 text-purple-800"
+                            : route.isPublic
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-gray-100 text-gray-600"
                         )}
-                      </div>
+                      >
+                        {route.isCodeGated
+                          ? isZh
+                            ? "凭码解锁"
+                            : "Code-Gated"
+                          : route.isPublic
+                          ? isZh
+                            ? "免费公开"
+                            : "Public"
+                          : isZh
+                          ? "私密"
+                          : "Private"}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {isZh
+                        ? `${route.views} 次浏览 · ${route.redeemedCount} 人兑换 · 未使用：1 日码 ${route.unusedDayCodes}，永久卡 ${route.unusedPermCodes}`
+                        : `${route.views} views · ${route.redeemedCount} redeemed · Unused: ${route.unusedDayCodes} 1-day, ${route.unusedPermCodes} permanent`}
+                      {route.reviewCount > 0 && ` · ★ ${route.avgRating} (${route.reviewCount})`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <Button
+                      size="sm"
+                      onClick={() => openRoute(route)}
+                      className="rounded-xl bg-purple-600 hover:bg-purple-700 text-white"
+                    >
+                      <KeyRound className="w-4 h-4 mr-1.5" />
+                      {isZh ? "管理解锁码" : "Manage codes"}
+                    </Button>
+                    {route.isPublic && (
+                      <Link
+                        href={`/travelPlans/${route.id}`}
+                        aria-label={isZh ? "打开路线页面" : "Open route page"}
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-gray-500 hover:text-purple-700 hover:bg-purple-50"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </Link>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-          {/* Right col: Creator Payment QR & Bio Settings */}
-          <Card className="rounded-2xl border-purple-100 bg-white/95">
-            <CardHeader className="border-b border-gray-100 pb-4">
-              <CardTitle className="text-lg font-bold flex items-center gap-2">
-                <QrCode className="w-5 h-5 text-purple-600" />
-                {language === "zh" ? "收款码与作者名片" : "Payment QR & Profile"}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4">
-              <form onSubmit={handleSaveProfile} className="space-y-3.5">
-                <div className="space-y-1">
-                  <Label className="text-xs">{language === "zh" ? "创作者昵称" : "Display Name"}</Label>
-                  <Input
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder={language === "zh" ? "例如：成都土著旅行官" : "Your creator name"}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">{language === "zh" ? "个人简介" : "Bio"}</Label>
-                  <Textarea
-                    rows={2}
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    placeholder={language === "zh" ? "专注深度自由行攻略，每一站亲测踩点…" : "Short bio"}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">
-                    {language === "zh" ? "微信/支付宝收款码图片链接（可选）" : "Payment QR Image URL"}
-                  </Label>
-                  <Input
-                    value={paymentQrUrl}
-                    onChange={(e) => setPaymentQrUrl(e.target.value)}
-                    placeholder="https://..."
-                  />
-                  {paymentQrUrl && (
-                    <div className="mt-2 flex justify-center bg-gray-50 p-2 rounded-xl border border-gray-200">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={paymentQrUrl} alt="QR preview" className="w-28 h-28 object-contain rounded" />
+        <div className="grid gap-8 lg:grid-cols-2">
+          <section aria-labelledby="profile-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
+            <h2 id="profile-heading" className="text-lg font-bold text-gray-900">
+              {isZh ? "创作者名片" : "Creator profile"}
+            </h2>
+            <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="profile-name">{isZh ? "昵称" : "Display name"}</Label>
+                <Input
+                  id="profile-name"
+                  value={profile.displayName}
+                  onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
+                  className="rounded-xl"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="profile-contact">{isZh ? "默认联系方式（公开）" : "Default contact (public)"}</Label>
+                <Input
+                  id="profile-contact"
+                  value={profile.contactInfo}
+                  onChange={(e) => setProfile({ ...profile, contactInfo: e.target.value })}
+                  className="rounded-xl"
+                />
+                <p className="text-xs text-gray-500">
+                  {isZh ? "路线没有单独填写联系方式时显示这一项。" : "Shown when a route has no contact of its own."}
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="profile-bio">{isZh ? "简介" : "Bio"}</Label>
+                <Textarea
+                  id="profile-bio"
+                  rows={3}
+                  value={profile.bio}
+                  onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+                  className="rounded-xl"
+                />
+              </div>
+              <Button type="submit" disabled={savingProfile} variant="outline" className="rounded-xl">
+                {savingProfile ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Save className="w-4 h-4 mr-1.5" />}
+                {isZh ? "保存名片" : "Save profile"}
+              </Button>
+            </form>
+          </section>
+
+          <section aria-labelledby="history-heading" className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6">
+            <h2 id="history-heading" className="text-lg font-bold text-gray-900">
+              {isZh ? "额度记录" : "Credit history"}
+            </h2>
+            {creditTransactions.length === 0 ? (
+              <p className="text-sm text-gray-500 mt-3">{isZh ? "还没有记录" : "No activity yet"}</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-gray-100 max-h-96 overflow-y-auto">
+                {creditTransactions.map((tx) => (
+                  <li key={tx.id} className="py-3 flex items-center justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium text-gray-900 truncate">
+                        {txLabels[tx.txType] || tx.note || tx.txType} · {getPassLabel(tx.passType, isZh)}
+                      </p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {new Date(tx.createdAt).toLocaleString(isZh ? "zh-CN" : "en-US")}
+                      </p>
                     </div>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">
-                    {language === "zh" ? "收款引导文案" : "Payment Instructions"}
-                  </Label>
-                  <Textarea
-                    rows={2}
-                    value={paymentNote}
-                    onChange={(e) => setPaymentNote(e.target.value)}
-                    placeholder={
-                      language === "zh"
-                        ? "例如：微信扫码付款后，添加下方微信备注攻略名，秒发一次性兑换码！"
-                        : "Instructions shown to buyers in unlock modal"
-                    }
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">{language === "zh" ? "微信号 / 联系方式" : "Contact Info"}</Label>
-                  <Input
-                    value={contactInfo}
-                    onChange={(e) => setContactInfo(e.target.value)}
-                    placeholder={language === "zh" ? "例如：WeChat: planpingo_vip" : "WeChat / Email /小红书"}
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  disabled={savingProfile}
-                  className="w-full rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0"
-                >
-                  {savingProfile ? (
-                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                  ) : (
-                    <Save className="w-4 h-4 mr-1.5" />
-                  )}
-                  {language === "zh" ? "保存收款与名片设置" : "Save Settings"}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
+                    <span className={cn("font-bold flex-shrink-0", tx.delta > 0 ? "text-emerald-700" : "text-gray-700")}>
+                      {tx.delta > 0 ? `+${tx.delta}` : tx.delta}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       </div>
 
-      {/* Redeem Code Manager Dialog */}
-      <Dialog open={!!codeGuide} onOpenChange={(open) => !open && setCodeGuide(null)}>
-        <DialogContent className="sm:max-w-[520px] max-h-[85vh] overflow-y-auto">
+      <Dialog open={Boolean(activeRoute)} onOpenChange={(open) => !open && setActiveRoute(null)}>
+        <DialogContent className="sm:max-w-xl rounded-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <KeyRound className="w-5 h-5 text-amber-500" />
-              {language === "zh" ? `兑换码管理：${codeGuide?.name}` : `Redeem Codes: ${codeGuide?.name}`}
-            </DialogTitle>
+            <DialogTitle className="text-base font-bold pr-6 break-words">{activeRoute?.name}</DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4 py-2">
-            {/* Batch Generator */}
-            <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3.5 space-y-2.5">
-              <p className="text-xs font-semibold text-amber-900">
-                {language === "zh" ? "批量生成一次性兑换码（一码一人，核销后自动失效）" : "Generate One-Time Redeem Codes"}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                {[1, 5, 10].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setGenCount(n)}
-                    className={cn(
-                      "px-3 py-1 rounded-lg text-xs font-semibold border transition",
-                      genCount === n
-                        ? "border-amber-500 bg-amber-500 text-white"
-                        : "border-amber-200 bg-white text-amber-800"
-                    )}
-                  >
-                    {n} {language === "zh" ? "个" : "codes"}
-                  </button>
-                ))}
-                <Input
-                  value={genNote}
-                  onChange={(e) => setGenNote(e.target.value)}
-                  placeholder={language === "zh" ? "备注（如：小红书批次1）" : "Note (optional)"}
-                  className="flex-1 h-8 text-xs bg-white min-w-[140px]"
-                />
-                <Button
-                  size="sm"
-                  disabled={generatingCodes}
-                  onClick={handleGenerateCodes}
-                  className="h-8 rounded-lg bg-amber-500 hover:bg-amber-600 text-white border-0 text-xs"
-                >
-                  {generatingCodes ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5 mr-1" />
+          <form onSubmit={handleMint} className="space-y-4">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={isZh ? "解锁码类型" : "Code type"}>
+              {PASS_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  role="radio"
+                  aria-checked={passType === type}
+                  onClick={() => setPassType(type)}
+                  className={cn(
+                    "rounded-2xl border-2 p-3 text-left transition-colors",
+                    passType === type ? "border-purple-500 bg-purple-50/50" : "border-gray-100 hover:border-gray-200"
                   )}
-                  {language === "zh" ? "立即生成" : "Generate"}
-                </Button>
-              </div>
-            </div>
-
-            {/* Copy all unused button */}
-            {unusedCodesList.length > 0 && (
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-gray-500">
-                  {language === "zh"
-                    ? `共 ${codes.length} 个（可用 ${unusedCodesList.length} 个）`
-                    : `${unusedCodesList.length} unused of ${codes.length}`}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleCopy(unusedCodesList.map((c) => c.code).join("\n"))}
-                  className="h-7 text-xs rounded-lg"
                 >
-                  <Copy className="w-3 h-3 mr-1" />
-                  {language === "zh" ? "复制全部可用码" : "Copy All Unused"}
-                </Button>
-              </div>
-            )}
+                  <span className="block text-sm font-bold text-gray-900">{getPassLabel(type, isZh)}</span>
+                  <span className="block text-xs text-gray-500 mt-0.5">
+                    {isZh
+                      ? `剩余 ${type === "1day" ? credits.dayCredits : credits.permCredits} 点`
+                      : `${type === "1day" ? credits.dayCredits : credits.permCredits} credits left`}
+                  </span>
+                </button>
+              ))}
+            </div>
 
-            {/* Codes List */}
-            {codesLoading ? (
-              <div className="flex justify-center py-8">
-                <Loader2 className="w-6 h-6 text-purple-500 animate-spin" />
+            <div className="grid grid-cols-[110px_1fr] gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="mint-count">{isZh ? "数量" : "Quantity"}</Label>
+                <Input
+                  id="mint-count"
+                  type="number"
+                  min={1}
+                  max={MAX_CODES_PER_BATCH}
+                  value={count}
+                  onChange={(e) => setCount(e.target.value)}
+                  className="rounded-xl"
+                />
               </div>
-            ) : codes.length === 0 ? (
-              <p className="text-center py-6 text-xs text-gray-400">
-                {language === "zh" ? "还没有生成过兑换码，点击上方按钮生成" : "No codes generated yet"}
+              <div className="space-y-1.5">
+                <Label htmlFor="mint-note">{isZh ? "备注（选填）" : "Note (optional)"}</Label>
+                <Input
+                  id="mint-note"
+                  value={note}
+                  maxLength={100}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder={isZh ? "例如：小红书第 1 批" : "e.g. Newsletter batch 1"}
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+
+            {activeRoute && !activeRoute.isCodeGated && (
+              <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                {isZh
+                  ? "生成后，这条路线会改为「凭码解锁」，并展示在精选路线，未解锁的人只能看到简介和评价。"
+                  : "This route will become code-gated and listed in Routes. Visitors without a code only see its summary and reviews."}
               </p>
-            ) : (
-              <div className="space-y-1.5 max-h-64 overflow-y-auto">
-                {codes.map((c) => (
-                  <div
-                    key={c.id}
-                    className={cn(
-                      "flex items-center justify-between px-3 py-2 rounded-xl border text-xs",
-                      c.usedBy
-                        ? "bg-gray-50 border-gray-100 text-gray-400"
-                        : "bg-white border-purple-100 text-gray-800"
-                    )}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <code className={cn("font-mono font-bold", c.usedBy && "line-through")}>
-                        {c.code}
-                      </code>
-                      {c.note && <span className="text-[10px] text-gray-400 truncate">({c.note})</span>}
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      {c.usedBy ? (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-200 text-gray-500 font-medium">
-                          {language === "zh" ? "已核销" : "Used"}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 font-medium">
-                            {language === "zh" ? "可用" : "Active"}
-                          </span>
-                          <button
-                            onClick={() => handleCopy(c.code)}
-                            className="p-1 rounded hover:bg-purple-50 text-purple-600"
-                            title="Copy"
-                          >
-                            {copiedCode === c.code ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-500" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
             )}
-          </div>
-        </DialogContent>
-      </Dialog>
 
-      {/* Request Payout Dialog */}
-      <Dialog open={showPayoutModal} onOpenChange={setShowPayoutModal}>
-        <DialogContent className="sm:max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Wallet className="w-5 h-5 text-emerald-600" />
-              {language === "zh" ? "申请提现收益" : "Request Creator Payout"}
-            </DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleRequestPayout} className="space-y-4 pt-2">
-            <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3 text-xs text-emerald-800">
-              {language === "zh"
-                ? `当前可提现余额：¥${ledger.availableBalance.toFixed(2)}（已自动扣除 10% 平台服务费）`
-                : `Available balance: ¥${ledger.availableBalance.toFixed(2)} (after 10% platform fee)`}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="payout-amount">
-                {language === "zh" ? "提现金额 (¥)" : "Amount (¥)"}
-              </Label>
-              <Input
-                id="payout-amount"
-                type="number"
-                step="0.01"
-                min="0.01"
-                max={ledger.availableBalance}
-                value={payoutAmount}
-                onChange={(e) => setPayoutAmount(e.target.value)}
-                placeholder="0.00"
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="payout-account">
-                {language === "zh" ? "收款方式与账号" : "Payout Account"}
-              </Label>
-              <Input
-                id="payout-account"
-                value={payoutAccount}
-                onChange={(e) => setPayoutAccount(e.target.value)}
-                placeholder={
-                  language === "zh"
-                    ? "例如：支付宝 138xxxx / 微信 / 银行卡号 + 姓名"
-                    : "e.g., Alipay / Bank / PayPal account"
-                }
-                required
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowPayoutModal(false)}
-                disabled={submittingPayout}
-              >
-                {language === "zh" ? "取消" : "Cancel"}
-              </Button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className={cn("text-sm", isShort || !isCountValid ? "text-red-600" : "text-gray-600")} role="status">
+                {!isCountValid
+                  ? isZh
+                    ? `数量需为 1 到 ${MAX_CODES_PER_BATCH}`
+                    : `Enter 1 to ${MAX_CODES_PER_BATCH}`
+                  : isShort
+                  ? isZh
+                    ? `额度不足，还差 ${parsedCount - balance} 点`
+                    : `${parsedCount - balance} more credits needed`
+                  : isZh
+                  ? `将扣除 ${parsedCount} 点，剩余 ${balance - parsedCount} 点`
+                  : `Uses ${parsedCount} credits, ${balance - parsedCount} left`}
+              </p>
               <Button
                 type="submit"
-                disabled={submittingPayout}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                disabled={minting || !isCountValid || isShort}
+                className="rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold"
               >
-                {submittingPayout && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-                {language === "zh" ? "确认提交提现" : "Submit Request"}
+                {minting ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Plus className="w-4 h-4 mr-1.5" />}
+                {isZh ? "生成解锁码" : "Generate codes"}
               </Button>
             </div>
           </form>
+
+          <div className="border-t border-gray-100 pt-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-gray-600">
+                {isZh ? `共 ${codes.length} 个，${unusedCodes.length} 个未使用` : `${unusedCodes.length} unused of ${codes.length}`}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={unusedCodes.length === 0}
+                  onClick={() => handleCopy(unusedCodes.map((c) => c.code).join("\n"), "all")}
+                  className="rounded-xl"
+                >
+                  {copied === "all" ? <Check className="w-4 h-4 mr-1.5" /> : <Copy className="w-4 h-4 mr-1.5" />}
+                  {isZh ? "复制未使用" : "Copy unused"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={unusedCodes.length === 0}
+                  onClick={handleExportTxt}
+                  title={isZh ? "仅未使用的码，每行一个" : "Unused codes only, one per line"}
+                  className="rounded-xl"
+                >
+                  <Download className="w-4 h-4 mr-1.5" />
+                  TXT
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={codes.length === 0}
+                  onClick={handleExportCsv}
+                  title={isZh ? "全部码及状态" : "All codes with status"}
+                  className="rounded-xl"
+                >
+                  <Download className="w-4 h-4 mr-1.5" />
+                  CSV
+                </Button>
+              </div>
+            </div>
+
+            {codesLoading ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="w-6 h-6 text-purple-600 animate-spin" />
+              </div>
+            ) : codes.length === 0 ? (
+              <p className="text-center py-6 text-sm text-gray-500">
+                {isZh ? "还没有生成过解锁码" : "No codes generated yet"}
+              </p>
+            ) : (
+              <ul className="divide-y divide-gray-100 max-h-72 overflow-y-auto">
+                {codes.map((c) => (
+                  <li key={c.id} className="py-2 flex items-center justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <code className={cn("font-mono font-bold", c.usedBy ? "text-gray-400 line-through" : "text-gray-900")}>
+                        {c.code}
+                      </code>
+                      <p className="text-xs text-gray-500 truncate">
+                        {getPassLabel(c.passType, isZh)}
+                        {c.note && ` · ${c.note}`}
+                      </p>
+                    </div>
+                    {c.usedBy ? (
+                      <span className="text-xs text-gray-500 flex-shrink-0">{isZh ? "已使用" : "Used"}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(c.code, c.code)}
+                        aria-label={isZh ? `复制 ${c.code}` : `Copy ${c.code}`}
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-purple-700 hover:bg-purple-50 flex-shrink-0"
+                      >
+                        {copied === c.code ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

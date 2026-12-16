@@ -32,6 +32,11 @@ src/app/
 │   ├── page.tsx                # 我的旅行计划列表（CRUD + 分享）
 │   └── [id]/view/page.tsx      # 查看单个计划详情
 ├── createTravelPlan/page.tsx   # 地图编辑器（?packetId=xxx 则为编辑已有计划）
+├── travelPlans/page.tsx        # 精选路线（免费 + 凭码解锁，可看评价）
+├── travelPlans/[id]/page.tsx   # 路线详情（未解锁时隐藏地图和站点）
+├── redeem/page.tsx             # 兑换码页（?code= 预填）
+├── creator/page.tsx            # 生码工作台（买额度、生码、导出）
+├── profile/page.tsx            # 额度订单 & 兑换记录
 └── shared/[shareCode]/page.tsx # 公开分享页（无需登录）
 ```
 
@@ -83,7 +88,9 @@ src/components/
 ## 分享功能
 
 - `shareType: 'free'` — 已上线，任何人可通过链接查看
-- `shareType: 'paid'` — Coming Soon（UI 已有占位，接口未实现）
+- `shareType: 'code_gated'` — 凭码解锁；没有免费分享链接，旧链接会跳到 `/travelPlans/:id`
+- 三种访问权限统一在 `components/AccessSettingsDialog.tsx` 设置，判断用 `lib/access.ts`
+- 平台只售卖生码额度（1 日码 ¥5、永久卡 ¥29.9），路线本身没有价格，不做分成、提现和收款码
 - 已分享的计划卡片显示 "Public" 徽章和查看次数
 
 ---

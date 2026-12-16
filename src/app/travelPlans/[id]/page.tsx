@@ -10,6 +10,7 @@ import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { http, API_BASE_URL } from "@/lib/http";
+import { getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
 import { toast } from "@/components/ui/toaster";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
 import { InAppNavigator, NavDestination, requestCompassPermission } from "@/components/InAppNavigator";
@@ -48,7 +49,6 @@ import {
   DoorOpen,
   CheckCircle2,
   Loader2,
-  Sparkles,
   Navigation,
   Share2,
   Pencil,
@@ -59,8 +59,6 @@ import {
   Star,
   MessageSquare,
   KeyRound,
-  CreditCard,
-  QrCode,
   Send,
 } from "lucide-react";
 
@@ -76,8 +74,6 @@ interface GuideReview {
 interface CreatorPublicProfile {
   displayName?: string;
   bio?: string;
-  paymentQrUrl?: string;
-  paymentNote?: string;
   contactInfo?: string;
 }
 
@@ -106,15 +102,17 @@ interface MarketGuideDetail {
   name: string;
   description: string;
   coverImgUrl?: string | null;
-  price: number;
-  isPaid: boolean;
-  currencyCode: string;
+  isCodeGated: boolean;
   views: number;
   favoritesCount: number;
-  salesCount: number;
+  redeemedCount: number;
+  creatorContact?: string;
   isFavorited: boolean;
   isOwner: boolean;
   unlocked: boolean;
+  canClone: boolean;
+  passExpired: boolean;
+  accessExpiresAt?: string | null;
   totalStops: number;
   lockedStops: number;
   createdAt: string;
@@ -149,7 +147,7 @@ function formatDayTabLabel(day: MarketDay, idx: number, lang: string): string {
   return raw;
 }
 
-export default function MarketplaceGuideDetailPage() {
+export default function RouteDetailPage() {
   const params = useParams();
   const router = useRouter();
   const guideId = params?.id as string;
@@ -163,7 +161,6 @@ export default function MarketplaceGuideDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState(0);
   const [selectedSpot, setSelectedSpot] = useState<SpotDetailData | null>(null);
-  const [acquiring, setAcquiring] = useState(false);
   const [cloning, setCloning] = useState(false);
 
   // Sidebar tab: itinerary vs reviews
@@ -171,21 +168,18 @@ export default function MarketplaceGuideDetailPage() {
   const [reviews, setReviews] = useState<GuideReview[]>([]);
   const [avgRating, setAvgRating] = useState<number>(0);
   const [creatorProfile, setCreatorProfile] = useState<CreatorPublicProfile | null>(null);
-  const [creemEnabled, setCreemEnabled] = useState(false);
-  const [stripeEnabled, setStripeEnabled] = useState(false);
   const [newRating, setNewRating] = useState(5);
   const [newComment, setNewComment] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  // Checkout / Redeem dialog
-  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  // Unlock-with-code dialog
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [redeemCodeInput, setRedeemCodeInput] = useState("");
+  const [redeemError, setRedeemError] = useState<string | null>(null);
   const [redeeming, setRedeeming] = useState(false);
-  const [creemLoading, setCreemLoading] = useState(false);
-  const [stripeLoading, setStripeLoading] = useState(false);
 
-  // Owner preview toggle: lets creator preview what an unpaid buyer sees
-  const [previewAsBuyer, setPreviewAsBuyer] = useState(false);
+  // Owner preview toggle: lets the creator see what a visitor without a code sees
+  const [previewAsVisitor, setPreviewAsVisitor] = useState(false);
 
   // Route drawing & transit state
   const [transportMode, setTransportMode] = useState<string>("driving");
@@ -260,8 +254,6 @@ export default function MarketplaceGuideDetailPage() {
         setReviews(res.data.reviews || []);
         setAvgRating(res.data.avgRating || 0);
         setCreatorProfile(res.data.creatorProfile || null);
-        setCreemEnabled(Boolean(res.data.creemEnabled));
-        setStripeEnabled(Boolean(res.data.stripeEnabled));
       }
     } catch {
       // non-fatal
@@ -273,28 +265,9 @@ export default function MarketplaceGuideDetailPage() {
     fetchExtras();
   }, [fetchGuide, fetchExtras]);
 
-  // Detect return from Creem checkout (?creem=success) and poll/refresh unlock state
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.get("creem") === "success" || sp.get("paid") === "1") {
-      toast.success(
-        language === "zh"
-          ? "支付已完成！正在同步解锁完整攻略…"
-          : "Payment complete! Unlocking full guide…"
-      );
-      const t1 = setTimeout(() => fetchGuide(), 1200);
-      const t2 = setTimeout(() => fetchGuide(), 3500);
-      return () => {
-        clearTimeout(t1);
-        clearTimeout(t2);
-      };
-    }
-  }, [fetchGuide, language]);
-
-  // Effective unlocked state (supports creator's "Preview as Buyer" mode)
+  // Effective unlocked state (supports creator's "Preview as Visitor" mode)
   const effectiveUnlocked = guide
-    ? guide.isOwner && guide.isPaid && previewAsBuyer
+    ? guide.isOwner && guide.isCodeGated && previewAsVisitor
       ? false
       : guide.unlocked
     : false;
@@ -330,16 +303,16 @@ export default function MarketplaceGuideDetailPage() {
     }
   }, [mapInstance]);
 
-  // Compute visible markers for the selected day (respecting previewAsBuyer)
+  // Compute visible markers for the selected day (respecting previewAsVisitor)
   const getVisibleDayMarkers = useCallback((): MarketMarker[] => {
     if (!guide) return [];
     const day = guide.itineraryDays[selectedDay];
     if (!day) return [];
     if (effectiveUnlocked) return day.markers;
-    // Strict zero-preview: ALL markers are locked until paid/redeemed
+    // Strict zero-preview: ALL markers are locked until a code is redeemed
     return day.markers.map((m) => ({
       ...m,
-      title: language === "zh" ? "付费解锁后查看完整地点与攻略" : "Unlock to view stop & tips",
+      title: language === "zh" ? "凭码解锁后查看" : "Unlock with a code to view",
       description: "",
       locked: true,
       lng: null,
@@ -681,10 +654,16 @@ export default function MarketplaceGuideDetailPage() {
     }
   };
 
+  const handleLogin = () =>
+    loginWithRedirect({
+      appState: { returnTo: `/travelPlans/${guideId}` },
+      authorizationParams: { ui_locales: getAuth0UiLocale(language) },
+    });
+
   const handleToggleFavorite = async () => {
     if (!guide) return;
     if (!isAuthenticated) {
-      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
+      handleLogin();
       return;
     }
     try {
@@ -706,124 +685,51 @@ export default function MarketplaceGuideDetailPage() {
     }
   };
 
-  const handleUnlock = async () => {
+  const handleUnlock = () => {
     if (!guide) return;
-    if (!isAuthenticated) {
-      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
-      return;
-    }
-    if (guide.isOwner && previewAsBuyer) {
-      setPreviewAsBuyer(false);
+    if (guide.isOwner && previewAsVisitor) {
+      setPreviewAsVisitor(false);
       toast.info(language === "zh" ? "已切回创作者完整视角" : "Returned to creator view");
       return;
     }
-    if (guide.isPaid) {
-      setShowCheckoutModal(true);
+    if (!isAuthenticated) {
+      handleLogin();
       return;
     }
-    setAcquiring(true);
-    try {
-      await ensureToken();
-      await http.post(`/api/marketplace/${guide.id}/acquire`, {});
-      toast.success(language === "zh" ? "已成功解锁完整攻略！" : "Full guide unlocked!");
-      await fetchGuide();
-    } catch {
-      toast.error(language === "zh" ? "解锁失败，请重试" : "Failed to unlock guide");
-    } finally {
-      setAcquiring(false);
-    }
+    setRedeemError(null);
+    setShowUnlockModal(true);
   };
 
   const handleRedeemCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guide || !redeemCodeInput.trim()) return;
     setRedeeming(true);
+    setRedeemError(null);
     try {
       await ensureToken();
-      await http.post(`/api/marketplace/${guide.id}/redeem`, {
-        code: redeemCodeInput.trim().toUpperCase(),
-      });
-      toast.success(language === "zh" ? "兑换成功！已解锁全部完整攻略 🎉" : "Redeemed! Full guide unlocked 🎉");
+      await redeemCode(redeemCodeInput, guide.id);
+      toast.success(language === "zh" ? "兑换成功，已解锁完整路线" : "Redeemed! Full route unlocked");
       setRedeemCodeInput("");
-      setShowCheckoutModal(false);
+      setShowUnlockModal(false);
       await fetchGuide();
-    } catch (err: any) {
-      toast.error(
-        language === "zh"
-          ? "兑换码无效或已被使用，请检查后重试"
-          : "Invalid or already used redeem code"
-      );
+    } catch (err) {
+      console.error("Failed to redeem code:", err);
+      setRedeemError(getRedeemErrorMessage(err, language === "zh"));
     } finally {
       setRedeeming(false);
     }
   };
 
-  const handleCreemCheckout = async () => {
-    if (!guide) return;
-    setCreemLoading(true);
-    try {
-      await ensureToken();
-      const res = (await http.post(`/api/marketplace/${guide.id}/creem-checkout`, {
-        origin: window.location.origin,
-      })) as any;
-      if (res?.data?.url) {
-        window.location.href = res.data.url;
-      } else {
-        toast.error(language === "zh" ? "创建 Creem 支付会话失败" : "Failed to create Creem checkout");
-      }
-    } catch {
-      toast.error(
-        language === "zh"
-          ? "在线支付暂未配置，请先使用创作者收款码 + 兑换码解锁"
-          : "Online checkout not configured yet, please use redeem code"
-      );
-    } finally {
-      setCreemLoading(false);
-    }
-  };
-
-  const handleStripeCheckout = async () => {
-    if (!guide) return;
-    setStripeLoading(true);
-    try {
-      await ensureToken();
-      const res = (await http.post(`/api/marketplace/${guide.id}/stripe-checkout`, {
-        successUrl: `${window.location.origin}/travelPlans/${guide.id}?paid=1`,
-        cancelUrl: `${window.location.origin}/travelPlans/${guide.id}`,
-      })) as any;
-      if (res?.data?.checkoutUrl) {
-        window.location.href = res.data.checkoutUrl;
-      } else {
-        toast.error(language === "zh" ? "创建支付会话失败" : "Failed to create checkout");
-      }
-    } catch {
-      toast.error(language === "zh" ? "Stripe 支付暂未配置，请使用兑换码解锁" : "Stripe not configured");
-    } finally {
-      setStripeLoading(false);
-    }
-  };
-
-  const handleSandboxUnlock = async () => {
-    if (!guide) return;
-    setAcquiring(true);
-    try {
-      await ensureToken();
-      await http.post(`/api/marketplace/${guide.id}/acquire`, {});
-      toast.success(language === "zh" ? "演示通道已解锁完整攻略！" : "Unlocked via demo mode!");
-      setShowCheckoutModal(false);
-      await fetchGuide();
-    } catch {
-      toast.error(language === "zh" ? "解锁失败" : "Failed to unlock");
-    } finally {
-      setAcquiring(false);
-    }
+  const handleShowReviews = () => {
+    setSidebarTab("reviews");
+    setIsMobilePanelCollapsed(false);
   };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guide) return;
     if (!isAuthenticated) {
-      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
+      handleLogin();
       return;
     }
     if (newComment.trim().length < 2) {
@@ -852,7 +758,7 @@ export default function MarketplaceGuideDetailPage() {
   const handleClone = async () => {
     if (!guide) return;
     if (!isAuthenticated) {
-      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
+      handleLogin();
       return;
     }
     setCloning(true);
@@ -868,7 +774,7 @@ export default function MarketplaceGuideDetailPage() {
         router.push(`/createTravelPlan?packetId=${res.data.id}`);
       }
     } catch {
-      toast.error(language === "zh" ? "克隆失败，请确认已解锁该攻略" : "Failed to clone guide");
+      toast.error(language === "zh" ? "保存副本失败，请确认已永久解锁该路线" : "Failed to clone guide");
     } finally {
       setCloning(false);
     }
@@ -887,7 +793,7 @@ export default function MarketplaceGuideDetailPage() {
       <div className="w-full h-[calc(100vh-4rem)] flex flex-col items-center justify-center gap-4 px-4">
         <p className="text-red-500 font-medium">{error}</p>
         <Link href="/travelPlans">
-          <Button variant="outline">{language === "zh" ? "返回攻略市场" : "Back to Marketplace"}</Button>
+          <Button variant="outline">{language === "zh" ? "返回精选路线" : "Back to Routes"}</Button>
         </Link>
       </div>
     );
@@ -910,9 +816,10 @@ export default function MarketplaceGuideDetailPage() {
     }
   }
 
-  const lockedCount = guide.isOwner && previewAsBuyer
-    ? Math.max(0, guide.totalStops - 2)
-    : guide.lockedStops;
+  // The server only accepts reviews of code-gated routes from people who redeemed a code
+  const canReview =
+    !guide.isCodeGated || (!guide.isOwner && (guide.unlocked || guide.passExpired));
+  const creatorContact = guide.creatorContact || creatorProfile?.contactInfo;
 
   return (
     <div className="w-full h-[calc(100vh-4rem)] flex flex-col bg-gray-50 overflow-hidden">
@@ -927,9 +834,9 @@ export default function MarketplaceGuideDetailPage() {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="font-bold text-gray-900 text-base truncate">{guide.name}</h1>
-              {guide.isPaid ? (
-                <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-pink-500 text-white text-[11px] font-bold flex-shrink-0">
-                  ¥{guide.price.toFixed(guide.price % 1 === 0 ? 0 : 2)}
+              {guide.isCodeGated ? (
+                <span className="px-2 py-0.5 rounded-full bg-purple-700 text-white text-[11px] font-bold flex-shrink-0">
+                  {language === "zh" ? "凭码解锁" : "Code-Gated"}
                 </span>
               ) : (
                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold flex-shrink-0">
@@ -949,6 +856,12 @@ export default function MarketplaceGuideDetailPage() {
               <span className="inline-flex items-center gap-1 flex-shrink-0">
                 <Heart className="w-3 h-3" /> {guide.favoritesCount}
               </span>
+              {guide.isCodeGated && (
+                <span className="inline-flex items-center gap-1 flex-shrink-0">
+                  <KeyRound className="w-3 h-3" />
+                  {language === "zh" ? `${guide.redeemedCount} 人兑换` : `${guide.redeemedCount} redeemed`}
+                </span>
+              )}
               <span className="truncate">
                 {guide.itineraryDays.length}{language === "zh" ? "天" : "d"} · {guide.totalStops}{language === "zh" ? "站" : " stops"}
               </span>
@@ -957,27 +870,27 @@ export default function MarketplaceGuideDetailPage() {
         </div>
 
         <div className="flex items-center gap-1.5 flex-shrink-0">
-          {/* Creator quick controls: Preview as Buyer + Edit */}
-          {guide.isOwner && guide.isPaid && (
+          {/* Creator quick controls: Preview as Visitor + Edit */}
+          {guide.isOwner && guide.isCodeGated && (
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setPreviewAsBuyer((v) => !v)}
+              onClick={() => setPreviewAsVisitor((v) => !v)}
               className={cn(
                 "h-9 px-2.5 rounded-xl text-xs hidden lg:flex items-center gap-1.5",
-                previewAsBuyer
+                previewAsVisitor
                   ? "border-amber-400 bg-amber-50 text-amber-800"
                   : "border-gray-200 text-gray-600"
               )}
             >
               <Lock className="w-3.5 h-3.5" />
-              {previewAsBuyer
+              {previewAsVisitor
                 ? language === "zh"
-                  ? "退出买家试看"
+                  ? "退出访客视角"
                   : "Exit Preview"
                 : language === "zh"
-                ? "预览买家视角"
-                : "Buyer Preview"}
+                ? "预览访客视角"
+                : "Visitor Preview"}
             </Button>
           )}
           {guide.isOwner && (
@@ -1038,6 +951,7 @@ export default function MarketplaceGuideDetailPage() {
                   {language === "zh" ? "导出" : "Export"}
                 </span>
               </Button>
+              {guide.canClone && (
               <Button
                 size="sm"
                 disabled={cloning}
@@ -1053,23 +967,23 @@ export default function MarketplaceGuideDetailPage() {
                   {language === "zh" ? "克隆到我的行程" : "Clone"}
                 </span>
               </Button>
+              )}
             </>
           ) : (
             <Button
               size="sm"
-              disabled={acquiring}
               onClick={handleUnlock}
-              className="h-9 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-pink-500 hover:from-amber-600 hover:to-pink-600 text-white border-0 shadow-md"
+              className="h-9 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0"
             >
-              {acquiring ? (
-                <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-              ) : (
-                <Unlock className="w-4 h-4 mr-1.5" />
-              )}
+              <KeyRound className="w-4 h-4 mr-1.5" />
               <span className="text-xs font-semibold">
-                {language === "zh"
-                  ? `解锁完整攻略 (¥${guide.price})`
-                  : `Unlock (¥${guide.price})`}
+                {guide.isOwner
+                  ? language === "zh"
+                    ? "退出访客视角"
+                    : "Exit Preview"
+                  : language === "zh"
+                  ? "输入分享码"
+                  : "Enter code"}
               </span>
             </Button>
           )}
@@ -1179,15 +1093,22 @@ export default function MarketplaceGuideDetailPage() {
                 {creatorProfile?.bio && (
                   <p className="text-xs text-gray-600 leading-relaxed">{creatorProfile.bio}</p>
                 )}
-                {creatorProfile?.contactInfo && (
+                {creatorContact && (
                   <p className="text-[11px] text-purple-700 font-medium">
                     {language === "zh" ? "联系作者：" : "Contact: "}
-                    {creatorProfile.contactInfo}
+                    <span className="select-all break-all">{creatorContact}</span>
                   </p>
                 )}
               </div>
 
               {/* Write a Review Form */}
+              {!canReview ? (
+                !guide.isOwner && (
+                  <p className="rounded-2xl border border-gray-200 px-3 py-2.5 text-xs text-gray-500">
+                    {language === "zh" ? "兑换该路线后即可发表评价。" : "Redeem a code for this route to leave a review."}
+                  </p>
+                )
+              ) : (
               <form onSubmit={handleSubmitReview} className="rounded-2xl border border-gray-200 p-3 space-y-2.5 bg-white">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-gray-700">
@@ -1238,11 +1159,12 @@ export default function MarketplaceGuideDetailPage() {
                   {language === "zh" ? "发布评价" : "Post Review"}
                 </Button>
               </form>
+              )}
 
               {/* Review List */}
               {reviews.length === 0 ? (
                 <div className="text-center py-8 text-xs text-gray-400">
-                  {language === "zh" ? "还没有人评价，来抢沙发吧 ✨" : "No reviews yet. Be the first!"}
+                  {language === "zh" ? "还没有评价" : "No reviews yet"}
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -1357,37 +1279,48 @@ export default function MarketplaceGuideDetailPage() {
             {currentDay?.description && (
               <p className="text-xs text-gray-500 leading-relaxed pb-2 px-1">{currentDay.description}</p>
             )}
+            {guide.unlocked && guide.accessExpiresAt && (
+              <p className="mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+                {language === "zh" ? "1 日码有效期至 " : "Your 1-day access ends "}
+                {new Date(guide.accessExpiresAt).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}
+              </p>
+            )}
             {!effectiveUnlocked && (
-              <div className="mb-3 rounded-2xl bg-gradient-to-br from-amber-50 via-pink-50 to-purple-50 border border-amber-200 p-4 space-y-2.5">
-                <div className="flex items-center gap-2 text-amber-800 font-bold text-sm">
-                  <Sparkles className="w-4 h-4 text-amber-500" />
-                  {language === "zh"
-                    ? `免费试看前 2 站 · 还有 ${lockedCount} 站待解锁`
-                    : `Free preview · ${lockedCount} more stops locked`}
-                </div>
+              <div className="mb-3 rounded-2xl bg-purple-50 border border-purple-200 p-4 space-y-2.5">
+                <p className="flex items-center gap-2 text-purple-900 font-bold text-sm">
+                  <Lock className="w-4 h-4" />
+                  {guide.passExpired
+                    ? language === "zh"
+                      ? "你的 1 日码已过期"
+                      : "Your 1-day access has ended"
+                    : language === "zh"
+                    ? `${guide.totalStops} 站内容待解锁`
+                    : `${guide.totalStops} stops locked`}
+                </p>
                 <p className="text-xs text-gray-600 leading-relaxed">
                   {language === "zh"
-                    ? "解锁后即可在地图查看全部精准坐标、门票预约、推荐入口与独家避坑贴士，并支持一键克隆到自己的行程中二次编辑。"
-                    : "Unlock to view all exact coordinates, ticket/entrance tips, and clone into your own editable plan."}
+                    ? "输入创作者给你的分享码，即可查看地图、站点和贴士。"
+                    : "Enter a code from the creator to see the map, stops and tips."}
+                  {creatorContact && (
+                    <>
+                      {language === "zh" ? " 联系创作者：" : " Contact: "}
+                      <span className="font-semibold text-purple-800 select-all break-all">{creatorContact}</span>
+                    </>
+                  )}
                 </p>
                 <Button
                   size="sm"
-                  disabled={acquiring}
                   onClick={handleUnlock}
-                  className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-pink-500 text-white border-0 font-semibold text-xs h-9"
+                  className="w-full rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0 font-semibold text-xs h-9"
                 >
-                  {acquiring ? (
-                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                  ) : (
-                    <Unlock className="w-3.5 h-3.5 mr-1.5" />
-                  )}
-                  {guide.isOwner && previewAsBuyer
+                  <Unlock className="w-3.5 h-3.5 mr-1.5" />
+                  {guide.isOwner
                     ? language === "zh"
-                      ? "退出买家试看，切回完整视角"
+                      ? "切回创作者视角"
                       : "Return to Creator View"
                     : language === "zh"
-                    ? `立即解锁全部 ${guide.totalStops} 个地点（测试通道直通）`
-                    : `Unlock All ${guide.totalStops} Stops`}
+                    ? "输入分享码解锁"
+                    : "Unlock with a code"}
                 </Button>
               </div>
             )}
@@ -1408,11 +1341,11 @@ export default function MarketplaceGuideDetailPage() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-gray-700">
-                        {language === "zh" ? `第 ${idx + 1} 站 · 付费解锁内容` : `Stop ${idx + 1} · Locked`}
+                        {language === "zh" ? `第 ${idx + 1} 站 · 待解锁` : `Stop ${idx + 1} · Locked`}
                       </p>
                       <p className="text-[11px] text-gray-400 mt-0.5">
                         {language === "zh"
-                          ? "点击解锁查看精准定位、门票与避坑贴士"
+                          ? "输入分享码后查看定位与贴士"
                           : "Click to unlock location & tips"}
                       </p>
                     </div>
@@ -1623,8 +1556,8 @@ export default function MarketplaceGuideDetailPage() {
             createMarkerDialogIsOpen={false}
           />
 
-          {/* Full Blurred Paywall Gate over Map when Unpaid */}
-          {!effectiveUnlocked && guide.isPaid && (
+          {/* Gate over the map until a code is redeemed */}
+          {!effectiveUnlocked && guide.isCodeGated && (
             <div className="absolute inset-0 z-40 bg-[#0b0d1b]/75 backdrop-blur-lg flex items-center justify-center p-6">
               <div className="max-w-sm w-full rounded-3xl bg-white/10 border border-white/15 p-6 sm:p-7 text-center text-white shadow-2xl space-y-4">
                 <div className="w-20 h-20 rounded-2xl overflow-hidden mx-auto ring-2 ring-amber-300/70 shadow-[0_12px_36px_rgba(168,85,247,0.45)]">
@@ -1636,26 +1569,34 @@ export default function MarketplaceGuideDetailPage() {
                   />
                 </div>
                 <div>
-                  <span className="inline-block px-3 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-200 text-xs font-bold mb-2">
-                    {language === "zh" ? "付费专属地图攻略" : "Premium Map Guide"}
-                  </span>
                   <h3 className="text-lg font-extrabold">{guide.name}</h3>
                   <p className="text-xs text-gray-300 mt-1.5 leading-relaxed">
                     {language === "zh"
-                      ? `共 ${guide.itineraryDays.length} 天 · ${guide.totalStops} 个精选标点。为保护创作者版权，付费或兑换解锁后即可查看完整地图路线与 3D 导航。`
-                      : `${guide.itineraryDays.length} days · ${guide.totalStops} curated stops. Pay or redeem a code to unlock the live map & 3D navigation.`}
+                      ? `${guide.itineraryDays.length} 天 · ${guide.totalStops} 站。输入分享码后即可查看完整地图和导航。`
+                      : `${guide.itineraryDays.length} days · ${guide.totalStops} stops. Enter a code to open the full map and navigation.`}
                   </p>
                 </div>
                 <Button
                   type="button"
-                  onClick={() => setShowCheckoutModal(true)}
-                  className="w-full h-11 rounded-2xl bg-gradient-to-r from-amber-500 via-pink-500 to-purple-600 hover:from-amber-600 hover:to-purple-700 text-white border-0 font-bold shadow-lg"
+                  onClick={handleUnlock}
+                  className="w-full h-11 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white border-0 font-bold"
                 >
-                  <Unlock className="w-4 h-4 mr-2" />
-                  {language === "zh"
-                    ? `¥${guide.price} 立即解锁 / 输入兑换码`
-                    : `Unlock for ¥${guide.price} / Redeem Code`}
+                  <KeyRound className="w-4 h-4 mr-2" />
+                  {guide.isOwner
+                    ? language === "zh"
+                      ? "退出访客视角"
+                      : "Exit Preview"
+                    : language === "zh"
+                    ? "输入分享码解锁"
+                    : "Unlock with a code"}
                 </Button>
+                <button
+                  type="button"
+                  onClick={handleShowReviews}
+                  className="text-sm font-semibold text-white/90 hover:text-white underline underline-offset-4"
+                >
+                  {language === "zh" ? `先看看评价（${reviews.length}）` : `Read reviews (${reviews.length})`}
+                </button>
               </div>
             </div>
           )}
@@ -1688,132 +1629,55 @@ export default function MarketplaceGuideDetailPage() {
         </div>
       </div>
 
-      {/* Checkout & Redeem Code Unlock Modal */}
-      <Dialog open={showCheckoutModal} onOpenChange={setShowCheckoutModal}>
-        <DialogContent className="sm:max-w-[440px]">
+      {/* Unlock with a code */}
+      <Dialog open={showUnlockModal} onOpenChange={setShowUnlockModal}>
+        <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
-              <Unlock className="w-5 h-5 text-amber-500" />
-              {language === "zh"
-                ? `解锁完整攻略 · ¥${guide.price.toFixed(guide.price % 1 === 0 ? 0 : 2)}`
-                : `Unlock Full Guide · ¥${guide.price}`}
+              <KeyRound className="w-5 h-5 text-purple-600" />
+              {language === "zh" ? "输入分享码解锁" : "Unlock with a code"}
             </DialogTitle>
           </DialogHeader>
-
-          <div className="space-y-4 py-2">
-            {/* Option 1: Real Creem Automated Checkout (auto-shown when CREEM_API_KEY is configured) */}
-            {creemEnabled && (
-              <div className="rounded-2xl border border-purple-200 bg-purple-50/50 p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2 text-xs font-bold text-purple-900">
-                  <span className="flex items-center gap-2">
-                    <CreditCard className="w-4 h-4 text-purple-600" />
-                    {language === "zh" ? "在线直付（自动即时解锁）" : "Instant Online Checkout"}
-                  </span>
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">
-                    Creem · Card / Alipay
-                  </span>
-                </div>
-                <Button
-                  disabled={creemLoading}
-                  onClick={handleCreemCheckout}
-                  className="w-full h-10 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0 font-semibold text-sm"
-                >
-                  {creemLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                  ) : (
-                    <CreditCard className="w-4 h-4 mr-1.5" />
-                  )}
-                  {language === "zh" ? `前往支付 ¥${guide.price}` : `Pay ¥${guide.price} Now`}
-                </Button>
-              </div>
-            )}
-
-            {/* Fallback: Stripe Checkout if explicitly configured */}
-            {!creemEnabled && stripeEnabled && (
-              <div className="rounded-2xl border border-purple-200 bg-purple-50/50 p-3.5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-purple-900">
-                  <CreditCard className="w-4 h-4 text-purple-600" />
-                  {language === "zh" ? "在线直付（自动即时解锁）" : "Instant Online Checkout"}
-                </div>
-                <Button
-                  disabled={stripeLoading}
-                  onClick={handleStripeCheckout}
-                  className="w-full h-10 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0 font-semibold text-sm"
-                >
-                  {stripeLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                  ) : (
-                    <CreditCard className="w-4 h-4 mr-1.5" />
-                  )}
-                  {language === "zh" ? `前往支付 ¥${guide.price}` : `Pay ¥${guide.price}`}
-                </Button>
-              </div>
-            )}
-
-            {/* Option 2: Creator Payment QR + One-Time Redeem Code */}
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
-                <QrCode className="w-4 h-4 text-amber-600" />
-                {language === "zh" ? "扫码联系作者获取兑换码解锁" : "Redeem Unlock Code"}
-              </div>
-
-              {creatorProfile?.paymentQrUrl && (
-                <div className="flex flex-col items-center bg-white rounded-xl p-3 border border-amber-100">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={creatorProfile.paymentQrUrl}
-                    alt="Payment QR"
-                    className="w-40 h-40 object-contain rounded-lg"
-                  />
-                </div>
-              )}
-
-              {(creatorProfile?.paymentNote || creatorProfile?.contactInfo) && (
-                <div className="text-xs text-gray-600 space-y-1 bg-white/80 rounded-xl p-2.5 border border-amber-100">
-                  {creatorProfile.paymentNote && <p>{creatorProfile.paymentNote}</p>}
-                  {creatorProfile.contactInfo && (
-                    <p className="font-semibold text-purple-700">
-                      {language === "zh" ? "联系方式：" : "Contact: "}
-                      {creatorProfile.contactInfo}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <form onSubmit={handleRedeemCode} className="flex gap-2">
-                <div className="relative flex-1">
-                  <KeyRound className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <Input
-                    value={redeemCodeInput}
-                    onChange={(e) => setRedeemCodeInput(e.target.value)}
-                    placeholder="PPG-XXXX-XXXX"
-                    className="pl-9 uppercase font-mono text-xs bg-white rounded-xl"
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  disabled={redeeming || !redeemCodeInput.trim()}
-                  className="rounded-xl bg-amber-500 hover:bg-amber-600 text-white border-0 text-xs font-semibold px-4"
-                >
-                  {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : language === "zh" ? "兑换解锁" : "Redeem"}
-                </Button>
-              </form>
-            </div>
-
-            {/* Demo fallback for testing */}
-            <div className="text-center pt-1">
-              <button
-                type="button"
-                disabled={acquiring}
-                onClick={handleSandboxUnlock}
-                className="text-[11px] text-gray-400 hover:text-purple-600 underline transition"
+          <form onSubmit={handleRedeemCode} className="space-y-3 pt-1">
+            <p className="text-sm text-gray-600 leading-relaxed">
+              {language === "zh"
+                ? "1 日码可查看 24 小时；永久卡会把完整路线保存到你的账号。"
+                : "A 1-day code opens the route for 24 hours. A permanent code saves it to your account."}
+            </p>
+            <div className="flex gap-2">
+              <Input
+                value={redeemCodeInput}
+                onChange={(e) => {
+                  setRedeemCodeInput(e.target.value.toUpperCase());
+                  setRedeemError(null);
+                }}
+                aria-label={language === "zh" ? "分享码" : "Code"}
+                aria-invalid={Boolean(redeemError)}
+                placeholder="PPG-XXXX-XXXX"
+                autoComplete="off"
+                spellCheck={false}
+                className="flex-1 uppercase font-mono text-sm bg-white rounded-xl h-10"
+              />
+              <Button
+                type="submit"
+                disabled={redeeming || !redeemCodeInput.trim()}
+                className="h-10 rounded-xl bg-purple-600 hover:bg-purple-700 text-white border-0 font-semibold px-4"
               >
-                {language === "zh"
-                  ? "（开发测试模式：跳过支付直接体验解锁）"
-                  : "(Demo mode: unlock without payment)"}
-              </button>
+                {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : language === "zh" ? "兑换" : "Redeem"}
+              </Button>
             </div>
-          </div>
+            {redeemError && (
+              <p role="alert" className="text-sm text-red-600">
+                {redeemError}
+              </p>
+            )}
+            {creatorContact && (
+              <p className="text-sm text-gray-600">
+                {language === "zh" ? "还没有码？联系创作者：" : "No code yet? Contact the creator: "}
+                <span className="font-semibold text-purple-800 select-all break-all">{creatorContact}</span>
+              </p>
+            )}
+          </form>
         </DialogContent>
       </Dialog>
 
