@@ -3,12 +3,20 @@
 import React, { useCallback, useEffect, useRef, useState, Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import MapboxMap from "@/components/mapbox";
+import {
+  LazyInAppNavigator as InAppNavigator,
+  LazyMapboxMap as MapboxMap,
+  getMapboxLib,
+  preloadMap,
+} from "@/components/mapbox/lazy";
+import { fetchMapboxRoute, warmMapboxLegs } from "@/components/mapbox/directions";
 import TravelTracks, { DAY_COLORS, RouteLegStat } from "@/components/traveTracks";
 import CreateMarkerDialog from "@/components/dialogs/createMarkerDialog";
 import { useMapStore } from "@/app/store/mapStore";
-import mapboxgl from "mapbox-gl";
-import _ from "lodash";
+import type mapboxgl from "mapbox-gl";
+import { cloneDeep } from "@/lib/cloneDeep";
+import { legKey, matchLegs, stopsSignature, type RouteLeg } from "@/lib/routeLegs";
+import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { DayTrack } from "@/components/traveTracks/Track";
 import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
@@ -21,11 +29,16 @@ import { useTranslation } from "@/lib/i18n";
 import AiPlanner from "@/components/AiPlanner";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
 import { QuickPinsManager, type QuickMarkerItem } from "@/components/QuickPinsManager";
-import { InAppNavigator, NavDestination, requestCompassPermission } from "@/components/InAppNavigator";
+import type { NavDestination } from "@/components/InAppNavigator";
+import { requestCompassPermission } from "@/lib/compass";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
-import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, Store, Pencil, Loader2 } from "lucide-react";
+import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, ShieldCheck, Pencil, Loader2, Lock } from "lucide-react";
+
+// Note icon for markers that carry guide details (markers are plain DOM, outside React)
+const GUIDE_ICON_SVG =
+  '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#7e22ce" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
 
 function haversineKm(a: { lng: string; lat: string }, b: { lng: string; lat: string }): number {
   const R = 6371;
@@ -88,6 +101,13 @@ function optimizeStopsOrder<T extends { location: { lng: string; lat: string } }
   return route;
 }
 
+const EditorLoading = ({ label }: { label: string }) => (
+  <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#faf9fc]" role="status">
+    <Loader2 className="w-7 h-7 text-purple-600 animate-spin" aria-hidden="true" />
+    <p className="text-sm font-medium text-gray-600">{label}</p>
+  </div>
+);
+
 const TravelPlanWithSearchParams = () => {
   const { isAuthenticated, isLoading, getAccessTokenSilently } = useAuth0();
   const { language } = useLanguageStore();
@@ -97,6 +117,8 @@ const TravelPlanWithSearchParams = () => {
   const currentTrackRef = useRef<any>({});
   const markersMapRef = useRef<Map<string, { marker: mapboxgl.Marker; el: HTMLDivElement; labelEl: HTMLDivElement }>>(new Map());
   const routeAbortRef = useRef<AbortController | null>(null);
+  const routeLegsRef = useRef<Map<string, RouteLeg<RouteLegStat>>>(new Map());
+  const stopsSignatureRef = useRef("");
 
   const [tracks, setTracks] = useState<DayTrack[]>([]);
   const [createMarkerDialogIsOpen, setOpenCreateMarkerDialog] = useState<boolean>(false);
@@ -136,6 +158,11 @@ const TravelPlanWithSearchParams = () => {
   const [currentPacket, setCurrentPacket] = useState<any>(null);
   const [packetName, setPacketName] = useState<string>(t.myTravelPlan);
   const [packetDescription, setPacketDescription] = useState<string>(t.carefullyPlannedRoute);
+
+  // Download the map while login and plan data are still loading
+  useEffect(() => {
+    preloadMap();
+  }, []);
 
   // Warn user before leaving with unsaved changes
   useEffect(() => {
@@ -291,12 +318,15 @@ const TravelPlanWithSearchParams = () => {
   useEffect(() => {
     setIsInitialized(false);
     setHasInitializedMap(false);
-    setRouteLegStats({});
     setHasUnsavedChanges(false);
   }, [packetId]);
 
+  // Inputs of the last marker draw; the map announces itself several times per load
+  const drawnMarkersRef = useRef<{ map: any; tracks: any; day: number; all: boolean } | null>(null);
+
   // Cleanly remove all Mapbox Marker instances (zero leaks!)
   const clearMapMarkers = useCallback(() => {
+    drawnMarkersRef.current = null;
     markersMapRef.current.forEach(({ marker }) => {
       try {
         marker.remove();
@@ -327,6 +357,74 @@ const TravelPlanWithSearchParams = () => {
     }
   }, [mapInstance]);
 
+  const addRouteLine = useCallback(
+    (dayIndex: number, i: number, geometry: any, dashed: boolean) => {
+      if (!mapInstance) return;
+      const color = DAY_COLORS[dayIndex % DAY_COLORS.length];
+      const segmentSourceId = `route-segment-${dayIndex}-${i}`;
+      if (mapInstance.getSource(segmentSourceId)) return;
+
+      mapInstance.addSource(segmentSourceId, {
+        type: "geojson",
+        data: { type: "Feature", properties: {}, geometry },
+      });
+      mapInstance.addLayer({
+        id: `route-segment-casing-${dayIndex}-${i}`,
+        type: "line",
+        source: segmentSourceId,
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.65 },
+      });
+      mapInstance.addLayer({
+        id: segmentSourceId,
+        type: "line",
+        source: segmentSourceId,
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": color,
+          "line-width": 4.5,
+          "line-opacity": 0.92,
+          ...(dashed ? { "line-dasharray": [2, 1.2] } : {}),
+        },
+      });
+      mapInstance.addLayer({
+        id: `route-arrows-${dayIndex}-${i}`,
+        type: "symbol",
+        source: segmentSourceId,
+        layout: {
+          "symbol-placement": "line",
+          "text-field": "▶",
+          "text-size": 11,
+          "text-allow-overlap": false,
+          "text-ignore-placement": false,
+          "text-keep-upright": false,
+          "symbol-spacing": 120,
+        },
+        paint: {
+          "text-color": "#ffffff",
+          "text-halo-color": color,
+          "text-halo-width": 1.5,
+          "text-opacity": 0.9,
+        },
+      });
+    },
+    [mapInstance]
+  );
+
+  // Put the remembered lines back on the map for the current stop order
+  const redrawRouteLines = useCallback(() => {
+    clearRouteLayers();
+    const { stats, lines } = matchLegs(tracks, routeLegsRef.current);
+    lines.forEach(({ dayIndex, index, leg }) => {
+      try {
+        addRouteLine(dayIndex, index, leg.geometry, leg.dashed);
+      } catch {
+        // Style still loading; onLoadMap draws them once it is ready
+      }
+    });
+    return stats;
+  }, [tracks, clearRouteLayers, addRouteLine]);
+
   // Compute visible map viewport padding so Mobile Bottom Sheet never hides markers!
   const getMapPadding = useCallback(
     (snapOverride?: "peek" | "half" | "full") => {
@@ -343,7 +441,8 @@ const TravelPlanWithSearchParams = () => {
 
   // Fit map to all markers on initial load of an existing plan
   const initializeMapPosition = useCallback(() => {
-    if (!mapInstance || hasInitializedMap) return;
+    const mapboxLib = getMapboxLib();
+    if (!mapInstance || !mapboxLib || hasInitializedMap) return;
 
     const coords: [number, number][] = [];
     tracks.forEach((day) => {
@@ -364,7 +463,7 @@ const TravelPlanWithSearchParams = () => {
     } else if (coords.length > 1) {
       const bounds = coords.reduce(
         (b, c) => b.extend(c as mapboxgl.LngLatLike),
-        new mapboxgl.LngLatBounds(coords[0], coords[0])
+        new mapboxLib.LngLatBounds(coords[0], coords[0])
       );
       mapInstance.fitBounds(bounds, {
         padding,
@@ -381,8 +480,23 @@ const TravelPlanWithSearchParams = () => {
     if (!mapInstance || typeof mapInstance.getContainer !== "function" || !mapInstance.getContainer()) {
       return;
     }
+    const mapboxLib = getMapboxLib();
+    if (!mapboxLib) return;
+
+    // Markers are DOM nodes that survive style changes, so the same inputs need no redraw
+    const drawn = drawnMarkersRef.current;
+    if (
+      drawn &&
+      drawn.map === mapInstance &&
+      drawn.tracks === tracks &&
+      drawn.day === currentDayIndex &&
+      drawn.all === showAllDaysOnMap
+    ) {
+      return;
+    }
 
     clearMapMarkers();
+    drawnMarkersRef.current = { map: mapInstance, tracks, day: currentDayIndex, all: showAllDaysOnMap };
 
     if (!Array.isArray(tracks) || tracks.length === 0) return;
 
@@ -460,14 +574,17 @@ const TravelPlanWithSearchParams = () => {
         // Rich guide indicator dot if creator added ticket/entrance/tips
         if (hasGuide) {
           const guideDot = document.createElement("div");
-          guideDot.innerText = "📝";
+          guideDot.innerHTML = GUIDE_ICON_SVG;
           guideDot.style.position = "absolute";
           guideDot.style.bottom = "0px";
           guideDot.style.left = "-4px";
-          guideDot.style.fontSize = "11px";
+          guideDot.style.width = "16px";
+          guideDot.style.height = "16px";
+          guideDot.style.display = "flex";
+          guideDot.style.alignItems = "center";
+          guideDot.style.justifyContent = "center";
           guideDot.style.background = "#ffffff";
           guideDot.style.borderRadius = "9999px";
-          guideDot.style.padding = "1px";
           guideDot.style.boxShadow = "0 1px 4px rgba(0,0,0,0.2)";
           iconWrap.appendChild(guideDot);
         }
@@ -535,7 +652,7 @@ const TravelPlanWithSearchParams = () => {
           }, 80);
         });
 
-        const marker = new mapboxgl.Marker({
+        const marker = new mapboxLib.Marker({
           element: el,
           anchor: "bottom",
         })
@@ -569,10 +686,12 @@ const TravelPlanWithSearchParams = () => {
 
   const onLoadMap = useCallback(() => {
     renderMarkers();
+    // Switching the map style drops every custom line
+    if (routeLegsRef.current.size > 0) redrawRouteLines();
     if (isInitialized) {
       initializeMapPosition();
     }
-  }, [renderMarkers, isInitialized, initializeMapPosition]);
+  }, [renderMarkers, redrawRouteLines, isInitialized, initializeMapPosition]);
 
   useEffect(() => {
     if (!isInitialized || !mapInstance) return;
@@ -590,10 +709,10 @@ const TravelPlanWithSearchParams = () => {
     };
   }, [clearMapMarkers]);
 
-  const openCreateMarkerDialogHandle = () => {
+  const openCreateMarkerDialogHandle = useCallback(() => {
     setDialogPreset({ mode: "create" });
     setOpenCreateMarkerDialog(true);
-  };
+  }, []);
 
   const handleSelectSearchPlace = useCallback(
     (place: { title: string; lng: number; lat: number; address?: string }) => {
@@ -615,7 +734,7 @@ const TravelPlanWithSearchParams = () => {
   const [showQuickPinsPicker, setShowQuickPinsPicker] = useState(false);
   const [isChildSaving, setIsChildSaving] = useState(false);
   const tracksActionsRef = useRef<{
-    save: () => void;
+    save: () => Promise<any | null>;
     openEditPlanInfo: () => void;
     openPublish: () => void;
   } | null>(null);
@@ -628,7 +747,7 @@ const TravelPlanWithSearchParams = () => {
       return;
     }
 
-    const newTracks = _.cloneDeep(tracks);
+    const newTracks = cloneDeep(tracks);
     if (newTracks.length === 0) {
       newTracks.push({
         day: "Day 1",
@@ -697,7 +816,7 @@ const TravelPlanWithSearchParams = () => {
   const handleMarkerDialogConfirm = (title: string, description: string, type?: string) => {
     if (dialogPreset.mode === "edit" && dialogPreset.editTarget) {
       const { dayIndex, trackIndex } = dialogPreset.editTarget;
-      const newTracks = _.cloneDeep(tracks);
+      const newTracks = cloneDeep(tracks);
       const target = newTracks[dayIndex]?.markers?.[trackIndex];
       if (target) {
         target.title = title;
@@ -719,7 +838,7 @@ const TravelPlanWithSearchParams = () => {
       return;
     }
 
-    const newTracks = _.cloneDeep(tracks);
+    const newTracks = cloneDeep(tracks);
     if (newTracks.length === 0) {
       newTracks.push({
         day: "Day 1",
@@ -806,13 +925,36 @@ const TravelPlanWithSearchParams = () => {
       clearRouteLayers();
 
       const nextStats: Record<string, RouteLegStat> = scope === "all" ? {} : { ...routeLegStats };
+      if (scope === "all") {
+        routeLegsRef.current.clear();
+      } else {
+        // Only this day is redrawn: forget its old legs and note that other days' lines are now hidden
+        routeLegsRef.current.forEach((leg) => {
+          leg.line = false;
+        });
+        const day = dayIndices[0];
+        const stops = tracks[day]?.markers || [];
+        for (let i = 0; i < stops.length - 1; i++) {
+          routeLegsRef.current.delete(legKey(stops[i]?.location, stops[i + 1]?.location));
+          delete nextStats[`${day}-${i}`];
+        }
+      }
       let transitFallbackCount = 0;
 
       try {
         for (const dayIndex of dayIndices) {
           const dayTracks = tracks[dayIndex]?.markers || [];
           if (dayTracks.length < 2) continue;
-          const color = DAY_COLORS[dayIndex % DAY_COLORS.length];
+
+          // Request the day's legs together; the loop below then draws them in order.
+          // Transit stays one by one because the upstream service allows 3 requests per second.
+          if (!isTransit) {
+            for (let i = 0; i < dayTracks.length - 1; i++) {
+              const a = dayTracks[i]?.location;
+              const b = dayTracks[i + 1]?.location;
+              if (a && b) warmMapboxLegs(mode, [[a.lng, a.lat], [b.lng, b.lat]]);
+            }
+          }
 
           for (let i = 0; i < dayTracks.length - 1; i++) {
             if (controller.signal.aborted) return;
@@ -852,92 +994,46 @@ const TravelPlanWithSearchParams = () => {
                 } else {
                   // Fallback to Mapbox walking if Gaode transit has no coverage (e.g., outside China)
                   transitFallbackCount += 1;
-                  const waypoints = `${parseFloat(from.location.lng)},${parseFloat(
-                    from.location.lat
-                  )};${parseFloat(to.location.lng)},${parseFloat(to.location.lat)}`;
-                  const fbResp = await fetch(
-                    `https://api.mapbox.com/directions/v5/mapbox/walking/${waypoints}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
-                    { signal: controller.signal }
-                  );
-                  const fbData = await fbResp.json();
-                  if (fbData.routes?.[0]) {
-                    geometry = fbData.routes[0].geometry;
+                  const fallback = await fetchMapboxRoute("walking", [
+                    [from.location.lng, from.location.lat],
+                    [to.location.lng, to.location.lat],
+                  ]);
+                  if (controller.signal.aborted) return;
+                  if (fallback) {
+                    geometry = fallback.geometry;
                     nextStats[`${dayIndex}-${i}`] = {
-                      distance: fbData.routes[0].distance || 0,
-                      duration: fbData.routes[0].duration || 0,
+                      distance: fallback.distance,
+                      duration: fallback.duration,
                       mode: "walking",
                     };
                   }
                 }
               } else {
-                const waypoints = `${parseFloat(from.location.lng)},${parseFloat(
-                  from.location.lat
-                )};${parseFloat(to.location.lng)},${parseFloat(to.location.lat)}`;
-                const response = await fetch(
-                  `https://api.mapbox.com/directions/v5/mapbox/${mode}/${waypoints}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
-                  { signal: controller.signal }
-                );
-                const data = await response.json();
+                const route = await fetchMapboxRoute(mode, [
+                  [from.location.lng, from.location.lat],
+                  [to.location.lng, to.location.lat],
+                ]);
                 if (controller.signal.aborted) return;
-                if (!data.routes || data.routes.length === 0) continue;
+                if (!route) continue;
 
-                const route = data.routes[0];
                 geometry = route.geometry;
                 nextStats[`${dayIndex}-${i}`] = {
-                  distance: route.distance || 0,
-                  duration: route.duration || 0,
+                  distance: route.distance,
+                  duration: route.duration,
                   mode,
                 };
               }
 
               if (!geometry) continue;
 
-              const segmentSourceId = `route-segment-${dayIndex}-${i}`;
-              if (mapInstance.getSource(segmentSourceId)) continue;
-
-              mapInstance.addSource(segmentSourceId, {
-                type: "geojson",
-                data: { type: "Feature", properties: {}, geometry },
+              // Remember the leg before drawing: if the map style is switching, it is drawn once that loads
+              routeLegsRef.current.set(legKey(from.location, to.location), {
+                geometry,
+                dashed: isTransit,
+                stat: nextStats[`${dayIndex}-${i}`],
+                line: true,
               });
-              mapInstance.addLayer({
-                id: `route-segment-casing-${dayIndex}-${i}`,
-                type: "line",
-                source: segmentSourceId,
-                layout: { "line-join": "round", "line-cap": "round" },
-                paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.65 },
-              });
-              mapInstance.addLayer({
-                id: segmentSourceId,
-                type: "line",
-                source: segmentSourceId,
-                layout: { "line-join": "round", "line-cap": "round" },
-                paint: {
-                  "line-color": color,
-                  "line-width": 4.5,
-                  "line-opacity": 0.92,
-                  ...(isTransit ? { "line-dasharray": [2, 1.2] } : {}),
-                },
-              });
-              mapInstance.addLayer({
-                id: `route-arrows-${dayIndex}-${i}`,
-                type: "symbol",
-                source: segmentSourceId,
-                layout: {
-                  "symbol-placement": "line",
-                  "text-field": "▶",
-                  "text-size": 11,
-                  "text-allow-overlap": false,
-                  "text-ignore-placement": false,
-                  "text-keep-upright": false,
-                  "symbol-spacing": 120,
-                },
-                paint: {
-                  "text-color": "#ffffff",
-                  "text-halo-color": color,
-                  "text-halo-width": 1.5,
-                  "text-opacity": 0.9,
-                },
-              });
+              addRouteLine(dayIndex, i, geometry, isTransit);
             } catch (err: any) {
               if (err?.name === "AbortError") return;
               console.error("Error generating segment", dayIndex, i, err);
@@ -968,7 +1064,7 @@ const TravelPlanWithSearchParams = () => {
         }
       }
     },
-    [mapInstance, tracks, currentDayIndex, clearRouteLayers, routeLegStats, language, t.needTwoMarkers]
+    [mapInstance, tracks, currentDayIndex, clearRouteLayers, addRouteLine, routeLegStats, language, t.needTwoMarkers]
   );
 
   const createTracksPath = useCallback((mode: string) => drawRoutes(mode, "current"), [drawRoutes]);
@@ -980,6 +1076,17 @@ const TravelPlanWithSearchParams = () => {
     setHasUnsavedChanges(true);
   };
 
+  // Stops were added, removed, moved or reordered: stop a running calculation for the old order
+  // and drop lines and times that no longer match. Must stay before the pending-draw effect below.
+  useEffect(() => {
+    const signature = stopsSignature(tracks);
+    if (signature === stopsSignatureRef.current) return;
+    stopsSignatureRef.current = signature;
+    routeAbortRef.current?.abort();
+    setIsRouting(false);
+    if (routeLegsRef.current.size > 0) setRouteLegStats(redrawRouteLines());
+  }, [tracks, redrawRouteLines]);
+
   useEffect(() => {
     if (!pendingDrawMode || !mapInstance || tracks.length === 0) return;
     drawRoutes(pendingDrawMode, "all");
@@ -988,7 +1095,7 @@ const TravelPlanWithSearchParams = () => {
 
   // Apply AI-generated route (supports both Replace and Append, safely resets currentDayIndex!)
   const handleApplyAiRoute = (newTracks: DayTrack[], mode: "replace" | "append" = "replace") => {
-    const previousTracks = _.cloneDeep(tracks);
+    const previousTracks = cloneDeep(tracks);
     let finalTracks: DayTrack[];
 
     if (mode === "append") {
@@ -1023,7 +1130,8 @@ const TravelPlanWithSearchParams = () => {
       }
     );
 
-    if (!mapInstance) return;
+    const mapboxLib = getMapboxLib();
+    if (!mapInstance || !mapboxLib) return;
 
     const coords: [number, number][] = [];
     finalTracks.forEach((day) => {
@@ -1045,7 +1153,7 @@ const TravelPlanWithSearchParams = () => {
     } else {
       const bounds = coords.reduce(
         (b, c) => b.extend(c as mapboxgl.LngLatLike),
-        new mapboxgl.LngLatBounds(coords[0], coords[0])
+        new mapboxLib.LngLatBounds(coords[0], coords[0])
       );
       mapInstance.fitBounds(bounds, {
         padding,
@@ -1062,8 +1170,8 @@ const TravelPlanWithSearchParams = () => {
     const target = tracks[dayIndex]?.markers?.[trackIndex];
     if (!target) return;
 
-    const snapshot = _.cloneDeep(tracks);
-    const newTracks = _.cloneDeep(tracks);
+    const snapshot = cloneDeep(tracks);
+    const newTracks = cloneDeep(tracks);
     newTracks[dayIndex].markers.splice(trackIndex, 1);
     setTracks(newTracks);
     setHasUnsavedChanges(true);
@@ -1085,8 +1193,8 @@ const TravelPlanWithSearchParams = () => {
     const targetDay = tracks[toDayIndex];
     if (!item || !targetDay) return;
 
-    const snapshot = _.cloneDeep(tracks);
-    const newTracks = _.cloneDeep(tracks);
+    const snapshot = cloneDeep(tracks);
+    const newTracks = cloneDeep(tracks);
     const [moved] = newTracks[fromDayIndex].markers.splice(trackIndex, 1);
     if (!Array.isArray(newTracks[toDayIndex].markers)) newTracks[toDayIndex].markers = [];
     newTracks[toDayIndex].markers.push(moved);
@@ -1118,14 +1226,14 @@ const TravelPlanWithSearchParams = () => {
     if (sameOrder) {
       toast.info(
         language === "zh"
-          ? "当前顺序已经是较优路线，无需调整 ✨"
-          : "Current order is already optimal ✨"
+          ? "当前顺序已经是较优路线，无需调整"
+          : "Current order is already optimal"
       );
       return;
     }
 
-    const snapshot = _.cloneDeep(tracks);
-    const newTracks = _.cloneDeep(tracks);
+    const snapshot = cloneDeep(tracks);
+    const newTracks = cloneDeep(tracks);
     newTracks[dayIndex].markers = optimized;
     setTracks(newTracks);
     setHasUnsavedChanges(true);
@@ -1146,7 +1254,8 @@ const TravelPlanWithSearchParams = () => {
 
   // Fit map bounds to currently visible markers
   const handleFitView = () => {
-    if (!mapInstance) return;
+    const mapboxLib = getMapboxLib();
+    if (!mapInstance || !mapboxLib) return;
     const coords: [number, number][] = [];
     tracks.forEach((day, idx) => {
       if (!showAllDaysOnMap && idx !== currentDayIndex) return;
@@ -1167,7 +1276,7 @@ const TravelPlanWithSearchParams = () => {
     } else {
       const bounds = coords.reduce(
         (b, c) => b.extend(c as mapboxgl.LngLatLike),
-        new mapboxgl.LngLatBounds(coords[0], coords[0])
+        new mapboxLib.LngLatBounds(coords[0], coords[0])
       );
       mapInstance.fitBounds(bounds, {
         padding,
@@ -1178,30 +1287,20 @@ const TravelPlanWithSearchParams = () => {
   };
 
   if (isLoading) {
-    return (
-      <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center p-6 bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl max-w-md mx-4">
-          <div className="text-2xl font-semibold text-gray-700 mb-4">
-            {t.verifyingLoginStatus}
-          </div>
-          <div className="relative inline-flex">
-            <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-xl opacity-50 animate-pulse"></div>
-            <div className="relative animate-spin rounded-full h-12 w-12 border-4 border-purple-200 border-t-purple-600"></div>
-          </div>
-        </div>
-      </div>
-    );
+    return <EditorLoading label={t.verifyingLoginStatus} />;
   }
 
   if (!isAuthenticated) {
     return (
       <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center p-8 bg-white rounded-2xl shadow-2xl max-w-md mx-4 border border-purple-100">
-          <div className="text-6xl mb-6">🔒</div>
-          <h1 className="text-3xl font-bold text-gray-800 mb-4">{t.loginRequired}</h1>
+        <div className="text-center p-8 bg-white rounded-3xl shadow-sm max-w-md mx-4 border border-purple-100">
+          <div className="w-14 h-14 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center mx-auto mb-5">
+            <Lock className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">{t.loginRequired}</h1>
           <p className="text-gray-600 mb-6">{t.needToLogin}</p>
           <Link href="/login" className="block w-full sm:w-auto">
-            <Button className="w-full sm:w-auto bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white px-8 py-3 rounded-xl font-semibold transition-all duration-300 border-0 shadow-lg active:scale-95">
+            <Button className="w-full sm:w-auto bg-purple-600 hover:bg-purple-700 text-white border-0 h-11 px-8 rounded-xl font-semibold">
               {t.goToLogin}
             </Button>
           </Link>
@@ -1272,13 +1371,13 @@ const TravelPlanWithSearchParams = () => {
                     tracksActionsRef.current?.openPublish();
                   }}
                   className={cn(
-                    "h-7 px-2.5 rounded-full text-[11px] font-bold flex items-center gap-1 border shadow-sm transition active:scale-95",
+                    "h-8 px-2.5 rounded-full text-xs font-semibold flex items-center gap-1 border transition active:scale-95",
                     currentPacket?.isPublic
-                      ? "bg-emerald-500 border-emerald-500 text-white"
-                      : "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-700"
+                      : "bg-white border-purple-200 text-purple-700 hover:bg-purple-50"
                   )}
                 >
-                  <Store className="w-3 h-3" />
+                  <ShieldCheck className="w-3.5 h-3.5" />
                   <span>
                     {currentPacket?.isPublic
                       ? getAccessLabel(getAccessMode(currentPacket), language === "zh")
@@ -1295,12 +1394,12 @@ const TravelPlanWithSearchParams = () => {
                     e.stopPropagation();
                     tracksActionsRef.current?.save();
                   }}
-                  className="h-7 px-2.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm active:scale-95 disabled:opacity-60"
+                  className="h-8 px-3 rounded-full bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold flex items-center gap-1 transition active:scale-95 disabled:opacity-60"
                 >
                   {isChildSaving ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <Save className="w-3 h-3" />
+                    <Save className="w-3.5 h-3.5" />
                   )}
                   <span>{language === "zh" ? "保存" : "Save"}</span>
                 </button>
@@ -1446,13 +1545,14 @@ const TravelPlanWithSearchParams = () => {
           {/* Map Controls: Day Focus Toggle + Fit View + Quick Pins (consistent top-left on both mobile & desktop) */}
           <div className="absolute top-12 left-2.5 right-2.5 md:right-auto z-20 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
             {tracks.length > 1 && (
-              <div className="flex items-center bg-white/95 backdrop-blur-md rounded-full p-0.5 shadow-md border border-purple-100 text-[11px] font-medium">
+              <div className="flex items-center bg-white rounded-full p-0.5 shadow-md border border-purple-100 text-[11px] font-medium">
                 <button
                   onClick={() => setShowAllDaysOnMap(false)}
+                  aria-pressed={!showAllDaysOnMap}
                   className={cn(
                     "px-2 sm:px-2.5 py-1 rounded-full transition-all",
                     !showAllDaysOnMap
-                      ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-sm"
+                      ? "bg-purple-600 text-white"
                       : "text-gray-600 hover:text-gray-900"
                   )}
                 >
@@ -1460,10 +1560,11 @@ const TravelPlanWithSearchParams = () => {
                 </button>
                 <button
                   onClick={() => setShowAllDaysOnMap(true)}
+                  aria-pressed={showAllDaysOnMap}
                   className={cn(
                     "px-2 sm:px-2.5 py-1 rounded-full transition-all",
                     showAllDaysOnMap
-                      ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-sm"
+                      ? "bg-purple-600 text-white"
                       : "text-gray-600 hover:text-gray-900"
                   )}
                 >
@@ -1474,10 +1575,11 @@ const TravelPlanWithSearchParams = () => {
             {tracks.some((d) => (d.markers?.length || 0) > 0) && (
               <button
                 onClick={handleFitView}
-                className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-full bg-white/95 backdrop-blur-md shadow-md border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1 text-[11px] sm:text-xs font-medium transition"
+                className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-full bg-white shadow-md border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1 text-[11px] sm:text-xs font-medium transition"
                 title={language === "zh" ? "一键居中显示全部标记" : "Fit all markers in view"}
+                aria-label={language === "zh" ? "一键居中显示全部标记" : "Fit all markers in view"}
               >
-                <Crosshair className="w-3 h-3 text-purple-500" />
+                <Crosshair className="w-3.5 h-3.5 text-purple-600" />
                 <span className="hidden sm:inline">{language === "zh" ? "居中" : "Fit"}</span>
               </button>
             )}
@@ -1486,19 +1588,26 @@ const TravelPlanWithSearchParams = () => {
             <button
               type="button"
               onClick={() => setShowQuickPinsPicker(true)}
-              className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-gradient-to-r from-purple-600 to-pink-500 hover:from-purple-700 hover:to-pink-600 text-white shadow-md flex items-center gap-1 text-[11px] sm:text-xs font-semibold transition active:scale-95"
+              className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-white hover:bg-purple-50 text-purple-700 shadow-md border border-purple-200 flex items-center gap-1 text-[11px] sm:text-xs font-semibold transition active:scale-95"
               title={
                 language === "zh"
                   ? "按当前 GPS 位置新建快捷标记，或从快捷标记列表选用加入行程"
                   : "Capture live GPS Quick Pin or insert saved Quick Pins"
               }
             >
-              <ListChecks className="w-3 h-3" />
+              <ListChecks className="w-3.5 h-3.5" />
               <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
             </button>
           </div>
         </div>
       </div>
+
+      <UnsavedChangesDialog
+        active={hasUnsavedChanges}
+        saving={isChildSaving}
+        onSave={async () => Boolean(await tracksActionsRef.current?.save())}
+        onDiscard={() => setHasUnsavedChanges(false)}
+      />
 
       {/* Quick Pins Picker Modal */}
       <QuickPinsManager
@@ -1512,11 +1621,19 @@ const TravelPlanWithSearchParams = () => {
       {/* AI Route Planner */}
       <AiPlanner
         packetId={packetId}
+        savedPacketId={currentPacket?.id}
         onApplyRoute={handleApplyAiRoute}
         currentTracksCount={tracks.reduce((acc, d) => acc + (d.markers?.length || 0), 0)}
         currentItinerary={tracks}
         defaultOpen={openAiFromQuery}
         initialPrompt={initialAiPrompt}
+        // On phones the button rides above the bottom sheet so it never covers Save or a stop's actions
+        buttonClassName={cn(
+          "md:bottom-6",
+          mobileSheetSnap === "peek" && "bottom-[94px]",
+          mobileSheetSnap === "half" && "bottom-[calc(50vh-1rem)]",
+          mobileSheetSnap === "full" && (selectedSpot ? "bottom-20" : "bottom-6")
+        )}
       />
     </div>
   );
@@ -1527,17 +1644,7 @@ const LoadingFallback = () => {
   const t = useTranslation(language);
 
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-50 via-pink-50 to-blue-50">
-      <div className="text-center">
-        <div className="text-2xl font-semibold text-gray-700 mb-4">
-          {t.loadingTravelPlan}
-        </div>
-        <div className="relative inline-flex">
-          <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-xl opacity-50 animate-pulse"></div>
-          <div className="relative animate-spin rounded-full h-12 w-12 border-4 border-purple-200 border-t-purple-600"></div>
-        </div>
-      </div>
-    </div>
+    <EditorLoading label={t.loadingTravelPlan} />
   );
 };
 

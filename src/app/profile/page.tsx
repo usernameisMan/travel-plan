@@ -147,7 +147,7 @@ export default function ProfilePage() {
             </p>
             <Button
               onClick={() => loginWithRedirect({ appState: { returnTo: "/profile" }, authorizationParams: { ui_locales: getAuth0UiLocale(language) } })}
-              className="w-full h-11 rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0 font-semibold"
+              className="w-full h-11 rounded-xl bg-purple-600 text-white border-0 font-semibold"
             >
               {isZh ? "立即登录" : "Sign In"}
             </Button>
@@ -158,15 +158,15 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-purple-50/40 via-white to-white py-8 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto space-y-6">
         {/* User Profile Header Card */}
-        <div className="rounded-3xl bg-[#0c0e1c] text-white p-6 sm:p-8 shadow-xl relative overflow-hidden">
+        <div className="rounded-3xl bg-[#0c0e1c] text-white p-6 sm:p-8 relative overflow-hidden">
           <div
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                "radial-gradient(circle at 12% 20%, rgba(168,85,247,0.32), transparent 55%), radial-gradient(circle at 88% 80%, rgba(236,72,153,0.22), transparent 55%)",
+                "radial-gradient(circle at 12% 20%, rgba(168,85,247,0.28), transparent 60%)",
             }}
           />
           <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
@@ -178,7 +178,7 @@ export default function ProfilePage() {
                   className="w-16 h-16 rounded-2xl object-cover ring-2 ring-purple-400/50"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-2xl font-black">
+                <div className="w-16 h-16 rounded-2xl bg-purple-600 flex items-center justify-center text-2xl font-black">
                   {user?.name?.charAt(0).toUpperCase() || "U"}
                 </div>
               )}
@@ -202,7 +202,7 @@ export default function ProfilePage() {
               <Link href="/creator">
                 <Button
                   size="sm"
-                  className="rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0"
+                  className="rounded-xl bg-purple-600 text-white border-0"
                 >
                   <Sparkles className="w-4 h-4 mr-1.5" />
                   {isZh ? "生码工作台" : "Code Studio"}
@@ -253,11 +253,12 @@ export default function ProfilePage() {
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
                   "px-4 py-2.5 rounded-2xl text-sm font-semibold flex items-center gap-2 whitespace-nowrap transition-all",
                   active
-                    ? "bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-md"
+                    ? "bg-purple-600 text-white shadow-md"
                     : "bg-white border border-gray-200 text-gray-600 hover:border-purple-200 hover:text-purple-700"
                 )}
               >
@@ -375,7 +376,7 @@ export default function ProfilePage() {
                   {isZh ? `已兑换路线 (${purchasedGuides.length})` : `Redeemed Routes (${purchasedGuides.length})`}
                 </h2>
                 {purchasedGuides.length === 0 ? (
-                  <p className="text-xs text-gray-400 py-4">{isZh ? "还没有兑换过路线" : "No redeemed routes yet"}</p>
+                  <p className="text-xs text-gray-500 py-4">{isZh ? "还没有兑换过路线" : "No redeemed routes yet"}</p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {purchasedGuides.map((g) => (
@@ -411,7 +412,7 @@ export default function ProfilePage() {
                   {isZh ? `收藏的路线 (${favoriteGuides.length})` : `Favorite Routes (${favoriteGuides.length})`}
                 </h2>
                 {favoriteGuides.length === 0 ? (
-                  <p className="text-xs text-gray-400 py-4">{isZh ? "还没有收藏的路线" : "No favorites yet"}</p>
+                  <p className="text-xs text-gray-500 py-4">{isZh ? "还没有收藏的路线" : "No favorites yet"}</p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {favoriteGuides.map((g) => (

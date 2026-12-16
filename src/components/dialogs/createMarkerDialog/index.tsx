@@ -132,7 +132,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                 "flex-1 py-1.5 text-xs font-semibold rounded-lg transition",
                 activeTab === "basic"
                   ? "bg-white text-purple-700 shadow-sm"
-                  : "text-gray-500 hover:text-gray-800"
+                  : "text-gray-600 hover:text-gray-900"
               )}
             >
               {language === "zh" ? "基础信息 & 攻略正文" : "Basic & Guide"}
@@ -144,7 +144,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                 "flex-1 py-1.5 text-xs font-semibold rounded-lg transition",
                 activeTab === "guide"
                   ? "bg-white text-purple-700 shadow-sm"
-                  : "text-gray-500 hover:text-gray-800"
+                  : "text-gray-600 hover:text-gray-900"
               )}
             >
               {language === "zh" ? "门票 / 入口 / 避坑拓展" : "Tickets / Entrance / Tips"}
@@ -165,7 +165,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                     if (error) setError("");
                   }}
                 />
-                {error && <p className="text-xs text-red-500">{error}</p>}
+                {error && <p className="text-xs text-red-600">{error}</p>}
               </div>
 
               <div className="space-y-1.5">
@@ -196,7 +196,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                         onClick={() => setSelectedType(m.fileName)}
                         title={language === "zh" ? m.zhName : m.name}
                         className={cn(
-                          "flex flex-col items-center p-1.5 rounded-lg border text-[10px] transition",
+                          "flex flex-col items-center p-1.5 rounded-lg border text-[11px] transition",
                           selectedType === m.fileName
                             ? "border-purple-500 bg-purple-50 ring-1 ring-purple-300"
                             : "border-gray-200 hover:border-purple-300"
@@ -308,7 +308,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                         className={cn(
                           "px-2.5 py-1 rounded-full text-[11px] font-medium border transition",
                           active
-                            ? "border-purple-500 bg-purple-500 text-white"
+                            ? "border-purple-600 bg-purple-600 text-white"
                             : "border-gray-200 bg-white text-gray-600 hover:border-purple-300"
                         )}
                       >
@@ -358,7 +358,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
             </Button>
             <Button
               type="submit"
-              className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0"
+              className="bg-purple-600 hover:bg-purple-700 text-white border-0"
             >
               {t.confirm}
             </Button>

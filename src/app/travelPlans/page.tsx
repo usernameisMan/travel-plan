@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http } from "@/lib/http";
@@ -86,7 +86,7 @@ function getStaticMapCoverUrl(
 }
 
 export default function RoutesPage() {
-  const { isAuthenticated, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -110,7 +110,12 @@ export default function RoutesPage() {
     }
   }, [isAuthenticated, getAccessTokenSilently]);
 
+  // Only the latest request may update the list; slower earlier ones are dropped
+  const requestIdRef = useRef(0);
+  const hasFetchedRoutesRef = useRef(false);
+
   const fetchRoutes = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     try {
       await ensureOptionalToken();
@@ -122,17 +127,20 @@ export default function RoutesPage() {
         requiresAuth: false,
         optionalAuth: true,
       });
+      if (requestId !== requestIdRef.current) return;
       setRoutes(Array.isArray(res?.data) ? res.data : []);
     } catch (error) {
       console.error("Failed to fetch routes:", error);
-      toast.error(isZh ? "加载路线失败，请重试" : "Failed to load routes");
+      if (requestId !== requestIdRef.current) return;
+      toast.error(useLanguageStore.getState().language === "zh" ? "加载路线失败，请重试" : "Failed to load routes");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [searchQuery, accessFilter, sortBy, ensureOptionalToken, isZh]);
+  }, [searchQuery, accessFilter, sortBy, ensureOptionalToken]);
 
   const fetchLibrary = useCallback(async () => {
     if (!isAuthenticated) return;
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     try {
       await ensureOptionalToken();
@@ -143,19 +151,26 @@ export default function RoutesPage() {
       setRedeemed(res?.data?.purchases || []);
     } catch (error) {
       console.error("Failed to load library:", error);
-      toast.error(isZh ? "加载失败，请重试" : "Failed to load, please try again");
+      toast.error(useLanguageStore.getState().language === "zh" ? "加载失败，请重试" : "Failed to load, please try again");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [isAuthenticated, ensureOptionalToken, isZh]);
+  }, [isAuthenticated, ensureOptionalToken]);
 
   useEffect(() => {
+    // Wait for the session, or signed-in users load the list twice
+    if (authLoading) return;
     if (activeTab === "discover") {
-      const timer = setTimeout(() => fetchRoutes(), 150);
+      // Debounce typing and filters, not the first load
+      const delay = hasFetchedRoutesRef.current ? 250 : 0;
+      const timer = setTimeout(() => {
+        hasFetchedRoutesRef.current = true;
+        fetchRoutes();
+      }, delay);
       return () => clearTimeout(timer);
     }
     fetchLibrary();
-  }, [activeTab, fetchRoutes, fetchLibrary]);
+  }, [authLoading, activeTab, fetchRoutes, fetchLibrary]);
 
   const handleToggleFavorite = async (route: RouteCard) => {
     if (!isAuthenticated) {
@@ -213,7 +228,7 @@ export default function RoutesPage() {
 
   return (
     <div className="w-full min-h-screen pb-16">
-      <div className="bg-gradient-to-br from-purple-600/10 via-pink-500/10 to-sky-500/10 border-b border-purple-100">
+      <div className="bg-white border-b border-purple-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
@@ -234,7 +249,7 @@ export default function RoutesPage() {
                 </Button>
               </Link>
               <Link href={isAuthenticated ? "/packets" : "/createTravelPlan"}>
-                <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white rounded-xl border-0 h-11 px-5 font-semibold">
+                <Button className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl border-0 h-11 px-5 font-semibold">
                   <Plus className="w-4 h-4 mr-1.5" />
                   {isZh ? "分享我的路线" : "Share my route"}
                 </Button>
@@ -243,7 +258,7 @@ export default function RoutesPage() {
           </div>
 
           <div className="mt-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 bg-white/80 p-1 rounded-xl border border-purple-100 w-fit">
+            <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl w-fit">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -253,8 +268,8 @@ export default function RoutesPage() {
                     aria-pressed={activeTab === tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
-                      "flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition",
-                      activeTab === tab.id ? "bg-purple-600 text-white" : "text-gray-600 hover:text-gray-900"
+                      "flex items-center gap-1.5 px-3.5 h-9 rounded-lg text-sm font-semibold transition-colors",
+                      activeTab === tab.id ? "bg-white text-purple-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
                     )}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -273,7 +288,7 @@ export default function RoutesPage() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     aria-label={isZh ? "搜索路线" : "Search routes"}
                     placeholder={isZh ? "搜索城市或关键词" : "Search city or keyword"}
-                    className="pl-9 pr-8 bg-white/95 border-purple-200 rounded-xl h-10"
+                    className="pl-9 pr-8 bg-white border-gray-300 rounded-xl h-10"
                   />
                   {searchQuery && (
                     <button
@@ -287,7 +302,7 @@ export default function RoutesPage() {
                   )}
                 </div>
 
-                <div className="flex items-center bg-white/90 border border-purple-200 rounded-xl p-0.5 text-xs font-medium">
+                <div className="flex items-center bg-gray-100 rounded-xl p-1 text-xs font-medium">
                   {filters.map((filter) => (
                     <button
                       key={filter.id}
@@ -295,8 +310,8 @@ export default function RoutesPage() {
                       aria-pressed={accessFilter === filter.id}
                       onClick={() => setAccessFilter(filter.id)}
                       className={cn(
-                        "px-3 py-1.5 rounded-lg transition",
-                        accessFilter === filter.id ? "bg-purple-600 text-white" : "text-gray-600 hover:text-gray-900"
+                        "px-3 h-8 rounded-lg transition-colors",
+                        accessFilter === filter.id ? "bg-white text-purple-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
                       )}
                     >
                       {filter.label}
@@ -305,7 +320,7 @@ export default function RoutesPage() {
                 </div>
 
                 <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortBy)}>
-                  <SelectTrigger className="w-32 h-10 bg-white/95 border-purple-200 rounded-xl text-xs">
+                  <SelectTrigger className="w-32 h-10 bg-white border-gray-300 rounded-xl text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -335,8 +350,8 @@ export default function RoutesPage() {
             ))}
           </div>
         ) : displayedList.length === 0 ? (
-          <div className="text-center py-20 bg-white/80 rounded-3xl border border-purple-100">
-            <MapPin className="w-10 h-10 text-purple-300 mx-auto" />
+          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-purple-100">
+            <MapPin className="w-10 h-10 text-purple-600 mx-auto" />
             <h2 className="text-xl font-bold text-gray-800 mt-4">{emptyTitle}</h2>
             <p className="text-sm text-gray-500 mt-2 max-w-md mx-auto">
               {activeTab === "redeemed"
@@ -359,17 +374,17 @@ export default function RoutesPage() {
               return (
                 <Card
                   key={route.id}
-                  className="group relative h-full overflow-hidden bg-white rounded-2xl border border-purple-100/80 hover:border-purple-300 hover:shadow-xl transition-all duration-300 flex flex-col"
+                  className="group relative h-full overflow-hidden bg-white rounded-2xl border border-purple-100 shadow-none hover:border-purple-300 hover:shadow-lg transition-shadow duration-200 flex flex-col"
                 >
-                  <div className="relative h-40 w-full overflow-hidden bg-gradient-to-br from-[#0f1024] via-purple-950 to-slate-900">
+                  <div className="relative h-40 w-full overflow-hidden bg-purple-950">
                     {coverUrl && !failedCovers[route.id] ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={coverUrl}
                         alt=""
                         className={cn(
-                          "w-full h-full object-cover transition-transform duration-500",
-                          isLocked ? "blur-md scale-110 brightness-50" : "group-hover:scale-105"
+                          "w-full h-full object-cover transition-transform duration-300",
+                          isLocked ? "blur-md scale-110 brightness-50" : "group-hover:scale-[1.03]"
                         )}
                         loading="lazy"
                         onError={() => setFailedCovers((prev) => ({ ...prev, [route.id]: true }))}

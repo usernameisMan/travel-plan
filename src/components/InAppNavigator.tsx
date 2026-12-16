@@ -7,6 +7,8 @@ import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { TravelModeIcon } from "@/components/TravelModeIcon";
+import { requestCompassPermission } from "@/lib/compass";
 import {
   Navigation,
   Volume2,
@@ -18,6 +20,10 @@ import {
   Loader2,
   Compass,
   Flag,
+  ArrowUp,
+  CornerUpLeft,
+  CornerUpRight,
+  Undo2,
 } from "lucide-react";
 
 export interface NavDestination {
@@ -26,21 +32,7 @@ export interface NavDestination {
   lat: number;
 }
 
-/** Call directly inside a user tap/click handler on iOS 13+ to unlock webkitCompassHeading */
-export async function requestCompassPermission(): Promise<"granted" | "denied" | "unsupported"> {
-  if (typeof window === "undefined") return "unsupported";
-  const DOE = window.DeviceOrientationEvent as any;
-  if (!DOE) return "unsupported";
-  if (typeof DOE.requestPermission === "function") {
-    try {
-      const res = await DOE.requestPermission();
-      return res === "granted" ? "granted" : "denied";
-    } catch {
-      return "denied";
-    }
-  }
-  return "granted";
-}
+export { requestCompassPermission };
 
 interface NavStep {
   instruction: string;
@@ -101,17 +93,18 @@ function formatEta(seconds: number, lang: string): string {
     : `${h}h ${rem}m · ETA ${hh}:${mm}`;
 }
 
-function getManeuverEmoji(step?: NavStep): string {
-  if (!step) return "🧭";
-  if (step.type === "subway") return "🚇";
-  if (step.type === "bus") return "🚌";
-  if (step.type === "walk") return "🚶";
-  if (step.type === "arrive") return "🏁";
-  const mod = (step.modifier || "").toLowerCase();
-  if (mod.includes("left")) return "↰";
-  if (mod.includes("right")) return "↱";
-  if (mod.includes("uturn")) return "↩";
-  return "↑";
+function ManeuverIcon({ step, className }: { step?: NavStep; className?: string }) {
+  if (step && (step.type === "subway" || step.type === "bus" || step.type === "walk")) {
+    return <TravelModeIcon mode={step.type} className={className} />;
+  }
+  const mod = (step?.modifier || "").toLowerCase();
+  let Icon = ArrowUp;
+  if (!step) Icon = Navigation;
+  else if (step.type === "arrive") Icon = Flag;
+  else if (mod.includes("left")) Icon = CornerUpLeft;
+  else if (mod.includes("right")) Icon = CornerUpRight;
+  else if (mod.includes("uturn")) Icon = Undo2;
+  return <Icon aria-hidden="true" className={className} />;
 }
 
 const NAV_SOURCE_ID = "planpingo-active-nav-route";
@@ -781,25 +774,26 @@ export const InAppNavigator: React.FC<Props> = ({
   return (
     <div className="absolute top-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[440px] z-50 animate-in fade-in slide-in-from-top-3 duration-200">
       {/* Main Turn-by-Turn HUD Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-2xl border border-emerald-400/40 overflow-hidden">
+      <div className="rounded-2xl bg-emerald-700 text-white shadow-xl overflow-hidden">
         <div className="p-3.5">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-3 min-w-0 flex-1">
-              <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center text-2xl font-bold flex-shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
                 {loading ? (
                   <Loader2 className="w-5 h-5 animate-spin" />
                 ) : arrived ? (
                   <Flag className="w-5 h-5" />
                 ) : (
-                  getManeuverEmoji(activeStep)
+                  <ManeuverIcon step={activeStep} className="w-6 h-6" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] text-emerald-100 font-medium truncate">
                   {language === "zh" ? `导航前往：${destination.title}` : `To: ${destination.title}`}
                   {gpsStatus === "tracking" && (
-                    <span className="ml-1.5 inline-flex items-center gap-1 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full">
-                      ● GPS
+                    <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] bg-white/20 px-1.5 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-200" aria-hidden="true" />
+                      GPS
                     </span>
                   )}
                 </p>
@@ -810,8 +804,8 @@ export const InAppNavigator: React.FC<Props> = ({
                       : "Calculating route…"
                     : arrived
                     ? language === "zh"
-                      ? "已到达目的地附近 🎉"
-                      : "You have arrived 🎉"
+                      ? "已到达目的地附近"
+                      : "You have arrived"
                     : activeStep?.instruction ||
                       (language === "zh" ? "沿高亮路线前进" : "Follow highlighted route")}
                 </p>
@@ -824,7 +818,7 @@ export const InAppNavigator: React.FC<Props> = ({
                     <span>·</span>
                     <span>{formatEta(totalDuration, language)}</span>
                     {speedKmh !== null && speedKmh > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-white/20 text-[11px] font-bold">
                         {speedKmh} km/h
                       </span>
                     )}
@@ -838,11 +832,13 @@ export const InAppNavigator: React.FC<Props> = ({
                 onClick={() => setVoiceEnabled((v) => !v)}
                 className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition"
                 title={voiceEnabled ? "Mute voice" : "Enable voice"}
+                aria-label={voiceEnabled ? "Mute voice" : "Enable voice"}
               >
                 {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
               </button>
               <button
                 onClick={onClose}
+                aria-label={language === "zh" ? "退出导航" : "Exit navigation"}
                 className="w-8 h-8 rounded-xl bg-white/15 hover:bg-red-500/80 flex items-center justify-center transition"
                 title={language === "zh" ? "退出导航" : "Exit navigation"}
               >
@@ -856,21 +852,24 @@ export const InAppNavigator: React.FC<Props> = ({
             <div className="flex items-center gap-1">
               {(
                 [
-                  { id: "walking", label: "🚶" },
-                  { id: "driving", label: "🚗" },
-                  { id: "transit", label: "🚌" },
-                  { id: "cycling", label: "🚲" },
+                  { id: "walking", zh: "步行", en: "Walk" },
+                  { id: "driving", zh: "驾车", en: "Drive" },
+                  { id: "transit", zh: "公共交通", en: "Transit" },
+                  { id: "cycling", zh: "骑行", en: "Cycle" },
                 ] as const
               ).map((m) => (
                 <button
                   key={m.id}
                   onClick={() => handleModeSwitch(m.id)}
+                  aria-label={language === "zh" ? m.zh : m.en}
+                  title={language === "zh" ? m.zh : m.en}
+                  aria-pressed={mode === m.id}
                   className={cn(
-                    "px-2.5 py-1 rounded-lg text-xs font-semibold transition",
+                    "px-2.5 py-1.5 rounded-lg transition",
                     mode === m.id ? "bg-white text-emerald-700 shadow-sm" : "bg-white/15 hover:bg-white/25 text-white"
                   )}
                 >
-                  {m.label}
+                  <TravelModeIcon mode={m.id} className="w-4 h-4" />
                 </button>
               ))}
             </div>
@@ -925,11 +924,11 @@ export const InAppNavigator: React.FC<Props> = ({
                 )}
               >
                 <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0 text-sm">
-                  {getManeuverEmoji(st)}
+                  <ManeuverIcon step={st} className="w-3.5 h-3.5" />
                 </span>
                 <span className="flex-1 leading-snug">{st.instruction}</span>
                 {st.distance > 0 && (
-                  <span className="text-[11px] text-gray-400 flex-shrink-0">
+                  <span className="text-[11px] text-gray-500 flex-shrink-0">
                     {formatDist(st.distance, language)}
                   </span>
                 )}

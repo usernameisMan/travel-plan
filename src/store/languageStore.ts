@@ -13,6 +13,29 @@ interface LanguageState {
   initializeLanguage: () => Promise<void>;
 }
 
+// Remember the detected language for a week instead of asking an IP service on every visit.
+// Kept apart from 'user-language', which only holds an explicit choice.
+const DETECTED_KEY = 'detected-language';
+const DETECTED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const readDetectedLanguage = (): Language | null => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DETECTED_KEY) || 'null');
+    const isFresh = saved && Date.now() - Number(saved.at) < DETECTED_TTL_MS;
+    return isFresh && ['en', 'zh'].includes(saved.language) ? saved.language : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveDetectedLanguage = (language: Language) => {
+  try {
+    localStorage.setItem(DETECTED_KEY, JSON.stringify({ language, at: Date.now() }));
+  } catch {
+    // Storage may be unavailable; detection simply runs again next time
+  }
+};
+
 // 检测浏览器语言
 const detectBrowserLanguage = (): Language => {
   if (typeof window === 'undefined') return 'en';
@@ -112,11 +135,26 @@ export const useLanguageStore = create<LanguageState>((set, get) => ({
       return;
     }
     
+    const detectedLanguage = readDetectedLanguage();
+    if (detectedLanguage) {
+      set({ language: detectedLanguage, initialized: true });
+      return;
+    }
+
+    // Show the browser language right away; the IP lookup below can take up to 6 seconds
+    set({ language: detectBrowserLanguage() });
+
     // 2. 尝试通过IP检测地理位置
     // 这提供了基于用户实际位置的智能语言选择
     try {
       const locationLang = await detectLocationLanguage();
+      // The visitor may have switched language while the lookup was running
+      if (localStorage.getItem('user-language')) {
+        set({ initialized: true });
+        return;
+      }
       set({ language: locationLang });
+      saveDetectedLanguage(locationLang);
       console.log(`Language auto-detected: ${locationLang} (based on IP location)`);
     } catch (error) {
       // 3. 如果IP检测失败，使用浏览器语言

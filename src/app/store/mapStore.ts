@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import mapboxgl from 'mapbox-gl'
+import type mapboxgl from 'mapbox-gl'
 
 interface MapState {
   mapboxInstance: mapboxgl.Map | null

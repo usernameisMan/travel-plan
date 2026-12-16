@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { useParams, useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,7 +16,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { http, API_BASE_URL } from "@/lib/http";
+import { http } from "@/lib/http";
 import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
@@ -25,13 +25,19 @@ import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
 import { parseMarkerDescription } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
 import { useTranslation } from "@/lib/i18n";
-import MapboxMap from "@/components/mapbox";
-import { SpotDetailCard, type SpotDetailData } from "@/components/SpotDetailCard";
 import {
-  InAppNavigator,
-  requestCompassPermission,
-  type NavDestination,
-} from "@/components/InAppNavigator";
+  LazyInAppNavigator as InAppNavigator,
+  LazyMapboxMap as MapboxMap,
+  getMapboxLib,
+  preloadMap,
+} from "@/components/mapbox/lazy";
+import { fetchMapboxRoute, fetchTransitRoute, warmMapboxLegs } from "@/components/mapbox/directions";
+import { SpotDetailCard, type SpotDetailData } from "@/components/SpotDetailCard";
+import { TravelModeIcon } from "@/components/TravelModeIcon";
+import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
+import type { NavDestination } from "@/components/InAppNavigator";
+import { requestCompassPermission } from "@/lib/compass";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
 import {
   ArrowLeft,
@@ -227,15 +233,15 @@ const ViewPacketPage = () => {
           setSelectedDay(processedTracks.length > 1 ? -1 : 0);
         }
       } else {
-        setError(t.failedToFetch);
+        setError("failed");
       }
     } catch (err) {
       console.error("Error fetching packet:", err);
-      setError(t.failedToFetch);
+      setError("failed");
     } finally {
       setLoading(false);
     }
-  }, [packetId, ensureToken, t.failedToFetch]);
+  }, [packetId, ensureToken]);
 
   useEffect(() => {
     if (isAuthenticated && !authLoading) {
@@ -245,7 +251,10 @@ const ViewPacketPage = () => {
 
   useEffect(() => {
     setAvailableMapApps(getAvailableMapApps());
+    preloadMap();
   }, []);
+
+  useDocumentTitle(packet?.name);
 
   // Track Mapbox load & style.load reliably
   useEffect(() => {
@@ -394,8 +403,14 @@ const ViewPacketPage = () => {
       });
       return;
     }
-    const bounds = new mapboxgl.LngLatBounds();
-    visibleMarkers.forEach((m) => bounds.extend([m.lng, m.lat]));
+    const lngs = visibleMarkers.map((m) => m.lng);
+    const lats = visibleMarkers.map((m) => m.lat);
+    const bounds: [number, number, number, number] = [
+      Math.min(...lngs),
+      Math.min(...lats),
+      Math.max(...lngs),
+      Math.max(...lats),
+    ];
     mapInstance.fitBounds(bounds, {
       padding: { top: 64, bottom: 64, left: 48, right: 48 },
       maxZoom: 15,
@@ -470,7 +485,8 @@ const ViewPacketPage = () => {
 
   // Render markers & draw routes when day, travelProfile, or style changes
   useEffect(() => {
-    if (!mapInstance || !mapLoaded || tracks.length === 0) return;
+    const mapboxLib = getMapboxLib();
+    if (!mapInstance || !mapboxLib || !mapLoaded || tracks.length === 0) return;
 
     let cancelled = false;
     routeAbortRef.current?.abort();
@@ -550,7 +566,7 @@ const ViewPacketPage = () => {
         handleSelectSpotRef.current(marker, mIdx, false, dIdx);
       });
 
-      const mbMarker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
+      const mbMarker = new mapboxLib.Marker({ element: el, anchor: "bottom" })
         .setLngLat([marker.lng, marker.lat])
         .addTo(mapInstance);
       markersRef.current.push(mbMarker);
@@ -632,6 +648,16 @@ const ViewPacketPage = () => {
       let sawOverseasTransit = false;
 
       try {
+        // Start every lookup now; the loop below still draws them in order
+        if (travelProfile !== "transit") {
+          dayIndices.forEach((dIdx) => {
+            const points = tracks[dIdx].markers.map((m): [number, number] => [m.lng, m.lat]);
+            if (points.length < 2) return;
+            if (isOverview && points.length <= 25) void fetchMapboxRoute(travelProfile, points);
+            else warmMapboxLegs(travelProfile, points);
+          });
+        }
+
         for (const dIdx of dayIndices) {
           const dayMarkers = tracks[dIdx].markers;
           const color = DAY_COLORS[dIdx % DAY_COLORS.length];
@@ -639,25 +665,20 @@ const ViewPacketPage = () => {
 
           if (isOverview && travelProfile !== "transit" && dayMarkers.length <= 25) {
             if (cancelled || controller.signal.aborted) return;
-            const coordsStr = dayMarkers.map((m) => `${m.lng},${m.lat}`).join(";");
-            try {
-              const resp = await fetch(
-                `https://api.mapbox.com/directions/v5/mapbox/${travelProfile}/${coordsStr}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
-                { signal: controller.signal }
-              );
-              const data = await resp.json();
-              const route = data?.routes?.[0];
-              if (cancelled || controller.signal.aborted) return;
-              if (route?.geometry) {
-                drawRouteLayer(`view-route-day-${dIdx}`, route.geometry, color, false);
-                legs.push({
-                  fromIndex: dIdx,
-                  toIndex: dIdx,
-                  distanceMeters: route.distance || 0,
-                  durationSeconds: route.duration || 0,
-                });
-              }
-            } catch {}
+            const route = await fetchMapboxRoute(
+              travelProfile,
+              dayMarkers.map((m): [number, number] => [m.lng, m.lat])
+            );
+            if (cancelled || controller.signal.aborted) return;
+            if (route?.geometry) {
+              drawRouteLayer(`view-route-day-${dIdx}`, route.geometry, color, false);
+              legs.push({
+                fromIndex: dIdx,
+                toIndex: dIdx,
+                distanceMeters: route.distance,
+                durationSeconds: route.duration,
+              });
+            }
             continue;
           }
 
@@ -673,44 +694,31 @@ const ViewPacketPage = () => {
             let overseasFallback = false;
 
             if (travelProfile === "transit") {
-              try {
-                const resp = await fetch(`${API_BASE_URL}/api/route/transit`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    origin: { lng: from.lng, lat: from.lat },
-                    destination: { lng: to.lng, lat: to.lat },
-                  }),
-                  signal: controller.signal,
-                });
-                const data = await resp.json();
-                if (data?.success && data?.data?.coordinates?.length >= 2) {
-                  geometry = { type: "LineString", coordinates: data.data.coordinates };
-                  dist = data.data.distance || 0;
-                  dur = data.data.duration || 0;
-                  summary = data.data.summary;
-                  transitSteps = data.data.steps;
-                } else if (data?.overseas) {
-                  sawOverseasTransit = true;
-                  overseasFallback = true;
-                }
-              } catch {}
+              const data = await fetchTransitRoute([from.lng, from.lat], [to.lng, to.lat]);
+              if (data?.success && data?.data?.coordinates?.length >= 2) {
+                geometry = { type: "LineString", coordinates: data.data.coordinates };
+                dist = data.data.distance || 0;
+                dur = data.data.duration || 0;
+                summary = data.data.summary;
+                transitSteps = data.data.steps;
+              } else if (data?.overseas) {
+                sawOverseasTransit = true;
+                overseasFallback = true;
+              }
+              if (cancelled || controller.signal.aborted) return;
             }
 
             if (!geometry) {
               const mbProfile = travelProfile === "transit" ? "driving" : travelProfile;
-              try {
-                const resp = await fetch(
-                  `https://api.mapbox.com/directions/v5/mapbox/${mbProfile}/${from.lng},${from.lat};${to.lng},${to.lat}?geometries=geojson&access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}`,
-                  { signal: controller.signal }
-                );
-                const data = await resp.json();
-                if (data?.routes?.[0]) {
-                  geometry = data.routes[0].geometry;
-                  dist = data.routes[0].distance || 0;
-                  dur = data.routes[0].duration || 0;
-                }
-              } catch {}
+              const route = await fetchMapboxRoute(mbProfile, [
+                [from.lng, from.lat],
+                [to.lng, to.lat],
+              ]);
+              if (route) {
+                geometry = route.geometry;
+                dist = route.distance;
+                dur = route.duration;
+              }
             }
 
             if (cancelled || controller.signal.aborted) return;
@@ -744,18 +752,14 @@ const ViewPacketPage = () => {
   }, [mapInstance, mapLoaded, styleVersion, tracks, selectedDay, isOverview, travelProfile, clearMapOverlay, fitMapToDay]);
 
   if (loading || authLoading) {
-    return (
-      <div className="w-full h-full flex items-center justify-center bg-gray-50">
-        <Loader2 className="w-10 h-10 text-purple-600 animate-spin" />
-      </div>
-    );
+    return <TripDetailSkeleton label={language === "zh" ? "正在加载行程" : "Loading trip"} />;
   }
 
   if (error || !packet) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-gray-50 p-6">
         <div className="text-center max-w-sm bg-white rounded-2xl p-8 shadow-sm border border-gray-100">
-          <p className="text-red-600 text-sm mb-4">{error || t.sharedPlanNotFound}</p>
+          <p className="text-red-600 text-sm mb-4">{error ? t.failedToFetch : t.sharedPlanNotFound}</p>
           <Button variant="outline" onClick={() => router.push("/packets")}>
             {t.goBack}
           </Button>
@@ -774,6 +778,7 @@ const ViewPacketPage = () => {
             size="icon"
             className="h-9 w-9 rounded-xl flex-shrink-0 text-gray-600 hover:bg-gray-100"
             onClick={() => router.push("/packets")}
+            aria-label={language === "zh" ? "返回" : "Back"}
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
@@ -803,7 +808,8 @@ const ViewPacketPage = () => {
                 toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Exported (.md)");
               }}
               className="h-9 px-2.5 rounded-xl text-gray-700"
-            >
+              aria-label={language === "zh" ? "导出行程" : "Export itinerary"}
+              >
               <Download className="h-4 w-4 sm:mr-1.5" />
               <span className="hidden md:inline text-xs">{language === "zh" ? "导出" : "Export"}</span>
             </Button>
@@ -817,9 +823,10 @@ const ViewPacketPage = () => {
                 "h-9 px-3 rounded-xl font-medium",
                 packet.shareCode
                   ? "border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100"
-                  : "bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0"
+                  : "bg-purple-600 text-white border-0"
               )}
-            >
+              aria-label={language === "zh" ? "分享行程" : "Share trip"}
+              >
               <Share2 className="h-4 w-4 sm:mr-1.5" />
               <span className="hidden sm:inline text-xs">
                 {packet.shareCode ? t.shared : t.shareAction}
@@ -901,7 +908,7 @@ const ViewPacketPage = () => {
                           className={cn(
                             "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
                             isOverview
-                              ? "bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-sm"
+                              ? "bg-purple-600 text-white shadow-sm"
                               : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
                           )}
                         >
@@ -970,24 +977,26 @@ const ViewPacketPage = () => {
                     <div className="inline-flex bg-gray-100 p-0.5 rounded-xl">
                       {(
                         [
-                          { id: "driving", labelZh: "驾车", labelEn: "Drive", icon: "🚗" },
-                          { id: "walking", labelZh: "步行", labelEn: "Walk", icon: "🚶" },
-                          { id: "cycling", labelZh: "骑行", labelEn: "Bike", icon: "🚲" },
-                          { id: "transit", labelZh: "公交", labelEn: "Transit", icon: "🚇" },
+                          { id: "driving", labelZh: "驾车", labelEn: "Drive" },
+                          { id: "walking", labelZh: "步行", labelEn: "Walk" },
+                          { id: "cycling", labelZh: "骑行", labelEn: "Bike" },
+                          { id: "transit", labelZh: "公交", labelEn: "Transit" },
                         ] as const
                       ).map((mode) => (
                         <button
                           key={mode.id}
                           type="button"
                           onClick={() => setTravelProfile(mode.id)}
+                            aria-pressed={travelProfile === mode.id}
                           className={cn(
-                            "px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all",
+                            "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors",
                             travelProfile === mode.id
                               ? "bg-white text-purple-700 shadow-sm"
                               : "text-gray-600 hover:text-gray-900"
                           )}
                         >
-                          {mode.icon} {language === "zh" ? mode.labelZh : mode.labelEn}
+                          <TravelModeIcon mode={mode.id} />
+                            {language === "zh" ? mode.labelZh : mode.labelEn}
                         </button>
                       ))}
                     </div>
@@ -1040,12 +1049,12 @@ const ViewPacketPage = () => {
                                 className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                                 style={{ backgroundColor: c }}
                               />
-                              <span className="text-xs font-bold text-gray-900 truncate">
+                              <button type="button" className="text-xs font-bold text-gray-900 text-left truncate rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                                 {track.dayText}
-                              </span>
+                              </button>
                             </div>
                             <span className="text-[11px] font-medium text-purple-600 flex-shrink-0">
-                              {track.markers.length} {t.stopsLabel} →
+                              {track.markers.length} {t.stopsLabel}
                             </span>
                           </div>
                           <div className="p-2.5 space-y-1.5">
@@ -1066,10 +1075,10 @@ const ViewPacketPage = () => {
                                 >
                                   {mIdx + 1}
                                 </span>
-                                <span className="text-xs font-medium text-gray-800 truncate flex-1">
+                                <button type="button" className="text-xs font-medium text-gray-800 flex-1 text-left truncate rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                                   {marker.title}
-                                </span>
-                                <span className="text-[10px] text-gray-400 flex-shrink-0">
+                                </button>
+                                <span className="text-[10px] text-gray-500 flex-shrink-0">
                                   {getMarkerLabel(marker.type, language)}
                                 </span>
                                 <button
@@ -1102,7 +1111,7 @@ const ViewPacketPage = () => {
                 ) : (
                   <div className="p-3 sm:p-4 space-y-2.5">
                     {currentMarkers.length === 0 ? (
-                      <div className="text-center py-10 text-gray-400">
+                      <div className="text-center py-10 text-gray-500">
                         <MapPin className="w-10 h-10 mx-auto mb-2 opacity-40" />
                         <p className="text-xs">{t.noLocationsForDay}</p>
                       </div>
@@ -1136,7 +1145,7 @@ const ViewPacketPage = () => {
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center justify-between gap-2">
                                     <h3 className="text-sm font-semibold text-gray-900 truncate">
-                                      {marker.title}
+                                      <button type="button" className="max-w-full text-left truncate rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{marker.title}</button>
                                     </h3>
                                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium flex-shrink-0">
                                       {getMarkerLabel(marker.type, language)}
@@ -1181,6 +1190,7 @@ const ViewPacketPage = () => {
                                     });
                                   }}
                                   className="p-2 rounded-xl text-purple-600 bg-purple-50/70 hover:bg-purple-100 transition-colors flex-shrink-0"
+                                  aria-label={language === "zh" ? "导航前往" : "Navigate"}
                                 >
                                   <Navigation className="w-3.5 h-3.5" />
                                 </button>
@@ -1191,15 +1201,7 @@ const ViewPacketPage = () => {
                               <div className="pl-5 py-0.5">
                                 <div className="border-l-2 border-dashed border-gray-200 pl-3.5 py-1">
                                   <div className="inline-flex items-center gap-2 text-[11px] text-gray-500 bg-gray-50 border border-gray-100 rounded-full px-2.5 py-0.5">
-                                    <span>
-                                      {travelProfile === "walking"
-                                        ? "🚶"
-                                        : travelProfile === "cycling"
-                                        ? "🚲"
-                                        : travelProfile === "transit"
-                                        ? "🚇"
-                                        : "🚗"}
-                                    </span>
+                                    <TravelModeIcon mode={travelProfile} />
                                     {leg.summary && (
                                       <span className="font-medium text-purple-700">{leg.summary}</span>
                                     )}
@@ -1235,15 +1237,7 @@ const ViewPacketPage = () => {
                                     <div className="mt-1.5 space-y-1 bg-purple-50/50 rounded-xl p-2 text-[11px] text-gray-600">
                                       {leg.transitSteps.map((s, si) => (
                                         <div key={si} className="flex items-start gap-1.5">
-                                          <span>
-                                            {s.type === "subway"
-                                              ? "🚇"
-                                              : s.type === "bus"
-                                              ? "🚌"
-                                              : s.type === "railway"
-                                              ? "🚄"
-                                              : "🚶"}
-                                          </span>
+                                          <TravelModeIcon mode={s.type} className="mt-0.5 text-purple-600" />
                                           <span>
                                             {s.type === "walk"
                                               ? `${language === "zh" ? "步行" : "Walk"} ${Math.round(
@@ -1338,7 +1332,7 @@ const ViewPacketPage = () => {
               <button
                 type="button"
                 onClick={() => startInAppNavigation(navChooserSpot)}
-                className="w-full flex items-center gap-3.5 p-3.5 mb-3 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-md hover:from-purple-700 hover:to-pink-600 transition-all"
+                className="w-full flex items-center gap-3.5 p-3.5 mb-3 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white shadow-md transition-all"
               >
                 <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
                   <Compass className="w-6 h-6 text-white" />
@@ -1383,7 +1377,7 @@ const ViewPacketPage = () => {
                         {t.openNavigationIn} {app.name}
                       </div>
                     </div>
-                    <ExternalLink className="h-4 w-4 text-gray-400" />
+                    <ExternalLink className="h-4 w-4 text-gray-500" />
                   </button>
                 ))}
               </div>
@@ -1417,7 +1411,7 @@ const ViewPacketPage = () => {
             <Button
               onClick={handleConfirmShare}
               disabled={shareLoading}
-              className="bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0"
+              className="bg-purple-600 text-white border-0"
             >
               {shareLoading ? t.creating : t.createShareLink}
             </Button>

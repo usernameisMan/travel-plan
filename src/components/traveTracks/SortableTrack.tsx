@@ -63,10 +63,10 @@ export function SortableTrack({
         <div
           {...attributes}
           {...listeners}
-          className="flex items-center justify-center w-7 cursor-grab active:cursor-grabbing rounded-xl hover:bg-gray-100 transition-colors duration-150 opacity-35 group-hover:opacity-85"
+          className="flex items-center justify-center w-7 touch-none cursor-grab active:cursor-grabbing rounded-xl hover:bg-gray-100 transition-colors duration-150 opacity-70 group-hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Drag to reorder"
         >
-          <GripVertical className="h-4 w-4 text-gray-400" />
+          <GripVertical className="h-4 w-4 text-gray-500" />
         </div>
         <div className="flex-1 min-w-0">
           <Track

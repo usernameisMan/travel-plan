@@ -136,9 +136,13 @@ const Track: React.FC<Props> = ({
               {step + 1}
             </div>
             <CardTitle className="flex-1 min-w-0">
-              <span className="block font-semibold text-sm text-gray-900 truncate">
+              {/* Keyboard entry point; the click bubbles to the card */}
+              <button
+                type="button"
+                className="block w-full text-left font-semibold text-sm text-gray-900 truncate rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 {title}
-              </span>
+              </button>
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-purple-700 bg-purple-50 rounded-full px-2 py-0.5 mt-1">
                 {categoryLabel}
               </span>
@@ -150,12 +154,14 @@ const Track: React.FC<Props> = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="w-8 h-8 rounded-lg text-gray-400 hover:text-sky-600 hover:bg-sky-50 transition-colors"
+                  className="w-8 h-8 rounded-lg text-gray-500 hover:text-sky-600 hover:bg-sky-50 transition-colors"
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowMoveMenu((v) => !v);
                   }}
                   title={language === "zh" ? "移动到其他天" : "Move to another day"}
+                  aria-label={language === "zh" ? "移动到其他天" : "Move to another day"}
+                  aria-expanded={showMoveMenu}
                 >
                   <ArrowRightLeft className="h-3.5 w-3.5" />
                 </Button>
@@ -164,7 +170,7 @@ const Track: React.FC<Props> = ({
                     className="absolute right-0 mt-1 w-36 bg-white rounded-xl shadow-xl border border-purple-100 py-1 z-50"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <p className="px-2.5 py-1 text-[10px] font-semibold text-gray-400 uppercase">
+                    <p className="px-2.5 py-1 text-[11px] font-medium text-gray-500">
                       {language === "zh" ? "移动到…" : "Move to…"}
                     </p>
                     {dayLabels.map((label, idx) => {
@@ -190,7 +196,7 @@ const Track: React.FC<Props> = ({
               <Button
                 variant="ghost"
                 size="icon"
-                className="w-8 h-8 rounded-lg text-gray-400 hover:text-purple-600 hover:bg-purple-50 transition-colors"
+                className="w-8 h-8 rounded-lg text-gray-500 hover:text-purple-600 hover:bg-purple-50 transition-colors"
                 onClick={handleEdit}
                 aria-label={t.edit}
               >
@@ -200,7 +206,7 @@ const Track: React.FC<Props> = ({
             <Button
               variant="ghost"
               size="icon"
-              className="w-8 h-8 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+              className="w-8 h-8 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-50 transition-colors"
               onClick={handleDelete}
               aria-label={t.delete}
             >
@@ -216,20 +222,20 @@ const Track: React.FC<Props> = ({
         {(meta.ticket || meta.duration || meta.entrance) && (
           <div className="flex flex-wrap gap-1 mt-1.5 pl-8">
             {meta.ticket && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-pink-700 bg-pink-50 border border-pink-100 rounded-md px-1.5 py-0.5 max-w-[160px] truncate">
-                <Ticket className="w-2.5 h-2.5 flex-shrink-0" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-pink-700 bg-pink-50 border border-pink-100 rounded-md px-1.5 py-0.5 max-w-[160px] truncate">
+                <Ticket className="w-3 h-3 flex-shrink-0" />
                 {meta.ticket}
               </span>
             )}
             {meta.duration && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-md px-1.5 py-0.5 max-w-[130px] truncate">
-                <Clock className="w-2.5 h-2.5 flex-shrink-0" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-md px-1.5 py-0.5 max-w-[130px] truncate">
+                <Clock className="w-3 h-3 flex-shrink-0" />
                 {meta.duration}
               </span>
             )}
             {meta.entrance && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-700 bg-sky-50 border border-sky-100 rounded-md px-1.5 py-0.5 max-w-[150px] truncate">
-                <DoorOpen className="w-2.5 h-2.5 flex-shrink-0" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 bg-sky-50 border border-sky-100 rounded-md px-1.5 py-0.5 max-w-[150px] truncate">
+                <DoorOpen className="w-3 h-3 flex-shrink-0" />
                 {meta.entrance}
               </span>
             )}
