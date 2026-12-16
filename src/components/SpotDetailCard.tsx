@@ -147,7 +147,7 @@ export const SpotDetailCard: React.FC<Props> = ({
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100 bg-gray-50/70 flex-shrink-0">
           <button
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 hover:text-purple-900"
+            className="tap-area inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 hover:text-purple-900"
           >
             <ArrowLeft className="w-4 h-4" />
             {language === "zh" ? "返回行程列表" : "Back to Itinerary"}
@@ -313,7 +313,7 @@ export const SpotDetailCard: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleCopyCoords}
-            className="col-span-2 flex items-center justify-between rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200/70 px-2.5 py-1.5 text-[11px] text-gray-500 transition"
+            className="col-span-2 flex items-center justify-between rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200/70 px-2.5 py-1.5 max-md:min-h-11 text-[11px] text-gray-500 transition"
           >
             <span className="inline-flex items-center gap-1.5 truncate">
               <MapPin className="w-3 h-3 text-purple-500 flex-shrink-0" />
@@ -370,7 +370,7 @@ export const SpotDetailCard: React.FC<Props> = ({
           <Button
             size="sm"
             onClick={onEdit}
-            className="flex-1 h-9 rounded-xl text-xs bg-purple-600 hover:bg-purple-700 text-white border-0 font-semibold"
+            className="flex-1 h-11 md:h-9 rounded-xl text-xs bg-purple-600 hover:bg-purple-700 text-white border-0 font-semibold"
           >
             <Pencil className="w-3.5 h-3.5 mr-1.5" />
             {language === "zh" ? "编辑攻略详情" : "Edit Guide"}
@@ -383,8 +383,8 @@ export const SpotDetailCard: React.FC<Props> = ({
             onClick={() => onNavigate(spot)}
             className={
               onEdit
-                ? "h-9 px-3 rounded-xl text-xs border-emerald-300 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100 font-semibold"
-                : "flex-1 h-9 rounded-xl text-xs bg-emerald-700 hover:bg-emerald-800 text-white border-0 font-semibold"
+                ? "h-11 md:h-9 px-3 rounded-xl text-xs border-emerald-300 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100 font-semibold"
+                : "flex-1 h-11 md:h-9 rounded-xl text-xs bg-emerald-700 hover:bg-emerald-800 text-white border-0 font-semibold"
             }
           >
             <Navigation className="w-3.5 h-3.5 mr-1.5" />

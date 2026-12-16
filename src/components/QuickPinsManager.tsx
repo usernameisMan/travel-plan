@@ -286,7 +286,7 @@ export const QuickPinsManager: React.FC<Props> = ({
     <>
       {/* Floating Quick Pin & List Pill on /packets */}
       {variant === "fab" && (
-        <div className="fixed bottom-6 right-4 sm:right-6 z-40 flex items-center gap-2">
+        <div className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-6 z-40 flex items-center gap-2">
           <button
             type="button"
             onClick={() => setListOpen(true)}
@@ -327,7 +327,7 @@ export const QuickPinsManager: React.FC<Props> = ({
 
       {/* Quick Pins List & Picker Modal */}
       <Dialog open={listOpen} onOpenChange={setListOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[85vh] flex flex-col rounded-3xl p-0 overflow-hidden">
+        <DialogContent className="sm:max-w-xl max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh] flex flex-col rounded-3xl p-0 overflow-hidden">
           <DialogHeader className="px-5 pt-5 pb-3 border-b border-gray-100 flex-shrink-0">
             <div className="flex items-center justify-between gap-3 pr-6">
               <div className="min-w-0">
@@ -383,7 +383,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setSearchText("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 p-3 text-gray-500 hover:text-gray-700"
                   aria-label={isZh ? "清空搜索" : "Clear search"}
                 >
                   <X className="w-3.5 h-3.5" />

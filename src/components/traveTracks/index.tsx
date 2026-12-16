@@ -570,7 +570,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
       </div>
 
       {/* Compact Single-Row Horizontal Day Pills + "+ 新一天" (Clean on both Mobile & Desktop!) */}
-      <div className="px-3 py-2 border-b border-gray-100 bg-white flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-shrink-0">
+      <div className="px-3 max-md:h-12 md:py-2 border-b border-gray-100 bg-white flex items-center gap-1.5 overflow-x-auto scrollbar-hide flex-shrink-0">
         {Array.isArray(tracks) &&
           tracks.map((dayTrack, idx) => {
             const active = idx === safeDayIndex;
@@ -583,7 +583,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                 onClick={() => onDaySelect(idx)}
                 style={active ? { backgroundColor: c } : undefined}
                 className={cn(
-                  "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
+                  "tap-area px-3 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
                   active
                     ? "text-white shadow-sm"
                     : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
@@ -605,7 +605,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
         <button
           type="button"
           onClick={addNewDay}
-          className="px-2.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border border-dashed border-purple-300 text-purple-600 hover:bg-purple-50 transition-all flex items-center gap-1 flex-shrink-0"
+          className="tap-area px-2.5 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border border-dashed border-purple-300 text-purple-600 hover:bg-purple-50 transition-all flex items-center gap-1 flex-shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{language === "zh" ? "新一天" : "Add Day"}</span>
@@ -617,7 +617,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
         {currentDay && (
           <div className="flex-1 overflow-y-auto pb-20 md:pb-0">
             {/* Current Day Info */}
-            <div className="p-3 md:p-4 border-b border-gray-100 bg-gray-50/50">
+            <div className="px-3 py-1.5 md:p-4 border-b border-gray-100 bg-gray-50/50">
               {editingDay === safeDayIndex ? (
                 <div className="space-y-2">
                   <Input
@@ -667,7 +667,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                         variant="ghost"
                         onClick={() => startEditingDay(safeDayIndex)}
                         aria-label={language === "zh" ? "编辑当天标题和说明" : "Edit day title and notes"}
-                        className="w-8 h-8 rounded-lg text-gray-500 hover:text-purple-600 hover:bg-purple-50"
+                        className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-lg text-gray-500 hover:text-purple-600 hover:bg-purple-50"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
@@ -677,21 +677,33 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                           variant="ghost"
                           onClick={() => setDayPendingDelete(safeDayIndex)}
                           aria-label={language === "zh" ? "删除当天行程" : "Delete this day"}
-                          className="w-8 h-8 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-50"
+                          className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       )}
                     </div>
                   </div>
+                  {/* Phones: one line instead of a paragraph and pills, so the stops start higher */}
+                  {(hasDayRouteStats || currentDay.description) && (
+                    <p className="md:hidden text-xs text-gray-600 truncate pb-1">
+                      {[
+                        hasDayRouteStats && formatDistance(dayTotalDistance, language),
+                        hasDayRouteStats && formatDuration(dayTotalDuration, language),
+                        currentDay.description,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
                   {currentDay.description && (
-                    <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
+                    <p className="hidden md:block text-xs text-gray-600 mt-1.5 leading-relaxed">
                       {currentDay.description}
                     </p>
                   )}
 
                   {/* Daily Route Summary Pills */}
-                  <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                  <div className="hidden md:flex flex-wrap items-center gap-1.5 mt-2.5">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
                       <MapIcon className="w-3 h-3 text-purple-500" />
                       {language === "zh" ? `${markersCount} 个地点` : plural(markersCount, "stop")}
@@ -714,13 +726,13 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             </div>
 
             {/* Unified Route Toolbar (no duplicate!) */}
-            <div className="p-3 md:p-4">
-              <div className="flex items-center gap-1.5 mb-3">
+            <div className="px-3 py-2 md:p-4">
+              <div className="flex items-center gap-1.5 mb-2 md:mb-3">
                 <Select
                   value={transportMode}
                   onValueChange={(v) => onTransportModeChange?.(v)}
                 >
-                  <SelectTrigger className="w-[105px] h-9 rounded-xl text-xs">
+                  <SelectTrigger className="tap-area w-[105px] h-9 rounded-xl text-xs">
                     <SelectValue placeholder={t.transportMode} />
                   </SelectTrigger>
                   <SelectContent>
@@ -735,7 +747,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   size="sm"
                   disabled={isRouting}
                   onClick={() => createTracksPath?.(transportMode)}
-                  className="flex-1 h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-purple-50 hover:text-purple-700 hover:border-purple-300"
+                  className="tap-area flex-1 h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-purple-50 hover:text-purple-700 hover:border-purple-300"
                 >
                   {isRouting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -752,7 +764,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     size="sm"
                     disabled={isRouting}
                     onClick={() => onOptimizeDay(safeDayIndex)}
-                    className="h-9 px-2.5 rounded-xl text-xs font-medium text-amber-700 border-amber-200 bg-amber-50/60 hover:bg-amber-100/70 flex items-center gap-1"
+                    className="tap-area h-9 px-2.5 rounded-xl text-xs font-medium text-amber-700 border-amber-200 bg-amber-50/60 hover:bg-amber-100/70 flex items-center gap-1"
                     title={language === "zh" ? "按地理距离智能优化当天游览顺序" : "Optimize stop order to minimize backtracking"}
                   >
                     <Sparkles className="h-3.5 w-3.5 text-amber-600" />
@@ -765,7 +777,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     size="sm"
                     disabled={isRouting}
                     onClick={() => createAllTracksPath?.(transportMode)}
-                    className="h-9 px-2 rounded-xl text-xs font-medium text-gray-600 hover:bg-purple-50 hover:text-purple-700"
+                    className="tap-area h-9 px-2 rounded-xl text-xs font-medium text-gray-600 hover:bg-purple-50 hover:text-purple-700"
                     title={t.generateAllRoutes}
                   >
                     {language === "zh" ? "全部" : "All"}
@@ -826,7 +838,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                         aria-expanded={
                                           legStat.transitSteps?.length ? !!expandedTransitLegs[key] : undefined
                                         }
-                                        className={`inline-flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1 text-left transition ${
+                                        className={`tap-area inline-flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1 text-left transition ${
                                           legStat.transitSteps?.length
                                             ? "hover:bg-purple-50 hover:border-purple-200 cursor-pointer"
                                             : "cursor-default"

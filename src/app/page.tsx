@@ -169,7 +169,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
                     setActiveStopIdx(0);
                   }}
                   className={cn(
-                    "px-2.5 py-1 rounded-full text-xs font-semibold transition-all flex items-center gap-1",
+                    "tap-area px-2.5 py-1 rounded-full text-xs font-semibold transition-all flex items-center gap-1",
                     active
                       ? "bg-white text-gray-950 shadow-sm"
                       : "text-gray-400 hover:text-white hover:bg-white/10"
@@ -709,7 +709,7 @@ export default function Home() {
                       key={chip.label}
                       type="button"
                       onClick={() => handleQuickStart(chip.prompt)}
-                      className="px-3 py-2 rounded-full text-xs font-medium bg-white/[0.06] hover:bg-white/[0.14] border border-white/15 text-gray-200 transition-colors flex items-center gap-1.5"
+                      className="tap-area px-3 py-2 rounded-full text-xs font-medium bg-white/[0.06] hover:bg-white/[0.14] border border-white/15 text-gray-200 transition-colors flex items-center gap-1.5"
                     >
                       <ChipIcon className="w-3.5 h-3.5 text-purple-300" />
                       <span>{chip.label}</span>

@@ -56,6 +56,7 @@ function NavigationBar() {
   
   return (
     <section
+      data-nav-hide
       className={cn(
         "w-full sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-purple-100"
       )}
@@ -241,7 +242,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-title" content="PlanPinGo" />
         <link rel="apple-touch-icon" href="/markers/studio.png" />
       </head>
-      <body className={cn(poppins.className, "flex flex-col w-full min-h-screen font-poppins relative")}>
+      <body className={cn(poppins.className, "flex flex-col w-full min-h-dvh font-poppins relative")}>
         <ErrorBoundary>
           <AuthProvider>
             <LanguageInitializer />

@@ -246,7 +246,7 @@ export default function AccessCodesPage() {
 
   if (!isLoading && !isAuthenticated) {
     return (
-      <div className="w-full h-[calc(100vh-4rem)] flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <div className="w-full h-full flex flex-col items-center justify-center gap-4 px-4 text-center">
         <h1 className="text-2xl font-bold text-gray-900">
           {isZh ? "登录后管理解锁码" : "Sign in to manage access codes"}
         </h1>
@@ -267,7 +267,7 @@ export default function AccessCodesPage() {
 
   if (!dashboard) {
     return (
-      <div className="w-full h-[calc(100vh-4rem)] flex flex-col items-center justify-center gap-4">
+      <div className="w-full h-full flex flex-col items-center justify-center gap-4">
         {loadFailed ? (
           <>
             <p className="text-sm text-gray-600">{isZh ? "加载失败" : "Could not load your access codes"}</p>
@@ -444,7 +444,7 @@ export default function AccessCodesPage() {
       </div>
 
       <Dialog open={Boolean(activeRoute)} onOpenChange={(open) => !open && setActiveRoute(null)}>
-        <DialogContent className="sm:max-w-xl rounded-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-xl rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-base font-bold pr-6 break-words">{activeRoute?.name}</DialogTitle>
           </DialogHeader>

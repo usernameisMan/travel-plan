@@ -619,6 +619,7 @@ const AiPlanner: React.FC<Props> = ({
     <>
       {/* Floating AI Button */}
       <button
+        data-nav-hide
         onClick={() => setIsOpen(true)}
         className={cn(
           "fixed z-40 flex items-center gap-2 px-4 py-3 rounded-full shadow-lg",
@@ -647,8 +648,8 @@ const AiPlanner: React.FC<Props> = ({
           <div
             className={cn(
               "fixed z-50 bg-white flex flex-col shadow-2xl",
-              "bottom-0 left-0 right-0 rounded-t-2xl max-h-[85vh]",
-              "md:bottom-4 md:right-4 md:left-auto md:rounded-2xl md:w-[380px] md:max-h-[calc(100vh-5rem)]"
+              "bottom-0 left-0 right-0 rounded-t-2xl max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh]",
+              "md:bottom-4 md:right-4 md:left-auto md:rounded-2xl md:w-[380px] md:max-h-[calc(100vh-5rem)] supports-[height:1dvh]:md:max-h-[calc(100dvh-5rem)]"
             )}
           >
             {/* Header */}
@@ -667,7 +668,7 @@ const AiPlanner: React.FC<Props> = ({
                   <button
                     onClick={() => setShowClearConfirm(true)}
                     disabled={isLoading}
-                    className="w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors disabled:opacity-40"
+                    className="tap-area w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors disabled:opacity-40"
                     title={language === "zh" ? "清空对话" : "Clear chat"}
                     aria-label={language === "zh" ? "清空对话" : "Clear chat"}
                   >
@@ -677,7 +678,7 @@ const AiPlanner: React.FC<Props> = ({
                 <button
                   onClick={() => setIsOpen(false)}
                   aria-label={language === "zh" ? "关闭" : "Close"}
-                  className="w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors"
+                  className="tap-area w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -917,7 +918,7 @@ const AiPlanner: React.FC<Props> = ({
                   disabled={isLoading || isReadingFiles || pendingImages.length >= MAX_CHAT_IMAGES}
                   title={language === "zh" ? "添加图片（也可以直接粘贴）" : "Add images (or paste them)"}
                   aria-label={language === "zh" ? "添加图片" : "Add images"}
-                  className="h-10 w-10 rounded-xl flex items-center justify-center flex-shrink-0 border border-gray-200 text-gray-500 hover:border-purple-300 hover:text-purple-600 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                  className="h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0 border border-gray-200 text-gray-500 hover:border-purple-300 hover:text-purple-600 transition-colors disabled:opacity-40 disabled:pointer-events-none"
                 >
                   <ImageIcon className="h-4 w-4" />
                 </button>
@@ -941,8 +942,9 @@ const AiPlanner: React.FC<Props> = ({
                 {isLoading ? (
                   <Button
                     onClick={handleStopStream}
-                    className="h-10 w-10 rounded-xl p-0 bg-red-500 hover:bg-red-600 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
+                    className="h-11 w-11 rounded-xl p-0 bg-red-500 hover:bg-red-600 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
                     title={language === "zh" ? "停止生成" : "Stop generating"}
+                    aria-label={language === "zh" ? "停止生成" : "Stop generating"}
                   >
                     <Square className="h-3.5 w-3.5 fill-current" />
                   </Button>
@@ -950,7 +952,7 @@ const AiPlanner: React.FC<Props> = ({
                   <Button
                     onClick={() => sendMessage()}
                     disabled={isReadingFiles || (!input.trim() && pendingImages.length === 0)}
-                    className="h-10 w-10 rounded-xl p-0 bg-purple-600 hover:bg-purple-700 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
+                    className="h-11 w-11 rounded-xl p-0 bg-purple-600 hover:bg-purple-700 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
                     aria-label={language === "zh" ? "发送" : "Send"}
                   >
                     <Send className="h-4 w-4" />

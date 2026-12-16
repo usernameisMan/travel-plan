@@ -129,14 +129,15 @@ export const InstallPwaPrompt: React.FC = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // In the editor the banner would sit on top of the search box and the add button
-  if (mode === "hidden" || pathname === "/createTravelPlan") return null;
+  // Map pages need every pixel on a phone, and people often arrive there just to look at one trip
+  const isMapPage = /^\/(createTravelPlan|shared\/|travelPlans\/|packets\/)/.test(pathname || "");
+  if (mode === "hidden" || isMapPage) return null;
 
   const zh = language === "zh";
 
   return (
-    <div className="md:hidden fixed top-[68px] left-3 right-3 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-      <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-purple-200 p-3 flex items-start gap-2.5">
+    <div className="md:hidden relative z-20 flex-shrink-0 px-3 pt-2 animate-in fade-in slide-in-from-top-2 duration-200">
+      <div className="bg-white rounded-2xl shadow-sm border border-purple-200 p-3 flex items-start gap-2.5">
         <div className="w-9 h-9 rounded-xl bg-purple-600 flex items-center justify-center flex-shrink-0 text-white shadow-sm">
           <Smartphone className="w-5 h-5" />
         </div>
@@ -161,7 +162,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5">
                 <button
                   onClick={handleCopyLink}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
+                  className="tap-area inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   {copied
@@ -205,7 +206,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5">
                 <button
                   onClick={handleCopyLink}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
+                  className="tap-area inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   {copied
@@ -224,11 +225,11 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5 flex items-center gap-2">
                 <button
                   onClick={handleAndroidInstall}
-                  className="px-3 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
+                  className="tap-area px-3 py-1.5 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
                 >
                   {zh ? "立即添加到桌面" : "Install App"}
                 </button>
-                <span className="text-[11px] text-gray-400">
+                <span className="text-[11px] text-gray-500">
                   {zh ? "全屏运行 · 避免误触返回" : "Full-screen experience"}
                 </span>
               </div>
@@ -257,8 +258,8 @@ export const InstallPwaPrompt: React.FC = () => {
         </div>
         <button
           onClick={handleDismiss}
-          className="p-1 text-gray-400 hover:text-gray-600 rounded-lg flex-shrink-0"
-          aria-label="Dismiss"
+          className="tap-area p-1 text-gray-500 hover:text-gray-700 rounded-lg flex-shrink-0"
+          aria-label={zh ? "关闭" : "Dismiss"}
         >
           <X className="w-4 h-4" />
         </button>

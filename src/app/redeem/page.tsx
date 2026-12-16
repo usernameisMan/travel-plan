@@ -83,7 +83,7 @@ export default function RedeemPage() {
       ? new Date(result.accessExpiresAt).toLocaleString(isZh ? "zh-CN" : "en-US")
       : "";
     return (
-      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
+      <div className="min-h-full flex items-center justify-center px-4 py-12">
         <div
           role="status"
           className="w-full max-w-md rounded-3xl bg-white border border-purple-100 p-8 text-center animate-in fade-in zoom-in-95 duration-300"
@@ -122,7 +122,7 @@ export default function RedeemPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
+    <div className="min-h-full flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md rounded-3xl bg-white border border-purple-100 p-6 sm:p-8">
         <KeyRound className="w-10 h-10 text-purple-600" />
         <h1 className="text-2xl font-extrabold text-gray-900 mt-4">

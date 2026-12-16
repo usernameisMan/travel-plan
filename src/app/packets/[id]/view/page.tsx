@@ -32,6 +32,7 @@ import {
   preloadMap,
 } from "@/components/mapbox/lazy";
 import { fetchMapboxRoute, fetchTransitRoute, warmMapboxLegs } from "@/components/mapbox/directions";
+import { ClampedText } from "@/components/ClampedText";
 import { SpotDetailCard, type SpotDetailData } from "@/components/SpotDetailCard";
 import { TravelModeIcon } from "@/components/TravelModeIcon";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
@@ -39,6 +40,7 @@ import type { NavDestination } from "@/components/InAppNavigator";
 import { requestCompassPermission } from "@/lib/compass";
 import { DAY_COLORS } from "@/lib/dayColors";
 import { plural } from "@/lib/plural";
+import { canUseShareSheet, copyText, shareLink } from "@/lib/shareLink";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
 import {
@@ -344,24 +346,11 @@ const ViewPacketPage = () => {
 
   const handleCopyShareUrl = async () => {
     if (!shareUrl) return;
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(shareUrl);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = shareUrl;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
+    if (await copyText(shareUrl)) {
       setCopied(true);
       toast.success(language === "zh" ? "分享链接已复制！" : "Share link copied!");
       setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else {
       toast.error(language === "zh" ? "复制失败，请手动复制" : "Copy failed");
     }
   };
@@ -762,12 +751,12 @@ const ViewPacketPage = () => {
   return (
     <div className="w-full h-full flex flex-col bg-gray-50 overflow-hidden">
       {/* Top Header */}
-      <header className="flex-shrink-0 bg-white border-b border-gray-200/80 px-3 sm:px-4 py-2.5 z-20">
+      <header data-nav-hide className="flex-shrink-0 bg-white border-b border-gray-200/80 px-3 sm:px-4 py-2.5 z-20">
         <div className="flex items-center gap-2 sm:gap-3">
           <Button
             variant="ghost"
             size="icon"
-            className="h-9 w-9 rounded-xl flex-shrink-0 text-gray-600 hover:bg-gray-100"
+            className="tap-area h-9 w-9 rounded-xl flex-shrink-0 text-gray-600 hover:bg-gray-100"
             onClick={() => router.push("/packets")}
             aria-label={language === "zh" ? "返回" : "Back"}
           >
@@ -785,7 +774,12 @@ const ViewPacketPage = () => {
 
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             <Link href={`/createTravelPlan?packetId=${packet.id}`}>
-              <Button variant="outline" size="sm" className="h-9 px-2.5 rounded-xl text-gray-700">
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={language === "zh" ? "编辑行程" : "Edit trip"}
+                className="tap-area h-9 px-2.5 rounded-xl text-gray-700"
+              >
                 <Pencil className="h-4 w-4 sm:mr-1.5" />
                 <span className="hidden sm:inline text-xs">{language === "zh" ? "编辑" : "Edit"}</span>
               </Button>
@@ -798,7 +792,7 @@ const ViewPacketPage = () => {
                 downloadItineraryMarkdown(packet.name, packet.description || "", tracks, language);
                 toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Exported (.md)");
               }}
-              className="h-9 px-2.5 rounded-xl text-gray-700"
+              className="tap-area h-9 px-2.5 rounded-xl text-gray-700"
               aria-label={language === "zh" ? "导出行程" : "Export itinerary"}
               >
               <Download className="h-4 w-4 sm:mr-1.5" />
@@ -811,7 +805,7 @@ const ViewPacketPage = () => {
               onClick={handleShareClick}
               disabled={shareLoading}
               className={cn(
-                "h-9 px-3 rounded-xl font-medium",
+                "tap-area h-9 px-3 rounded-xl font-medium",
                 packet.shareCode
                   ? "border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100"
                   : "bg-purple-600 text-white border-0"
@@ -830,6 +824,7 @@ const ViewPacketPage = () => {
       {/* Main Responsive Split Layout (zero overlap with Mapbox controls!) */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
         <aside
+          data-nav-hide
           className={cn(
             "bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col min-h-0 transition-all duration-300 z-10",
             "md:w-[400px] lg:w-[430px] md:h-full md:flex-shrink-0",
@@ -840,7 +835,11 @@ const ViewPacketPage = () => {
           <button
             type="button"
             onClick={() => setMobilePanelCollapsed((v) => !v)}
-            className="md:hidden flex items-center justify-between px-4 py-2 bg-gray-50/90 border-b border-gray-100 text-xs font-medium text-gray-700 flex-shrink-0"
+            className={cn(
+              "md:hidden h-11 items-center justify-between px-4 bg-gray-50/90 border-b border-gray-100 text-xs font-medium text-gray-700 flex-shrink-0",
+              mobilePanelCollapsed || activeSpot ? "flex" : "hidden"
+            )}
+            aria-expanded={!mobilePanelCollapsed}
           >
             <span className="flex items-center gap-1.5 truncate">
               <Route className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" />
@@ -887,8 +886,8 @@ const ViewPacketPage = () => {
               <div className={cn("flex-1 min-h-0 overflow-y-auto", activeSpot ? "hidden md:block" : "block")}>
                 {/* Sticky Overview + Day Tabs */}
                 {tracks.length > 0 && (
-                  <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm border-b border-gray-100 px-3 py-2.5">
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm border-b border-gray-100 pl-3 md:pr-3 py-1 md:py-2.5 flex items-center">
+                    <div className="flex flex-1 min-w-0 max-md:h-11 items-center gap-1.5 overflow-x-auto scrollbar-hide">
                       {tracks.length > 1 && (
                         <button
                           type="button"
@@ -897,7 +896,7 @@ const ViewPacketPage = () => {
                             setActiveSpot(null);
                           }}
                           className={cn(
-                            "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
+                            "tap-area px-3 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
                             isOverview
                               ? "bg-purple-600 text-white shadow-sm"
                               : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
@@ -927,7 +926,7 @@ const ViewPacketPage = () => {
                             }}
                             style={active ? { backgroundColor: c } : undefined}
                             className={cn(
-                              "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
+                              "tap-area px-3 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
                               active
                                 ? "text-white shadow-sm"
                                 : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
@@ -946,26 +945,54 @@ const ViewPacketPage = () => {
                         );
                       })}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobilePanelCollapsed(true)}
+                      aria-label={language === "zh" ? "收起行程，全屏看地图" : "Collapse itinerary to see the map"}
+                      className="md:hidden flex-shrink-0 w-11 h-11 flex items-center justify-center text-purple-600"
+                    >
+                      <ChevronUp className="w-5 h-5" />
+                    </button>
                   </div>
                 )}
 
                 {/* Summary + Transport Mode Bar */}
                 <div className="px-4 pt-3 pb-2.5 border-b border-gray-100 space-y-2.5">
                   <div>
-                    <h2 className="text-sm font-bold text-gray-900">
-                      {isOverview
-                        ? language === "zh"
-                          ? `行程总览（共 ${tracks.length} 天 · ${totalStopsCount} 个地点）`
-                          : `Trip Overview (${plural(tracks.length, "Day")} · ${plural(totalStopsCount, "Stop")})`
-                        : currentTrack?.dayText}
-                    </h2>
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="text-sm font-bold text-gray-900 leading-snug min-w-0">
+                        {isOverview
+                          ? language === "zh"
+                            ? `共 ${tracks.length} 天 · ${totalStopsCount} 个地点`
+                            : `${plural(tracks.length, "day")} · ${plural(totalStopsCount, "stop")}`
+                          : currentTrack?.dayText}
+                      </h2>
+                      {routeLoading ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-purple-600 flex-shrink-0">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          {language === "zh" ? "算路中…" : "Routing…"}
+                        </span>
+                      ) : totalDistanceMeters > 0 ? (
+                        <div className="flex items-center gap-1 text-[11px] flex-shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium">
+                            {formatDistance(totalDistanceMeters, language)}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                            {formatDuration(totalDurationSeconds, language)}
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
                     {!isOverview && currentTrack?.description && (
-                      <p className="text-xs text-gray-500 mt-1 leading-relaxed">{currentTrack.description}</p>
+                      <ClampedText
+                        text={currentTrack.description}
+                        className="text-xs text-gray-500 mt-1 leading-relaxed"
+                      />
                     )}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="inline-flex bg-gray-100 p-0.5 rounded-xl">
+                    <div className="flex w-full md:w-auto md:inline-flex bg-gray-100 p-0.5 rounded-xl">
                       {(
                         [
                           { id: "driving", labelZh: "驾车", labelEn: "Drive" },
@@ -980,7 +1007,7 @@ const ViewPacketPage = () => {
                           onClick={() => setTravelProfile(mode.id)}
                             aria-pressed={travelProfile === mode.id}
                           className={cn(
-                            "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors",
+                            "flex-1 md:flex-none inline-flex items-center justify-center gap-1 px-2.5 h-10 md:h-auto md:py-1.5 rounded-lg text-xs font-medium transition-colors",
                             travelProfile === mode.id
                               ? "bg-white text-purple-700 shadow-sm"
                               : "text-gray-600 hover:text-gray-900"
@@ -992,21 +1019,6 @@ const ViewPacketPage = () => {
                       ))}
                     </div>
 
-                    {routeLoading ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-purple-600">
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                        {language === "zh" ? "算路中…" : "Routing…"}
-                      </span>
-                    ) : totalDistanceMeters > 0 ? (
-                      <div className="flex items-center gap-1.5 text-[11px]">
-                        <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-medium">
-                          {formatDistance(totalDistanceMeters, language)}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
-                          {formatDuration(totalDurationSeconds, language)}
-                        </span>
-                      </div>
-                    ) : null}
                   </div>
 
                   {overseasTransitNote && travelProfile === "transit" && (
@@ -1033,7 +1045,7 @@ const ViewPacketPage = () => {
                               setSelectedDay(dIdx);
                               setActiveSpot(null);
                             }}
-                            className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white border-b border-gray-100 cursor-pointer hover:bg-purple-50/40 transition-colors"
+                            className="flex items-center justify-between gap-2 px-3.5 py-2.5 max-md:min-h-11 bg-white border-b border-gray-100 cursor-pointer hover:bg-purple-50/40 transition-colors"
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <span
@@ -1054,7 +1066,7 @@ const ViewPacketPage = () => {
                                 key={marker.id || mIdx}
                                 onClick={() => handleSelectSpot(marker, mIdx, true, dIdx)}
                                 className={cn(
-                                  "flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-white border cursor-pointer transition-all",
+                                  "flex items-center gap-2.5 px-2.5 py-2 max-md:min-h-11 rounded-xl bg-white border cursor-pointer transition-all",
                                   activeSpot?.dayIndex === dIdx && activeSpot?.trackIndex === mIdx
                                     ? "border-purple-400 ring-1 ring-purple-200"
                                     : "border-gray-100 hover:border-purple-200"
@@ -1087,8 +1099,9 @@ const ViewPacketPage = () => {
                                       dayColor: c,
                                     });
                                   }}
-                                  className="p-1.5 rounded-lg text-purple-600 bg-purple-50/70 hover:bg-purple-100 transition-colors flex-shrink-0"
+                                  className="tap-area p-1.5 rounded-lg text-purple-600 bg-purple-50/70 hover:bg-purple-100 transition-colors flex-shrink-0"
                                   title={language === "zh" ? "导航前往" : "Navigate"}
+                                  aria-label={language === "zh" ? `导航前往${marker.title}` : `Navigate to ${marker.title}`}
                                 >
                                   <Navigation className="w-3 h-3" />
                                 </button>
@@ -1180,7 +1193,7 @@ const ViewPacketPage = () => {
                                       dayColor,
                                     });
                                   }}
-                                  className="p-2 rounded-xl text-purple-600 bg-purple-50/70 hover:bg-purple-100 transition-colors flex-shrink-0"
+                                  className="tap-area p-2.5 md:p-2 rounded-xl text-purple-600 bg-purple-50/70 hover:bg-purple-100 transition-colors flex-shrink-0"
                                   aria-label={language === "zh" ? "导航前往" : "Navigate"}
                                 >
                                   <Navigation className="w-3.5 h-3.5" />
@@ -1211,7 +1224,7 @@ const ViewPacketPage = () => {
                                             [idx]: !prev[idx],
                                           }))
                                         }
-                                        className="text-purple-600 font-medium hover:underline ml-0.5"
+                                        className="tap-area text-purple-600 font-medium hover:underline ml-0.5"
                                       >
                                         {legExpanded
                                           ? language === "zh"
@@ -1292,7 +1305,7 @@ const ViewPacketPage = () => {
             <button
               type="button"
               onClick={fitMapToDay}
-              className="absolute bottom-[4.5rem] left-3 z-10 bg-white/95 hover:bg-white text-gray-700 border border-gray-200/80 shadow-md rounded-full px-3 py-1.5 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95"
+              className="absolute bottom-[4.5rem] left-3 z-10 bg-white/95 hover:bg-white text-gray-700 border border-gray-200/80 shadow-md rounded-full px-3.5 h-11 md:h-8 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95"
             >
               <Crosshair className="w-3.5 h-3.5 text-purple-600" />
               {language === "zh" ? "居中" : "Fit"}
@@ -1341,7 +1354,7 @@ const ViewPacketPage = () => {
                 <Navigation className="w-4 h-4 text-white/90" />
               </button>
 
-              <div className="space-y-1.5 max-h-[40vh] overflow-y-auto">
+              <div className="space-y-1.5 max-h-[40vh] supports-[height:1dvh]:max-h-[40dvh] overflow-y-auto">
                 {availableMapApps.map((app, index) => (
                   <button
                     key={index}
@@ -1424,10 +1437,26 @@ const ViewPacketPage = () => {
               <Label htmlFor="view-share-link">{t.shareLink}</Label>
               <div className="flex gap-2">
                 <Input id="view-share-link" value={shareUrl} readOnly className="flex-1 text-xs font-mono" />
-                <Button type="button" size="sm" onClick={handleCopyShareUrl} className="bg-purple-600 text-white">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleCopyShareUrl}
+                  aria-label={language === "zh" ? "复制链接" : "Copy link"}
+                  className="h-10 bg-purple-600 text-white"
+                >
                   {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 </Button>
               </div>
+              {canUseShareSheet() && (
+                <Button
+                  type="button"
+                  onClick={() => shareLink({ title: packet.name, url: shareUrl })}
+                  className="w-full h-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white"
+                >
+                  <Share2 className="w-4 h-4 mr-1.5" />
+                  {language === "zh" ? "发送给朋友" : "Send to a friend"}
+                </Button>
+              )}
             </div>
             {packet.shareViews !== undefined && packet.shareViews > 0 && (
               <div className="flex items-center gap-2 text-xs text-gray-500">

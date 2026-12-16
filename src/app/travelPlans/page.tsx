@@ -269,7 +269,7 @@ export default function RoutesPage() {
                     aria-pressed={activeTab === tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
-                      "flex items-center gap-1.5 px-3.5 h-9 rounded-lg text-sm font-semibold transition-colors",
+                      "flex items-center gap-1.5 px-3.5 h-11 md:h-9 rounded-lg text-sm font-semibold transition-colors",
                       activeTab === tab.id ? "bg-white text-purple-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
                     )}
                   >
@@ -289,14 +289,14 @@ export default function RoutesPage() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     aria-label={isZh ? "搜索路线" : "Search routes"}
                     placeholder={isZh ? "搜索城市或关键词" : "Search city or keyword"}
-                    className="pl-9 pr-8 bg-white border-gray-300 rounded-xl h-10"
+                    className="pl-9 pr-8 bg-white border-gray-300 rounded-xl h-11 md:h-10"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery("")}
                       aria-label={isZh ? "清空搜索" : "Clear search"}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      className="absolute right-0 top-1/2 -translate-y-1/2 p-3 text-gray-500 hover:text-gray-700"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -311,7 +311,7 @@ export default function RoutesPage() {
                       aria-pressed={accessFilter === filter.id}
                       onClick={() => setAccessFilter(filter.id)}
                       className={cn(
-                        "px-3 h-8 rounded-lg transition-colors",
+                        "px-3 h-11 md:h-8 rounded-lg transition-colors",
                         accessFilter === filter.id ? "bg-white text-purple-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
                       )}
                     >
@@ -404,7 +404,7 @@ export default function RoutesPage() {
                     <span
                       className={cn(
                         "absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-white text-xs font-bold",
-                        route.isCodeGated ? "bg-purple-700" : "bg-emerald-600"
+                        route.isCodeGated ? "bg-purple-700" : "bg-emerald-700"
                       )}
                     >
                       {route.isCodeGated ? (isZh ? "凭码解锁" : "Code-Gated") : isZh ? "免费" : "Free"}
@@ -413,7 +413,7 @@ export default function RoutesPage() {
                     <button
                       type="button"
                       onClick={() => handleToggleFavorite(route)}
-                      className="absolute top-2 right-2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white shadow flex items-center justify-center transition active:scale-90"
+                      className="absolute top-2 right-2 z-20 w-11 h-11 md:w-9 md:h-9 rounded-full bg-white/90 hover:bg-white shadow flex items-center justify-center transition active:scale-90"
                       aria-label={isZh ? "收藏" : "Favorite"}
                       aria-pressed={route.isFavorited}
                     >
@@ -427,7 +427,7 @@ export default function RoutesPage() {
                         {isZh ? `${route.days} 天 · ${route.places} 站` : `${route.days}d · ${plural(route.places, "stop")}`}
                       </span>
                       {(route.isOwner || (route.isCodeGated && route.isPurchased)) && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-700">
                           <CheckCircle2 className="w-3 h-3" />
                           {route.isOwner ? (isZh ? "我的" : "Mine") : isZh ? "已解锁" : "Unlocked"}
                         </span>
@@ -484,7 +484,7 @@ export default function RoutesPage() {
                         <button
                           type="button"
                           onClick={() => setPreviewRoute(route)}
-                          className="relative z-20 inline-flex items-center gap-1 font-semibold text-purple-700 hover:underline"
+                          className="tap-area relative z-20 inline-flex items-center gap-1 font-semibold text-purple-700 hover:underline"
                         >
                           <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
                           {route.reviewCount > 0

@@ -51,7 +51,7 @@ export default function LoginPage() {
 
   if (error) {
     return (
-      <div className="flex justify-center items-center h-screen px-4">
+      <div className="flex justify-center items-center h-full px-4">
         <div className="text-center max-w-md bg-white p-8 rounded-3xl border border-red-100">
           <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-red-50 flex items-center justify-center text-red-500 text-2xl">
             !
@@ -73,7 +73,7 @@ export default function LoginPage() {
 
   if (isLoading) {
     return (
-      <div className="flex justify-center items-center h-screen">
+      <div className="flex justify-center items-center h-full">
         <div className="text-center">
           <div className="relative inline-flex">
             <div className="animate-spin rounded-full h-10 w-10 border-4 border-purple-200 border-t-purple-600"></div>
@@ -88,7 +88,7 @@ export default function LoginPage() {
 
   if (isAuthenticated) {
     return (
-      <div className="flex justify-center items-center h-screen">
+      <div className="flex justify-center items-center h-full">
         <div className="text-center">
           <div className="relative inline-flex mb-4">
             <CheckCircle2 className="w-10 h-10 text-purple-600" />

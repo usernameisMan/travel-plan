@@ -16,6 +16,7 @@ import { QuickPinsManager } from "@/components/QuickPinsManager";
 import { AccessSettingsDialog } from "@/components/AccessSettingsDialog";
 import { getAccessLabel, getAccessMode } from "@/lib/access";
 import { plural } from "@/lib/plural";
+import { canUseShareSheet, copyText, shareLink } from "@/lib/shareLink";
 import {
   Dialog,
   DialogContent,
@@ -227,14 +228,15 @@ const PacketsPage = () => {
   const handleShare = useCallback((packet: Packet) => {
     // Code-gated routes have no free share link: share the public page where the code is entered
     if (getAccessMode(packet) === "code_gated") {
-      navigator.clipboard
-        .writeText(`${window.location.origin}/travelPlans/${packet.id}`)
-        .then(() =>
+      shareLink({ title: packet.title, url: `${window.location.origin}/travelPlans/${packet.id}` }).then((result) => {
+        if (result === "copied") {
           toast.success(
             language === "zh" ? "已复制路线链接，对方需输入分享码解锁" : "Route link copied. A code is needed to unlock it"
-          )
-        )
-        .catch(() => toast.error(language === "zh" ? "复制失败" : "Copy failed"));
+          );
+        } else if (result === "failed") {
+          toast.error(language === "zh" ? "复制失败" : "Copy failed");
+        }
+      });
       return;
     }
 
@@ -303,25 +305,11 @@ const PacketsPage = () => {
 
   const handleCopyLink = useCallback(async () => {
     if (!shareUrl) return;
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(shareUrl);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = shareUrl;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
+    if (await copyText(shareUrl)) {
       setCopied(true);
       toast.success(language === "zh" ? "分享链接已复制！" : "Share link copied!");
       setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      console.error('Failed to copy link:', error);
+    } else {
       toast.error(language === "zh" ? "复制失败，请手动选中链接复制" : "Copy failed, please copy manually");
     }
   }, [shareUrl, language]);
@@ -401,7 +389,7 @@ const PacketsPage = () => {
 
   return (
     <div className="w-full min-h-screen">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-[calc(3rem+env(safe-area-inset-bottom,0px))]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
         {/* Header */}
         <div className="mb-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -542,7 +530,7 @@ const PacketsPage = () => {
                       <div
                         className={cn(
                           "px-2.5 py-1 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1",
-                          getAccessMode(packet) === "code_gated" ? "bg-purple-700" : "bg-emerald-600"
+                          getAccessMode(packet) === "code_gated" ? "bg-purple-700" : "bg-emerald-700"
                         )}
                       >
                         {getAccessMode(packet) === "code_gated" ? (
@@ -603,7 +591,7 @@ const PacketsPage = () => {
                     <Link href={`/packets/${packet.id}/view`} className="flex-1">
                       <Button
                         size="sm"
-                        className="w-full h-9 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs"
+                        className="tap-area w-full h-9 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs"
                       >
                         <Eye className="h-3.5 w-3.5 mr-1.5" />
                         {language === "zh" ? "查看路线" : t.view}
@@ -613,7 +601,7 @@ const PacketsPage = () => {
                       <Button
                         variant="outline"
                         size="icon"
-                        className="w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200 transition-colors"
+                        className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200 transition-colors"
                         title={t.edit}
                         aria-label={t.edit}
                       >
@@ -625,7 +613,7 @@ const PacketsPage = () => {
                       size="icon"
                       onClick={() => setAccessPacket(packet)}
                       className={cn(
-                        "w-9 h-9 rounded-xl transition-colors",
+                        "tap-area w-9 h-9 rounded-xl transition-colors",
                         packet.isPublic
                           ? "border-emerald-300 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
                           : "border-gray-200 text-gray-600 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200"
@@ -640,7 +628,7 @@ const PacketsPage = () => {
                       size="icon"
                       onClick={() => handleShare(packet)}
                       className={cn(
-                        "w-9 h-9 rounded-xl transition-colors",
+                        "tap-area w-9 h-9 rounded-xl transition-colors",
                         packet.shareCode
                           ? "border-purple-300 bg-purple-50 text-purple-600 hover:bg-purple-100"
                           : "border-gray-200 text-gray-600 hover:bg-purple-50 hover:text-purple-600 hover:border-purple-200"
@@ -654,7 +642,7 @@ const PacketsPage = () => {
                       variant="outline"
                       size="icon"
                       onClick={() => setDeletingPacket(packet)}
-                      className="w-9 h-9 rounded-xl border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
+                      className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
                       title={t.delete}
                       aria-label={t.delete}
                     >
@@ -818,6 +806,16 @@ const PacketsPage = () => {
                   )}
                 </Button>
               </div>
+              {canUseShareSheet() && (
+                <Button
+                  type="button"
+                  onClick={() => shareLink({ title: sharingPacket?.title, url: shareUrl })}
+                  className="w-full h-11 mt-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white"
+                >
+                  <Share2 className="h-4 w-4 mr-1.5" />
+                  {language === "zh" ? "发送给朋友" : "Send to a friend"}
+                </Button>
+              )}
               <p className="text-xs text-gray-500 mt-2 flex items-center gap-1">
                 <Eye className="h-3 w-3" />
                 {t.anyoneCanView}

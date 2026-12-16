@@ -126,7 +126,7 @@ export function AccessSettingsDialog({ packet, open, onOpenChange, onSaved }: Ac
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-md rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold">
             <ShieldCheck className="w-5 h-5 text-purple-600" />

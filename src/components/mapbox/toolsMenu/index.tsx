@@ -52,7 +52,7 @@ const ToolsMenu: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors flex-shrink-0"
+            className="tap-area w-7 h-7 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors flex-shrink-0"
             aria-label={isZh ? "关闭" : "Close"}
           >
             <X className="h-4 w-4" />

@@ -275,3 +275,31 @@ html, body {
     width: auto;
   }
 }
+
+/* iPhone Safari zooms the page when a focused field is smaller than 16px */
+@media (max-width: 767px), (pointer: coarse) {
+  :is(input, textarea, select):not([type="checkbox"]):not([type="radio"]) {
+    font-size: 16px;
+  }
+
+  /* Small controls keep their look but answer to a 44px touch area */
+  .tap-area {
+    position: relative;
+  }
+
+  .tap-area::after {
+    content: "";
+    position: absolute;
+    top: min(0px, (100% - 44px) / 2);
+    bottom: min(0px, (100% - 44px) / 2);
+    left: min(0px, (100% - 44px) / 2);
+    right: min(0px, (100% - 44px) / 2);
+  }
+}
+
+/* While navigating, a phone shows only the map and the directions */
+@media (max-width: 767px), (max-height: 500px) {
+  html[data-navigating] [data-nav-hide] {
+    display: none !important;
+  }
+}

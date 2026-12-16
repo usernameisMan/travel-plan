@@ -96,7 +96,7 @@ const Track: React.FC<Props> = ({
         center: [parseFloat(lng), parseFloat(lat)],
         zoom: 15,
         padding: isMobileView
-          ? { top: 64, bottom: Math.round(window.innerHeight * 0.48), left: 28, right: 28 }
+          ? { top: 64, bottom: Math.round(window.innerHeight * 0.54), left: 28, right: 28 }
           : { top: 60, bottom: 60, left: 60, right: 60 },
         duration: 800,
       });
@@ -154,7 +154,7 @@ const Track: React.FC<Props> = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="w-8 h-8 rounded-lg text-gray-500 hover:text-sky-600 hover:bg-sky-50 transition-colors"
+                  className="w-10 h-11 -my-1.5 md:w-8 md:h-8 md:my-0 rounded-lg text-gray-500 hover:text-sky-600 hover:bg-sky-50 transition-colors"
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowMoveMenu((v) => !v);
@@ -182,7 +182,7 @@ const Track: React.FC<Props> = ({
                             setShowMoveMenu(false);
                             onMoveToDay(idx);
                           }}
-                          className="w-full text-left px-2.5 py-1.5 text-xs text-gray-700 hover:bg-purple-50 hover:text-purple-700 truncate transition-colors"
+                          className="w-full text-left px-2.5 max-md:min-h-11 py-1.5 text-xs text-gray-700 hover:bg-purple-50 hover:text-purple-700 truncate transition-colors"
                         >
                           {label}
                         </button>
@@ -196,7 +196,7 @@ const Track: React.FC<Props> = ({
               <Button
                 variant="ghost"
                 size="icon"
-                className="w-8 h-8 rounded-lg text-gray-500 hover:text-purple-600 hover:bg-purple-50 transition-colors"
+                className="w-10 h-11 -my-1.5 md:w-8 md:h-8 md:my-0 rounded-lg text-gray-500 hover:text-purple-600 hover:bg-purple-50 transition-colors"
                 onClick={handleEdit}
                 aria-label={t.edit}
               >
@@ -206,7 +206,7 @@ const Track: React.FC<Props> = ({
             <Button
               variant="ghost"
               size="icon"
-              className="w-8 h-8 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-50 transition-colors"
+              className="w-10 h-11 -my-1.5 md:w-8 md:h-8 md:my-0 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-50 transition-colors"
               onClick={handleDelete}
               aria-label={t.delete}
             >

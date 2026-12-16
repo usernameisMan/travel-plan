@@ -17,8 +17,9 @@ export default function TravelPlanLayout({ children }: { children: React.ReactNo
         // 设置固定高度，禁用滚动
         htmlElement.style.overflow = 'hidden';
         bodyElement.style.overflow = 'hidden';
-        htmlElement.style.height = '100vh';
-        bodyElement.style.height = '100vh';
+        // dvh: on iPhone Safari 100vh also counts the part behind the toolbar
+        htmlElement.style.height = '100dvh';
+        bodyElement.style.height = '100dvh';
         
         // 清理函数：离开页面时恢复原始样式
         return () => {

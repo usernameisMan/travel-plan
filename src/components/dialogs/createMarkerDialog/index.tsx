@@ -106,7 +106,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
         props.onOpenChange(open);
       }}
     >
-      <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[520px] max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
