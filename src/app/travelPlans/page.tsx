@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
-import { useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -225,7 +225,7 @@ export default function MarketplacePage() {
     }
     if (!isAuthenticated) {
       toast.info(language === "zh" ? "请先登录后再兑换攻略" : "Please sign in to redeem");
-      loginWithRedirect();
+      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
       return;
     }
     setGlobalRedeeming(true);
@@ -271,7 +271,7 @@ export default function MarketplacePage() {
   const handlePaywallCreem = async () => {
     if (!paywallGuide) return;
     if (!isAuthenticated) {
-      loginWithRedirect();
+      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
       return;
     }
     setCreemLoading(true);
@@ -298,7 +298,7 @@ export default function MarketplacePage() {
     const code = modalCode.trim().toUpperCase();
     if (!code) return;
     if (!isAuthenticated) {
-      loginWithRedirect();
+      loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } });
       return;
     }
     setModalRedeeming(true);

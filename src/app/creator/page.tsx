@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
-import { useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -294,7 +294,7 @@ export default function CreatorStudioPage() {
           {language === "zh" ? "请先登录进入创作者中心" : "Log in to access Creator Studio"}
         </h1>
         <Button
-          onClick={() => loginWithRedirect()}
+          onClick={() => loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } })}
           className="bg-gradient-to-r from-purple-500 to-pink-500 text-white border-0 rounded-xl px-6"
         >
           {language === "zh" ? "立即登录" : "Log In"}

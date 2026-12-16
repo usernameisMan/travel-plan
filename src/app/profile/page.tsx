@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
-import { useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -146,7 +146,7 @@ export default function ProfilePage() {
                 : "View your guide orders, unlocked library, favorites, and clone history."}
             </p>
             <Button
-              onClick={() => loginWithRedirect()}
+              onClick={() => loginWithRedirect({ authorizationParams: { ui_locales: getAuth0UiLocale(language) } })}
               className="w-full h-11 rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 text-white border-0 font-semibold"
             >
               {isZh ? "立即登录" : "Sign In"}

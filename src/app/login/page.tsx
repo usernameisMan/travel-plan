@@ -2,20 +2,26 @@
 import { useAuth0 } from "@auth0/auth0-react";
 import { useEffect } from "react";
 import { useAuthStore } from "@/store/authStore";
-import { useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 
 export default function LoginPage() {
   const { loginWithRedirect, isAuthenticated, isLoading, error, getAccessTokenSilently } = useAuth0();
   const setToken = useAuthStore((state) => state.setToken);
-  const { language } = useLanguageStore();
+  const { language, initialized: languageInitialized } = useLanguageStore();
   const t = useTranslation(language);
 
+  const loginWithUiLocale = () =>
+    loginWithRedirect({
+      authorizationParams: { ui_locales: getAuth0UiLocale(language) },
+    });
+
   useEffect(() => {
-    if (!isLoading && !isAuthenticated && !error) {
-      loginWithRedirect();
+    if (languageInitialized && !isLoading && !isAuthenticated && !error) {
+      loginWithUiLocale();
     }
-  }, [isLoading, isAuthenticated, error, loginWithRedirect]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [languageInitialized, isLoading, isAuthenticated, error, loginWithRedirect]);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,7 +60,7 @@ export default function LoginPage() {
           </h2>
           <p className="text-sm text-gray-600 mb-6">{error.message}</p>
           <button
-            onClick={() => loginWithRedirect()}
+            onClick={loginWithUiLocale}
             className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold shadow hover:opacity-90 transition"
           >
             {language === "zh" ? "重新登录" : "Try Again"}
