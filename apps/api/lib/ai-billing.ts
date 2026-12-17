@@ -50,8 +50,11 @@ export const VISION_PRICES: TokenPrices = {
   output: num(process.env.AI_VISION_PRICE_OUTPUT_PER_M, CHAT_PRICES.output),
 };
 const MARKUP = num(process.env.AI_BILLING_MARKUP, 0.15);
-/** What one credit sells for, in CNY */
-const CNY_PER_CREDIT = num(process.env.AI_CNY_PER_CREDIT, 5) || 5;
+/**
+ * What one credit is worth, in CNY, when turning cost into points. Packs sell credits for ¥3.06–¥5.80;
+ * the cheapest price is used so the markup holds even for the biggest pack.
+ */
+const CNY_PER_CREDIT = num(process.env.AI_CNY_PER_CREDIT, 3.06) || 3.06;
 
 /**
  * Peak: 01:00–04:00 and 06:00–10:00 UTC, Monday to Friday. Public holidays are off-peak at the provider

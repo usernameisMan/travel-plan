@@ -18,26 +18,41 @@ const publicRouter: ExpressRouter = Router();
 const authRouter: ExpressRouter = Router();
 
 // There is one kind of credit. Code types only differ in how many credits one code uses.
-// At ¥5 per credit a 30-day subscription costs the creator ¥30.
+// Credits cost ¥3.06–¥5.80 each depending on the pack (see CREDIT_PACKS).
 export const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent: 6, creator_month: 6 };
 
 interface CreditPackDef {
   id: string;
   credits: number;
+  /** Price shown to Chinese visitors. Creem always charges priceUsdCents */
   priceCny: number;
+  priceUsdCents: number;
+  /** Highlighted as the recommended pack */
+  featured?: boolean;
   envProductKey: string;
 }
 
-// ¥5 per credit. Creem rejects products below $1.00, so a single credit (~$0.69) cannot be sold on its own
+// Tiered pricing: bigger packs cost less per credit. Both currencies are set by hand, not converted
 const CREDIT_PACKS: CreditPackDef[] = [
-  { id: "credits_2", credits: 2, priceCny: 10, envProductKey: "CREEM_PRODUCT_CREDITS_2" },
-  { id: "credits_10", credits: 10, priceCny: 50, envProductKey: "CREEM_PRODUCT_CREDITS_10" },
-  { id: "credits_30", credits: 30, priceCny: 150, envProductKey: "CREEM_PRODUCT_CREDITS_30" },
-  { id: "credits_120", credits: 120, priceCny: 600, envProductKey: "CREEM_PRODUCT_CREDITS_120" },
+  { id: "credits_5", credits: 5, priceCny: 29, priceUsdCents: 399, envProductKey: "CREEM_PRODUCT_CREDITS_5" },
+  {
+    id: "credits_20",
+    credits: 20,
+    priceCny: 89,
+    priceUsdCents: 1299,
+    featured: true,
+    envProductKey: "CREEM_PRODUCT_CREDITS_20",
+  },
+  { id: "credits_60", credits: 60, priceCny: 219, priceUsdCents: 2999, envProductKey: "CREEM_PRODUCT_CREDITS_60" },
+  { id: "credits_150", credits: 150, priceCny: 459, priceUsdCents: 6499, envProductKey: "CREEM_PRODUCT_CREDITS_150" },
 ];
 
-// Packs sold before credits were unified. No longer for sale, but a pending order may still be paid
+// Packs no longer for sale. A pending order may still be paid, and old orders still show their credits
 const LEGACY_PACK_CREDITS: Record<string, number> = {
+  credits_2: 2,
+  credits_10: 10,
+  credits_30: 30,
+  credits_120: 120,
   day_2: 2,
   day_10: 10,
   day_50: 50,
@@ -46,11 +61,34 @@ const LEGACY_PACK_CREDITS: Record<string, number> = {
   perm_20: 20 * CODE_CREDIT_COST.permanent,
 };
 
+/** Current packs have a fixed USD price; older orders only stored the CNY price */
+function getOrderPriceUsd(itemType: string, itemId: string, totalPriceCny: number, rate: number): number {
+  const pack = itemType === "credit_pack" ? CREDIT_PACKS.find((p) => p.id === itemId) : undefined;
+  if (pack && totalPriceCny === pack.priceCny) return pack.priceUsdCents / 100;
+  return totalPriceCny > 0 ? cnyToUsdCents(totalPriceCny, rate) / 100 : 0;
+}
+
 function getPackCredits(packId: string): number | null {
   return CREDIT_PACKS.find((p) => p.id === packId)?.credits ?? LEGACY_PACK_CREDITS[packId] ?? null;
 }
 
 const CREEM_MIN_PRICE_CENTS = 100;
+
+// Shown on Creem's checkout page and receipts, so it carries both languages
+function getCreemProductName(pack: CreditPackDef): string {
+  return `PlanPinGo - ${pack.credits} Credits (${pack.credits}个分享额度)`;
+}
+
+let staleProductCachePruned = false;
+
+/** Drops cached Creem product IDs of packs that are no longer sold (once per server instance) */
+async function pruneStaleProductCache(): Promise<void> {
+  if (staleProductCachePruned) return;
+  await AppDataSource.query(`DELETE FROM creem_saas_product_cache WHERE NOT (pack_id = ANY($1::text[]))`, [
+    CREDIT_PACKS.map((p) => p.id),
+  ]);
+  staleProductCachePruned = true;
+}
 
 function getCreemConfig() {
   const apiKey = (process.env.CREEM_API_KEY || "").trim();
@@ -82,13 +120,66 @@ function cnyToUsdCents(cny: number, rate: number): number {
   return Math.max(CREEM_MIN_PRICE_CENTS, Math.round(usd * 100));
 }
 
-function formatPackWithUsd(pack: CreditPackDef, rate: number) {
+function formatPack(pack: CreditPackDef) {
   return {
     id: pack.id,
     credits: pack.credits,
     priceCny: pack.priceCny,
-    priceUsd: cnyToUsdCents(pack.priceCny, rate) / 100,
+    priceUsd: pack.priceUsdCents / 100,
+    featured: Boolean(pack.featured),
   };
+}
+
+// The create-checkout API has no language field. Creem's own embed SDK forces the language by adding
+// `locale` (a BCP47 tag) to checkout_url, so the hosted page gets the same parameter
+const CHECKOUT_LOCALES: Record<string, string> = { zh: "zh-CN", en: "en" };
+
+function withCheckoutLocale(checkoutUrl: string, rawLocale: unknown): string {
+  const lang = typeof rawLocale === "string" ? rawLocale.trim().toLowerCase().split(/[-_]/)[0] : "";
+  const locale = CHECKOUT_LOCALES[lang];
+  if (!locale) return checkoutUrl;
+  try {
+    const url = new URL(checkoutUrl);
+    url.searchParams.set("locale", locale);
+    return url.toString();
+  } catch {
+    return checkoutUrl;
+  }
+}
+
+/**
+ * Prefill for Creem's checkout page. Creem accepts `email` and `name` here (and `id`, which we do not use).
+ * Access tokens for our API usually carry no email claim, so fall back to Auth0's /userinfo with the same token.
+ */
+async function resolveCheckoutCustomer(req: Request): Promise<{ email: string; name?: string } | null> {
+  let email = typeof req.user?.email === "string" ? req.user.email.trim() : "";
+  let name = typeof req.user?.name === "string" ? req.user.name.trim() : "";
+
+  const issuer = typeof req.auth?.payload?.iss === "string" ? req.auth.payload.iss : "";
+  const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (!email && issuer && token) {
+    try {
+      const resp = await fetch(`${issuer.replace(/\/$/, "")}/userinfo`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (resp.ok) {
+        const info = (await resp.json()) as Record<string, unknown>;
+        if (typeof info.email === "string") email = info.email.trim();
+        if (!name) {
+          const infoName = info.name || info.nickname;
+          if (typeof infoName === "string") name = infoName.trim();
+        }
+      }
+    } catch (error) {
+      console.warn("[Creem] Could not read the buyer's email from Auth0:", error);
+    }
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  // Auth0 sets the name to the email address for password sign-ups; that is not a real name
+  const realName = name && !name.includes("@") ? name.slice(0, 100) : "";
+  return realName ? { email, name: realName } : { email };
 }
 
 function verifyCreemSignature(rawBody: string, sigHeader: string, secret: string): boolean {
@@ -189,7 +280,7 @@ publicRouter.get("/credits/packs", async (_req: Request, res: Response) => {
       // Variable names only, so a deployment can be checked without reading its logs
       missingConfig: creem.missingConfig,
       codeCosts: CODE_CREDIT_COST,
-      packs: CREDIT_PACKS.map((p) => formatPackWithUsd(p, creem.cnyToUsdRate)),
+      packs: CREDIT_PACKS.map(formatPack),
     },
   });
 });
@@ -394,8 +485,12 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
       });
     }
 
-    const priceCents = cnyToUsdCents(pack.priceCny, creem.cnyToUsdRate);
+    const priceCents = pack.priceUsdCents;
     const currency = "USD";
+    const productName = getCreemProductName(pack);
+    await pruneStaleProductCache().catch((error) => {
+      console.warn("[Creem] Could not prune stale product cache:", error);
+    });
 
     // Resolve fixed Creem product ID (env override first, else cached 1st-party SaaS product)
     let creemProductId = (process.env[pack.envProductKey] || "").trim();
@@ -403,9 +498,9 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
       const cached = await AppDataSource.query(
         `SELECT creem_product_id AS "productId"
          FROM creem_saas_product_cache
-         WHERE pack_id = $1 AND price_cents = $2 AND currency = $3 AND creem_mode = $4
+         WHERE pack_id = $1 AND price_cents = $2 AND currency = $3 AND creem_mode = $4 AND product_name = $5
          LIMIT 1`,
-        [pack.id, priceCents, currency, creem.mode]
+        [pack.id, priceCents, currency, creem.mode, productName]
       );
       if (cached[0]?.productId) {
         creemProductId = cached[0].productId;
@@ -420,8 +515,10 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          name: `PlanPinGo - ${pack.credits} Credits`,
-          description: `${pack.credits} PlanPinGo software credits for creating access codes to your own travel maps.`,
+          name: productName,
+          description:
+            `${pack.credits} PlanPinGo credits for creating access codes to your own travel maps. ` +
+            `${pack.credits} 个 PlanPinGo 分享额度，用于为你的旅行路线生成分享码。`,
           price: priceCents,
           currency,
           billing_type: "onetime",
@@ -440,10 +537,11 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
       creemProductId = String(prodData.id);
 
       await AppDataSource.query(
-        `INSERT INTO creem_saas_product_cache (pack_id, price_cents, currency, creem_mode, creem_product_id)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (pack_id, price_cents, currency, creem_mode) DO NOTHING`,
-        [pack.id, priceCents, currency, creem.mode, creemProductId]
+        `INSERT INTO creem_saas_product_cache (pack_id, price_cents, currency, creem_mode, creem_product_id, product_name)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (pack_id, price_cents, currency, creem_mode)
+         DO UPDATE SET creem_product_id = EXCLUDED.creem_product_id, product_name = EXCLUDED.product_name, created_at = NOW()`,
+        [pack.id, priceCents, currency, creem.mode, creemProductId, productName]
       );
     }
 
@@ -463,6 +561,7 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
 
     const safeOrigin = sanitizeReturnOrigin(req.headers.origin);
     const successUrl = `${safeOrigin}/credits?paid=1`;
+    const customer = await resolveCheckoutCustomer(req);
 
     const checkoutResp = await fetch(`${creem.baseUrl}/checkouts`, {
       method: "POST",
@@ -474,6 +573,7 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
         product_id: creemProductId,
         request_id: String(pendingOrder.id),
         success_url: successUrl,
+        ...(customer ? { customer } : {}),
         metadata: {
           orderId: String(pendingOrder.id),
           packId: pack.id,
@@ -495,7 +595,7 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
     res.json({
       success: true,
       data: {
-        url: checkoutData.checkout_url,
+        url: withCheckoutLocale(checkoutData.checkout_url, req.body?.locale),
         checkoutId: checkoutData.id,
         orderId: pendingOrder.id,
         chargedUsd: (priceCents / 100).toFixed(2),
@@ -1468,7 +1568,7 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
             credits: isCreditOrder ? getPackCredits(String(o.itemId)) ?? o.quantity : null,
             isPublic: Boolean(pkt?.isPublic),
             totalPrice,
-            totalPriceUsd: totalPrice > 0 ? cnyToUsdCents(totalPrice, cnyToUsdRate) / 100 : 0,
+            totalPriceUsd: getOrderPriceUsd(o.itemType, String(o.itemId), totalPrice, cnyToUsdRate),
             status: o.status || "pending",
             channel: o.orderNumber?.startsWith("CRD-")
               ? "creem"

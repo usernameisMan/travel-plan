@@ -95,7 +95,7 @@ lib/
   DELETE /api/packets/:id/share    # 停止分享
   PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）
   GET    /api/credits/me                 # 积分余额和记录
-  POST   /api/credits/creem-checkout     # 购买积分包（body: { packId }）
+  POST   /api/credits/creem-checkout     # 购买积分包（body: { packId, locale: zh | en }），预填买家邮箱，结账页语言跟随 locale
   GET    /api/creator/dashboard          # 解锁码管理页数据
   GET    /api/creator/guides/:id/codes   # 路线的解锁码
   POST   /api/creator/guides/:id/codes   # 批量生码 1–200 个，积分不足返回 402
@@ -146,13 +146,13 @@ QINIU_BUCKET=          # 新加坡区域的公开空间名称
 QINIU_DOMAIN=          # 空间绑定的访问域名，必须支持 HTTPS
 CREEM_API_KEY=         # 与 CREEM_WEBHOOK_SECRET 都配置后才开放购买
 CREEM_WEBHOOK_SECRET=  # webhook 验签密钥，积分由 webhook 发放
-CNY_TO_USD_RATE=7.2    # 人民币定价折算美元的汇率
+CNY_TO_USD_RATE=7.2    # 只用于折算改价前旧订单的美元金额；积分包的人民币和美元价格都在 CREDIT_PACKS 里写死
 AI_PRICE_INPUT_PER_M=2        # AI 计费：模型高峰时段每百万 token 价格（元），默认是当前对话模型的官方价
 AI_PRICE_CACHE_HIT_PER_M=0.04 # 缓存命中的输入
 AI_PRICE_OUTPUT_PER_M=8       # 输出
 AI_VISION_PRICE_INPUT_PER_M=  # 识图模型的三项价格（AI_VISION_PRICE_CACHE_HIT_PER_M / _INPUT_ / _OUTPUT_），留空沿用对话模型
 AI_BILLING_MARKUP=0.15        # 在 token 成本上加的比例，只在后端，不能返回给前端
-AI_CNY_PER_CREDIT=5           # 1 积分对应的人民币，用来把成本换算成 AI 点数
+AI_CNY_PER_CREDIT=3.06        # 换算 AI 点数时 1 积分算多少元；取最便宜积分包的单价，保证任何买家都至少有这个加价
 ```
 
 ---
@@ -199,10 +199,10 @@ pnpm start  # node dist/api/index.js
 4. **push 并建 PR**：`git push -u origin <分支>`，然后 `gh pr create --base main`。
    - 标题用英文 conventional 格式；正文用中文，写改了什么、怎么在 Vercel Preview 上测、冲突怎么处理的（如有）。
    - 跨仓库时，两个 PR 互相附链接并注明合并顺序（一般先合后端）。前端 Preview 的 `/api` 指向生产后端，依赖新接口的前端改动要等后端上线后才能测，在 PR 里写明。
-   - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。
+   - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。例外：前端仓库是私有仓库，提交作者不在 Vercel 项目里，Vercel 检查会以 "Git author ... must have access to the project on Vercel" 失败；这种失败与代码无关，不用修，在 PR 正文注明「前端 Preview 被 Vercel 拦截，合并后在 Production 验证」即可。
 5. **清理**：在主仓库目录执行 `git worktree remove ../.worktrees/<仓库名>/<分支>` 和 `git branch -D <分支>`（只删本地分支，远端分支留给 PR）。
 
-完成标准：PR 已建好、Vercel 构建通过、worktree 和本地分支已删除，并把 PR 链接发给用户。
+完成标准：PR 已建好、Vercel 构建通过（前端被拦截时除外）、worktree 和本地分支已删除，并把 PR 链接发给用户。
 
 - **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> ../.worktrees/<仓库名>/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–5 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 1 步开始。
 - **任务没做完**（被叫停，或在等用户回答）：保留 worktree，下次接着用；清理只在 PR 建好之后做。
