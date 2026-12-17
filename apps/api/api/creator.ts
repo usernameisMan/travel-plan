@@ -74,6 +74,22 @@ function getPackCredits(packId: string): number | null {
 
 const CREEM_MIN_PRICE_CENTS = 100;
 
+// Shown on Creem's checkout page and receipts, so it carries both languages
+function getCreemProductName(pack: CreditPackDef): string {
+  return `PlanPinGo - ${pack.credits} Credits (${pack.credits}个分享额度)`;
+}
+
+let staleProductCachePruned = false;
+
+/** Drops cached Creem product IDs of packs that are no longer sold (once per server instance) */
+async function pruneStaleProductCache(): Promise<void> {
+  if (staleProductCachePruned) return;
+  await AppDataSource.query(`DELETE FROM creem_saas_product_cache WHERE NOT (pack_id = ANY($1::text[]))`, [
+    CREDIT_PACKS.map((p) => p.id),
+  ]);
+  staleProductCachePruned = true;
+}
+
 function getCreemConfig() {
   const apiKey = (process.env.CREEM_API_KEY || "").trim();
   const isTest = apiKey.startsWith("creem_test_");
@@ -471,6 +487,10 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
 
     const priceCents = pack.priceUsdCents;
     const currency = "USD";
+    const productName = getCreemProductName(pack);
+    await pruneStaleProductCache().catch((error) => {
+      console.warn("[Creem] Could not prune stale product cache:", error);
+    });
 
     // Resolve fixed Creem product ID (env override first, else cached 1st-party SaaS product)
     let creemProductId = (process.env[pack.envProductKey] || "").trim();
@@ -478,9 +498,9 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
       const cached = await AppDataSource.query(
         `SELECT creem_product_id AS "productId"
          FROM creem_saas_product_cache
-         WHERE pack_id = $1 AND price_cents = $2 AND currency = $3 AND creem_mode = $4
+         WHERE pack_id = $1 AND price_cents = $2 AND currency = $3 AND creem_mode = $4 AND product_name = $5
          LIMIT 1`,
-        [pack.id, priceCents, currency, creem.mode]
+        [pack.id, priceCents, currency, creem.mode, productName]
       );
       if (cached[0]?.productId) {
         creemProductId = cached[0].productId;
@@ -495,8 +515,10 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          name: `PlanPinGo - ${pack.credits} Credits`,
-          description: `${pack.credits} PlanPinGo software credits for creating access codes to your own travel maps.`,
+          name: productName,
+          description:
+            `${pack.credits} PlanPinGo credits for creating access codes to your own travel maps. ` +
+            `${pack.credits} 个 PlanPinGo 分享额度，用于为你的旅行路线生成分享码。`,
           price: priceCents,
           currency,
           billing_type: "onetime",
@@ -515,10 +537,11 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
       creemProductId = String(prodData.id);
 
       await AppDataSource.query(
-        `INSERT INTO creem_saas_product_cache (pack_id, price_cents, currency, creem_mode, creem_product_id)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (pack_id, price_cents, currency, creem_mode) DO NOTHING`,
-        [pack.id, priceCents, currency, creem.mode, creemProductId]
+        `INSERT INTO creem_saas_product_cache (pack_id, price_cents, currency, creem_mode, creem_product_id, product_name)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (pack_id, price_cents, currency, creem_mode)
+         DO UPDATE SET creem_product_id = EXCLUDED.creem_product_id, product_name = EXCLUDED.product_name, created_at = NOW()`,
+        [pack.id, priceCents, currency, creem.mode, creemProductId, productName]
       );
     }
 
