@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import AuthProvider from "./AuthProvider";
 import AuthButton from "@/components/AuthButton";
 import { useAuth0 } from "@auth0/auth0-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { LanguageInitializer } from "@/components/language-initializer";
@@ -58,7 +58,20 @@ function NavigationBar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { language } = useLanguageStore();
   const t = useTranslation(language);
-  
+
+  // Close the phone menu on route change and on Escape
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [passName]);
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isMobileMenuOpen]);
+
   return (
     <section
       data-nav-hide
@@ -175,9 +188,16 @@ function NavigationBar() {
         </div>
       </div>
 
-      {/* Mobile Menu */}
+      {/* Mobile Menu: overlays the page below the bar instead of pushing it down */}
       {isMobileMenuOpen && (
-        <div id="mobile-menu" className="md:hidden border-t border-brand-100 bg-white animate-in slide-in-from-top-2 duration-200">
+        <>
+        {/* Backdrop; absolute (not fixed) because backdrop-blur makes this bar the containing block */}
+        <div
+          aria-hidden="true"
+          className="md:hidden absolute top-full left-0 right-0 h-[100dvh] bg-black/20 animate-in fade-in duration-200"
+          onClick={() => setIsMobileMenuOpen(false)}
+        />
+        <div id="mobile-menu" className="md:hidden absolute top-full left-0 right-0 max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-b border-brand-100 bg-white shadow-lg animate-in slide-in-from-top-2 duration-200">
           <div className="px-4 py-3 space-y-1">
             <Link
               href={isAuthenticated ? "/?home=1" : "/"}
@@ -225,6 +245,7 @@ function NavigationBar() {
             )}
           </div>
         </div>
+        </>
       )}
     </section>
   );
