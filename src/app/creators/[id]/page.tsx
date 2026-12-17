@@ -4,14 +4,15 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
-import { BookOpen, KeyRound, Loader2, MapPin, MessageCircle, Pencil } from "lucide-react";
+import { BookOpen, KeyRound, Loader2, MapPin, MessageCircle, Pencil, UserRound } from "lucide-react";
 import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { RedeemCodeButton } from "@/components/RedeemCodeButton";
 import { RouteCard, isRouteLocked, type RouteCardData } from "@/components/RouteCard";
 import { RoutePreviewDialog } from "@/components/RoutePreviewDialog";
 import { Button } from "@/components/ui/button";
-import { formatPassEnd, isPassActive } from "@/lib/access";
+import { formatPassEnd, getCodeTypeName, isPassActive } from "@/lib/access";
+import { BRAND_HEX } from "@/lib/dayColors";
 import { getCreatorName } from "@/lib/creators";
 import { http } from "@/lib/http";
 import { plural } from "@/lib/plural";
@@ -32,6 +33,28 @@ interface CreatorPageData {
   routes: RouteCardData[];
 }
 
+const PIN_HEX = BRAND_HEX.replace("#", "").toLowerCase();
+
+/**
+ * A wide map of where this creator's free routes start. Only free routes are drawn: code-gated
+ * routes stay zero-preview, so none of their places or cities may show here.
+ */
+function getFreeRoutesMapUrl(routes: RouteCardData[]): string | null {
+  const token = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
+  if (!token) return null;
+  const starts = routes
+    .filter((route) => !route.isCodeGated)
+    .map((route) => route.previewCoords?.[0])
+    .filter((c): c is [number, number] => Array.isArray(c) && c.length === 2)
+    .slice(0, 20);
+  if (starts.length === 0) return null;
+  // Unnumbered pins: the routes have no order, so numbers would suggest one
+  const pins = starts.map(([lng, lat]) => `pin-s+${PIN_HEX}(${lng.toFixed(4)},${lat.toFixed(4)})`).join(",");
+  const viewport = starts.length === 1 ? `${starts[0][0].toFixed(4)},${starts[0][1].toFixed(4)},9,0` : "auto";
+  const padding = starts.length > 1 ? "&padding=40" : "";
+  return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${pins}/${viewport}/1200x220@2x?access_token=${token}${padding}`;
+}
+
 export default function CreatorPage() {
   const creatorId = useParams()?.id as string;
   const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
@@ -41,6 +64,9 @@ export default function CreatorPage() {
   const [creator, setCreator] = useState<CreatorPageData | null>(null);
   const [error, setError] = useState<LoadErrorKind | null>(null);
   const [previewRoute, setPreviewRoute] = useState<RouteCardData | null>(null);
+  /** Set when the page is the signed-in user's own and it is not public yet */
+  const [ownUnpublished, setOwnUnpublished] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
 
   const fetchCreator = useCallback(async () => {
     try {
@@ -55,10 +81,25 @@ export default function CreatorPage() {
         { requiresAuth: false, optionalAuth: true }
       );
       setCreator(res.data);
+      setOwnUnpublished(res.data.isOwner && res.data.routes.length === 0);
       setError(null);
     } catch (err) {
       console.error("Failed to load creator:", err);
-      setError(getLoadErrorKind(err));
+      const kind = getLoadErrorKind(err);
+      // A brand-new account has no page yet: tell its owner how to start one, not that it is missing
+      if (kind === "notFound" && isAuthenticated && useAuthStore.getState().token) {
+        try {
+          const own = await http.get<{ data: { creatorId: string } }>("/api/creator/dashboard");
+          if (own.data.creatorId === creatorId) {
+            setOwnUnpublished(true);
+            setError(null);
+            return;
+          }
+        } catch {
+          // Fall through to the plain not-found card
+        }
+      }
+      setError(kind);
     }
   }, [creatorId, isAuthenticated, getAccessTokenSilently]);
 
@@ -77,6 +118,37 @@ export default function CreatorPage() {
     []
   );
   const toggleFavorite = useToggleFavorite(handleFavoriteChange);
+
+  if (ownUnpublished) {
+    return (
+      <div className="w-full min-h-screen pb-16">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
+          <div className="rounded-3xl bg-white border border-brand-100 shadow-sm p-6 sm:p-8">
+            <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-700 flex items-center justify-center" aria-hidden="true">
+              <UserRound className="w-6 h-6" />
+            </div>
+            <h1 className="text-2xl font-extrabold text-gray-900 mt-4">{isZh ? "你的主页还没上线" : "Your page is not live yet"}</h1>
+            <p className="text-sm text-gray-600 mt-2 leading-relaxed">
+              {isZh
+                ? "把一条路线设成「免费公开」或「凭码解锁」，读者就能在这里看到你的名片和全部公开路线。现在只有你能打开这个地址。"
+                : "Make a route public or code-gated and readers will find your profile and all your public routes here. Right now only you can open this address."}
+            </p>
+            <div className="mt-6 flex flex-col sm:flex-row gap-2">
+              <Button asChild className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold">
+                <Link href="/packets">{isZh ? "去公开一条路线" : "Make a route public"}</Link>
+              </Button>
+              <Button asChild variant="outline" className="h-11 rounded-xl">
+                <Link href="/creator#profile-heading">
+                  <Pencil className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                  {isZh ? "编辑名片" : "Edit profile"}
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (error && !creator) {
     return (
@@ -109,10 +181,28 @@ export default function CreatorPage() {
   const gatedCount = routes.filter((route) => route.isCodeGated).length;
   const freeCount = routes.length - gatedCount;
   const isSubscribed = isPassActive(creator.subscriptionExpiresAt);
+  const unlockedGatedCount = routes.filter((route) => route.isCodeGated && route.isPurchased).length;
+  const allGatedUnlocked = gatedCount > 0 && unlockedGatedCount === gatedCount;
+  const mapUrl = mapFailed ? null : getFreeRoutesMapUrl(routes);
+  // The page already shows this contact once; a card repeats it only when the route has its own
+  const pageContact = creator.contactInfo.trim();
+  const withoutPageContact = (route: RouteCardData): RouteCardData =>
+    pageContact && route.creatorContact?.trim() === pageContact ? { ...route, creatorContact: undefined } : route;
 
   return (
     <div className="w-full min-h-screen pb-16">
       <div className="bg-white border-b border-brand-100">
+        {mapUrl && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={mapUrl}
+              alt={isZh ? `${name}的免费路线起点分布` : `Where ${name}'s free routes start`}
+              className="w-full h-24 sm:h-36 rounded-2xl object-cover bg-brand-50 border border-brand-100"
+              onError={() => setMapFailed(true)}
+            />
+          </div>
+        )}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row md:items-start justify-between gap-5">
           <div className="flex items-start gap-4 min-w-0">
             <div
@@ -157,37 +247,50 @@ export default function CreatorPage() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {!creator.isOwner && gatedCount > 0 && (
+        {!creator.isOwner && gatedCount > 0 && (isSubscribed || !allGatedUnlocked) && (
           <div className="rounded-2xl border border-brand-200 bg-brand-50 p-4 flex items-start gap-3 text-sm text-brand-900">
             {isSubscribed ? (
               <BookOpen className="w-5 h-5 mt-0.5 flex-shrink-0" aria-hidden="true" />
             ) : (
               <KeyRound className="w-5 h-5 mt-0.5 flex-shrink-0" aria-hidden="true" />
             )}
-            <p className="leading-relaxed">
+            <div className="leading-relaxed space-y-1">
               {isSubscribed ? (
-                <>
+                <p>
                   {isZh ? "你已订阅，可查看下面全部路线，有效期至 " : "You are subscribed and can open every route below until "}
                   <strong>{formatPassEnd(creator.subscriptionExpiresAt!, isZh)}</strong>
-                </>
+                </p>
               ) : (
                 <>
                   {creator.subscriptionExpiresAt && (
-                    <strong>{isZh ? "你的阅读订阅已到期。" : "Your subscription has ended. "}</strong>
+                    <p className="font-semibold">{isZh ? "你的阅读订阅已到期。" : "Your subscription has ended."}</p>
                   )}
-                  {isZh
-                    ? "兑换阅读订阅码后，30 天内可查看这位创作者的全部公开路线，包括期间新发布的。"
-                    : "A subscription code opens all of this creator's public routes for 30 days, including new ones. "}
-                  {creator.contactInfo
-                    ? isZh
-                      ? "阅读订阅码请通过上方的联系方式向创作者购买。"
-                      : "Use the contact above to get a code from the creator."
-                    : isZh
-                    ? "阅读订阅码请向创作者获取。"
-                    : "Ask the creator for a code."}
+                  <p>
+                    {isZh
+                      ? `只想看一条：向创作者买那条路线的${getCodeTypeName("1day", true)}（24 小时内可看）或${getCodeTypeName("permanent", true)}（保存一份副本）。`
+                      : `For one route: get its ${getCodeTypeName("1day", false).toLowerCase()} (24 hours) or ${getCodeTypeName("permanent", false).toLowerCase()} (keeps a copy).`}
+                  </p>
+                  <p>
+                    {isZh
+                      ? `想看全部：${getCodeTypeName("creator_month", true)}在 30 天内解锁这位创作者的全部公开路线，包括期间新发布的，只能查看。`
+                      : `For all of them: a ${getCodeTypeName("creator_month", false).toLowerCase()} opens every public route of this creator for 30 days, including new ones, view only.`}
+                  </p>
+                  <p className="text-brand-800">
+                    {unlockedGatedCount > 0 &&
+                      (isZh
+                        ? `你已解锁其中 ${unlockedGatedCount} 条。`
+                        : `You have unlocked ${unlockedGatedCount} of them. `)}
+                    {creator.contactInfo
+                      ? isZh
+                        ? "分享码请通过上方的联系方式向创作者购买。"
+                        : "Use the contact above to get a code from the creator."
+                      : isZh
+                      ? "分享码请向创作者获取。"
+                      : "Ask the creator for a code."}
+                  </p>
                 </>
               )}
-            </p>
+            </div>
           </div>
         )}
 
@@ -213,9 +316,10 @@ export default function CreatorPage() {
                     {group.list.map((route) => (
                       <RouteCard
                         key={route.id}
-                        route={route}
+                        route={withoutPageContact(route)}
                         onToggleFavorite={toggleFavorite}
-                        onPreview={setPreviewRoute}
+                        // The preview gets the full route, contact included: it is where a reader decides to buy
+                        onPreview={(shown) => setPreviewRoute(routes.find((r) => r.id === shown.id) ?? shown)}
                         showCreator={false}
                       />
                     ))}
