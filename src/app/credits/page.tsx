@@ -253,7 +253,9 @@ export default function CreditsPage() {
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-bold text-gray-900 flex items-center gap-2">
                       <Icon className="w-4 h-4 text-brand-600" aria-hidden="true" />
-                      {isZh ? `生成 ${getPassLabel(type, isZh)}` : `${getPassLabel(type, isZh)} codes`}
+                      {isZh
+                        ? `生成${/^\d/.test(getPassLabel(type, isZh)) ? " " : ""}${getPassLabel(type, isZh)}`
+                        : `${getPassLabel(type, isZh)} codes`}
                     </p>
                     {store && (
                       <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
@@ -409,8 +411,16 @@ export default function CreditsPage() {
                       <p className="text-lg font-bold text-brand-700 mt-1">{price}</p>
                       <p className="text-xs text-gray-500 mt-1 mb-4">
                         {isZh
-                          ? `够生成 ${Math.floor(pack.credits / store.codeCosts["1day"])} 个 1 日码，或 ${Math.floor(pack.credits / store.codeCosts.permanent)} 张永久卡`
-                          : `Enough for ${Math.floor(pack.credits / store.codeCosts["1day"])} 1-day codes or ${Math.floor(pack.credits / store.codeCosts.permanent)} permanent cards`}
+                          ? `可生成 ${Math.floor(pack.credits / store.codeCosts["1day"])} 个 1 日码${
+                              pack.credits >= store.codeCosts.permanent
+                                ? `或 ${Math.floor(pack.credits / store.codeCosts.permanent)} 张永久卡`
+                                : ""
+                            }`
+                          : `Makes ${Math.floor(pack.credits / store.codeCosts["1day"])} 1-day codes${
+                              pack.credits >= store.codeCosts.permanent
+                                ? ` or ${Math.floor(pack.credits / store.codeCosts.permanent)} permanent cards`
+                                : ""
+                            }`}
                       </p>
                       <Button
                         disabled={!store.creemEnabled || buyingPackId !== null || isLoading}

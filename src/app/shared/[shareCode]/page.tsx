@@ -980,7 +980,7 @@ const SharedPacketPage = () => {
                                 : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
                             )}
                           >
-                            <span>{language === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`}</span>
+                            <span>{language === "zh" ? `第 ${idx + 1} 天` : `Day ${idx + 1}`}</span>
                             <span
                               className={cn(
                                 "text-[11px] px-1.5 py-0.2 rounded-full",

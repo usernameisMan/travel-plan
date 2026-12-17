@@ -48,8 +48,8 @@ const CONTENT: Record<GuidePage, GuideContent> = {
   packets: {
     title: { zh: "我的旅行计划怎么用", en: "How My plans works" },
     intro: {
-      zh: "你做的路线和兑换来的路线都在这里。",
-      en: "Routes you made and routes you redeemed are both here.",
+      zh: "三步：做一条路线，看看效果，再决定给谁看。",
+      en: "Three steps: make a route, check it, then choose who can see it.",
     },
     steps: [
       {

@@ -709,8 +709,12 @@ export default function AccessCodesPage() {
                 />
                 <span>
                   {isZh
-                    ? "我知道：生成后，这条路线会改为「凭码解锁」并展示在精选路线；没有码的人只能看到简介和评价，原来的免费链接会失效。"
-                    : "I understand: this route becomes code-gated and listed in Routes. People without a code only see its summary and reviews, and the old free link stops working."}
+                    ? `我知道：生成后，这条路线会改为「凭码解锁」并展示在精选路线；没有码的人只能看到简介和评价${
+                        activeRoute?.isPublic ? "，原来的免费链接会失效" : ""
+                      }。`
+                    : `I understand: this route becomes code-gated and listed in Routes. People without a code only see its summary and reviews${
+                        activeRoute?.isPublic ? ", and the old free link stops working" : ""
+                      }.`}
                 </span>
               </label>
             )}
