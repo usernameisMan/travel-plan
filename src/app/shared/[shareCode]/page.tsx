@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
-import Link from "next/link";
 import type mapboxgl from "mapbox-gl";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,6 +65,7 @@ import {
   Check,
   Loader2,
 } from "lucide-react";
+import { LoginLink } from "@/components/LoginLink";
 
 function safeGetStyle(map: mapboxgl.Map | null): ReturnType<mapboxgl.Map["getStyle"]> | null {
   if (!map) return null;
@@ -1516,11 +1516,9 @@ const SharedPacketPage = () => {
                 {!isAuthenticated ? t.maybeLater : t.cancel}
               </Button>
               {!isAuthenticated ? (
-                <Link href="/login">
-                  <Button className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white">
-                    {t.loginToSave}
-                  </Button>
-                </Link>
+                <LoginLink className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium transition-colors">
+                  {t.loginToSave}
+                </LoginLink>
               ) : (
                 <Button
                   onClick={handleConfirmImport}

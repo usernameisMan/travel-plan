@@ -5,6 +5,14 @@ import { CheckCircle2 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
+import { isSafeReturnTo } from "@/lib/loginHref";
+
+// Where to go after signing in: ?returnTo=/path from the page that sent the visitor here
+function readReturnTo(): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  const value = new URLSearchParams(window.location.search).get("returnTo");
+  return isSafeReturnTo(value) ? value : undefined;
+}
 
 export default function LoginPage() {
   const { loginWithRedirect, isAuthenticated, isLoading, error, getAccessTokenSilently } = useAuth0();
@@ -14,6 +22,7 @@ export default function LoginPage() {
 
   const loginWithUiLocale = () =>
     loginWithRedirect({
+      appState: { returnTo: readReturnTo() ?? "/packets" },
       authorizationParams: { ui_locales: getAuth0UiLocale(language) },
     });
 
@@ -37,7 +46,7 @@ export default function LoginPage() {
           console.error('Failed to get access token:', err);
         } finally {
           if (!cancelled && typeof window !== "undefined") {
-            window.location.href = "/packets";
+            window.location.href = readReturnTo() ?? "/packets";
           }
         }
       }

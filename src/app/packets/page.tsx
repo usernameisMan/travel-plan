@@ -29,6 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { PageGuide } from "@/components/PageGuide";
 import { getStaticMapCoverUrl } from "@/lib/staticMap";
+import { LoginLink } from "@/components/LoginLink";
 
 interface Packet {
   id: string;
@@ -235,11 +236,9 @@ const PacketsPage = () => {
           <Lock className="w-10 h-10 text-brand-600 mx-auto mb-5" />
           <h1 className="text-2xl font-bold text-gray-900 mb-2">{t.loginRequired}</h1>
           <p className="text-gray-600 mb-6">{t.loginRequiredMessage}</p>
-          <Link href="/login">
-            <Button className="bg-brand-600 hover:bg-brand-700 text-white px-8 h-11 rounded-xl font-semibold">
-              {t.goToLogin}
-            </Button>
-          </Link>
+          <LoginLink className="inline-flex items-center justify-center bg-brand-600 hover:bg-brand-700 text-white px-8 h-11 rounded-xl font-semibold transition-colors">
+            {t.goToLogin}
+          </LoginLink>
         </div>
       </div>
     );

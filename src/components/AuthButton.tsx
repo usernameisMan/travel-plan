@@ -9,6 +9,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Coins, KeyRound, LogOut, Map, Plus, User } from "lucide-react";
+import { LoginLink } from "@/components/LoginLink";
 
 export default function AuthButton() {
   const setToken = useAuthStore((state) => state.setToken);
@@ -159,11 +160,10 @@ export default function AuthButton() {
     );
   }
   return (
-    <Link
-      href="/login"
+    <LoginLink
       className="inline-flex items-center h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       {t.login}
-    </Link>
+    </LoginLink>
   );
 }
