@@ -731,7 +731,8 @@ authRouter.post("/:id/clone", async (req: Request, res: Response) => {
 
       clonedPacket = await txPacketRepo.save(
         txPacketRepo.create({
-          name: `${sourcePacket.name} (Copy)`,
+          // Same title as the source, like a permanent-code copy; no English "(Copy)" suffix for readers
+          name: sourcePacket.name,
           userId,
           description: sourcePacket.description,
           cost: "0.00",

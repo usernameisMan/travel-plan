@@ -82,6 +82,39 @@ async function loadOriginalCreator(packetId: number, userId: string): Promise<Cr
   return (await loadCreatorRefs([source.creatorId])).get(source.creatorId) || null;
 }
 
+export interface CopiedFrom {
+  name: string;
+  creator: CreatorRef | null;
+}
+
+// Which of these plans are copies of someone else's route, so the list can say whose it was and the
+// share dialog can ask for a new title before the copy is published under the same name.
+async function loadCopiedFrom(packetIds: number[], userId: string): Promise<Map<number, CopiedFrom>> {
+  if (packetIds.length === 0) return new Map();
+  await ensureCreatorTables();
+  const rows: Array<{ packetId: number; name: string; creatorId: string }> = await AppDataSource.query(
+    `SELECT DISTINCT ON (l.cloned_packet_id)
+            l.cloned_packet_id::int AS "packetId",
+            l.source_packet_name AS "name",
+            p.user_id AS "creatorId"
+     FROM guide_clone_logs l
+     JOIN packet p ON p.id = l.source_packet_id
+     WHERE l.cloned_packet_id = ANY($1::int[]) AND l.user_id = $2 AND p.user_id <> $2
+     ORDER BY l.cloned_packet_id, l.created_at DESC`,
+    [packetIds, userId]
+  ).catch((err: unknown) => {
+    console.warn("Could not load copy sources:", err);
+    return [];
+  });
+  const creators = await loadCreatorRefs(rows.map((row) => row.creatorId));
+  return new Map(
+    rows.map((row) => [
+      Number(row.packetId),
+      { name: row.name || "", creator: creators.get(row.creatorId) || null },
+    ])
+  );
+}
+
 // Routes this user can open through a code but does not own. A permanent code also saves a private
 // copy, which is already one of the user's own packets, so those are left out.
 async function loadRedeemedAccess(userId: string): Promise<Map<number, RedeemedAccess>> {
@@ -206,7 +239,11 @@ router.get("/", async (req: Request, res: Response) => {
     }, {} as Record<string, typeof markers>);
 
     // Calculate days, places, and preview coordinates for each packet
-    const contacts = await loadCreatorContacts(userPackets.map((packet) => packet.id));
+    const [contacts, copiedFrom, redeemedCreators] = await Promise.all([
+      loadCreatorContacts(userPackets.map((packet) => packet.id)),
+      loadCopiedFrom(userPackets.map((packet) => packet.id), userId),
+      loadCreatorRefs(redeemedPackets.map((packet) => packet.userId)),
+    ]);
     const getStats = (packet: Packet) => {
       const packetIdStr = packet.id.toString();
       const packetDays = sortDays(itineraryDaysByPacketId[packetIdStr] || []);
@@ -237,12 +274,14 @@ router.get("/", async (req: Request, res: Response) => {
       ...packet,
       ...getStats(packet),
       creatorContact: contacts.get(packet.id) || "",
+      copiedFrom: copiedFrom.get(packet.id) || null,
     }));
     const redeemed = redeemedPackets.map((packet) => ({
       id: packet.id,
       name: packet.name,
       description: packet.description || "",
       ...getStats(packet),
+      creator: (packet.userId && redeemedCreators.get(packet.userId)) || null,
       redeemedAt: redeemedAccess.get(packet.id)!.redeemedAt,
       accessExpiresAt: redeemedAccess.get(packet.id)!.accessExpiresAt,
     }));
@@ -526,7 +565,9 @@ router.post("/clone/:shareCode", async (req: Request, res: Response) => {
 
       clonedPacket = await txPacketRepo.save(
         txPacketRepo.create({
-          name: `${sourcePacket.name} (Copy)`,
+          // Keep the creator's title: an English "(Copy)" suffix leaked to readers once the copy was
+          // shared. Copies are marked in the list instead (copiedFrom), and renamed before publishing.
+          name: sourcePacket.name,
           userId,
           description: sourcePacket.description,
           cost: "0.00",
@@ -810,7 +851,8 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
       return res.status(400).json(new PacketErrorResponseDto("Invalid packet ID"));
     }
 
-    const { isPublic, publishMode, description, coverImgUrl, creatorContact, creatorName, cost } = req.body as {
+    const { name, isPublic, publishMode, description, coverImgUrl, creatorContact, creatorName, cost } = req.body as {
+      name?: string;
       isPublic?: boolean;
       cost?: string | number;
       publishMode?: "private" | "free" | "code_gated";
@@ -847,6 +889,11 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
       packet.cost = "0.00";
     }
 
+    if (typeof name === "string") {
+      // Lets the share dialog rename a copied route before it is published; empty keeps the old title
+      const trimmed = name.trim().slice(0, 255);
+      if (trimmed) packet.name = trimmed;
+    }
     if (typeof description === "string") {
       packet.description = description;
     }
