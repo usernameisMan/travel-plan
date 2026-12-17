@@ -2,7 +2,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { markers } from "../../../constant";
-import Image from "next/image";
+import PlaceTypeIcon from "@/components/PlaceTypeIcon";
 import { useLanguageStore } from "@/store/languageStore";
 import { X, MapPin } from "lucide-react";
 
@@ -77,15 +77,7 @@ const ToolsMenu: React.FC<Props> = ({
                   "transition-all duration-150 active:scale-95 min-w-0"
                 )}
               >
-                <div className="w-8 h-8 rounded-lg bg-white border border-brand-100 flex items-center justify-center shadow-sm flex-shrink-0">
-                  <Image
-                    src={`/markers/resized/${marker.fileName}.png`}
-                    alt={displayName}
-                    width={22}
-                    height={22}
-                    className="object-contain"
-                  />
-                </div>
+                <PlaceTypeIcon type={marker.fileName} size={30} />
                 <span className="text-[11px] font-medium text-gray-700 text-center truncate w-full leading-tight">
                   {displayName}
                 </span>

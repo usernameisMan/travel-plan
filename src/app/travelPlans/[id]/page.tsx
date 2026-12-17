@@ -35,6 +35,7 @@ import { plural } from "@/lib/plural";
 import { shareLink } from "@/lib/shareLink";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
+import { createMarkerIconElement } from "@/lib/placeTypes";
 import { getMarkerLabel } from "@/constant";
 import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
 import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
@@ -574,13 +575,7 @@ export default function RouteDetailPage() {
       iconWrap.style.width = "44px";
       iconWrap.style.height = "44px";
 
-      const img = document.createElement("img");
-      img.src = `/markers/resized/${m.type || "star"}.png`;
-      img.alt = m.title;
-      img.style.width = "100%";
-      img.style.height = "100%";
-      img.style.objectFit = "contain";
-      iconWrap.appendChild(img);
+      iconWrap.appendChild(createMarkerIconElement(m.type, 44, m.title));
 
       const badge = document.createElement("div");
       badge.innerText = String(idx + 1);

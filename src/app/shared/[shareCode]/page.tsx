@@ -23,6 +23,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
 import { parseMarkerDescription } from "@/lib/markerMeta";
+import { createMarkerIconElement, normalizePlaceType } from "@/lib/placeTypes";
 import { getMarkerLabel } from "@/constant";
 import { useTranslation } from "@/lib/i18n";
 import {
@@ -209,7 +210,7 @@ const SharedPacketPage = () => {
                   id: String(m.id ?? `${idx}-${Math.random()}`),
                   title: m.title || m.name || "",
                   description: m.description || "",
-                  type: m.type || "scenic",
+                  type: normalizePlaceType(m.type),
                   lng: Number.isNaN(lng) ? 0 : lng,
                   lat: Number.isNaN(lat) ? 0 : lat,
                   location: {
@@ -475,18 +476,7 @@ const SharedPacketPage = () => {
       iconWrap.style.width = "38px";
       iconWrap.style.height = "38px";
 
-      const img = document.createElement("img");
-      img.src = `/markers/resized/${marker.type || "studio"}.png`;
-      img.onerror = () => {
-        img.onerror = null;
-        img.src = "/markers/resized/studio.png";
-      };
-      img.alt = marker.title;
-      img.style.width = "38px";
-      img.style.height = "38px";
-      img.style.objectFit = "contain";
-      img.style.filter = "drop-shadow(0 3px 6px rgba(0,0,0,0.28))";
-      iconWrap.appendChild(img);
+      iconWrap.appendChild(createMarkerIconElement(marker.type, 38, marker.title));
 
       const badge = document.createElement("span");
       badge.textContent = isOverview ? `D${dIdx + 1}·${mIdx + 1}` : String(mIdx + 1);
