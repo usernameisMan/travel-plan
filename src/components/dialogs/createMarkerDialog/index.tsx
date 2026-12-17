@@ -12,12 +12,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
-import { markers } from "@/constant";
 import { parseMarkerDescription, serializeMarkerDescription } from "@/lib/markerMeta";
-import PlaceTypeIcon, { PlaceTypeName } from "@/components/PlaceTypeIcon";
+import PlaceTypeIcon from "@/components/PlaceTypeIcon";
+import { PlaceTypePicker } from "@/components/PlaceTypePicker";
 import { getPlaceTypeLabel } from "@/lib/placeTypes";
 import { cn } from "@/lib/utils";
 import { PhotoField, parsePhotoUrls } from "./PhotoField";
@@ -38,6 +38,12 @@ interface Props {
   mode?: "create" | "edit";
   /** Day the new place joins, shown in the header and on the confirm button (create mode) */
   dayNumber?: number;
+  /** Edit-mode button text; defaults to "Done" because the editor only stores the change locally */
+  confirmLabel?: string;
+  /** Name found near the dropped point; fills the title while the creator has not typed one */
+  suggestedTitle?: string;
+  /** True while the nearby name is still being looked up */
+  suggestingTitle?: boolean;
 }
 
 const CreateMarkerDialog: React.FC<Props> = (props) => {
@@ -57,6 +63,13 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
   const [activeTab, setActiveTab] = useState<"basic" | "guide">("basic");
   const [typePickerOpen, setTypePickerOpen] = useState(false);
   const [error, setError] = useState("");
+  // Asks before closing would throw away what was written
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const typedTitleRef = useRef(false);
+  const initialRef = useRef("");
+
+  const snapshot = () =>
+    JSON.stringify([title, summary, ticket, entrance, duration, tips, imagesText, selectedTags, refUrl, selectedType]);
 
   useEffect(() => {
     if (props.open) {
@@ -74,8 +87,54 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
       setActiveTab("basic");
       setTypePickerOpen(false);
       setError("");
+      setConfirmDiscard(false);
+      typedTitleRef.current = false;
+      initialRef.current = JSON.stringify([
+        props.initialTitle || "",
+        parsed.summary || "",
+        parsed.ticket || "",
+        parsed.entrance || "",
+        parsed.duration || "",
+        parsed.tips || "",
+        (parsed.images && parsed.images.length > 0 ? parsed.images : parsed.imageUrl ? [parsed.imageUrl] : []).join("\n"),
+        parsed.tags || [],
+        parsed.refUrl || "",
+        props.initialType || "",
+      ]);
     }
   }, [props.open, props.initialTitle, props.initialDescription, props.initialType]);
+
+  // A looked-up name arrives after the dialog opens; it never replaces what the creator typed
+  useEffect(() => {
+    if (!props.open || !props.suggestedTitle || typedTitleRef.current) return;
+    setTitle((current) => (current.trim() ? current : props.suggestedTitle || ""));
+  }, [props.open, props.suggestedTitle]);
+
+  const isDirty = () => {
+    if (props.suggestedTitle && !typedTitleRef.current) {
+      // A name filled in by the lookup alone is not the creator's work
+      const withoutTitle = JSON.parse(snapshot());
+      const initial = JSON.parse(initialRef.current || "[]");
+      withoutTitle[0] = initial[0];
+      return JSON.stringify(withoutTitle) !== initialRef.current;
+    }
+    return snapshot() !== initialRef.current;
+  };
+
+  const requestClose = () => {
+    if (isUploading || isDirty()) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setError("");
+    props.onOpenChange(false);
+  };
+
+  const discardAndClose = () => {
+    setConfirmDiscard(false);
+    setError("");
+    props.onOpenChange(false);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,8 +165,8 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
     <Dialog
       open={props.open}
       onOpenChange={(open) => {
-        if (!open) setError("");
-        props.onOpenChange(open);
+        if (open) props.onOpenChange(true);
+        else requestClose();
       }}
     >
       <DialogContent className="sm:max-w-[520px] max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
@@ -148,30 +207,15 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
               </button>
             </div>
             {typePickerOpen && (
-              <div className="mt-2 grid grid-cols-4 sm:grid-cols-5 gap-1.5 pb-1">
-                {markers.map((m) => (
-                  <button
-                    type="button"
-                    key={m.fileName}
-                    onClick={() => {
-                      setSelectedType(m.fileName);
-                      setTypePickerOpen(false);
-                    }}
-                    aria-pressed={selectedType === m.fileName}
-                    className={cn(
-                      "flex min-h-[60px] flex-col items-center p-1.5 rounded-lg border text-[11px] transition-colors",
-                      selectedType === m.fileName
-                        ? "border-brand-500 bg-brand-50"
-                        : "border-gray-200 hover:border-brand-300"
-                    )}
-                  >
-                    <PlaceTypeIcon type={m.fileName} size={24} />
-                    <span className="w-full text-center mt-0.5 text-gray-700 leading-tight line-clamp-2 break-words">
-                      <PlaceTypeName name={language === "zh" ? m.zhName : m.name} />
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <PlaceTypePicker
+                className="mt-2 pb-1"
+                value={selectedType || "star"}
+                language={language}
+                onSelect={(key) => {
+                  setSelectedType(key);
+                  setTypePickerOpen(false);
+                }}
+              />
             )}
           </div>
 
@@ -211,13 +255,29 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                   id="marker-title"
                   value={title}
                   autoFocus
-                  placeholder={language === "zh" ? "例如：成都大熊猫繁育研究基地" : "e.g., Senso-ji Temple"}
+                  placeholder={
+                    props.suggestingTitle
+                      ? language === "zh"
+                        ? "正在查附近的地名…"
+                        : "Looking up the name nearby…"
+                      : language === "zh"
+                      ? "读者在地图上看到的名字"
+                      : "The name readers see on the map"
+                  }
                   onChange={(e) => {
+                    typedTitleRef.current = true;
                     setTitle(e.target.value);
                     if (error) setError("");
                   }}
                 />
                 {error && <p className="text-xs text-red-600">{error}</p>}
+                {!error && props.suggestedTitle && !typedTitleRef.current && title === props.suggestedTitle && (
+                  <p className="text-xs text-gray-500">
+                    {language === "zh"
+                      ? "按落点附近的地名预填，可以改成更准确的名字。"
+                      : "Filled in from the name nearby; change it if it is not quite right."}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -314,7 +374,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                   <Tag className="w-3.5 h-3.5 text-brand-500" />
                   {language === "zh" ? "亮点标签（可多选）" : "Highlight Tags"}
                 </Label>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {(language === "zh" ? PRESET_TAGS_ZH : PRESET_TAGS_EN).map((tag) => {
                     const active = selectedTags.includes(tag);
                     return (
@@ -326,8 +386,9 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                             active ? prev.filter((t) => t !== tag) : [...prev, tag]
                           )
                         }
+                        aria-pressed={active}
                         className={cn(
-                          "px-2.5 py-1 rounded-full text-[11px] font-medium border transition",
+                          "min-h-9 px-3 rounded-full text-xs font-medium border transition",
                           active
                             ? "border-brand-600 bg-brand-600 text-white"
                             : "border-gray-200 bg-white text-gray-600 hover:border-brand-300"
@@ -360,30 +421,59 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
             <PhotoField value={imagesText} onChange={setImagesText} onUploadingChange={setIsUploading} />
           </div>
 
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => props.onOpenChange(false)}
+          {confirmDiscard ? (
+            <div
+              role="alertdialog"
+              aria-label={language === "zh" ? "放弃这些内容？" : "Discard what you wrote?"}
+              className="rounded-xl border border-gray-200 bg-gray-50 p-3"
             >
-              {t.cancel}
-            </Button>
-            <Button
-              type="submit"
-              disabled={isUploading}
-              className="bg-brand-600 hover:bg-brand-700 text-white border-0"
-            >
-              {isEdit
-                ? language === "zh"
-                  ? "保存"
-                  : "Save"
-                : props.dayNumber
-                ? language === "zh"
-                  ? `加入第 ${props.dayNumber} 天`
-                  : `Add to day ${props.dayNumber}`
-                : t.confirm}
-            </Button>
-          </DialogFooter>
+              <p className="text-sm text-gray-800">
+                {isUploading
+                  ? language === "zh"
+                    ? "照片还在上传。现在关闭，刚写的内容和照片都不会保留。"
+                    : "A photo is still uploading. Closing now keeps neither the text nor the photos."
+                  : isEdit
+                  ? language === "zh"
+                    ? "刚才的修改还没完成，关闭后不会保留。"
+                    : "Your changes are not applied yet and will be lost."
+                  : language === "zh"
+                  ? "这个地点还没加入路线，关闭后刚写的内容不会保留。"
+                  : "This place is not in the route yet. Closing loses what you wrote."}
+              </p>
+              <div className="mt-2.5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button type="button" variant="outline" onClick={discardAndClose} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                  {language === "zh" ? "放弃内容" : "Discard"}
+                </Button>
+                <Button
+                  type="button"
+                  autoFocus
+                  onClick={() => setConfirmDiscard(false)}
+                  className="bg-brand-600 hover:bg-brand-700 text-white border-0"
+                >
+                  {language === "zh" ? "继续编辑" : "Keep editing"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={requestClose}>
+                {t.cancel}
+              </Button>
+              <Button
+                type="submit"
+                disabled={isUploading}
+                className="bg-brand-600 hover:bg-brand-700 text-white border-0"
+              >
+                {isEdit
+                  ? props.confirmLabel || (language === "zh" ? "完成" : "Done")
+                  : props.dayNumber
+                  ? language === "zh"
+                    ? `加入第 ${props.dayNumber} 天`
+                    : `Add to day ${props.dayNumber}`
+                  : props.confirmLabel || t.confirm}
+              </Button>
+            </DialogFooter>
+          )}
         </form>
       </DialogContent>
     </Dialog>
