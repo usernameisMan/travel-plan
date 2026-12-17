@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import GrantAccessPanel from "@/components/GrantAccessPanel";
+import { PageGuide } from "@/components/PageGuide";
 import { BookOpen, Check, Coins, Copy, Download, ExternalLink, KeyRound, Loader2, Plus, Save } from "lucide-react";
 
 interface StudioRoute {
@@ -325,6 +326,8 @@ export default function AccessCodesPage() {
             </Button>
           </Link>
         </header>
+
+        <PageGuide page="creator" />
 
         <section
           aria-labelledby="credits-heading"

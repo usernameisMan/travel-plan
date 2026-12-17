@@ -58,6 +58,7 @@ src/components/
 ├── SpotPhotos.tsx             # 地点照片（点击放大）和照片数量标记
 ├── PlaceTypeIcon.tsx          # 地点类型的标记图标，用在类型选择器和列表；地图上用 lib/placeTypes.ts 的 createMarkerIconElement
 ├── RedeemCodeButton.tsx        # 兑换分享码（按钮 + 弹窗），用在我的旅行计划和精选路线
+├── PageGuide.tsx               # 我的旅行计划 / 分享码管理 / 购买积分 顶部的首次进入小教程（三页关系 + 步骤），关闭后记在 localStorage
 ├── GrantAccessPanel.tsx        # 创作者页的授权用户：输入用户名授权、显示余卡、好友列表、最近授权
 ├── MyUsername.tsx              # 个人中心头部的「@用户名」，可复制、可修改
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts

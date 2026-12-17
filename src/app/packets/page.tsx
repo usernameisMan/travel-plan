@@ -27,6 +27,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { PageGuide } from "@/components/PageGuide";
 
 interface Packet {
   id: string;
@@ -310,6 +311,8 @@ const PacketsPage = () => {
             </div>
           </div>
         </div>
+
+        <PageGuide page="packets" className="mb-6" />
 
         <MySubscriptions reloadKey={packets} activeOnly className="mb-6" />
 
