@@ -148,10 +148,10 @@ pnpm lint
 4. **push 并建 PR**：`git push -u origin <分支>`，然后 `gh pr create --base main`。
    - 标题用英文 conventional 格式；正文用中文，写改了什么、怎么在 Vercel Preview 上测、冲突怎么处理的（如有）。
    - 跨仓库时，两个 PR 互相附链接并注明合并顺序（一般先合后端）。前端 Preview 的 `/api` 指向生产后端，依赖新接口的前端改动要等后端上线后才能测，在 PR 里写明。
-   - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。
+   - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。例外：前端仓库是私有仓库，提交作者不在 Vercel 项目里，Vercel 检查会以 "Git author ... must have access to the project on Vercel" 失败；这种失败与代码无关，不用修，在 PR 正文注明「前端 Preview 被 Vercel 拦截，合并后在 Production 验证」即可。
 5. **清理**：在主仓库目录执行 `git worktree remove ../.worktrees/<仓库名>/<分支>` 和 `git branch -D <分支>`（只删本地分支，远端分支留给 PR）。
 
-完成标准：PR 已建好、Vercel 构建通过、worktree 和本地分支已删除，并把 PR 链接发给用户。
+完成标准：PR 已建好、Vercel 构建通过（前端被拦截时除外）、worktree 和本地分支已删除，并把 PR 链接发给用户。
 
 - **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> ../.worktrees/<仓库名>/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–5 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 1 步开始。
 - **任务没做完**（被叫停，或在等用户回答）：保留 worktree，下次接着用；清理只在 PR 建好之后做。
