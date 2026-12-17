@@ -35,3 +35,6 @@ Ticket status: the Implementer has open questions and waits for the Requester to
 
 **待验收**:
 Ticket status: the change is merged and deployed, waiting for Acceptance.
+
+**暂不处理**:
+Ticket marker: automatic detection skips this issue until the label is removed.
