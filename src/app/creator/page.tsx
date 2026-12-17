@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import GrantAccessPanel from "@/components/GrantAccessPanel";
 import { BookOpen, Check, Coins, Copy, Download, ExternalLink, KeyRound, Loader2, Plus, Save } from "lucide-react";
 
 interface StudioRoute {
@@ -110,6 +111,8 @@ export default function AccessCodesPage() {
   const [note, setNote] = useState("");
   const [minting, setMinting] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  /** Bumped after codes are generated, so the grant panel reloads what is left */
+  const [codesVersion, setCodesVersion] = useState(0);
   const handledQueryRef = useRef(false);
 
   const ensureToken = useCallback(async () => {
@@ -199,6 +202,7 @@ export default function AccessCodesPage() {
       toast.success(isZh ? `已生成 ${res.data.length} 个分享码` : `Generated ${res.data.length} codes`);
       setNote("");
       if (activeRoute) setTarget({ ...activeRoute, isCodeGated: true, isPublic: true });
+      setCodesVersion((v) => v + 1);
       await Promise.all([loadCodes(target), fetchDashboard()]);
     } catch (err) {
       console.error("Failed to generate codes:", err);
@@ -381,6 +385,22 @@ export default function AccessCodesPage() {
             {isZh ? "管理订阅码" : "Manage codes"}
           </Button>
         </section>
+
+        <GrantAccessPanel
+          routes={guides.map((route) => ({ id: route.id, name: route.name }))}
+          isZh={isZh}
+          ensureToken={ensureToken}
+          codesVersion={codesVersion}
+          onGranted={() => fetchDashboard()}
+          onGenerateCodes={(grantTarget) => {
+            if (grantTarget === "subscription") {
+              openCodes("subscription");
+              return;
+            }
+            const route = guides.find((g) => g.id === grantTarget.id);
+            if (route) openCodes(route);
+          }}
+        />
 
         <section aria-labelledby="routes-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6">
           <h2 id="routes-heading" className="text-lg font-bold text-gray-900">
