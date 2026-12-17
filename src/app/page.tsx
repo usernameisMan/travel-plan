@@ -10,7 +10,7 @@ import { isHomeRequested } from "@/lib/appLoading";
 import { getRedeemEntryHref } from "@/lib/redeem";
 import { BRAND_HEX } from "@/lib/dayColors";
 import { formatPrice, type CreditPack, type CreditStore } from "@/lib/credits";
-import type { PassType } from "@/lib/access";
+import { getCodeTypeName, type PassType } from "@/lib/access";
 import { PASS_TYPES, PASS_TYPE_ICONS } from "@/lib/passTypeIcons";
 import { startLogin } from "@/lib/startLogin";
 import { useToggleFavorite } from "@/lib/useToggleFavorite";
@@ -314,7 +314,7 @@ export default function Home() {
   const [previewRoute, setPreviewRoute] = useState<RouteCardData | null>(null);
   const signedOut = !authLoading && !isAuthenticated;
 
-  // Logged-in users default to My Travel Plans (/packets) unless explicitly visiting /?home=1
+  // Logged-in users default to My routes (/packets) unless explicitly visiting /?home=1
   useEffect(() => {
     if (authLoading || !isAuthenticated || typeof window === "undefined") return;
     // AuthProvider is already leaving for the page that started the login
@@ -452,15 +452,15 @@ export default function Home() {
 
   const codeTypeCopy: Record<PassType, { name: string; desc: string }> = {
     "1day": {
-      name: isZh ? "1 日码" : "1-day code",
+      name: getCodeTypeName("1day", isZh),
       desc: isZh ? "读者兑换后 24 小时内可看这条路线" : "Readers can view the route for 24 hours",
     },
     permanent: {
-      name: isZh ? "永久卡" : "Permanent card",
+      name: getCodeTypeName("permanent", isZh),
       desc: isZh ? "读者一直可看，还能保存一份副本" : "Readers keep access and can save a copy",
     },
     creator_month: {
-      name: isZh ? "阅读订阅码" : "Subscription code",
+      name: getCodeTypeName("creator_month", isZh),
       desc: isZh ? "30 天内可看你的全部公开路线，只能看不能保存" : "All your public routes for 30 days, view only",
     },
   };

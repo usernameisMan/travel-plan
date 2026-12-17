@@ -27,7 +27,7 @@ function readCallbackError(): string | null {
 /** A short name for where the visitor goes next, so the status line can say it */
 function describeDestination(path: string, isZh: boolean): string {
   if (path.startsWith("/createTravelPlan")) return isZh ? "路线编辑器" : "the route editor";
-  if (path.startsWith("/packets")) return isZh ? "我的旅行计划" : "My Travel Plans";
+  if (path.startsWith("/packets")) return isZh ? "我的路线" : "My routes";
   if (path.startsWith("/travelPlans")) return isZh ? "精选路线" : "Routes";
   if (path.startsWith("/creator")) return isZh ? "分享码管理" : "Access codes";
   if (path.startsWith("/credits")) return isZh ? "购买积分" : "Credits";

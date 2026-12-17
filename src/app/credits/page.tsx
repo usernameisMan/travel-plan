@@ -12,7 +12,8 @@ import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PageGuide } from "@/components/PageGuide";
-import { BookOpen, CalendarClock, Infinity as InfinityIcon, KeyRound, Loader2, Sparkles } from "lucide-react";
+import { KeyRound, Loader2, Sparkles } from "lucide-react";
+import { PASS_TYPES, PASS_TYPE_ICONS } from "@/lib/passTypeIcons";
 import { AI_QUOTA_CHANGED_EVENT, exchangeCreditsForAiPoints, fetchAiQuota, type AiQuota } from "@/lib/aiQuota";
 
 interface CreditAccount {
@@ -20,12 +21,6 @@ interface CreditAccount {
   transactions: CreditTransaction[];
 }
 
-const PASS_ICONS: Record<PassType, React.ComponentType<{ className?: string }>> = {
-  "1day": CalendarClock,
-  permanent: InfinityIcon,
-  creator_month: BookOpen,
-};
-const PASS_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
 const AI_EXCHANGE_OPTIONS = [1, 5, 10];
 /** How long the "click again to confirm" state waits before it lets go */
 const CONFIRM_TIMEOUT_MS = 5000;
@@ -393,7 +388,7 @@ export default function CreditsPage() {
               </h3>
               <ul className="mt-2 divide-y divide-gray-100">
                 {PASS_TYPES.map((type) => {
-                  const Icon = PASS_ICONS[type];
+                  const Icon = PASS_TYPE_ICONS[type];
                   const cost = store?.codeCosts[type];
                   return (
                     <li key={type} className="py-2.5 flex items-start gap-3">

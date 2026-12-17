@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { CheckCircle2, KeyRound, Navigation } from "lucide-react";
 import { getRedeemedHref, getRedeemErrorMessage, redeemCode, type RedeemResult } from "@/lib/redeem";
-import { formatPassEnd } from "@/lib/access";
+import { formatPassEnd, getPassDescription } from "@/lib/access";
 import { getCreatorName, type CreatorRef } from "@/lib/creators";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
@@ -163,12 +163,10 @@ export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", auto
                   ? `阅读订阅已生效，可查看这位创作者的全部公开路线，有效期至 ${expiry}`
                   : `Your subscription is active. Open all of this creator's public routes until ${expiry}`
                 : result.passType === "permanent"
-                ? isZh
-                  ? "完整路线已永久保存到「我的旅行计划」，作者之后的修改不会影响它。"
-                  : "The full route is saved to My plans for good, even if the creator changes the original."
+                ? getPassDescription("permanent", isZh)
                 : isZh
-                ? `已加入「我的旅行计划」，访问有效期至 ${expiry}`
-                : `Added to My plans. You have access until ${expiry}`}
+                ? `已加入「我的路线」，访问有效期至 ${expiry}`
+                : `Added to My routes. You have access until ${expiry}`}
             </DialogDescription>
             {closeOnDone && !isSubscription ? (
               <Button onClick={() => onOpenChange(false)} className="mt-6 w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
