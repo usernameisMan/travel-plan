@@ -4,7 +4,7 @@ export const translations = {
   en: {
     // Navigation
     home: 'Home',
-    myTravelPlans: 'My Travel Plans',
+    myTravelPlans: 'My Routes',
     
     // Authentication
     login: 'Login',
@@ -37,24 +37,24 @@ export const translations = {
     // Page specific
     verifyingLogin: 'Verifying login status...',
     loginRequired: 'Login Required',
-    loginRequiredMessage: 'Please log in to your account to view your travel plans.',
+    loginRequiredMessage: 'Sign in to see your routes.',
     goToLogin: 'Go to Login',
     managePlansSubtitle: 'Routes you made and routes you redeemed',
-    createNewPlan: 'Create New Plan',
-    loadingPlans: 'Loading your travel plans...',
+    createNewPlan: 'New route',
+    loadingPlans: 'Loading your routes…',
     reload: 'Reload',
-    noPlansYet: 'No travel plans yet',
+    noPlansYet: 'No routes yet',
     noPlansMessage: 'Drop a few places on the map and split them into days: that is a route. You can also redeem a code for someone else\'s route.',
-    untitledPlan: 'Untitled Plan',
+    untitledPlan: 'Untitled route',
     dayItinerary: 'day itinerary',
     attractions: 'attractions',
     createdOn: 'Created on',
     edit: 'Edit',
     view: 'View',
-    confirmDeleteTitle: 'Confirm Delete',
-    confirmDeleteMessage: 'Are you sure you want to delete the travel plan',
-    confirmDeleteWarning: 'This action cannot be undone, and all related data will be permanently deleted.',
-    confirmDeleteBtn: 'Confirm Delete',
+    confirmDeleteTitle: 'Delete this route?',
+    confirmDeleteMessage: 'This deletes',
+    confirmDeleteWarning: 'Its days, stops and photos go with it. This cannot be undone.',
+    confirmDeleteBtn: 'Delete route',
     deleting: 'Deleting...',
     shareButton: "share",
     
@@ -256,7 +256,7 @@ export const translations = {
   zh: {
     // Navigation
     home: '首页',
-    myTravelPlans: '我的旅行计划',
+    myTravelPlans: '我的路线',
     
     // Authentication
     login: '登录',
@@ -290,24 +290,24 @@ export const translations = {
     // Page specific
     verifyingLogin: '验证登录状态中...',
     loginRequired: '需要登录',
-    loginRequiredMessage: '请登录你的账户以查看你的旅行计划。',
+    loginRequiredMessage: '登录后查看你的路线。',
     goToLogin: '去登录',
     managePlansSubtitle: '你做的路线和兑换来的路线都在这里',
-    createNewPlan: '创建新计划',
-    loadingPlans: '正在加载你的旅行计划...',
+    createNewPlan: '创建路线',
+    loadingPlans: '正在加载你的路线…',
     reload: '重新加载',
     noPlansYet: '还没有路线',
     noPlansMessage: '在地图上点几个地点、分好天数，就是一条路线。也可以用分享码兑换别人的路线。',
-    untitledPlan: '未命名计划',
+    untitledPlan: '未命名路线',
     dayItinerary: '天行程',
     attractions: '个景点',
     createdOn: '创建于',
     edit: '编辑',
     view: '查看',
-    confirmDeleteTitle: '确认删除',
-    confirmDeleteMessage: '你确定要删除旅行计划',
-    confirmDeleteWarning: '此操作无法撤销，所有相关数据将被永久删除。',
-    confirmDeleteBtn: '确认删除',
+    confirmDeleteTitle: '删除这条路线？',
+    confirmDeleteMessage: '将删除',
+    confirmDeleteWarning: '它的天数、站点和照片会一起删除，无法恢复。',
+    confirmDeleteBtn: '删除路线',
     deleting: '删除中...',
     
     // Home page
