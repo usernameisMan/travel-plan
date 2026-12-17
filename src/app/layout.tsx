@@ -13,6 +13,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import AuthProvider from "./AuthProvider";
 import AuthButton from "@/components/AuthButton";
+import { Wordmark } from "@/components/Wordmark";
 import { useAuth0 } from "@auth0/auth0-react";
 import { useEffect, useState } from "react";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -39,23 +40,40 @@ const poppins = Poppins({
   display: "swap",
 });
 
+const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
+
 const desktopLinkClass = (active?: boolean) =>
   cn(
     navigationMenuTriggerStyle(),
-    "rounded-xl bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "rounded-xl bg-transparent",
+    focusRing,
     active ? "bg-brand-50 text-brand-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
   );
 
 const mobileLinkClass = (active?: boolean) =>
   cn(
     "block px-3 py-3 rounded-xl text-base font-medium transition-colors",
+    focusRing,
     active ? "text-brand-700 bg-brand-50" : "text-gray-700 hover:text-gray-900 hover:bg-gray-100"
   );
+
+/** The logo; signed-in visitors treat My Travel Plans as their home */
+function LogoLink({ isAuthenticated, compact = false }: { isAuthenticated: boolean; compact?: boolean }) {
+  return (
+    <Link href={isAuthenticated ? "/packets" : "/"} className={cn("inline-flex items-center min-h-11 rounded-md", focusRing)}>
+      <Wordmark className={compact ? "text-lg md:text-xl" : "text-lg md:text-2xl"} />
+    </Link>
+  );
+}
 
 function NavigationBar() {
   const passName = usePathname();
   const isCreatorPage = passName === "/creator" || Boolean(passName?.startsWith("/creator/"));
-  const { isAuthenticated, isLoading } = useAuth0();
+  // Includes a route's own page under /packets/[id]/view
+  const isPacketsPage = passName === "/packets" || Boolean(passName?.startsWith("/packets/"));
+  // The editor is a focused workspace: only the logo (a way home) and the account menu stay
+  const isEditor = passName === "/createTravelPlan" || Boolean(passName?.startsWith("/createTravelPlan/"));
+  const { isAuthenticated } = useAuth0();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { language } = useLanguageStore();
   const t = useTranslation(language);
@@ -73,20 +91,29 @@ function NavigationBar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [isMobileMenuOpen]);
 
+  // The sign-in hand-off has its own way back (fallback and error buttons); a full bar only distracts
+  if (passName === "/login" || passName?.startsWith("/login/")) return null;
+
+  if (isEditor) {
+    return (
+      <section data-nav-hide className="w-full sticky top-0 z-30 bg-white border-b border-brand-100">
+        <div className="flex items-center justify-between h-11 md:h-12 px-3 sm:px-4">
+          <LogoLink isAuthenticated={isAuthenticated} compact />
+          <AuthButton />
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       data-nav-hide
       className={cn(
-        "w-full sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-brand-100"
+        "w-full sticky top-0 z-30 bg-white border-b border-brand-100"
       )}
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
-        <Link
-          href={isAuthenticated ? "/packets" : "/"}
-          className="text-lg md:text-2xl font-bold text-brand-700 tracking-tight select-none rounded-md"
-        >
-          PlanPinGo
-        </Link>
+        <LogoLink isAuthenticated={isAuthenticated} />
         
         {/* Desktop Navigation */}
         <div className="hidden md:flex items-center gap-6">
@@ -138,8 +165,8 @@ function NavigationBar() {
                 <NavigationMenuItem>
                   <Link href="/packets" legacyBehavior passHref>
                     <NavigationMenuLink
-                      className={desktopLinkClass(passName === "/packets")}
-                      aria-current={passName === "/packets" ? "page" : undefined}
+                      className={desktopLinkClass(isPacketsPage)}
+                      aria-current={isPacketsPage ? "page" : undefined}
                     >
                       {t.myTravelPlans}
                     </NavigationMenuLink>
@@ -158,7 +185,7 @@ function NavigationBar() {
           <AuthButton />
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2.5 -mr-2 rounded-xl text-gray-700 hover:bg-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn("p-2.5 -mr-2 rounded-xl text-gray-700 hover:bg-gray-100 transition-colors", focusRing)}
             aria-label={language === "zh" ? "打开或关闭菜单" : "Toggle menu"}
             aria-expanded={isMobileMenuOpen}
             aria-controls="mobile-menu"
@@ -192,7 +219,7 @@ function NavigationBar() {
       {/* Mobile Menu: overlays the page below the bar instead of pushing it down */}
       {isMobileMenuOpen && (
         <>
-        {/* Backdrop; absolute (not fixed) because backdrop-blur makes this bar the containing block */}
+        {/* Backdrop, positioned from the bottom edge of this sticky bar */}
         <div
           aria-hidden="true"
           className="md:hidden absolute top-full left-0 right-0 h-[100dvh] bg-black/20 animate-in fade-in duration-200"
@@ -237,8 +264,8 @@ function NavigationBar() {
             {isAuthenticated && (
               <Link
                 href="/packets"
-                className={mobileLinkClass(passName === "/packets")}
-                aria-current={passName === "/packets" ? "page" : undefined}
+                className={mobileLinkClass(isPacketsPage)}
+                aria-current={isPacketsPage ? "page" : undefined}
                 onClick={() => setIsMobileMenuOpen(false)}
               >
                 {t.myTravelPlans}
@@ -271,6 +298,8 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://api.mapbox.com" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#0465a0" />
+        {/* Light only: no dark theme exists, so browsers must not invert the page (forced dark modes) */}
+        <meta name="color-scheme" content="only light" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="PlanPinGo" />
