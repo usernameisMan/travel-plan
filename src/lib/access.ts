@@ -88,12 +88,12 @@ export function getPassDescription(
   }
   if (forCreator) {
     return isZh
-      ? "读者一直可看，并在「我的旅行计划」里保存一份副本；你之后的修改不会同步给他"
-      : "Readers keep access and get a copy in My plans; your later edits do not reach it";
+      ? "读者一直可看，并在「我的路线」里保存一份副本；你之后的修改不会同步给他"
+      : "Readers keep access and get a copy in My routes; your later edits do not reach it";
   }
   return isZh
-    ? "在「我的旅行计划」里永久保存一份路线副本，作者之后的修改不影响它"
-    : "Keeps a copy of the route in My plans for good, even if the creator edits it later";
+    ? "在「我的路线」里永久保存一份路线副本，作者之后的修改不影响它"
+    : "Keeps a copy of the route in My routes for good, even if the creator edits it later";
 }
 
 export const isPassActive = (expiresAt?: string | null) =>

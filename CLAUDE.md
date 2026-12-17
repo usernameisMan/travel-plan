@@ -29,7 +29,7 @@ src/app/
 ├── page.tsx                    # 落地页（PlanPinGo 品牌介绍）
 ├── login/page.tsx              # 登录页
 ├── packets/
-│   ├── page.tsx                # 我的旅行计划列表（CRUD + 分享管理 + 凭码解锁的他人路线，后者只能查看）
+│   ├── page.tsx                # 我的路线列表（CRUD + 分享管理 + 凭码解锁的他人路线，后者只能查看）
 │   └── [id]/view/page.tsx      # 查看单个计划详情
 ├── createTravelPlan/page.tsx   # 地图编辑器（?packetId=xxx 则为编辑已有计划）
 ├── travelPlans/page.tsx        # 精选路线（免费 + 凭码解锁，可看评价）
@@ -55,13 +55,13 @@ src/components/
 ├── CreatorLink.tsx            # 创作者名字，点开是创作者主页；所有显示作者的地方都用它
 ├── ContactLoginPrompt.tsx     # 未登录时代替创作者联系方式的「登录后查看」链接（后端不给未登录请求返回联系方式）
 ├── RouteCard.tsx              # 路线卡片，用在精选路线和创作者主页
-├── MySubscriptions.tsx        # 我的阅读订阅，用在我的旅行计划和个人中心
+├── MySubscriptions.tsx        # 我的阅读订阅，用在我的路线和个人中心
 ├── SpotPhotos.tsx             # 地点照片（点击放大）和照片数量标记
 ├── PlaceTypeIcon.tsx          # 地点类型的标记图标，用在类型选择器和列表；地图上用 lib/placeTypes.ts 的 createMarkerIconElement
-├── RedeemCodeButton.tsx        # 兑换分享码（按钮 + 弹窗），用在我的旅行计划和精选路线
+├── RedeemCodeButton.tsx        # 兑换分享码（按钮 + 弹窗），用在我的路线和精选路线
 ├── RedeemForm.tsx              # 所有输入分享码的地方共用的表单和码型说明（CodeTypeList）；不要再手写输码框
 ├── PassTypePicker.tsx          # 选码型（1 日码 / 永久卡 / 阅读订阅码）的统一卡片单选，用在生码和直接授权；不要再手写码型选择
-├── PageGuide.tsx               # 我的旅行计划 / 分享码管理 / 购买积分 顶部的首次进入小教程（三页关系 + 步骤），关闭后记在 localStorage
+├── PageGuide.tsx               # 我的路线 / 分享码管理 / 购买积分 顶部的首次进入小教程（三页关系 + 步骤），关闭后记在 localStorage
 ├── GrantAccessPanel.tsx        # 创作者页的授权用户：输入用户名授权、显示余卡、好友列表、最近授权
 ├── MyUsername.tsx              # 个人中心头部的「@用户名」，可复制、可修改
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts

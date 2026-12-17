@@ -25,7 +25,7 @@ export default function NotFound() {
             className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold"
           >
             <Link href={isAuthenticated ? "/packets" : "/"}>
-              {isAuthenticated ? (isZh ? "回到我的旅行计划" : "Back to my plans") : isZh ? "回到首页" : "Back to home"}
+              {isAuthenticated ? (isZh ? "回到我的路线" : "Back to my routes") : isZh ? "回到首页" : "Back to home"}
             </Link>
           </Button>
           <Button asChild variant="outline" className="h-11 rounded-xl">

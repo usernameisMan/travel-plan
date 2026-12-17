@@ -158,8 +158,8 @@ export default function CreatorPage() {
         notFoundTitle={isZh ? "这个创作者主页还没有对外显示" : "This creator page is not public yet"}
         notFoundText={
           isZh
-            ? "创作者至少公开一条路线后，主页才会对外显示；也可能是地址有误。如果这是你自己的主页，去「我的旅行计划」公开一条路线就行。"
-            : "A creator page shows once they make at least one route public, or the address may be wrong. If this is your page, make a route public in My plans."
+            ? "创作者至少公开一条路线后，主页才会对外显示；也可能是地址有误。如果这是你自己的主页，去「我的路线」公开一条路线就行。"
+            : "A creator page shows once they make at least one route public, or the address may be wrong. If this is your page, make a route public in My routes."
         }
       >
         <Link href="/travelPlans" className="text-sm font-semibold text-brand-700 hover:underline">
