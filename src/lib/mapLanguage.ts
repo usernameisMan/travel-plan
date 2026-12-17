@@ -1,4 +1,5 @@
 import type mapboxgl from "mapbox-gl";
+import type { ExpressionSpecification } from "mapbox-gl";
 
 /**
  * Show base-map labels in the UI language. Mapbox classic styles (streets-v12, satellite-streets)
@@ -10,7 +11,7 @@ export function localizeMapLabels(map: mapboxgl.Map, language: string) {
   const style = map.getStyle?.();
   if (!style?.layers) return;
   const field = language === "zh" ? "name_zh-Hans" : "name_en";
-  const label = ["coalesce", ["get", field], ["get", "name"]];
+  const label: ExpressionSpecification = ["coalesce", ["get", field], ["get", "name"]];
   for (const layer of style.layers) {
     if (layer.type !== "symbol") continue;
     const textField = (layer.layout as Record<string, unknown> | undefined)?.["text-field"];
