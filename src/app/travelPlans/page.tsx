@@ -142,7 +142,7 @@ export default function RoutesPage() {
   const filters: Array<{ id: AccessFilter; label: string }> = [
     { id: "all", label: isZh ? "全部" : "All" },
     { id: "free", label: isZh ? "免费" : "Free" },
-    { id: "code_gated", label: isZh ? "凭码解锁" : "Code-Gated" },
+    { id: "code_gated", label: isZh ? "凭码解锁" : "Code-gated" },
   ];
   const sorts: Array<{ id: SortBy; label: string }> = [
     { id: "newest", label: isZh ? "最新发布" : "Newest" },
@@ -229,7 +229,7 @@ export default function RoutesPage() {
           </div>
 
           <div className="mt-3 sm:mt-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl w-fit">
+            <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl w-full lg:w-fit">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -239,7 +239,7 @@ export default function RoutesPage() {
                     aria-pressed={activeTab === tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
-                      "flex items-center gap-1.5 px-3.5 h-11 md:h-9 rounded-lg text-sm font-semibold transition-colors",
+                      "flex flex-1 lg:flex-none items-center justify-center gap-1.5 px-3.5 h-11 md:h-9 rounded-lg text-sm font-semibold transition-colors",
                       activeTab === tab.id ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
                     )}
                   >

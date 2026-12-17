@@ -38,7 +38,7 @@ export function getSharePath(packet?: ShareFields | null): string | null {
 
 export function getAccessLabel(mode: ShareMode, isZh: boolean): string {
   if (mode === "link") return isZh ? "链接分享" : "Link only";
-  if (mode === "code_gated") return isZh ? "凭码解锁" : "Code-Gated";
+  if (mode === "code_gated") return isZh ? "凭码解锁" : "Code-gated";
   if (mode === "free") return isZh ? "免费公开" : "Public";
   return isZh ? "私密" : "Private";
 }

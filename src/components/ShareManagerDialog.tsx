@@ -239,7 +239,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
     {
       mode: "code_gated",
       icon: KeyRound,
-      title: isZh ? "凭码解锁" : "Code-Gated",
+      title: isZh ? "凭码解锁" : "Code-gated",
       desc: isZh
         ? "展示在精选路线，只能看到简介和评价；输入分享码后才能看地图和站点"
         : "Listed in Routes with summary and reviews only; a code unlocks the map and stops",
@@ -334,7 +334,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
   const coverIsUrl = /^https?:\/\/\S+$/.test(cover.trim());
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
       <DialogContent className="sm:max-w-md rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold">

@@ -267,7 +267,7 @@ export default function CreatorPage() {
                   )}
                   <p>
                     {isZh
-                      ? `只想看一条：向创作者买那条路线的${getCodeTypeName("1day", true)}（24 小时内可看）或${getCodeTypeName("permanent", true)}（保存一份副本）。`
+                      ? `只想看一条：向创作者买那条路线的 ${getCodeTypeName("1day", true)}（24 小时内可看）或${getCodeTypeName("permanent", true)}（保存一份副本）。`
                       : `For one route: get its ${getCodeTypeName("1day", false).toLowerCase()} (24 hours) or ${getCodeTypeName("permanent", false).toLowerCase()} (keeps a copy).`}
                   </p>
                   <p>

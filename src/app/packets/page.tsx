@@ -289,7 +289,7 @@ const PacketsPage = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   aria-label={language === "zh" ? "搜索路线" : "Search routes"}
-                  placeholder={language === "zh" ? "搜索路线名称或简介…" : "Search routes…"}
+                  placeholder={language === "zh" ? "搜索路线…" : "Search routes…"}
                   className="pl-9 pr-9 h-11 bg-white border-gray-300 rounded-xl"
                 />
                 {searchQuery && (
@@ -393,7 +393,7 @@ const PacketsPage = () => {
               >
                 {/* Static map cover. Its box has the image's own ratio (600x260), so the Mapbox logo and
                     attribution in the corners are never cropped */}
-                <Link href={getViewHref(packet)} className="block relative aspect-[30/13] w-full overflow-hidden bg-brand-950">
+                <Link href={getViewHref(packet)} className="block relative aspect-[30/13] w-full overflow-hidden bg-brand-50">
                   {mapCoverUrl && !failedCovers[packet.id] ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -407,7 +407,7 @@ const PacketsPage = () => {
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <MapPin className="h-8 w-8 text-brand-200" aria-hidden="true" />
+                      <MapPin className="h-8 w-8 text-brand-300" aria-hidden="true" />
                     </div>
                   )}
                   {/* Status badges */}
@@ -587,7 +587,7 @@ const PacketsPage = () => {
       />
 
       {/* Delete Confirmation Dialog */}
-      <Dialog open={!!deletingPacket} onOpenChange={() => { setDeletingPacket(null); setDeleteError(null); }}>
+      <Dialog open={!!deletingPacket} onOpenChange={() => { if (deleteLoading) return; setDeletingPacket(null); setDeleteError(null); }}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>{t.confirmDeleteTitle}</DialogTitle>
@@ -596,7 +596,7 @@ const PacketsPage = () => {
             <p className="text-sm text-gray-700">
               {language === "zh" ? "将删除「" : "This deletes “"}
               <span className="font-semibold break-words">{deletingPacket?.title || t.untitledPlan}</span>
-              {language === "zh" ? "」。" : "”."} {t.confirmDeleteWarning}
+              {language === "zh" ? "」。" : "”. "}{t.confirmDeleteWarning}
             </p>
             {/* What readers lose: the decision is about them, not only about this list */}
             {deletingMode !== "private" && (

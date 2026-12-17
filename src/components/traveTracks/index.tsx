@@ -1045,8 +1045,9 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   <p className="text-sm font-semibold text-gray-900">
                     {language === "zh" ? "还没有地点，可以这样开始：" : "No places yet. Start any of these ways:"}
                   </p>
+                  {/* Text steps are padded like the bordered quick-pin button, so all four numbers line up */}
                   <ol className="grid grid-cols-1 gap-1.5 text-sm leading-relaxed text-gray-700">
-                    <li className="flex items-start gap-2 px-1">
+                    <li className="flex items-start gap-2 px-[11px]">
                       <span className="font-semibold tabular-nums text-brand-700">1</span>
                       <span>
                         {language === "zh"
@@ -1054,7 +1055,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                           : "Search a place in the bar at the top of the map"}
                       </span>
                     </li>
-                    <li className="flex items-start gap-2 px-1">
+                    <li className="flex items-start gap-2 px-[11px]">
                       <span className="font-semibold tabular-nums text-brand-700">2</span>
                       <span>
                         {language === "zh"
@@ -1076,7 +1077,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                         </span>
                       </button>
                     </li>
-                    <li className="flex items-start gap-2 px-1">
+                    <li className="flex items-start gap-2 px-[11px]">
                       <span className="font-semibold tabular-nums text-brand-700">4</span>
                       <span>
                         {language === "zh"
@@ -1290,7 +1291,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             <Button
               variant="destructive"
               onClick={confirmDeleteDay}
-              className="bg-red-500 hover:bg-red-600 text-white"
+              className="bg-red-600 hover:bg-red-700 text-white"
             >
               {t.delete}
             </Button>

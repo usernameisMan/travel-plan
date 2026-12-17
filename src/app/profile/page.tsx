@@ -168,7 +168,7 @@ export default function ProfilePage() {
         <Card className="max-w-md w-full rounded-3xl border-brand-100 shadow-sm">
           <CardContent className="p-8 text-center space-y-4">
             <h1 className="text-xl font-bold text-gray-900">
-              {isZh ? "登录查看个人中心" : "Sign in to view your Profile"}
+              {isZh ? "登录查看个人中心" : "Sign in to view your profile"}
             </h1>
             <p className="text-sm text-gray-600">
               {isZh
@@ -417,10 +417,15 @@ export default function ProfilePage() {
               <CardContent className="p-5 sm:p-6 space-y-4">
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
                   <BookmarkCheck className="w-4 h-4 text-brand-600" aria-hidden="true" />
-                  {isZh ? `已兑换路线 (${purchasedGuides.length})` : `Redeemed Routes (${purchasedGuides.length})`}
+                  {isZh ? `已兑换路线（${purchasedGuides.length}）` : `Redeemed routes (${purchasedGuides.length})`}
                 </h2>
                 {purchasedGuides.length === 0 ? (
-                  <p className="text-xs text-gray-500 py-4">{isZh ? "还没有兑换过路线" : "No redeemed routes yet"}</p>
+                  <p className="text-xs text-gray-500 py-4">
+                    {isZh ? "还没有兑换过路线。" : "No redeemed routes yet."}{" "}
+                    <Link href="/travelPlans" className="font-semibold text-brand-700 hover:text-brand-800 underline-offset-2 hover:underline">
+                      {isZh ? "去精选路线看看" : "Browse routes"}
+                    </Link>
+                  </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {purchasedGuides.map((g) => (
@@ -453,10 +458,15 @@ export default function ProfilePage() {
               <CardContent className="p-5 sm:p-6 space-y-4">
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
                   <Heart className="w-4 h-4 text-brand-600" aria-hidden="true" />
-                  {isZh ? `收藏的路线 (${favoriteGuides.length})` : `Favorite Routes (${favoriteGuides.length})`}
+                  {isZh ? `收藏的路线（${favoriteGuides.length}）` : `Favorite routes (${favoriteGuides.length})`}
                 </h2>
                 {favoriteGuides.length === 0 ? (
-                  <p className="text-xs text-gray-500 py-4">{isZh ? "还没有收藏的路线" : "No favorites yet"}</p>
+                  <p className="text-xs text-gray-500 py-4">
+                    {isZh ? "还没有收藏的路线。" : "No favorites yet."}{" "}
+                    <Link href="/travelPlans" className="font-semibold text-brand-700 hover:text-brand-800 underline-offset-2 hover:underline">
+                      {isZh ? "去精选路线看看" : "Browse routes"}
+                    </Link>
+                  </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {favoriteGuides.map((g) => (
@@ -493,6 +503,9 @@ export default function ProfilePage() {
                       ? "还没有保存的路线。兑换永久卡或保存免费路线后，会出现在这里，也会出现在「我的路线」里。"
                       : "No saved routes yet. Redeem a permanent code or save a free route and it shows up here and in My routes."}
                   </p>
+                  <Button asChild variant="outline" className="rounded-xl h-11">
+                    <Link href="/travelPlans">{isZh ? "去精选路线看看" : "Browse routes"}</Link>
+                  </Button>
                 </div>
               ) : (
                 <div className="space-y-3">
