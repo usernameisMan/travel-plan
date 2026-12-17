@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PageGuide } from "@/components/PageGuide";
+import { getStaticMapCoverUrl } from "@/lib/staticMap";
 
 interface Packet {
   id: string;
@@ -59,21 +60,6 @@ const getViewHref = (packet: Packet) =>
   packet.isRedeemed ? `/travelPlans/${packet.id}` : `/packets/${packet.id}/view`;
 
 const getTime = (date?: string) => (date ? new Date(date).getTime() || 0 : 0);
-
-function getStaticMapCoverUrl(coords?: Array<[number, number]>): string | null {
-  const token = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
-  if (!token || !Array.isArray(coords) || coords.length === 0) return null;
-  const valid = coords.slice(0, 8);
-  const pins = valid
-    .map(([lng, lat], idx) => `pin-s-${idx + 1}+7C3AED(${lng.toFixed(5)},${lat.toFixed(5)})`)
-    .join(",");
-  const viewport =
-    valid.length === 1
-      ? `${valid[0][0].toFixed(5)},${valid[0][1].toFixed(5)},12,0`
-      : "auto";
-  const padding = valid.length > 1 ? "&padding=36" : "";
-  return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${pins}/${viewport}/600x260@2x?access_token=${token}${padding}`;
-}
 
 const PacketsPage = () => {
   const { isAuthenticated, isLoading, getAccessTokenSilently } = useAuth0();
@@ -363,7 +349,7 @@ const PacketsPage = () => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
             {visiblePackets.map((packet) => {
-                const mapCoverUrl = getStaticMapCoverUrl(packet.previewCoords);
+                const mapCoverUrl = getStaticMapCoverUrl(packet.previewCoords, { padding: 36 });
                 const shareMode = getShareMode(packet);
                 return (
               <Card
