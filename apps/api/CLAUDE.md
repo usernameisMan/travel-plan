@@ -42,6 +42,7 @@ lib/
 ├── data-source.ts        # TypeORM DataSource 配置与初始化
 ├── access.ts             # 谁能看、谁能保存副本：统一用 resolveRouteAccess
 ├── creators.ts           # 创作者公开 ID、名字和阅读订阅查询
+├── contact.ts            # 创作者联系方式：保存时清洗（sanitizeContact），未登录不返回（visibleContact）
 ├── user-accounts.ts      # 用户名：首次请求时自动分配，可修改，按用户名精确查找
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
 ├── photo-storage.ts      # 图片存储：七牛云 Kodo 新加坡区域（as0），所有图片都存这里
@@ -82,6 +83,8 @@ lib/
   GET  /api/marketplace            # 精选路线列表
   GET  /api/marketplace/:id        # 路线详情（未解锁时不返回站点内容）
   GET  /api/marketplace/creators/:creatorId # 创作者主页：名片和全部公开路线
+  GET  /api/marketplace/:id/extras # 路线评价和创作者名片
+  # 以上精选路线 / 创作者接口：联系方式（creatorContact / contactInfo）只返回给登录用户，未登录时为空并带 contactRequiresLogin: true
   GET  /api/credits/packs          # 积分包、每种码消耗的积分、支付是否开通（missingConfig 列出缺少的变量）
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
 

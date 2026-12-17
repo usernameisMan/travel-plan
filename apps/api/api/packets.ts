@@ -18,6 +18,7 @@ import {
   PacketWithItineraryResponseDto,
 } from "../lib/dto/itinerary.dto";
 import { validationMiddleware } from "./middleware/validation";
+import { sanitizeContact } from "../lib/contact";
 import { v4 as uuidV4 } from "uuid";
 import * as crypto from "crypto";
 import * as _ from "lodash";
@@ -863,7 +864,7 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
          ON CONFLICT (packet_id) DO UPDATE SET
            contact_info = EXCLUDED.contact_info,
            updated_at = NOW()`,
-        [packetId, userId, creatorContact.trim().slice(0, 160)]
+        [packetId, userId, sanitizeContact(creatorContact)]
       );
     }
     if (typeof creatorName === "string" && creatorName.trim()) {

@@ -1,5 +1,5 @@
 import { auth } from "express-oauth2-jwt-bearer";
-import { Request } from "express";
+import { Request, Response, NextFunction } from "express";
 
 // Auth0 config
 const auth0Config = {
@@ -45,6 +45,17 @@ export const extractUser = async (req: Request, res: any, next: any) => {
   } catch (error) {
     next(error);
   }
+};
+
+// For public routes: attaches req.user when a valid Bearer token is present, otherwise continues anonymously
+export const optionalAuth = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.headers.authorization?.startsWith("Bearer ")) {
+    return next();
+  }
+  checkJwt(req, res, (err?: any) => {
+    if (err) return next(); // Invalid/expired token still allowed for public browsing
+    extractUser(req, res, () => next());
+  });
 };
 
 // Error handling middleware

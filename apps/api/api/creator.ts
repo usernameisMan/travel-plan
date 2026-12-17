@@ -6,6 +6,8 @@ import { ensureCreatorTables } from "../lib/creator-tables";
 import { isCodeGatedPacket, isPurchaseActive, type PassType } from "../lib/access";
 import { getCreatorPublicId, loadCreatorRefs, loadSubscriptions } from "../lib/creators";
 import { Packet } from "../lib/entities/Packet";
+import { sanitizeContact, visibleContact } from "../lib/contact";
+import { optionalAuth } from "./middleware/auth";
 import { ItineraryDay } from "../lib/entities/ItineraryDay";
 import { Marker } from "../lib/entities/Marker";
 import { PacketFavorites } from "../lib/entities/PacketFavorites";
@@ -285,8 +287,8 @@ publicRouter.get("/credits/packs", async (_req: Request, res: Response) => {
   });
 });
 
-// ─── PUBLIC: GET /api/marketplace/:id/extras (reviews + creator contact only) ─
-publicRouter.get("/marketplace/:id/extras", async (req: Request, res: Response) => {
+// ─── PUBLIC: GET /api/marketplace/:id/extras (reviews + creator contact, contact only when signed in) ─
+publicRouter.get("/marketplace/:id/extras", optionalAuth, async (req: Request, res: Response) => {
   try {
     await ensureCreatorTables();
     const packetId = parseId(req.params.id);
@@ -345,8 +347,9 @@ publicRouter.get("/marketplace/:id/extras", async (req: Request, res: Response) 
           id: packet.userId ? getCreatorPublicId(packet.userId) : null,
           displayName: (baseProfile.displayName || "").trim(),
           bio: baseProfile.bio || "",
-          contactInfo: packetContact || baseProfile.contactInfo || "",
+          contactInfo: visibleContact(packetContact || baseProfile.contactInfo || "", req.user?.sub),
         },
+        contactRequiresLogin: !req.user?.sub,
       },
     });
   } catch (error) {
@@ -1252,7 +1255,7 @@ authRouter.put("/creator/profile", async (req: Request, res: Response) => {
         userId,
         (displayName || "").trim().slice(0, 80),
         (bio || "").trim().slice(0, 400),
-        (contactInfo || "").trim().slice(0, 160),
+        sanitizeContact(contactInfo),
       ]
     );
 
