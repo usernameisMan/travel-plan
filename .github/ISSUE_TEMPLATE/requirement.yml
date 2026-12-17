@@ -1,0 +1,31 @@
+name: 需求
+description: 提一个新需求或修改（一个可独立验收的改动）
+title: ""
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 想要什么
+      description: 用自己的话描述要做的改动，一句话也可以。
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么 / 在什么场景下用
+    validations:
+      required: false
+  - type: textarea
+    id: done
+    attributes:
+      label: 怎么算做好
+      description: 上线后你会怎么验收。
+    validations:
+      required: false
+  - type: textarea
+    id: refs
+    attributes:
+      label: 截图或参考
+      description: 可以直接粘贴图片或链接。
+    validations:
+      required: false
