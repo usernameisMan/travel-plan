@@ -22,9 +22,11 @@ import { LanguageDetectionStatus } from "@/components/language-detection-status"
 import { Toaster } from "@/components/ui/toaster";
 import { InstallPwaPrompt } from "@/components/InstallPwaPrompt";
 import { OfflineSupport } from "@/components/OfflineSupport";
+import { AppLoading } from "@/components/AppLoading";
 import { PageTitle } from "@/components/PageTitle";
-import { LANGUAGE_PENDING_SCRIPT, useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
+import { APP_LOADING_SCRIPT, APP_LOADING_STYLE } from "@/lib/appLoading";
 import { LEAVE_GUARD_SCRIPT } from "@/lib/leaveGuard";
 import { VIEWPORT_LOCK_SCRIPT } from "@/lib/viewportLock";
 import { Analytics } from "@vercel/analytics/react";
@@ -238,7 +240,8 @@ export default function RootLayout({
       <head>
         {/* Must run before the app router starts listening; see lib/leaveGuard */}
         <script dangerouslySetInnerHTML={{ __html: LEAVE_GUARD_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: LANGUAGE_PENDING_SCRIPT }} />
+        <style dangerouslySetInnerHTML={{ __html: APP_LOADING_STYLE }} />
+        <script dangerouslySetInnerHTML={{ __html: APP_LOADING_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: VIEWPORT_LOCK_SCRIPT }} />
         <title>PlanPinGo — AI 旅行地图攻略</title>
         <meta name="description" content="AI 智能旅行规划、精细地图攻略创作与实景导航" />
@@ -254,6 +257,7 @@ export default function RootLayout({
       <body className={cn(poppins.className, "flex flex-col w-full min-h-dvh font-poppins relative")}>
         <ErrorBoundary>
           <AuthProvider>
+            <AppLoading />
             <LanguageInitializer />
             <PageTitle />
             <NavigationBar />
