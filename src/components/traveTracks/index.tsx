@@ -588,7 +588,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                 )}
               >
                 <span className="h-2 w-2 rounded-full ring-1 ring-white/70" style={{ backgroundColor: c }} aria-hidden="true" />
-                <span>{language === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`}</span>
+                <span>{language === "zh" ? `第 ${idx + 1} 天` : `Day ${idx + 1}`}</span>
                 <span
                   className={cn(
                     "text-[11px] px-1.5 rounded-full tabular-nums",
