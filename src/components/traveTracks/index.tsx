@@ -27,7 +27,10 @@ import {
   ArrowDown,
   ChevronDown,
   ChevronUp,
+  ArrowLeft,
 } from "lucide-react";
+import Link from "next/link";
+import { Label } from "../ui/label";
 import { cn } from "@/lib/utils";
 import { TravelModeIcon } from "@/components/TravelModeIcon";
 import { Input } from "../ui/input";
@@ -90,7 +93,7 @@ export interface RouteLegStat {
 }
 
 function formatDistance(meters: number, lang: string): string {
-  if (meters < 1000) return `${Math.round(meters)}m`;
+  if (meters < 1000) return lang === "zh" ? `${Math.round(meters)} 米` : `${Math.round(meters)} m`;
   const km = (meters / 1000).toFixed(1);
   return lang === "zh" ? `${km} 公里` : `${km} km`;
 }
@@ -136,14 +139,29 @@ interface Props {
   onPacketNameChange?: (name: string) => void;
   onPacketDescriptionChange?: (description: string) => void;
   /** External imperative triggers so Mobile Bottom Sheet header can invoke Save / Edit Name / Publish */
-  externalActionsRef?: React.MutableRefObject<{
-    save: () => Promise<any | null>;
-    openEditPlanInfo: () => void;
-    openPublish: () => void;
-  } | null>;
+  externalActionsRef?: React.MutableRefObject<TravelTracksActions | null>;
   onSavingChange?: (saving: boolean) => void;
   onOpenQuickPins?: () => void;
 }
+
+export interface TravelTracksActions {
+  /** Save, asking for a route name first when a new route has none */
+  save: () => Promise<any | null>;
+  /** Save without asking, for "Save and leave": nobody sees the route until it is shared, and sharing asks */
+  saveForLeave: () => Promise<any | null>;
+  openEditPlanInfo: () => void;
+  openPublish: () => void;
+}
+
+/** Names that mean the creator has not named the route yet (the editor's own placeholder, in both languages) */
+const PLACEHOLDER_ROUTE_NAMES = ["未命名路线", "Untitled route"];
+const isUnnamed = (name: string | undefined | null) => {
+  const trimmed = (name || "").trim();
+  return !trimmed || PLACEHOLDER_ROUTE_NAMES.includes(trimmed);
+};
+
+/** "第1天" / "Day 1" style labels say nothing beyond the number shown on the pill */
+const isDefaultDayLabel = (label: string | undefined) => !label || /^(第\s*\d+\s*天|day\s*\d+)$/i.test(label.trim());
 
 const TravelTracksWithSearchParams: React.FC<Props> = ({
   tracks,
@@ -189,6 +207,30 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   const [expandedTransitLegs, setExpandedTransitLegs] = useState<Record<string, boolean>>({});
 
   const [showAccessDialog, setShowAccessDialog] = useState(false);
+  const [routeMenuOpen, setRouteMenuOpen] = useState(false);
+  const routeMenuRef = useRef<HTMLDivElement>(null);
+
+  // Asked before a first save or a share: a route name, and for sharing, that it saves first (F4/F34)
+  const [preSave, setPreSave] = useState<{ reason: "save" | "share"; needName: boolean; needSave: boolean } | null>(
+    null
+  );
+  const [preSaveName, setPreSaveName] = useState("");
+  const [preSaveError, setPreSaveError] = useState("");
+  const preSaveResolveRef = useRef<((packet: any | null) => void) | null>(null);
+
+  useEffect(() => {
+    if (!routeMenuOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (!routeMenuRef.current?.contains(e.target as Node)) setRouteMenuOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => e.key === "Escape" && setRouteMenuOpen(false);
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [routeMenuOpen]);
 
   useEffect(() => {
     onSavingChange?.(isSaving);
@@ -245,10 +287,11 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   };
 
   // Convert frontend tracks to backend payload — match IDs by actual record ID, never by array index!
-  const mapToBackendFormat = (tracksData: DayTrack[], isUpdate: boolean = false) => {
+  const mapToBackendFormat = (tracksData: DayTrack[], isUpdate: boolean = false, nameOverride?: string) => {
+    const name = nameOverride ?? packetName;
     if (isUpdate && currentPacket) {
       return {
-        name: (packetName || "").trim() || currentPacket.name || t.myTravelPlan,
+        name: (name || "").trim() || currentPacket.name || t.myTravelPlan,
         // Sent as is, so a creator can clear the summary
         description: packetDescription || "",
         cost: currentPacket.cost || "0.00",
@@ -283,7 +326,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     }
 
     return {
-      name: (packetName || "").trim() || t.myTravelPlan,
+      name: (name || "").trim() || t.myTravelPlan,
       description: packetDescription || "",
       cost: "0.00",
       currencyCode: "CNY",
@@ -307,20 +350,13 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     };
   };
 
-  const saveAllItinerary = async (opts?: { silent?: boolean }): Promise<any | null> => {
+  const hasAnyPlace = Array.isArray(tracks) && tracks.some((track) => (track?.markers?.length || 0) > 0);
+
+  const saveAllItinerary = async (opts?: { silent?: boolean; nameOverride?: string }): Promise<any | null> => {
     if (isSaving) return null;
 
-    if (!Array.isArray(tracks) || tracks.length === 0) {
-      toast.error(language === "zh" ? "请先添加至少一个行程点再保存" : "Add at least one stop before saving");
-      return null;
-    }
-
-    const hasValidMarkers = tracks.some(
-      (track) => track && Array.isArray(track.markers) && track.markers.length > 0
-    );
-
-    if (!hasValidMarkers) {
-      toast.error(language === "zh" ? "请先在地图上添加至少一个地点" : "Please add at least one stop on the map");
+    if (!hasAnyPlace) {
+      toast.error(language === "zh" ? "先在地图上加至少一个地点，再保存" : "Add at least one place on the map before saving");
       return null;
     }
 
@@ -333,7 +369,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
       }
 
       const isUpdate = !!currentPacket?.id;
-      const payload = mapToBackendFormat(tracks, isUpdate);
+      const payload = mapToBackendFormat(tracks, isUpdate, opts?.nameOverride);
 
       if (isUpdate) {
         await http.put(`/api/packets/${currentPacket.id}`, payload);
@@ -392,18 +428,71 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     }
   };
 
+  const askBeforeSaving = (next: { reason: "save" | "share"; needName: boolean; needSave: boolean }) =>
+    new Promise<any | null>((resolve) => {
+      preSaveResolveRef.current?.(null);
+      preSaveResolveRef.current = resolve;
+      setPreSaveName(isUnnamed(packetName) ? "" : packetName);
+      setPreSaveError("");
+      setPreSave(next);
+    });
+
+  const closePreSave = (result: any | null) => {
+    preSaveResolveRef.current?.(result);
+    preSaveResolveRef.current = null;
+    setPreSave(null);
+  };
+
+  const confirmPreSave = async () => {
+    if (!preSave) return;
+    let nameOverride: string | undefined;
+    if (preSave.needName) {
+      const name = preSaveName.trim();
+      if (isUnnamed(name)) {
+        setPreSaveError(language === "zh" ? "给路线起个名字，读者会看到它" : "Give the route a name; readers see it");
+        return;
+      }
+      nameOverride = name;
+      onPacketNameChange?.(name);
+    }
+    const saved = await saveAllItinerary({ silent: preSave.reason === "share", nameOverride });
+    // A failed save explains itself in a toast; the dialog stays so the creator can try again
+    if (!saved) return;
+    const reason = preSave.reason;
+    closePreSave(saved);
+    if (reason === "share") setShowAccessDialog(true);
+  };
+
+  /** Save from the Save button or Cmd+S: a new route gets a name before its first save */
+  const requestSave = async (): Promise<any | null> => {
+    // Already asking (e.g. Cmd+S pressed while the name dialog is open): the dialog's own button saves
+    if (isSaving || preSave) return null;
+    if (hasAnyPlace && !currentPacket?.id && isUnnamed(packetName)) {
+      return askBeforeSaving({ reason: "save", needName: true, needSave: true });
+    }
+    return saveAllItinerary();
+  };
+
   const handleOpenPublishDialog = async () => {
-    // Access settings apply to the saved plan, so persist pending edits first
-    if (!currentPacket?.id || hasUnsavedChanges) {
-      const saved = await saveAllItinerary({ silent: true });
-      if (!saved?.id) return;
+    // Access settings apply to the saved route, and readers see its name, so both come first
+    const needSave = !currentPacket?.id || Boolean(hasUnsavedChanges);
+    const needName = isUnnamed(packetName);
+    if (needSave && !hasAnyPlace) {
+      await saveAllItinerary();
+      return;
+    }
+    if (needSave || needName) {
+      await askBeforeSaving({ reason: "share", needName, needSave });
+      return;
     }
     setShowAccessDialog(true);
   };
 
   // Latest handler refs so mobile header buttons & Cmd+S always read fresh state (zero stale closures!)
-  const saveRef = useRef(saveAllItinerary);
-  saveRef.current = saveAllItinerary;
+  const saveRef = useRef(requestSave);
+  saveRef.current = requestSave;
+  const saveForLeaveRef = useRef(saveAllItinerary);
+  saveForLeaveRef.current = saveAllItinerary;
 
   const openPublishRef = useRef(handleOpenPublishDialog);
   openPublishRef.current = handleOpenPublishDialog;
@@ -422,6 +511,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   if (externalActionsRef) {
     externalActionsRef.current = {
       save: () => saveRef.current(),
+      saveForLeave: () => saveForLeaveRef.current(),
       openEditPlanInfo: () => {
         openEditPlanInfoRef.current();
       },
@@ -452,9 +542,11 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   const saveDayEdit = () => {
     if (editingDay === null) return;
     const newTracks = cloneDeep(tracks);
-    newTracks[editingDay].dayText = dayTitle.trim() || newTracks[editingDay].dayText;
-    newTracks[editingDay].description = dayDescription;
-    onTracksChange?.(newTracks);
+    if (newTracks[editingDay]) {
+      newTracks[editingDay].dayText = dayTitle.trim() || newTracks[editingDay].dayText;
+      newTracks[editingDay].description = dayDescription;
+      onTracksChange?.(newTracks);
+    }
     setEditingDay(null);
   };
 
@@ -470,7 +562,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
       onDaySelect(Math.max(0, idx - 1));
     }
     setDayPendingDelete(null);
-    toast.info(language === "zh" ? "已删除该天行程" : "Day removed");
+    toast.info(language === "zh" ? "已删除这一天" : "Day removed");
   };
 
   const handleSavePacketEdit = () => {
@@ -507,6 +599,15 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     <div className="w-full md:w-[400px] h-full flex flex-col bg-white border-r border-gray-200">
       {/* Desktop-Only Header (Compact text-sized title + compact Save & Publish buttons on one clean row) */}
       <div className="hidden md:flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
+        {/* The editor's own way out (the site navigation may be hidden here); unsaved edits are guarded */}
+        <Link
+          href="/packets"
+          aria-label={language === "zh" ? "返回我的路线" : "Back to my routes"}
+          title={language === "zh" ? "返回我的路线" : "Back to my routes"}
+          className="-ml-2 h-9 w-9 flex-shrink-0 flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        </Link>
         <div className="min-w-0 flex-1">
           <button
             type="button"
@@ -558,7 +659,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             variant="default"
             size="sm"
             disabled={isSaving}
-            onClick={() => saveAllItinerary()}
+            onClick={() => requestSave()}
             className="h-9 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold border-0 flex items-center gap-1"
           >
             {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -574,12 +675,25 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             const active = idx === safeDayIndex;
             const c = DAY_COLORS[idx % DAY_COLORS.length];
             const stopCount = dayTrack.markers?.length || 0;
+            const dayNumberLabel = language === "zh" ? `第 ${idx + 1} 天` : `Day ${idx + 1}`;
+            const customTitle = isDefaultDayLabel(dayTrack.dayText) ? "" : dayTrack.dayText;
             return (
               <button
                 key={dayTrack.id || idx}
                 type="button"
-                onClick={() => onDaySelect(idx)}
+                // Phones: the selected pill carries the day's title, and tapping it again edits the day
+                onClick={() => {
+                  if (active && window.innerWidth < 768) startEditingDay(idx);
+                  else onDaySelect(idx);
+                }}
                 aria-pressed={active}
+                aria-label={
+                  active
+                    ? language === "zh"
+                      ? `${dayNumberLabel}${customTitle ? `：${customTitle}` : ""}，${stopCount} 个地点。在手机上再点一次可编辑这一天`
+                      : `${dayNumberLabel}${customTitle ? `: ${customTitle}` : ""}, ${plural(stopCount, "place")}. On phones, tap again to edit the day`
+                    : undefined
+                }
                 className={cn(
                   "tap-area px-3 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 flex-shrink-0",
                   active
@@ -588,7 +702,11 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                 )}
               >
                 <span className="h-2 w-2 rounded-full ring-1 ring-white/70" style={{ backgroundColor: c }} aria-hidden="true" />
-                <span>{language === "zh" ? `第 ${idx + 1} 天` : `Day ${idx + 1}`}</span>
+                <span>{dayNumberLabel}</span>
+                {active && customTitle && (
+                  <span className="md:hidden max-w-[7.5rem] truncate font-medium">· {customTitle}</span>
+                )}
+                {active && <Pencil className="md:hidden h-3 w-3 opacity-80" aria-hidden="true" />}
                 <span
                   className={cn(
                     "text-[11px] px-1.5 rounded-full tabular-nums",
@@ -615,40 +733,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
       <div className="flex-1 overflow-hidden flex flex-col">
         {currentDay && (
           <div className="flex-1 overflow-y-auto pb-20 md:pb-0">
-            {/* Current Day Info */}
-            <div className="px-3 py-1.5 md:p-4 border-b border-gray-100 bg-gray-50/50">
-              {editingDay === safeDayIndex ? (
-                <div className="space-y-2">
-                  <Input
-                    value={dayTitle}
-                    onChange={(e) => setDayTitle(e.target.value)}
-                    placeholder={t.planName}
-                  />
-                  <Textarea
-                    value={dayDescription}
-                    onChange={(e) => setDayDescription(e.target.value)}
-                    placeholder={t.planDescription}
-                    rows={2}
-                  />
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      onClick={saveDayEdit}
-                      className="flex-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0"
-                    >
-                      {t.save}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setEditingDay(null)}
-                      className="flex-1 rounded-xl"
-                    >
-                      {t.cancel}
-                    </Button>
-                  </div>
-                </div>
-              ) : (
+            {/* Current Day Info (desktop; on phones the selected day pill carries it) */}
+            <div className="hidden md:block p-4 border-b border-gray-100 bg-gray-50/50">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
@@ -665,7 +751,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                         size="icon"
                         variant="ghost"
                         onClick={() => startEditingDay(safeDayIndex)}
-                        aria-label={language === "zh" ? "编辑当天标题和说明" : "Edit day title and notes"}
+                        aria-label={language === "zh" ? "编辑这一天的标题和说明" : "Edit the day's title and notes"}
                         className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-lg text-gray-500 hover:text-brand-600 hover:bg-brand-50"
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -675,7 +761,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                           size="icon"
                           variant="ghost"
                           onClick={() => setDayPendingDelete(safeDayIndex)}
-                          aria-label={language === "zh" ? "删除当天行程" : "Delete this day"}
+                          aria-label={language === "zh" ? "删除这一天" : "Delete this day"}
                           className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -683,45 +769,32 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       )}
                     </div>
                   </div>
-                  {/* Phones: one line instead of a paragraph and pills, so the stops start higher */}
-                  {(hasDayRouteStats || currentDay.description) && (
-                    <p className="md:hidden text-xs text-gray-600 truncate pb-1">
-                      {[
-                        hasDayRouteStats && formatDistance(dayTotalDistance, language),
-                        hasDayRouteStats && formatDuration(dayTotalDuration, language),
-                        currentDay.description,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  )}
                   {currentDay.description && (
-                    <p className="hidden md:block text-xs text-gray-600 mt-1.5 leading-relaxed">
+                    <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
                       {currentDay.description}
                     </p>
                   )}
 
                   {/* Daily Route Summary Pills */}
-                  <div className="hidden md:flex flex-wrap items-center gap-1.5 mt-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
                       <MapIcon className="w-3 h-3 text-brand-500" />
-                      {language === "zh" ? `${markersCount} 个地点` : plural(markersCount, "stop")}
+                      {language === "zh" ? `${markersCount} 个地点` : plural(markersCount, "place")}
                     </span>
                     {hasDayRouteStats && (
                       <>
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
-                          <Route className="w-3 h-3 text-sky-500" />
+                          <Route className="w-3 h-3 text-brand-500" aria-hidden="true" />
                           {formatDistance(dayTotalDistance, language)}
                         </span>
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
-                          <Clock className="w-3 h-3 text-emerald-500" />
+                          <Clock className="w-3 h-3 text-brand-500" aria-hidden="true" />
                           {formatDuration(dayTotalDuration, language)}
                         </span>
                       </>
                     )}
                   </div>
                 </div>
-              )}
             </div>
 
             {/* Unified Route Toolbar (no duplicate!) */}
@@ -741,22 +814,69 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     <SelectItem value="transit">{t.transit}</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={isRouting}
-                  onClick={() => createTracksPath?.(transportMode)}
-                  className="tap-area flex-1 h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300"
-                >
-                  {isRouting ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Navigation className="h-3.5 w-3.5 text-brand-500" />
+                {/* Generate route; with several days, the arrow offers all days at once (F21) */}
+                <div ref={routeMenuRef} className="relative flex flex-1 min-w-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isRouting}
+                    onClick={() => createTracksPath?.(transportMode)}
+                    className={cn(
+                      "tap-area flex-1 min-w-0 h-9 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300",
+                      tracks.length > 1 ? "rounded-l-xl rounded-r-none" : "rounded-xl"
+                    )}
+                  >
+                    {isRouting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Navigation className="h-3.5 w-3.5 text-brand-500" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{language === "zh" ? "生成路线" : "Route"}</span>
+                  </Button>
+                  {tracks.length > 1 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isRouting}
+                      onClick={() => setRouteMenuOpen((v) => !v)}
+                      aria-haspopup="menu"
+                      aria-expanded={routeMenuOpen}
+                      aria-label={language === "zh" ? "选择生成哪几天的路线" : "Choose which days to route"}
+                      className="tap-area h-9 w-9 px-0 -ml-px rounded-l-none rounded-r-xl hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
                   )}
-                  <span className="truncate">
-                    {language === "zh" ? "生成路线" : "Route"}
-                  </span>
-                </Button>
+                  {routeMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setRouteMenuOpen(false);
+                          createTracksPath?.(transportMode);
+                        }}
+                        className="w-full text-left px-3 min-h-11 md:min-h-9 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700"
+                      >
+                        {language === "zh" ? `只生成第 ${safeDayIndex + 1} 天` : `Day ${safeDayIndex + 1} only`}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setRouteMenuOpen(false);
+                          createAllTracksPath?.(transportMode);
+                        }}
+                        className="w-full text-left px-3 min-h-11 md:min-h-9 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700"
+                      >
+                        {language === "zh" ? `为全部 ${tracks.length} 天生成路线` : `All ${tracks.length} days`}
+                      </button>
+                    </div>
+                  )}
+                </div>
                 {markersCount >= 3 && onOptimizeDay && (
                   <Button
                     variant="outline"
@@ -770,19 +890,20 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     <span>{language === "zh" ? "排顺序" : "Reorder"}</span>
                   </Button>
                 )}
-                {tracks.length > 1 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={isRouting}
-                    onClick={() => createAllTracksPath?.(transportMode)}
-                    className="tap-area h-9 px-2 rounded-xl text-xs font-medium text-gray-600 hover:bg-brand-50 hover:text-brand-700"
-                    title={t.generateAllRoutes}
-                  >
-                    {language === "zh" ? "全部天" : "All days"}
-                  </Button>
-                )}
               </div>
+
+              {/* Phones: the day's totals and notes in one line, since the day header is folded into the pill */}
+              {(hasDayRouteStats || currentDay.description) && (
+                <p className="md:hidden -mt-0.5 mb-2 text-xs text-gray-600 truncate">
+                  {[
+                    hasDayRouteStats && formatDistance(dayTotalDistance, language),
+                    hasDayRouteStats && formatDuration(dayTotalDuration, language),
+                    currentDay.description,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
 
               {/* Stops List with Timeline Connectors */}
               {Array.isArray(currentDay.markers) && currentDay.markers.length > 0 ? (
@@ -860,7 +981,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                         {legStat.transitCost ? (
                                           <>
                                             <span className="text-gray-400" aria-hidden="true">·</span>
-                                            <span className="font-semibold text-amber-700">
+                                            <span className="font-semibold text-gray-800">
                                               ¥{legStat.transitCost}
                                             </span>
                                           </>
@@ -912,8 +1033,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                 safeDayIndex > 0 ? (
                   <p className="rounded-2xl border border-dashed border-gray-200 px-4 py-3 text-sm text-gray-600 leading-relaxed">
                     {language === "zh"
-                      ? "这一天还没有地点。在地图上继续加，或在前几天的地点上点「换天」移过来。"
-                      : "No places on this day yet. Add some on the map, or use “Day” on a place from another day to move it here."}
+                      ? "这一天还没有地点。在地图上继续加，或在别的天的地点上点「⋯」，选「移到另一天」。"
+                      : "No places on this day yet. Add some on the map, or open “⋯” on a place from another day and move it here."}
                   </p>
                 ) : (
                 <div className="rounded-2xl border border-dashed border-brand-200 bg-brand-50/40 p-4 space-y-2.5">
@@ -933,8 +1054,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       <span className="font-semibold tabular-nums text-brand-700">2</span>
                       <span>
                         {language === "zh"
-                          ? "点地图上的 +，选一个类型后点地图落点，也可以直接长按地图"
-                          : "Tap + on the map, pick a type, then tap the map (or long-press it)"}
+                          ? "点「+ 地点」（电脑上是地图右上角的「添加地点」），选类型后点地图落点，也可以直接长按地图"
+                          : "Tap + Place (Add a place at the map's top right on a computer), pick a type, then tap the map, or long-press it"}
                       </span>
                     </li>
                     <li>
@@ -946,8 +1067,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                         <span className="font-semibold tabular-nums text-brand-700">3</span>
                         <span className="flex-1">
                           {language === "zh"
-                            ? "用快捷标记：记下当前位置，或加入以前存过的地点"
-                            : "Quick pins: save where you are, or add places you saved before"}
+                            ? "从快捷标记添加：用你在路上记下的地点，或现在记下当前位置"
+                            : "Add from quick pins: places you pinned on the go, or pin where you are now"}
                         </span>
                       </button>
                     </li>
@@ -955,8 +1076,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       <span className="font-semibold tabular-nums text-brand-700">4</span>
                       <span>
                         {language === "zh"
-                          ? "点地图边上的 AI 按钮，说说去哪、玩几天"
-                          : "Tap the AI button by the map and say where and how long"}
+                          ? "点「AI 规划」，说说去哪、玩几天"
+                          : "Tap AI Planner and say where and for how long"}
                       </span>
                     </li>
                   </ol>
@@ -1003,13 +1124,143 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             <Button variant="outline" onClick={handleCancelPacketEdit}>
               {t.cancel}
             </Button>
+            {/* Only changes the editor; the toolbar's Save writes it to the server */}
             <Button
               onClick={handleSavePacketEdit}
               className="bg-brand-600 hover:bg-brand-700 text-white border-0"
             >
-              {t.save}
+              {language === "zh" ? "完成" : "Done"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Day title and notes; on phones also the way to delete the day */}
+      <Dialog open={editingDay !== null} onOpenChange={(open) => !open && setEditingDay(null)}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>
+              {language === "zh"
+                ? `编辑第 ${(editingDay ?? 0) + 1} 天`
+                : `Edit day ${(editingDay ?? 0) + 1}`}
+            </DialogTitle>
+            <DialogDescription>
+              {language === "zh" ? "读者会在这一天的开头看到标题和说明。" : "Readers see the title and notes at the start of this day."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="day-title">{language === "zh" ? "这一天的标题" : "Day title"}</Label>
+              <Input
+                id="day-title"
+                value={dayTitle}
+                onChange={(e) => setDayTitle(e.target.value)}
+                placeholder={language === "zh" ? "例如：抵达成都，逛宽窄巷子" : "e.g. Arrive and walk the old town"}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="day-notes">{language === "zh" ? "这一天的说明（可选）" : "Notes for the day (optional)"}</Label>
+              <Textarea
+                id="day-notes"
+                value={dayDescription}
+                onChange={(e) => setDayDescription(e.target.value)}
+                placeholder={
+                  language === "zh" ? "例如：上午人少先去景区，晚上留给夜市" : "e.g. Go early before the crowds; keep the evening for the night market"
+                }
+                rows={3}
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-2">
+            {tracks.length > 1 && editingDay !== null && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  const idx = editingDay;
+                  setEditingDay(null);
+                  setDayPendingDelete(idx);
+                }}
+                className="sm:mr-auto text-red-600 hover:text-red-700 hover:bg-red-50"
+              >
+                <Trash2 className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                {language === "zh" ? "删除这一天" : "Delete day"}
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setEditingDay(null)}>
+              {t.cancel}
+            </Button>
+            <Button onClick={saveDayEdit} className="bg-brand-600 hover:bg-brand-700 text-white border-0">
+              {language === "zh" ? "完成" : "Done"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Before a first save or a share: name the route, and say that sharing saves first (F4/F34) */}
+      <Dialog open={preSave !== null} onOpenChange={(open) => !open && !isSaving && closePreSave(null)}>
+        <DialogContent className="sm:max-w-[425px]">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              confirmPreSave();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {preSave?.reason === "share" && preSave.needSave
+                  ? language === "zh"
+                    ? "分享前先保存"
+                    : "Save before sharing"
+                  : language === "zh"
+                  ? "给路线起个名字"
+                  : "Name your route"}
+              </DialogTitle>
+              <DialogDescription>
+                {preSave?.reason === "share" && preSave.needSave
+                  ? language === "zh"
+                    ? "分享的是保存后的路线。继续会先把现在的修改保存到你的账号，再选分享方式。"
+                    : "Sharing uses the saved route. Continuing saves your current edits to your account first, then you choose how to share."
+                  : language === "zh"
+                  ? "读者会看到这个名字，之后也可以改。"
+                  : "Readers see this name. You can change it later."}
+              </DialogDescription>
+            </DialogHeader>
+            {preSave?.needName && (
+              <div className="space-y-2 pt-4">
+                <Label htmlFor="pre-save-name">{t.planName}</Label>
+                <Input
+                  id="pre-save-name"
+                  autoFocus
+                  value={preSaveName}
+                  onChange={(e) => {
+                    setPreSaveName(e.target.value);
+                    if (preSaveError) setPreSaveError("");
+                  }}
+                  placeholder={t.enterTravelPlanName}
+                  aria-invalid={Boolean(preSaveError)}
+                  aria-describedby={preSaveError ? "pre-save-name-error" : undefined}
+                />
+                {preSaveError && (
+                  <p id="pre-save-name-error" className="text-xs text-red-600">
+                    {preSaveError}
+                  </p>
+                )}
+              </div>
+            )}
+            <DialogFooter className="gap-2 sm:gap-2 pt-5">
+              <Button type="button" variant="outline" disabled={isSaving} onClick={() => closePreSave(null)}>
+                {t.cancel}
+              </Button>
+              <Button type="submit" disabled={isSaving} autoFocus={!preSave?.needName} className="bg-brand-600 hover:bg-brand-700 text-white border-0">
+                {isSaving && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" aria-hidden="true" />}
+                {preSave?.reason === "share"
+                  ? language === "zh"
+                    ? "保存并继续"
+                    : "Save and continue"
+                  : t.save}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
@@ -1018,13 +1269,13 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
         <DialogContent className="sm:max-w-[380px]">
           <DialogHeader>
             <DialogTitle>
-              {language === "zh" ? "确认删除该天行程？" : "Delete this day?"}
+              {language === "zh" ? "删除这一天？" : "Delete this day?"}
             </DialogTitle>
             <DialogDescription>
               {dayPendingDelete !== null && tracks[dayPendingDelete]
                 ? language === "zh"
                   ? `将删除「${tracks[dayPendingDelete].dayText}」及其包含的 ${tracks[dayPendingDelete].markers?.length || 0} 个地点。`
-                  : `This will remove "${tracks[dayPendingDelete].dayText}" and its ${tracks[dayPendingDelete].markers?.length || 0} stop(s).`
+                  : `This will remove "${tracks[dayPendingDelete].dayText}" and its ${tracks[dayPendingDelete].markers?.length || 0} place(s).`
                 : ""}
             </DialogDescription>
           </DialogHeader>
