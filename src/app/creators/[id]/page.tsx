@@ -112,7 +112,7 @@ export default function CreatorPage() {
           <div className="flex items-start gap-4 min-w-0">
             <div
               aria-hidden="true"
-              className="w-16 h-16 rounded-2xl bg-brand-600 text-white text-2xl font-black flex items-center justify-center flex-shrink-0"
+              className="w-16 h-16 rounded-2xl bg-brand-600 text-white text-2xl font-extrabold flex items-center justify-center flex-shrink-0"
             >
               {Array.from(name)[0]?.toUpperCase()}
             </div>

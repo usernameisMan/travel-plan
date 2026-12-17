@@ -919,7 +919,7 @@ export default function RouteDetailPage() {
                 </span>
               )}
               {guide.isOwner && (
-                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[10px] font-semibold">
+                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-semibold">
                   {language === "zh" ? "我的攻略" : "Owner"}
                 </span>
               )}
@@ -1195,7 +1195,7 @@ export default function RouteDetailPage() {
                 {language === "zh" ? "评价与作者" : "Reviews"} ({reviews.length})
               </span>
               {avgRating > 0 && (
-                <span className="inline-flex items-center text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full">
+                <span className="inline-flex items-center text-[11px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full">
                   <Star className="w-2.5 h-2.5 mr-0.5 fill-current" aria-hidden="true" />
                   {avgRating}
                 </span>
@@ -1321,7 +1321,7 @@ export default function RouteDetailPage() {
                       <p className="text-xs text-gray-600 leading-relaxed whitespace-pre-wrap">
                         {rev.comment}
                       </p>
-                      <p className="text-[10px] text-gray-500">
+                      <p className="text-[11px] text-gray-500">
                         {new Date(rev.createdAt).toLocaleDateString(language === "zh" ? "zh-CN" : "en-US")}
                       </p>
                     </div>
@@ -1566,7 +1566,7 @@ export default function RouteDetailPage() {
                             </button>
                           </h4>
                           <div className="flex items-center gap-1 flex-shrink-0">
-                            <span className="text-[10px] font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5">
+                            <span className="text-[11px] font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5">
                               {getMarkerLabel(m.type, language)}
                             </span>
                             <button
@@ -1592,17 +1592,17 @@ export default function RouteDetailPage() {
                         {(meta.ticket || meta.duration || meta.entrance) && (
                           <div className="flex flex-wrap gap-1 mt-1.5">
                             {meta.ticket && (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-pink-700 bg-pink-50 rounded px-1.5 py-0.5">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-pink-700 bg-pink-50 rounded px-1.5 py-0.5">
                                 <Ticket className="w-2.5 h-2.5" /> {meta.ticket}
                               </span>
                             )}
                             {meta.duration && (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">
                                 <Clock className="w-2.5 h-2.5" /> {meta.duration}
                               </span>
                             )}
                             {meta.entrance && (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-sky-700 bg-sky-50 rounded px-1.5 py-0.5">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-sky-700 bg-sky-50 rounded px-1.5 py-0.5">
                                 <DoorOpen className="w-2.5 h-2.5" /> {meta.entrance}
                               </span>
                             )}
@@ -1656,7 +1656,7 @@ export default function RouteDetailPage() {
                                 </>
                               ) : null}
                               {legStat.transitSteps && legStat.transitSteps.length > 0 && (
-                                <span className="text-[10px] text-brand-500 ml-0.5">
+                                <span className="text-[11px] text-brand-500 ml-0.5">
                                   {expandedTransitLegs[legKey]
                                     ? language === "zh"
                                       ? "收起"

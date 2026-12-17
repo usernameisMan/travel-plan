@@ -321,7 +321,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
               <Navigation className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] text-gray-400">
+              <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
                 <span>{language === "zh" ? "跟着导航走" : "Navigating"}</span>
                 <span>·</span>
                 <span className="text-emerald-400">{language === "zh" ? city.modeZh : city.modeEn}</span>
@@ -337,7 +337,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span
-                  className="text-[10px] font-bold text-white px-1.5 py-0.5 rounded-md"
+                  className="text-[11px] font-bold text-white px-1.5 py-0.5 rounded-md"
                   style={{ backgroundColor: city.accent }}
                 >
                   #{activeStopIdx + 1}
@@ -345,7 +345,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
                 <span className="text-xs font-bold text-white truncate">
                   {language === "zh" ? activeStop.labelZh : activeStop.labelEn}
                 </span>
-                <span className="text-[10px] text-amber-300 bg-amber-400/15 border border-amber-300/20 px-1.5 py-0.5 rounded-full flex-shrink-0">
+                <span className="text-[11px] text-amber-300 bg-amber-400/15 border border-amber-300/20 px-1.5 py-0.5 rounded-full flex-shrink-0">
                   {language === "zh" ? activeStop.tagZh : activeStop.tagEn}
                 </span>
               </div>
@@ -640,7 +640,7 @@ export default function Home() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Copy + Live Prompt Bar */}
             <div className="lg:col-span-6 space-y-6 sm:space-y-7">
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.12] text-balance">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.12] text-balance">
                 {isZh ? (
                   <>
                     说出想去哪，
@@ -775,7 +775,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
             <div>
-              <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight text-balance">
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
                 {isZh
                   ? "会玩就能赚钱：把你的路线卖给读者"
                   : "Know great places? Sell your routes"}
@@ -855,7 +855,7 @@ export default function Home() {
         />
         <div className="relative z-10 max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-14">
-            <h2 className="text-3xl sm:text-5xl font-black tracking-tight text-balance">
+            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-balance">
               {isZh ? "从想去哪，到走到哪，都帮你搞定" : "From Idea to Doorstep"}
             </h2>
           </div>
@@ -960,11 +960,11 @@ export default function Home() {
                   <span className="text-xs font-bold text-white">
                     {isZh ? "宽窄巷子 · 实地踩点" : "Kuanzhai Alley"}
                   </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300">
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300">
                     {isZh ? "已标记" : "Pinned"}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5 text-[10px]">
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300">
                     <Ticket className="w-3 h-3" /> {isZh ? "免门票直入" : "Free Entry"}
                   </span>
@@ -1037,7 +1037,7 @@ export default function Home() {
       <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-slate-50/70 border-t border-gray-100">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-12">
-            <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight text-balance">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
               {isZh ? "自己用免费，想卖路线再买积分" : "Free to Use. Buy Credits Only to Sell"}
             </h2>
             <p className="text-sm sm:text-base text-gray-500 mt-2">
@@ -1074,7 +1074,7 @@ export default function Home() {
                   </div>
 
                   <div className="flex items-baseline flex-wrap gap-2 mb-1">
-                    <span className="text-3xl sm:text-4xl font-black">{pack.price}</span>
+                    <span className="text-3xl sm:text-4xl font-extrabold">{pack.price}</span>
                     <span
                       className={cn(
                         "text-xs font-semibold",
@@ -1143,7 +1143,7 @@ export default function Home() {
               }}
             />
             <div className="relative z-10 max-w-2xl mx-auto space-y-5">
-              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-balance">
+              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-balance">
                 {isZh ? "现在就做你的第一条路线" : "Make Your First Route Today"}
               </h2>
               <p className="text-sm sm:text-base text-gray-300 leading-relaxed">
@@ -1183,7 +1183,7 @@ export default function Home() {
       <footer className="border-t border-gray-100 bg-slate-50/70 py-10 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-gray-500">
           <div className="flex items-center gap-2">
-            <span className="font-black text-base text-gray-900">
+            <span className="font-extrabold text-base text-gray-900">
               Plan<span className="text-brand-600">Pin</span>Go
             </span>
             <span className="text-gray-300">·</span>

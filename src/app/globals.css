@@ -136,9 +136,6 @@ html, body {
       font-weight: 700;
     }
     
-    .font-black {
-      font-weight: 900;
-    }
   }
 
   @layer utilities {

@@ -54,6 +54,7 @@ const mobileLinkClass = (active?: boolean) =>
 
 function NavigationBar() {
   const passName = usePathname();
+  const isCreatorPage = passName === "/creator" || Boolean(passName?.startsWith("/creator/"));
   const { isAuthenticated, isLoading } = useAuth0();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { language } = useLanguageStore();
@@ -125,8 +126,8 @@ function NavigationBar() {
                 <NavigationMenuItem>
                   <Link href="/creator" legacyBehavior passHref>
                     <NavigationMenuLink
-                      className={desktopLinkClass(passName?.startsWith("/creator"))}
-                      aria-current={passName?.startsWith("/creator") ? "page" : undefined}
+                      className={desktopLinkClass(isCreatorPage)}
+                      aria-current={isCreatorPage ? "page" : undefined}
                     >
                       {language === "zh" ? "分享码管理" : "Access codes"}
                     </NavigationMenuLink>
@@ -226,8 +227,8 @@ function NavigationBar() {
             {isAuthenticated && (
               <Link
                 href="/creator"
-                className={mobileLinkClass(passName?.startsWith("/creator"))}
-                aria-current={passName?.startsWith("/creator") ? "page" : undefined}
+                className={mobileLinkClass(isCreatorPage)}
+                aria-current={isCreatorPage ? "page" : undefined}
                 onClick={() => setIsMobileMenuOpen(false)}
               >
                 {language === "zh" ? "分享码管理" : "Access codes"}

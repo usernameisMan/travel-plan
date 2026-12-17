@@ -195,12 +195,12 @@ export default function ProfilePage() {
                   className="w-16 h-16 rounded-2xl object-cover ring-2 ring-brand-400/50"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-brand-600 flex items-center justify-center text-2xl font-black">
+                <div className="w-16 h-16 rounded-2xl bg-brand-600 flex items-center justify-center text-2xl font-extrabold">
                   {user?.name?.charAt(0).toUpperCase() || "U"}
                 </div>
               )}
               <div className="min-w-0">
-                <h1 className="text-xl sm:text-2xl font-black truncate">{user?.name || "Traveler"}</h1>
+                <h1 className="text-xl sm:text-2xl font-extrabold truncate">{user?.name || "Traveler"}</h1>
                 {user?.email && <p className="text-xs sm:text-sm text-gray-300 truncate">{user.email}</p>}
                 <MyUsername isZh={isZh} />
               </div>
@@ -251,7 +251,7 @@ export default function ProfilePage() {
                     <span>{s.label}</span>
                     <Icon className={cn("w-4 h-4", s.color)} />
                   </div>
-                  <div className="text-2xl font-black mt-1">{s.value}</div>
+                  <div className="text-2xl font-extrabold mt-1">{s.value}</div>
                 </div>
               );
             })}
@@ -355,7 +355,7 @@ export default function ProfilePage() {
                                 ? "待支付"
                                 : "Pending"}
                             </span>
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
+                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
                               {order.channel === "creem"
                                 ? "Creem"
                                 : order.channel === "redeem"
@@ -502,7 +502,7 @@ export default function ProfilePage() {
                           <span className="font-bold text-sm text-gray-900 truncate">
                             {log.clonedPacketName}
                           </span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 font-medium">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 font-medium">
                             {log.sourceType === "shared"
                               ? isZh
                                 ? "来自好友分享"
