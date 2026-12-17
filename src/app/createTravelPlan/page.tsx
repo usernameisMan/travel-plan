@@ -669,6 +669,15 @@ const TravelPlanWithSearchParams = () => {
         const el = document.createElement("div");
         el.className = "planpingo-marker";
         el.style.cursor = "pointer";
+        // Keyboard and screen-reader access: a focusable button named after the stop
+        el.setAttribute("role", "button");
+        el.tabIndex = 0;
+        el.setAttribute(
+          "aria-label",
+          language === "zh"
+            ? `第 ${dayIndex + 1} 天第 ${idx + 1} 站：${track.title || ""}`
+            : `Day ${dayIndex + 1}, stop ${idx + 1}: ${track.title || ""}`
+        );
         el.style.opacity = isCurrentDay ? "1" : "0.6";
         el.style.zIndex = isCurrentDay ? "10" : "2";
 
@@ -759,6 +768,12 @@ const TravelPlanWithSearchParams = () => {
           inner.style.transform = "scale(1)";
           labelEl.style.maxWidth = "130px";
         });
+        el.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            el.click();
+          }
+        });
         el.addEventListener("click", (ev) => {
           ev.stopPropagation();
           if (dayIndex !== currentDayIndex) {
@@ -799,7 +814,7 @@ const TravelPlanWithSearchParams = () => {
         markersMapRef.current.set(key, { marker, el: inner, labelEl });
       });
     });
-  }, [mapInstance, tracks, currentDayIndex, showAllDaysOnMap, clearMapMarkers, getMapPadding]);
+  }, [mapInstance, tracks, currentDayIndex, showAllDaysOnMap, clearMapMarkers, getMapPadding, language]);
 
   // Sync hover/active highlight from sidebar to map marker
   useEffect(() => {
