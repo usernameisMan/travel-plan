@@ -167,7 +167,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
       const refused = err instanceof HttpError && err.status >= 400 && err.status < 500;
       toast.error(
         refused
-          ? errorMessage(err, isZh ? "授权失败，卡密未消耗" : "Grant failed. No code was used")
+          ? errorMessage(err, isZh ? "授权失败，分享码未消耗" : "Grant failed. No code was used")
           : isZh
           ? "授权结果未知，已刷新授权记录和余卡，请确认后再操作"
           : "Not sure the grant went through. Check the refreshed list before trying again"
@@ -217,7 +217,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
       </h2>
       <p className="text-sm text-gray-600 mt-1">
         {isZh
-          ? "输入对方的用户名直接授权，不需要加好友，也不用发码。每次授权消耗一张同类型的未使用卡密。"
+          ? "输入对方的用户名直接授权，不需要加好友，也不用发码。每次授权消耗一个同类型的未使用分享码。"
           : "Enter someone's username to give them access directly. No friend request or code needed; each grant uses one unused code of that type."}
       </p>
 
@@ -367,14 +367,14 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
               onClick={() => onGenerateCodes(needsRoute && route ? route : "subscription")}
               className="font-semibold text-brand-700 hover:underline"
             >
-              {isZh ? "去生成卡密" : "Generate codes"}
+              {isZh ? "去生成分享码" : "Generate codes"}
             </button>
           )}
         </div>
 
         <p className="text-xs text-gray-500">
           {isZh
-            ? "授权会用掉一张还没被兑换的卡密（优先用最新生成的）。如果你已经把卡密发给别人，建议单独生成一批留作授权。"
+            ? "授权会用掉一个还没被兑换的分享码（优先用最新生成的）。如果你已经把分享码发给别人，建议单独生成一批留作授权。"
             : "A grant uses up one unredeemed code, newest first. If you have handed codes out, generate a separate batch for grants."}
         </p>
 

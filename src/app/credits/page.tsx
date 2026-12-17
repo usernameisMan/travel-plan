@@ -280,12 +280,12 @@ export default function CreditsPage() {
                   {isZh ? "直接授权给用户" : "Grant access to a user"}
                 </p>
                 <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
-                  {isZh ? "每次 1 张卡密" : "1 code each"}
+                  {isZh ? "每次用 1 个分享码" : "1 code each"}
                 </span>
               </div>
               <p className="text-sm text-gray-600 mt-1.5">
                 {isZh
-                  ? "输入对方用户名即可授权，不用加好友，也不用发码。消耗一张同类型的未使用卡密。"
+                  ? "输入对方用户名即可授权，不用加好友，也不用发码。消耗一个同类型的未使用分享码。"
                   : "Enter a username to grant access, no friend request or code needed. Uses one unused code of that type."}
               </p>
               <Link href="/creator#grants-heading" className="inline-block text-sm font-semibold text-brand-700 hover:underline mt-2">

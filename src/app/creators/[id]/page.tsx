@@ -175,10 +175,10 @@ export default function CreatorPage() {
                     : "A subscription code opens all of this creator's public routes for 30 days, including new ones. "}
                   {creator.contactInfo
                     ? isZh
-                      ? "订阅码请通过上方的联系方式向创作者购买。"
+                      ? "阅读订阅码请通过上方的联系方式向创作者购买。"
                       : "Use the contact above to get a code from the creator."
                     : isZh
-                    ? "订阅码请向创作者获取。"
+                    ? "阅读订阅码请向创作者获取。"
                     : "Ask the creator for a code."}
                 </>
               )}

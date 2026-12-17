@@ -86,7 +86,7 @@ const CONTENT: Record<GuidePage, GuideContent> = {
         en: "Copy or export the codes and send them to readers who buy from you",
       },
       {
-        zh: "也可以输入对方的用户名直接授权，每次用掉一张同类型的未使用分享码",
+        zh: "也可以输入对方的用户名直接授权，每次用掉一个同类型的未使用分享码",
         en: "Or enter a reader’s username to grant access directly; each grant uses one unused code of that type",
       },
     ],

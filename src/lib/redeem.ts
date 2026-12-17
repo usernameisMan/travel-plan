@@ -47,7 +47,7 @@ export function getRedeemErrorMessage(error: unknown, isZh: boolean): string {
         : "Your subscription already includes this route. The code was not used";
     case "CREATOR_EMPTY":
       return isZh
-        ? "这位创作者目前没有需要解锁的路线，订阅码未被消耗"
+        ? "这位创作者目前没有需要解锁的路线，阅读订阅码未被消耗"
         : "This creator has no locked routes right now. The code was not used";
     case "ALREADY_UNLOCKED":
       return isZh

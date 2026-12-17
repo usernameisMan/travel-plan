@@ -460,7 +460,7 @@ export default function Home() {
         { icon: Train, text: "地铁公交怎么换乘，一目了然" },
         { icon: Camera, text: "攻略截图一键变成地图" },
         { icon: Lock, text: "好路线可以设成付费才能看" },
-        { icon: KeyRound, text: "解锁码一次生成一批，拿去自己店里卖" },
+        { icon: KeyRound, text: "分享码一次生成一批，拿去自己店里卖" },
         { icon: Smartphone, text: "边走边标记好去处" },
       ]
     : [
@@ -469,7 +469,7 @@ export default function Home() {
         { icon: Train, text: "Clear metro and bus transfers" },
         { icon: Camera, text: "Turn guide screenshots into maps" },
         { icon: Lock, text: "Make your best routes paid-only" },
-        { icon: KeyRound, text: "Make unlock codes in bulk to sell in your own shop" },
+        { icon: KeyRound, text: "Make access codes in bulk to sell in your own shop" },
         { icon: Smartphone, text: "Pin great spots as you walk" },
       ];
 
@@ -480,15 +480,15 @@ export default function Home() {
           desc: "把你去过、玩得最好的地方画到地图上，配上照片、门票、交通和避坑提醒。AI 可以帮你起个草稿，你再慢慢改。",
         },
         {
-          title: "设成「凭码解锁」，生成解锁码",
-          desc: "把路线设成「凭码解锁」，别人没有码就看不到具体地点。在「分享码管理」用积分生成解锁码（如 PPG-8K4M-9X2P）：1 日码 1 积分，永久卡 6 积分，解锁你全部路线 30 天的订阅码 6 积分。",
+          title: "设成「凭码解锁」，生成分享码",
+          desc: "把路线设成「凭码解锁」，别人没有码就看不到具体地点。在「分享码管理」用积分生成分享码（如 PPG-8K4M-9X2P）：1 日码 1 积分，永久卡 6 积分，解锁你全部路线 30 天的阅读订阅码 6 积分。",
         },
         {
           title: "自己定价，在自己的店里卖",
-          desc: "把解锁码放到你的小红书店铺、闲鱼、微信或粉丝群里卖，价格你说了算，钱直接进你自己的口袋。PlanPinGo 不经手你的收款，也不抽成。",
+          desc: "把分享码放到你的小红书店铺、闲鱼、微信或粉丝群里卖，价格你说了算，钱直接进你自己的口袋。PlanPinGo 不经手你的收款，也不抽成。",
         },
         {
-          title: "读者输入解锁码，看到完整路线",
+          title: "读者输入分享码，看到完整路线",
           desc: "读者登录后点「兑换分享码」，输入你给的码，就能看到完整地图并跟着导航走。每个码只能用一次。",
         },
       ]
@@ -498,7 +498,7 @@ export default function Home() {
           desc: "Put the places you love on a map with photos, tickets, getting-there tips, and things to avoid. AI can draft it for you, then you polish it.",
         },
         {
-          title: "Lock it and make unlock codes",
+          title: "Lock it and make access codes",
           desc: "Set the route to unlock-by-code so nobody sees the exact spots without a code. Make codes (e.g. PPG-8K4M-9X2P) with credits in Access codes: a 1-day code is 1 credit, a permanent code is 6, and a 30-day pass to all your routes is 6.",
         },
         {
@@ -537,7 +537,7 @@ export default function Home() {
           sub: "读者兑换后 24 小时内能看完整路线、跟着导航走",
           highlight: false,
           features: [
-            "每个短码消耗 1 积分",
+            "每个分享码消耗 1 积分",
             "积分永不过期，各种码通用",
             "一次生成一批，方便放到店里自动发货",
             "每个码只能用一次，兑换后 24 小时有效",
@@ -553,7 +553,7 @@ export default function Home() {
           sub: "读者兑换后，这条路线一直留在 TA 的账号里",
           highlight: true,
           features: [
-            "每个短码消耗 6 积分",
+            "每个分享码消耗 6 积分",
             "没有码的人看不到具体地点",
             "每个码只能用一次，路线永久归读者",
             "卖多少钱你定，平台不抽成",
@@ -661,7 +661,7 @@ export default function Home() {
               <p className="text-base sm:text-lg text-gray-300/90 leading-relaxed max-w-xl">
                 {isZh
                   ? "打一句话或贴一张攻略截图，AI 帮你把要去的地方标在地图上、排好每天怎么走，出门用手机跟着语音导航就行。你踩过的好路线，还能设成「凭码解锁」卖给读者，赚的钱全归你。"
-                  : "Type a sentence or paste a guide screenshot. AI puts the places on a map and plans each day, and your phone guides you there with voice navigation. Got a great route? Lock it and sell unlock codes to readers. You keep all the money."}
+                  : "Type a sentence or paste a guide screenshot. AI puts the places on a map and plans each day, and your phone guides you there with voice navigation. Got a great route? Lock it and sell access codes to readers. You keep all the money."}
               </p>
 
               {/* Quick-Start Prompt Bar */}
@@ -986,8 +986,8 @@ export default function Home() {
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "把私藏路线设成「凭码解锁」，生成一批解锁码（如 PPG-8K4M-9X2P），放到你的小红书、闲鱼或微信里卖。读者输入码就能看到完整路线。价格你定，钱直接到你手里，平台不抽成。"
-                    : "Lock your best route, make a batch of unlock codes (e.g. PPG-8K4M-9X2P), and sell them wherever your audience is. Readers enter a code to see the full route. You set the price and keep the money; we take no cut."}
+                    ? "把私藏路线设成「凭码解锁」，生成一批分享码（如 PPG-8K4M-9X2P），放到你的小红书、闲鱼或微信里卖。读者输入码就能看到完整路线。价格你定，钱直接到你手里，平台不抽成。"
+                    : "Lock your best route, make a batch of access codes (e.g. PPG-8K4M-9X2P), and sell them wherever your audience is. Readers enter a code to see the full route. You set the price and keep the money; we take no cut."}
                 </p>
               </div>
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1042,8 +1042,8 @@ export default function Home() {
             </h2>
             <p className="text-sm sm:text-base text-gray-500 mt-2">
               {isZh
-                ? "积分只用来生成解锁码，买一次永久有效。你卖路线赚的钱，平台一分不抽。"
-                : "Credits are only for making unlock codes and never expire. Whatever you earn from your routes, we take none of it."}
+                ? "积分只用来生成分享码，买一次永久有效。你卖路线赚的钱，平台一分不抽。"
+                : "Credits are only for making access codes and never expire. Whatever you earn from your routes, we take none of it."}
             </p>
           </div>
 
