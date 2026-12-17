@@ -151,9 +151,9 @@ pnpm lint
 
 0. **Ticket**（在动手之前）
    - Ticket 统一放在前端仓库 `usernameisMan/travel-plan` 的 Issues 里，一个 Ticket 对应一个可独立验收的改动，同时改前后端也只有一个 Ticket。术语见前端仓库的 `GLOSSARY.md`，原因见前端仓库的 `docs/adr/0001-tickets-in-frontend-issues.md`。
-   - 用户给了编号（如「做 travel-plan#12」）：`gh issue view <N> -R usernameisMan/travel-plan --comments`，读需求和全部评论。
-   - 用户没给编号：先 `gh issue create -R usernameisMan/travel-plan` 建一个，正文按「需求」模板的字段写，附上用户原话，开头注明「由实施方代为记录」。
-   - 打上 `进行中`：`gh issue edit <N> -R usernameisMan/travel-plan --add-label 进行中 --remove-label 待确认`。
+   - 用户给了编号（如「做 travel-plan#12」）：`gh issue view <N> -R usernameisMan/travel-plan --comments`，读需求和全部评论。如果它已带 `进行中`，说明自动检测的运行或别的 session 可能正在做：先停下告诉用户，用户确认接手后再继续。
+   - 用户没给编号：用 `gh issue create -R usernameisMan/travel-plan --label 进行中` 建一个（建的同时打上 `进行中`，免得被自动检测抢走），正文按「需求」模板的字段写，附上用户原话，开头注明「由实施方代为记录」。
+   - 已有的 Ticket 打上 `进行中`：`gh issue edit <N> -R usernameisMan/travel-plan --add-label 进行中 --remove-label 待确认`。
    - 在 Ticket 下发 `## 📋 计划` 评论：理解的需求、实施方案、涉及哪些仓库和文件、疑问。
    - 有疑问（需求有歧义、涉及产品取舍）时，把疑问列在计划里，label 换成 `待确认`（`--add-label 待确认 --remove-label 进行中`），然后停下，告诉用户在等需求方回复；需求方回复后从本步重新读 Ticket。没有疑问就直接往下做。
 1. **建 worktree**（在改第一个文件之前）
@@ -172,13 +172,28 @@ pnpm lint
    - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。例外：前端仓库是私有仓库，提交作者不在 Vercel 项目里，Vercel 检查会以 "Git author ... must have access to the project on Vercel" 失败；这种失败与代码无关，不用修，在 PR 正文注明「前端 Preview 被 Vercel 拦截，合并后在 Production 验证」即可。
 5. **在 Ticket 下汇报**（构建结束后）
    - `## 🛠 实施结果` 评论：改了什么，附上前后端 PR 链接和合并顺序。
-   - `## 🧪 测试结果` 评论：Vercel 构建结果（前端被拦截时写明）、自己验证了什么、给需求方的验收步骤（合并上线后在 Production 上怎么操作、看到什么算对）；最后附上合并后改状态的命令 `gh issue edit <N> -R usernameisMan/travel-plan --add-label 待验收 --remove-label 进行中`。
+   - `## 🧪 测试结果` 评论：Vercel 构建结果（前端被拦截时写明）、自己验证了什么、给需求方的验收步骤（合并上线后在 Production 上怎么操作、看到什么算对）。
 6. **清理**：在主仓库目录执行 `git worktree remove ../.worktrees/<仓库名>/<分支>` 和 `git branch -D <分支>`（只删本地分支，远端分支留给 PR）。
 
 完成标准：Ticket 下有计划、实施结果、测试结果三条评论，PR 已建好，Vercel 构建通过（前端被拦截时除外），worktree 和本地分支已删除，并把 Ticket 和 PR 链接发给用户。
 
-- **PR 合并后**：用户说「#N 合并了」时，把 Ticket 的 label 从 `进行中` 换成 `待验收`，不关闭 Ticket。
+- **PR 合并后**：自动检测会把关联 PR 全部合并的 Ticket 改成 `待验收`；用户说「#N 合并了」时也可以立即改（`--add-label 待验收 --remove-label 进行中`）。不关闭 Ticket。
 - **验收没过**（需求方在 Ticket 下留言，Ticket 仍开着）：在同一个 Ticket 下继续，从第 0 步读新评论、发新的计划；原 PR 已合并就开新分支和新 PR，未合并就按下一条处理。Ticket 关闭后再提的修改，开新 Ticket，并在正文里链接原 Ticket。
 - **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> ../.worktrees/<仓库名>/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–6 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 0 步开始。
 - **任务没做完**（被叫停，或在等用户 / 需求方回答）：保留 worktree，下次接着用；清理只在 PR 建好之后做。
 - `dev` 分支已停用（保留不删）；线上测试用每个 PR 的 Vercel Preview，`main` 部署到 Production。
+
+## 自动检测（定时任务执行）
+
+本地定时任务 `travel-plan-ticket-watch` 每天 9:00–23:00 每 15 分钟运行一次，按本节检查前端仓库 `usernameisMan/travel-plan` 的 Ticket。手动派活照旧，两者靠 `进行中` 这把锁互不冲突。每次运行都是没人看着的全新 session：除了「停下问用户」改为在 Ticket 下说明并写进总结，其余全部按上面的「开发工作流」执行。下文的「需求方回复」指作者是 `usernameisMan` 的评论。
+
+1. **顺手处理**（每次都做，不占实施名额）
+   - **合并检查**：对每个带 `进行中` 的 open Ticket，找最近一条 `🛠 实施结果` 评论里列出的 PR；全部已合并时，label 换成 `待验收`（`--add-label 待验收 --remove-label 进行中`），并评论「关联 PR 已全部合并上线，请按 🧪 测试结果 里的步骤验收。」
+   - **疑似卡住**：带 `进行中`、最近一次打上 `进行中`（issue timeline 的 `labeled` 事件）已超过 3 小时、且之后没有 `🛠 实施结果` 评论的 Ticket，只写进本次总结，不接手、不改 label。
+2. **挑一件事实施**（最多一件，按顺序取第一个命中的；带 `暂不处理` 的一律跳过）
+   1. `待确认` 的 Ticket：在 agent 最后一条评论之后有需求方回复。
+   2. `待验收` 的 Ticket：在最近一条 `🧪 测试结果` 之后有需求方回复，且内容是验收没过；只是确认、致谢之类就跳过。
+   3. 新 Ticket：open，且 `进行中` / `待确认` / `待验收` / `暂不处理` 一个都没有，取编号最小的。
+   - 命中后先重新读一次它的 label，已被别的运行或手动 session 打上 `进行中` 就放弃，换下一个；否则立刻把 label 换成 `进行中`，再从「开发工作流」第 0 步做到第 6 步。命中 ii 时按「验收没过」处理。
+3. **没人可问时**：第 0 步有疑问照常打 `待确认` 后停下。其他本该停下问用户的情况（如 merge 冲突两边意图互斥），在 Ticket 下评论说明，label 换成 `待确认`，写进总结后结束。
+4. **总结**：最后输出简短总结：改了哪些 label、实施了哪个 Ticket（附 PR 链接）、有哪些疑似卡住的 Ticket；什么都没做就只输出「无新 ticket」。
