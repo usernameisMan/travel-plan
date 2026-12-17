@@ -1,4 +1,5 @@
 import { IsNotEmpty, IsOptional, IsString, IsIn } from 'class-validator';
+import type { CreatorRef } from '../creators';
 
 // Request DTOs
 export class CreateShareDto {
@@ -53,22 +54,18 @@ export class SharedPacketDto {
   description: string;
   shareType: string;
   shareViews: number;
-  author: {
-    name: string;
-  };
+  author: CreatorRef | null;
   itineraryDays: any[];
   markers: any[];
   createdAt: Date;
 
-  constructor(packet: any) {
+  constructor(packet: any, creator: CreatorRef | null) {
     this.id = packet.id;
     this.name = packet.name;
     this.description = packet.description;
     this.shareType = packet.shareType;
     this.shareViews = packet.shareViews || 0;
-    this.author = {
-      name: 'Travel Planner',
-    };
+    this.author = creator;
     this.itineraryDays = (packet.itineraryDays || []).map((day: any) => ({
       ...day,
       markers: (day.markers || []).map(({ userId: _uid, ...rest }: any) => rest),
@@ -85,10 +82,10 @@ export class SharedContentResponseDto {
   };
   message: string;
 
-  constructor(packet: any, message: string) {
+  constructor(packet: any, message: string, creator: CreatorRef | null) {
     this.success = true;
     this.data = {
-      packet: new SharedPacketDto(packet),
+      packet: new SharedPacketDto(packet, creator),
     };
     this.message = message;
   }

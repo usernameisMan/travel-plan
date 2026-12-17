@@ -25,6 +25,7 @@ import { In } from "typeorm";
 import { PacketShareAccess } from "../lib/entities/PacketShareAccess";
 import { recordCloneLog } from "./creator";
 import { ensureCreatorTables } from "../lib/creator-tables";
+import { loadCreatorRefs, type CreatorRef } from "../lib/creators";
 import { isCodeGatedPacket } from "../lib/access";
 import {
   CreateShareDto,
@@ -63,6 +64,21 @@ interface RedeemedAccess {
   packetId: number;
   redeemedAt: Date;
   accessExpiresAt: Date | null;
+}
+
+// The creator whose route this plan was copied from, so a saved copy still leads to them
+async function loadOriginalCreator(packetId: number, userId: string): Promise<CreatorRef | null> {
+  await ensureCreatorTables();
+  const [source] = await AppDataSource.query(
+    `SELECT p.user_id AS "creatorId"
+     FROM guide_clone_logs l
+     JOIN packet p ON p.id = l.source_packet_id
+     WHERE l.cloned_packet_id = $1 AND p.user_id <> $2
+     LIMIT 1`,
+    [packetId, userId]
+  );
+  if (!source) return null;
+  return (await loadCreatorRefs([source.creatorId])).get(source.creatorId) || null;
 }
 
 // Routes this user can open through a code but does not own. A permanent code also saves a private
@@ -307,10 +323,13 @@ router.get("/:id", async (req: Request, res: Response) => {
       markers: markers.filter((marker) => marker.dayId === itineraryDay.id),
     }));
 
-    const contacts = await loadCreatorContacts([userPacket.id]);
+    const [contacts, originalCreator] = await Promise.all([
+      loadCreatorContacts([userPacket.id]),
+      loadOriginalCreator(userPacket.id, userId),
+    ]);
     res.json(
       new PacketSingleResponseDto(
-        { ...userPacket, creatorContact: contacts.get(userPacket.id) || "" },
+        { ...userPacket, creatorContact: contacts.get(userPacket.id) || "", originalCreator },
         "Packet details retrieved successfully"
       )
     );
@@ -790,13 +809,14 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
       return res.status(400).json(new PacketErrorResponseDto("Invalid packet ID"));
     }
 
-    const { isPublic, publishMode, description, coverImgUrl, creatorContact, cost } = req.body as {
+    const { isPublic, publishMode, description, coverImgUrl, creatorContact, creatorName, cost } = req.body as {
       isPublic?: boolean;
       cost?: string | number;
       publishMode?: "private" | "free" | "code_gated";
       description?: string;
       coverImgUrl?: string;
       creatorContact?: string;
+      creatorName?: string;
     };
 
     const packetRepository = AppDataSource.getRepository(Packet);
@@ -844,6 +864,15 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
            contact_info = EXCLUDED.contact_info,
            updated_at = NOW()`,
         [packetId, userId, creatorContact.trim().slice(0, 160)]
+      );
+    }
+    if (typeof creatorName === "string" && creatorName.trim()) {
+      await ensureCreatorTables();
+      await AppDataSource.query(
+        `INSERT INTO creator_profiles (user_id, display_name, updated_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (user_id) DO UPDATE SET display_name = EXCLUDED.display_name, updated_at = NOW()`,
+        [userId, creatorName.trim().slice(0, 80)]
       );
     }
 

@@ -23,6 +23,19 @@ export async function ensureCreatorTables(): Promise<void> {
       ALTER TABLE guide_redeem_codes
       ADD COLUMN IF NOT EXISTS pass_type TEXT NOT NULL DEFAULT 'permanent';
     `);
+    // Subscription codes belong to a creator, not to a route
+    await AppDataSource.query(`
+      ALTER TABLE guide_redeem_codes ALTER COLUMN packet_id DROP NOT NULL;
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS creator_subscriptions (
+        user_id TEXT NOT NULL,
+        creator_id TEXT NOT NULL,
+        started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (user_id, creator_id)
+      );
+    `);
     await AppDataSource.query(`
       ALTER TABLE packet_purchase
       ADD COLUMN IF NOT EXISTS access_expires_at TIMESTAMPTZ;

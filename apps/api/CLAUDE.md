@@ -38,7 +38,8 @@ api/
 
 lib/
 ├── data-source.ts        # TypeORM DataSource 配置与初始化
-├── access.ts             # 凭码解锁和访问有效期判断
+├── access.ts             # 谁能看、谁能保存副本：统一用 resolveRouteAccess
+├── creators.ts           # 创作者公开 ID、名字和阅读订阅查询
 ├── photo-storage.ts      # 图片存储：七牛云 Kodo 新加坡区域（as0），所有图片都存这里
 ├── creator-tables.ts     # 积分、解锁码、评价等表的建表语句（首次请求时执行）
 ├── entities/             # TypeORM 实体
@@ -76,6 +77,7 @@ lib/
   GET  /api/shared/:shareCode      # 访问公开分享的计划（凭码路线返回 403 CODE_GATED）
   GET  /api/marketplace            # 精选路线列表
   GET  /api/marketplace/:id        # 路线详情（未解锁时不返回站点内容）
+  GET  /api/marketplace/creators/:creatorId # 创作者主页：名片和全部公开路线
   GET  /api/credits/packs          # 积分包、每种码消耗的积分、支付是否开通（missingConfig 列出缺少的变量）
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
 
@@ -93,6 +95,10 @@ lib/
   GET    /api/creator/dashboard          # 解锁码管理页数据
   GET    /api/creator/guides/:id/codes   # 路线的解锁码
   POST   /api/creator/guides/:id/codes   # 批量生码 1–200 个，积分不足返回 402
+  GET    /api/creator/subscription-codes # 阅读订阅码
+  POST   /api/creator/subscription-codes # 批量生成阅读订阅码，没有公开的凭码路线时返回 409
+  GET    /api/creator/profile            # 创作者名片
+  GET    /api/marketplace/my/subscriptions # 我订阅的创作者和到期时间
   POST   /api/redeem                     # 兑换解锁码（单事务）
   GET    /api/me/activity                # 积分订单与兑换记录
   GET    /api/uploads/config             # 照片存储是否已开通（missingConfig 列出缺少的变量）
@@ -145,6 +151,8 @@ pnpm start  # node dist/api/index.js
 - 使用 **pnpm**，不要用 npm/yarn
 - 新增实体后需在 `lib/data-source.ts` 的 `entities` 数组中注册
 - DTO 校验通过 `api/middleware/validation.ts` 中的 `validateDto` 工具函数触发
-- 积分只有一种：1 日码消耗 1 积分，永久卡消耗 6 积分（`CODE_CREDIT_COST`）。余额存在 `day_credits` 列，旧的 `perm_credits` 在首次读取时按 1:6 折算
+- 积分只有一种：1 日码消耗 1 积分，永久卡和阅读订阅码各消耗 6 积分（`CODE_CREDIT_COST`）。余额存在 `day_credits` 列，旧的 `perm_credits` 在首次读取时按 1:6 折算
 - 平台只售卖积分；路线没有价格，不做分成、提现和收款码
 - 凭码路线（`code_gated`）不能有免费分享链接；返回内容前先用 `lib/access.ts` 判断权限
+- 阅读订阅存在 `creator_subscriptions`，只覆盖该创作者的公开路线；订阅码的 `guide_redeem_codes.packet_id` 为空
+- 公开接口不要返回 Auth0 用户 ID，用 `getCreatorPublicId` 生成的 ID 代替
