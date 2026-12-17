@@ -7,7 +7,7 @@ import { Check, Copy, Loader2, Pencil, X } from "lucide-react";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_一-龥]{2,20}$/;
 
-/** The signed-in user's username, which creators type in to grant them access. Styled for a dark header. */
+/** The signed-in user's username, which creators type in to grant them access. Buttons keep 44px touch targets via tap-area. */
 export function MyUsername({ isZh }: { isZh: boolean }) {
   const [username, setUsername] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -60,7 +60,7 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
 
   if (editing) {
     return (
-      <form onSubmit={save} className="mt-1.5 flex items-center gap-1.5">
+      <form onSubmit={save} className="mt-1.5 flex items-center gap-2">
         <span className="text-sm text-gray-500">@</span>
         <input
           value={draft}
@@ -75,7 +75,7 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
           type="submit"
           disabled={!valid || saving}
           aria-label={isZh ? "保存用户名" : "Save username"}
-          className="w-9 h-9 rounded-lg flex items-center justify-center bg-brand-600 text-white disabled:opacity-40"
+          className="tap-area w-9 h-9 rounded-lg flex items-center justify-center bg-brand-600 text-white disabled:opacity-40"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
         </button>
@@ -83,7 +83,7 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
           type="button"
           onClick={() => setEditing(false)}
           aria-label={isZh ? "取消" : "Cancel"}
-          className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100"
+          className="tap-area w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100"
         >
           <X className="w-4 h-4" />
         </button>
@@ -92,13 +92,13 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
   }
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-1 text-sm text-gray-700">
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-gray-700">
       <span className="font-semibold">@{username}</span>
       <button
         type="button"
         onClick={copy}
         aria-label={isZh ? "复制用户名" : "Copy username"}
-        className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
+        className="tap-area w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
       >
         {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
       </button>
@@ -109,7 +109,7 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
           setEditing(true);
         }}
         aria-label={isZh ? "修改用户名" : "Edit username"}
-        className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
+        className="tap-area w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
       >
         <Pencil className="w-3.5 h-3.5" />
       </button>
