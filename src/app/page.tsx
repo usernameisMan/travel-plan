@@ -533,7 +533,7 @@ export default function Home() {
           name: "短期 1 日分享码",
           tag: "24 小时有效期",
           price: "1 积分",
-          priceNote: "每个码，约 ¥5",
+          priceNote: "每个码，低至约 ¥3.1",
           sub: "对方兑换后 24 小时内畅享完整地图与 3D 导航",
           highlight: false,
           features: [
@@ -549,7 +549,7 @@ export default function Home() {
           name: "永久解锁卡",
           tag: "永久绑定 · 最受欢迎",
           price: "6 积分",
-          priceNote: "每个码，约 ¥30",
+          priceNote: "每个码，低至约 ¥18.4",
           sub: "对方兑换后永久绑定至个人账号，随时查看、导航与克隆",
           highlight: true,
           features: [
@@ -583,7 +583,7 @@ export default function Home() {
           name: "1-Day Pass Code",
           tag: "24h Access",
           price: "1 credit",
-          priceNote: "per code, about $0.69",
+          priceNote: "per code, from about $0.43",
           sub: "Grants 24-hour full map & 3D navigation upon redemption",
           highlight: false,
           features: [
@@ -599,7 +599,7 @@ export default function Home() {
           name: "Permanent Pass Code",
           tag: "Forever Bound · Popular",
           price: "6 credits",
-          priceNote: "per code, about $4.17",
+          priceNote: "per code, from about $2.60",
           sub: "Permanently binds full interactive map to recipient's account",
           highlight: true,
           features: [
