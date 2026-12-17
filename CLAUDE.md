@@ -147,10 +147,17 @@ pnpm lint
 
 ## 开发工作流（每个改文件的任务都按此执行）
 
-任务只要会改本仓库的文件（代码、文档、CLAUDE.md 都算），就从第 1 步走到第 5 步；纯问答和只读调研不走。在本仓库里，commit、push 功能分支、建 PR 都已获授权，直接执行，不用先问。始终守住：PR 留给用户合并，push 只推功能分支，从不 force push。用户当次说「先别提交」「别建 PR」时，停在那一步。
+任务只要会改本仓库的文件（代码、文档、CLAUDE.md 都算），就从第 0 步走到第 6 步；纯问答和只读调研不走。在本仓库里，commit、push 功能分支、建 PR、建 Ticket、在 Ticket 下评论和改状态 label 都已获授权，直接执行，不用先问。始终守住：PR 留给用户合并，push 只推功能分支，从不 force push，从不关闭 Ticket（关闭留给需求方验收）。用户当次说「先别提交」「别建 PR」时，停在那一步。
 
+0. **Ticket**（在动手之前）
+   - Ticket 统一放在前端仓库 `usernameisMan/travel-plan` 的 Issues 里，一个 Ticket 对应一个可独立验收的改动，同时改前后端也只有一个 Ticket。术语见前端仓库的 `GLOSSARY.md`，原因见前端仓库的 `docs/adr/0001-tickets-in-frontend-issues.md`。
+   - 用户给了编号（如「做 travel-plan#12」）：`gh issue view <N> -R usernameisMan/travel-plan --comments`，读需求和全部评论。
+   - 用户没给编号：先 `gh issue create -R usernameisMan/travel-plan` 建一个，正文按「需求」模板的字段写，附上用户原话，开头注明「由实施方代为记录」。
+   - 打上 `进行中`：`gh issue edit <N> -R usernameisMan/travel-plan --add-label 进行中 --remove-label 待确认`。
+   - 在 Ticket 下发 `## 📋 计划` 评论：理解的需求、实施方案、涉及哪些仓库和文件、疑问。
+   - 有疑问（需求有歧义、涉及产品取舍）时，把疑问列在计划里，label 换成 `待确认`（`--add-label 待确认 --remove-label 进行中`），然后停下，告诉用户在等需求方回复；需求方回复后从本步重新读 Ticket。没有疑问就直接往下做。
 1. **建 worktree**（在改第一个文件之前）
-   - `git fetch origin`，从 `origin/main` 拉分支；分支名 `<type>/<kebab-描述>`，type 用 feat / fix / chore / docs / refactor，例如 `feat/creator-page-share`。
+   - `git fetch origin`，从 `origin/main` 拉分支；分支名 `<type>/<N>-<kebab-描述>`，N 是 Ticket 编号，type 用 feat / fix / chore / docs / refactor，例如 `feat/12-creator-page-share`。
    - worktree 放在两个仓库的公共父目录 `len-travel-plan/.worktrees/<仓库名>/<分支名>`，在主仓库目录执行：
      `git worktree add --no-track -b <分支> ../.worktrees/<仓库名>/<分支> origin/main`
    - 当前会话已在基于最新 `origin/main` 的 worktree 里时，直接复用。
@@ -159,13 +166,19 @@ pnpm lint
 2. **按功能提交**：一个功能一个 commit。message 用英文 conventional 格式（`feat: ...`），结尾不加 Claude 署名行。不装依赖，也不在本地跑 lint/build，构建交给 Vercel Preview 把关。
 3. **merge 远端 main**：`git fetch origin && git merge origin/main`（用 merge）。有冲突时按两边意图合并，提交 merge commit，并记下每个冲突文件的处理方式，写进 PR 正文。只有两边意图互斥、留哪边都会丢掉一方功能时，才停下来问用户。
 4. **push 并建 PR**：`git push -u origin <分支>`，然后 `gh pr create --base main`。
+   - 正文第一行写 `Ticket: usernameisMan/travel-plan#<N>`。不用 `Closes` / `Fixes`：Ticket 由需求方验收后手动关闭，不随 PR 合并自动关闭。
    - 标题用英文 conventional 格式；正文用中文，写改了什么、怎么在 Vercel Preview 上测、冲突怎么处理的（如有）。
    - 跨仓库时，两个 PR 互相附链接并注明合并顺序（一般先合后端）。前端 Preview 的 `/api` 指向生产后端，依赖新接口的前端改动要等后端上线后才能测，在 PR 里写明。
    - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。例外：前端仓库是私有仓库，提交作者不在 Vercel 项目里，Vercel 检查会以 "Git author ... must have access to the project on Vercel" 失败；这种失败与代码无关，不用修，在 PR 正文注明「前端 Preview 被 Vercel 拦截，合并后在 Production 验证」即可。
-5. **清理**：在主仓库目录执行 `git worktree remove ../.worktrees/<仓库名>/<分支>` 和 `git branch -D <分支>`（只删本地分支，远端分支留给 PR）。
+5. **在 Ticket 下汇报**（构建结束后）
+   - `## 🛠 实施结果` 评论：改了什么，附上前后端 PR 链接和合并顺序。
+   - `## 🧪 测试结果` 评论：Vercel 构建结果（前端被拦截时写明）、自己验证了什么、给需求方的验收步骤（合并上线后在 Production 上怎么操作、看到什么算对）；最后附上合并后改状态的命令 `gh issue edit <N> -R usernameisMan/travel-plan --add-label 待验收 --remove-label 进行中`。
+6. **清理**：在主仓库目录执行 `git worktree remove ../.worktrees/<仓库名>/<分支>` 和 `git branch -D <分支>`（只删本地分支，远端分支留给 PR）。
 
-完成标准：PR 已建好、Vercel 构建通过（前端被拦截时除外）、worktree 和本地分支已删除，并把 PR 链接发给用户。
+完成标准：Ticket 下有计划、实施结果、测试结果三条评论，PR 已建好，Vercel 构建通过（前端被拦截时除外），worktree 和本地分支已删除，并把 Ticket 和 PR 链接发给用户。
 
-- **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> ../.worktrees/<仓库名>/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–5 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 1 步开始。
-- **任务没做完**（被叫停，或在等用户回答）：保留 worktree，下次接着用；清理只在 PR 建好之后做。
+- **PR 合并后**：用户说「#N 合并了」时，把 Ticket 的 label 从 `进行中` 换成 `待验收`，不关闭 Ticket。
+- **验收没过**（需求方在 Ticket 下留言，Ticket 仍开着）：在同一个 Ticket 下继续，从第 0 步读新评论、发新的计划；原 PR 已合并就开新分支和新 PR，未合并就按下一条处理。Ticket 关闭后再提的修改，开新 Ticket，并在正文里链接原 Ticket。
+- **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> ../.worktrees/<仓库名>/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–6 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 0 步开始。
+- **任务没做完**（被叫停，或在等用户 / 需求方回答）：保留 worktree，下次接着用；清理只在 PR 建好之后做。
 - `dev` 分支已停用（保留不删）；线上测试用每个 PR 的 Vercel Preview，`main` 部署到 Production。
