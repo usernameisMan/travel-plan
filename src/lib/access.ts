@@ -1,4 +1,6 @@
 export type AccessMode = "private" | "free" | "code_gated";
+/** Everything the share dialog offers: "link" is an unlisted plan that anyone with its link can open */
+export type ShareMode = AccessMode | "link";
 export type PassType = "1day" | "permanent";
 
 interface AccessFields {
@@ -15,7 +17,26 @@ export function getAccessMode(packet?: AccessFields | null): AccessMode {
   return (parseFloat(packet.cost || "0") || 0) > 0 ? "code_gated" : "free";
 }
 
-export function getAccessLabel(mode: AccessMode, isZh: boolean): string {
+interface ShareFields extends AccessFields {
+  id?: string | number;
+  shareCode?: string | null;
+}
+
+/** A share code alone is not enough: making a plan private keeps the code but turns its link off */
+export function getShareMode(packet?: ShareFields | null): ShareMode {
+  const mode = getAccessMode(packet);
+  return mode === "private" && packet?.shareCode && packet.shareType === "free" ? "link" : mode;
+}
+
+/** Where to send people so they can open the plan; null while only its owner can */
+export function getSharePath(packet?: ShareFields | null): string | null {
+  const mode = getShareMode(packet);
+  if (!packet || mode === "private") return null;
+  return mode === "link" ? `/shared/${packet.shareCode}` : `/travelPlans/${packet.id}`;
+}
+
+export function getAccessLabel(mode: ShareMode, isZh: boolean): string {
+  if (mode === "link") return isZh ? "链接分享" : "Link only";
   if (mode === "code_gated") return isZh ? "凭码解锁" : "Code-Gated";
   if (mode === "free") return isZh ? "免费公开" : "Public";
   return isZh ? "私密" : "Private";

@@ -9,6 +9,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { RoutePreviewDialog } from "@/components/RoutePreviewDialog";
+import { RedeemCodeButton } from "@/components/RedeemCodeButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -26,7 +27,6 @@ import {
   Compass,
   Eye,
   Heart,
-  KeyRound,
   Lock,
   MapPin,
   MessageCircle,
@@ -247,12 +247,7 @@ export default function RoutesPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link href="/redeem">
-                <Button variant="outline" className="rounded-xl h-11 px-5 font-semibold bg-white border-brand-200 text-brand-700">
-                  <KeyRound className="w-4 h-4 mr-1.5" />
-                  {isZh ? "我有兑换码" : "I have a code"}
-                </Button>
-              </Link>
+              <RedeemCodeButton onRedeemed={activeTab === "discover" ? fetchRoutes : fetchLibrary} />
               <Link href={isAuthenticated ? "/packets" : "/createTravelPlan"}>
                 <Button className="bg-brand-600 hover:bg-brand-700 text-white rounded-xl border-0 h-11 px-5 font-semibold">
                   <Plus className="w-4 h-4 mr-1.5" />
@@ -367,8 +362,8 @@ export default function RoutesPage() {
             <p className="text-sm text-gray-500 mt-2 max-w-md mx-auto">
               {activeTab === "redeemed"
                 ? isZh
-                  ? "拿到创作者的分享码后，在兑换页输入即可解锁。"
-                  : "Enter a creator's code on the redeem page to unlock a route."
+                  ? "拿到创作者的分享码后，点上方「兑换分享码」即可解锁。"
+                  : "Press Redeem a code above and enter a creator's code to unlock a route."
                 : isZh
                 ? "换个筛选条件，或者把你自己的行程分享出来。"
                 : "Try another filter, or share a plan of your own."}

@@ -29,13 +29,13 @@ src/app/
 ├── page.tsx                    # 落地页（PlanPinGo 品牌介绍）
 ├── login/page.tsx              # 登录页
 ├── packets/
-│   ├── page.tsx                # 我的旅行计划列表（CRUD + 分享）
+│   ├── page.tsx                # 我的旅行计划列表（CRUD + 分享管理 + 凭码解锁的他人路线，后者只能查看）
 │   └── [id]/view/page.tsx      # 查看单个计划详情
 ├── createTravelPlan/page.tsx   # 地图编辑器（?packetId=xxx 则为编辑已有计划）
 ├── travelPlans/page.tsx        # 精选路线（免费 + 凭码解锁，可看评价）
 ├── travelPlans/[id]/page.tsx   # 路线详情（未解锁时隐藏地图和站点）
-├── redeem/page.tsx             # 兑换码页（?code= 预填）
-├── creator/page.tsx            # 生码工作台（买额度、生码、导出）
+├── redeem/page.tsx             # 旧兑换地址，跳转到 /travelPlans 并打开兑换弹窗（创作者已把它发给读者，不能删）
+├── creator/page.tsx            # 分享码管理（买额度、生码、导出）
 ├── profile/page.tsx            # 额度订单 & 兑换记录
 └── shared/[shareCode]/page.tsx # 公开分享页（无需登录）
 ```
@@ -50,6 +50,7 @@ src/components/
 ├── mapbox/toolsMenu/           # 地图工具栏（添加标记等）
 ├── traveTracks/                # 行程轨迹列表（支持 DnD 拖拽排序）
 ├── dialogs/createMarkerDialog/ # 创建地图标记弹窗
+├── RedeemCodeButton.tsx        # 兑换分享码（按钮 + 弹窗），用在我的旅行计划和精选路线
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
 └── ui/                         # shadcn/ui 组件库
 ```
@@ -99,9 +100,9 @@ src/components/
 
 - `shareType: 'free'` — 已上线，任何人可通过链接查看
 - `shareType: 'code_gated'` — 凭码解锁；没有免费分享链接，旧链接会跳到 `/travelPlans/:id`
-- 三种访问权限统一在 `components/AccessSettingsDialog.tsx` 设置，判断用 `lib/access.ts`
+- 分享方式和分享链接统一在 `components/ShareManagerDialog.tsx`（仅自己可见 / 链接分享 / 免费公开 / 凭码解锁），判断用 `lib/access.ts` 的 `getShareMode`；不要只看 `shareCode`，改成私密后它仍在但链接已失效
 - 平台只售卖生码额度（1 日码 ¥5、永久卡 ¥29.9），路线本身没有价格，不做分成、提现和收款码
-- 已分享的计划卡片显示 "Public" 徽章和查看次数
+- 已分享的计划卡片显示分享方式徽章，浏览次数在分享管理里
 
 ---
 

@@ -218,7 +218,7 @@ export default function ProfilePage() {
                   className="rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
                 >
                   <KeyRound className="w-4 h-4 mr-1.5" />
-                  {isZh ? "解锁码管理" : "Access codes"}
+                  {isZh ? "分享码管理" : "Access codes"}
                 </Button>
               </Link>
               <Link href="/credits">
@@ -352,7 +352,7 @@ export default function ProfilePage() {
                                 ? "Creem"
                                 : order.channel === "redeem"
                                 ? isZh
-                                  ? "兑换码"
+                                  ? "分享码"
                                   : "Redeem Code"
                                 : isZh
                                 ? "在线支付"
@@ -492,7 +492,7 @@ export default function ProfilePage() {
                                 : "From Share Link"
                               : log.sourceType === "redeem"
                               ? isZh
-                                ? "来自兑换码"
+                                ? "来自分享码"
                                 : "From Code"
                               : isZh
                               ? "来自精选路线"

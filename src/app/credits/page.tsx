@@ -117,7 +117,7 @@ export default function CreditsPage() {
     }
     if (tx.txType === "batch_code_mint") {
       const pass = getPassLabel(tx.passType as PassType, isZh);
-      return isZh ? `生成解锁码 · ${pass}` : `Codes generated · ${pass}`;
+      return isZh ? `生成分享码 · ${pass}` : `Codes generated · ${pass}`;
     }
     return tx.txType;
   };
@@ -130,14 +130,14 @@ export default function CreditsPage() {
             <h1 className="text-3xl font-extrabold text-gray-900">{isZh ? "购买积分" : "Buy credits"}</h1>
             <p className="text-sm text-gray-600 mt-1.5">
               {isZh
-                ? "积分用来为你的路线生成解锁码，一次购买，永不过期。"
+                ? "积分用来为你的路线生成分享码，一次购买，永不过期。"
                 : "Use credits to create access codes for your routes. Credits never expire."}
             </p>
           </div>
           <Link href="/creator">
             <Button variant="outline" className="rounded-xl">
               <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
-              {isZh ? "管理解锁码" : "Manage access codes"}
+              {isZh ? "管理分享码" : "Manage access codes"}
             </Button>
           </Link>
         </header>

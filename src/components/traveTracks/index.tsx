@@ -24,7 +24,7 @@ import {
   Clock,
   Route,
   Sparkles,
-  ShieldCheck,
+  Share2,
   ArrowDown,
   ChevronDown,
   ChevronUp,
@@ -63,8 +63,8 @@ import { useRouter } from "next/navigation";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { toast } from "@/components/ui/toaster";
-import { AccessSettingsDialog } from "@/components/AccessSettingsDialog";
-import { getAccessLabel, getAccessMode } from "@/lib/access";
+import { ShareManagerDialog } from "@/components/ShareManagerDialog";
+import { getAccessLabel, getShareMode } from "@/lib/access";
 
 export { DAY_COLORS };
 
@@ -503,7 +503,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     }
   }
 
-  const accessMode = getAccessMode(currentPacket);
+  const shareMode = getShareMode(currentPacket);
 
   return (
     <div className="w-full md:w-[400px] h-full flex flex-col bg-white border-r border-gray-200">
@@ -552,18 +552,18 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             onClick={handleOpenPublishDialog}
             className={cn(
               "h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all",
-              accessMode !== "private"
+              shareMode !== "private"
                 ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                 : "border-brand-200 text-brand-700 hover:bg-brand-50"
             )}
           >
-            <ShieldCheck className="h-3.5 w-3.5" />
+            <Share2 className="h-3.5 w-3.5" />
             <span>
-              {accessMode === "private"
+              {shareMode === "private"
                 ? language === "zh"
-                  ? "权限"
-                  : "Access"
-                : getAccessLabel(accessMode, language === "zh")}
+                  ? "分享"
+                  : "Share"
+                : getAccessLabel(shareMode, language === "zh")}
             </span>
           </Button>
         </div>
@@ -1037,7 +1037,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
         </DialogContent>
       </Dialog>
 
-      <AccessSettingsDialog
+      <ShareManagerDialog
         packet={currentPacket?.id ? currentPacket : null}
         open={showAccessDialog}
         onOpenChange={setShowAccessDialog}

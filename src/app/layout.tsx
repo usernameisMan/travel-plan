@@ -26,6 +26,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { LANGUAGE_PENDING_SCRIPT, useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { LEAVE_GUARD_SCRIPT } from "@/lib/leaveGuard";
+import { VIEWPORT_LOCK_SCRIPT } from "@/lib/viewportLock";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -96,16 +97,6 @@ function NavigationBar() {
                 </Link>
               </NavigationMenuItem>
               <NavigationMenuItem>
-                <Link href="/redeem" legacyBehavior passHref>
-                  <NavigationMenuLink
-                    className={desktopLinkClass(passName?.startsWith("/redeem"))}
-                    aria-current={passName?.startsWith("/redeem") ? "page" : undefined}
-                  >
-                    {language === "zh" ? "兑换码" : "Redeem"}
-                  </NavigationMenuLink>
-                </Link>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
                 <Link href="/credits" legacyBehavior passHref>
                   <NavigationMenuLink
                     className={desktopLinkClass(passName?.startsWith("/credits"))}
@@ -115,6 +106,18 @@ function NavigationBar() {
                   </NavigationMenuLink>
                 </Link>
               </NavigationMenuItem>
+              {isAuthenticated && (
+                <NavigationMenuItem>
+                  <Link href="/creator" legacyBehavior passHref>
+                    <NavigationMenuLink
+                      className={desktopLinkClass(passName?.startsWith("/creator"))}
+                      aria-current={passName?.startsWith("/creator") ? "page" : undefined}
+                    >
+                      {language === "zh" ? "分享码管理" : "Access codes"}
+                    </NavigationMenuLink>
+                  </Link>
+                </NavigationMenuItem>
+              )}
               {isAuthenticated && (
                 <NavigationMenuItem>
                   <Link href="/packets" legacyBehavior passHref>
@@ -191,14 +194,6 @@ function NavigationBar() {
               {language === "zh" ? "精选路线" : "Routes"}
             </Link>
             <Link
-              href="/redeem"
-              className={mobileLinkClass(passName?.startsWith("/redeem"))}
-              aria-current={passName?.startsWith("/redeem") ? "page" : undefined}
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {language === "zh" ? "兑换码解锁" : "Redeem Code"}
-            </Link>
-            <Link
               href="/credits"
               className={mobileLinkClass(passName?.startsWith("/credits"))}
               aria-current={passName?.startsWith("/credits") ? "page" : undefined}
@@ -206,6 +201,16 @@ function NavigationBar() {
             >
               {language === "zh" ? "购买积分" : "Buy credits"}
             </Link>
+            {isAuthenticated && (
+              <Link
+                href="/creator"
+                className={mobileLinkClass(passName?.startsWith("/creator"))}
+                aria-current={passName?.startsWith("/creator") ? "page" : undefined}
+                onClick={() => setIsMobileMenuOpen(false)}
+              >
+                {language === "zh" ? "分享码管理" : "Access codes"}
+              </Link>
+            )}
             {isAuthenticated && (
               <Link
                 href="/packets"
@@ -234,6 +239,7 @@ export default function RootLayout({
         {/* Must run before the app router starts listening; see lib/leaveGuard */}
         <script dangerouslySetInnerHTML={{ __html: LEAVE_GUARD_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_PENDING_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: VIEWPORT_LOCK_SCRIPT }} />
         <title>PlanPinGo — AI 旅行地图攻略</title>
         <meta name="description" content="AI 智能旅行规划、精细地图攻略创作与实景导航" />
         <meta property="og:site_name" content="PlanPinGo" />

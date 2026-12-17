@@ -24,7 +24,7 @@ import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { DayTrack } from "@/components/traveTracks/Track";
 import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
-import { getAccessLabel, getAccessMode } from "@/lib/access";
+import { getAccessLabel, getShareMode } from "@/lib/access";
 import { http, API_BASE_URL } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useSearchParams } from "next/navigation";
@@ -38,7 +38,7 @@ import { requestCompassPermission } from "@/lib/compass";
 import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
-import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, ShieldCheck, Pencil, Loader2, Lock } from "lucide-react";
+import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, Share2, Pencil, Loader2, Lock } from "lucide-react";
 
 // Note icon for markers that carry guide details (markers are plain DOM, outside React)
 const GUIDE_ICON_SVG =
@@ -1546,13 +1546,13 @@ const TravelPlanWithSearchParams = () => {
                       : "bg-white border-brand-200 text-brand-700 hover:bg-brand-50"
                   )}
                 >
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <Share2 className="w-3.5 h-3.5" />
                   <span>
-                    {currentPacket?.isPublic
-                      ? getAccessLabel(getAccessMode(currentPacket), language === "zh")
+                    {getShareMode(currentPacket) !== "private"
+                      ? getAccessLabel(getShareMode(currentPacket), language === "zh")
                       : language === "zh"
-                      ? "权限"
-                      : "Access"}
+                      ? "分享"
+                      : "Share"}
                   </span>
                 </button>
 
