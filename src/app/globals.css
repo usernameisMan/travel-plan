@@ -120,6 +120,8 @@ html, body {
       font-weight: 400;
       line-height: 1.6;
       letter-spacing: -0.01em;
+      /* Avoid a lone character on the last line ("…都在这里" breaking before "里") */
+      text-wrap: pretty;
     }
     
     ::selection {

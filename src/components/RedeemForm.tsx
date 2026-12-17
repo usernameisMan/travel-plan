@@ -16,11 +16,11 @@ export function CodeTypeList({ className }: { className?: string }) {
   const isZh = language === "zh";
   const rows = CODE_TYPES.map((type) => [getCodeTypeName(type, isZh), getPassDescription(type, isZh, "reader")]);
   return (
-    <dl className={cn("space-y-1.5 text-sm", className)}>
+    <dl className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm", className)}>
       {rows.map(([term, desc]) => (
-        <div key={term} className="flex justify-between gap-4">
-          <dt className="shrink-0 font-semibold text-gray-800">{term}</dt>
-          <dd className="text-right text-gray-500">{desc}</dd>
+        <div key={term} className="contents">
+          <dt className="font-semibold text-gray-800">{term}</dt>
+          <dd className="text-gray-500 text-pretty">{desc}</dd>
         </div>
       ))}
     </dl>
