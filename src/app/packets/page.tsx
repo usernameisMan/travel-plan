@@ -246,8 +246,8 @@ const PacketsPage = () => {
   // A few cards in a wide grid leave most of the row empty, so keep them at a readable width
   const gridClass =
     visiblePackets.length <= 2
-      ? "grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 max-w-4xl"
-      : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6";
+      ? "grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 max-w-4xl stagger-in"
+      : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 stagger-in";
   const deletingMode = deletingPacket ? getShareMode(deletingPacket) : "private";
 
   if (!isLoading && !isAuthenticated && packets.length === 0 && error !== "network") {

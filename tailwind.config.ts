@@ -87,6 +87,17 @@ const config = {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
       },
+      // Motion tokens; the CSS variables in src/app/globals.css hold the same values
+      transitionTimingFunction: {
+        "out-expo": "cubic-bezier(0.16, 1, 0.3, 1)",
+      },
+      transitionProperty: {
+        // `scale` (the individual property, not transform) carries the press feedback from globals.css,
+        // so buttons that only ask for a colour transition still ease into and out of a press
+        DEFAULT:
+          "color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, scale",
+        colors: "color, background-color, border-color, text-decoration-color, fill, stroke, scale",
+      },
       fontFamily: {
         sans: ["var(--font-poppins)", ...fontFamily.sans],
         poppins: ["var(--font-poppins)", ...fontFamily.sans],

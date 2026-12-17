@@ -46,6 +46,7 @@ import type { NavDestination } from "@/components/InAppNavigator";
 import { requestCompassPermission } from "@/lib/compass";
 import { parseMarkerDescription, hasRichGuideMeta, keepGuideMeta } from "@/lib/markerMeta";
 import { createMarkerIconElement } from "@/lib/placeTypes";
+import { dropPin } from "@/lib/motion";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
 import { OPEN_ADD_MENU_EVENT } from "@/components/mapbox/events";
@@ -468,6 +469,8 @@ const TravelPlanWithSearchParams = () => {
 
   // Inputs of the last marker draw; the map announces itself several times per load
   const drawnMarkersRef = useRef<{ map: any; tracks: any; day: number; all: boolean } | null>(null);
+  /** Places drawn last time (null until the first draw, so opening a plan drops nothing) */
+  const placedPinsRef = useRef<Set<string> | null>(null);
 
   // Cleanly remove all Mapbox Marker instances (zero leaks!)
   const clearMapMarkers = useCallback(() => {
@@ -754,6 +757,16 @@ const TravelPlanWithSearchParams = () => {
     clearMapMarkers();
     drawnMarkersRef.current = { map: mapInstance, tracks, day: currentDayIndex, all: showAllDaysOnMap };
 
+    // Every place in the plan, shown or not: a pin is new only if it was in none of the days before.
+    // New pins drop onto the map; switching days or reordering moves nothing.
+    const pinId = (loc: any) => `${parseFloat(loc.lng).toFixed(6)},${parseFloat(loc.lat).toFixed(6)}`;
+    const placedBefore = placedPinsRef.current;
+    const placedNow = new Set<string>();
+    (Array.isArray(tracks) ? tracks : []).forEach((d: DayTrack) =>
+      d?.markers?.forEach((m: any) => m?.location && placedNow.add(pinId(m.location)))
+    );
+    placedPinsRef.current = placedNow;
+
     if (!Array.isArray(tracks) || tracks.length === 0) return;
 
     const currentDayEmpty = (tracks[currentDayIndex]?.markers?.length || 0) === 0;
@@ -919,6 +932,7 @@ const TravelPlanWithSearchParams = () => {
         })
           .setLngLat([lng, lat])
           .addTo(mapInstance);
+        if (placedBefore && !placedBefore.has(pinId(track.location))) dropPin(inner);
 
         markersMapRef.current.set(key, { marker, el: inner, labelEl });
       });

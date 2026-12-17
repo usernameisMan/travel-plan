@@ -113,7 +113,8 @@ function NavButton({ title, onClick, isZh, small }: { title: string; onClick: ()
 export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onNavigate, onSelectDay, isZh }: Props) {
   if (selectedDay === OVERVIEW) {
     return (
-      <div className="p-3 space-y-3">
+      // The day sections arrive in order, in step with the pins on the map
+      <div className="p-3 space-y-3 stagger-in">
         {days.map((day, dIdx) => {
           const color = DAY_COLORS[dIdx % DAY_COLORS.length];
           const name = customDayName(day.name);
@@ -188,7 +189,8 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
   const color = DAY_COLORS[selectedDay % DAY_COLORS.length];
 
   return (
-    <ol className="p-3">
+    // Keyed by day: switching days lists the new day's stops in order while their pins drop on the map
+    <ol key={selectedDay} className="p-3 stagger-in">
       {day.stops.map((stop, idx) => {
         const meta = parseMarkerDescription(stop.description);
         const active = activeKey === `${selectedDay}-${idx}`;

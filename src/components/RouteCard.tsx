@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Eye, Heart, Lock, MapPin, MessageCircle, Star, Ticket } from "lucide-react";
+import { CheckCircle2, Eye, Lock, MapPin, MessageCircle, Star, Ticket } from "lucide-react";
 import { CreatorLink } from "@/components/CreatorLink";
+import { FavoriteHeart } from "@/components/FavoriteHeart";
 import { Card } from "@/components/ui/card";
 import type { CreatorRef } from "@/lib/creators";
 import { isPassActive } from "@/lib/access";
@@ -102,9 +103,7 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
           aria-label={isZh ? "收藏" : "Favorite"}
           aria-pressed={route.isFavorited}
         >
-          <Heart
-            className={cn("w-4 h-4", route.isFavorited ? "fill-brand-600 text-brand-600" : "text-gray-500")}
-          />
+          <FavoriteHeart on={route.isFavorited} className="w-4 h-4" />
         </button>
 
         <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-[11px] font-semibold">

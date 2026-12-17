@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToggleFavorite } from "@/lib/useToggleFavorite";
+import { indicatorClass, useSlidingIndicator } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Compass, Heart, MapPin, Plus, Search, SlidersHorizontal, Ticket, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,6 +35,7 @@ export default function RoutesPage() {
   const isZh = language === "zh";
 
   const [activeTab, setActiveTab] = useState<Tab>("discover");
+  const { containerRef: tabRowRef, indicatorRef: tabBlockRef } = useSlidingIndicator(activeTab);
   const [routes, setRoutes] = useState<RouteCardData[]>([]);
   const [favorites, setFavorites] = useState<RouteCardData[]>([]);
   const [redeemed, setRedeemed] = useState<RouteCardData[]>([]);
@@ -229,7 +231,9 @@ export default function RoutesPage() {
           </div>
 
           <div className="mt-3 sm:mt-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl w-full lg:w-fit">
+            <div ref={tabRowRef} className="relative isolate flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl w-full lg:w-fit">
+              {/* The white block slides between the two lists */}
+              <span ref={tabBlockRef} aria-hidden="true" className={cn(indicatorClass, "rounded-lg bg-white shadow-sm")} />
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -237,10 +241,11 @@ export default function RoutesPage() {
                     key={tab.id}
                     type="button"
                     aria-pressed={activeTab === tab.id}
+                    data-indicator-active={activeTab === tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
-                      "flex flex-1 lg:flex-none items-center justify-center gap-1.5 px-3.5 h-11 md:h-9 rounded-lg text-sm font-semibold transition-colors",
-                      activeTab === tab.id ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
+                      "relative z-[1] flex flex-1 lg:flex-none items-center justify-center gap-1.5 px-3.5 h-11 md:h-9 rounded-lg text-sm font-semibold transition-colors",
+                      activeTab === tab.id ? "text-brand-700" : "text-gray-600 hover:text-gray-900"
                     )}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -360,7 +365,8 @@ export default function RoutesPage() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          // Cards rise in, in reading order, as the list lands; switching tabs lists the new set the same way
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 stagger-in">
             {displayedList.map((route) => (
               <RouteCard
                 key={route.id}
