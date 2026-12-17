@@ -158,13 +158,13 @@ export default function RoutesPage() {
   return (
     <div className="w-full min-h-screen pb-16">
       <div className="bg-white border-b border-brand-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+              <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
                 {isZh ? "精选路线" : "Routes"}
               </h1>
-              <p className="text-sm sm:text-base text-gray-600 mt-1.5 max-w-2xl">
+              <p className="hidden sm:block text-base text-gray-600 mt-1.5 max-w-2xl">
                 {isZh
                   ? "免费路线可直接查看；凭码解锁的路线可先看评价，再联系创作者获取分享码。"
                   : "Open free routes right away. For code-gated ones, read the reviews and contact the creator for a code."}
@@ -172,7 +172,8 @@ export default function RoutesPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <RedeemCodeButton onRedeemed={activeTab === "discover" ? fetchRoutes : fetchLibrary} />
-              <Button asChild className="bg-brand-600 hover:bg-brand-700 text-white rounded-xl border-0 h-11 px-5 font-semibold">
+              {/* Readers come here to find routes: sharing your own is the secondary action */}
+              <Button asChild variant="outline" className="rounded-xl h-11 px-4 font-semibold text-gray-700">
                 <Link href={isAuthenticated ? "/packets" : "/createTravelPlan"}>
                   <Plus className="w-4 h-4 mr-1.5" />
                   {isZh ? "分享我的路线" : "Share my route"}
@@ -181,7 +182,7 @@ export default function RoutesPage() {
             </div>
           </div>
 
-          <div className="mt-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <div className="mt-4 sm:mt-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl w-fit">
               {tabs.map((tab) => {
                 const Icon = tab.icon;

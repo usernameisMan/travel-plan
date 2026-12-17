@@ -115,7 +115,13 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
 
   return (
     <Dialog open={Boolean(route)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
+      <DialogContent
+        className="sm:max-w-md rounded-2xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto"
+        // On touch screens focusing the code box pops the keyboard over the preview; let the reader look first
+        onOpenAutoFocus={(e) => {
+          if (window.matchMedia("(pointer: coarse)").matches) e.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="text-base font-bold pr-6 break-words">{route?.name}</DialogTitle>
         </DialogHeader>
