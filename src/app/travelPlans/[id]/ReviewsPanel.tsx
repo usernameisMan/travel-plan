@@ -79,7 +79,7 @@ export function ReviewsPanel({ reviews, avgRating, isZh, canReview, onSubmit, ch
                 <StarRating rating={rev.rating} isZh={isZh} className="flex-shrink-0" />
               </div>
               <p className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap break-words">{rev.comment}</p>
-              <p className="text-[11px] text-gray-500">{new Date(rev.createdAt).toLocaleDateString(isZh ? "zh-CN" : "en-US")}</p>
+              <p className="text-micro text-gray-500">{new Date(rev.createdAt).toLocaleDateString(isZh ? "zh-CN" : "en-US")}</p>
             </li>
           ))}
         </ul>

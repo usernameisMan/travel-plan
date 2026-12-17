@@ -858,7 +858,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                     ]
                 ).map(([heading, text], i) => (
                   <li key={heading} className="flex gap-2">
-                    <span className="mt-px h-5 w-5 shrink-0 rounded-full bg-brand-600 text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">
+                    <span className="mt-px h-5 w-5 shrink-0 rounded-full bg-brand-600 text-white text-micro font-semibold flex items-center justify-center tabular-nums">
                       {i + 1}
                     </span>
                     <span>

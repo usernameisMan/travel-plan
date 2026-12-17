@@ -205,7 +205,7 @@ export default function RoutesPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+              <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-display text-balance">
                 {isZh ? "精选路线" : "Routes"}
               </h1>
               {/* One short line on phones; the full explanation where there is room */}
@@ -289,7 +289,7 @@ export default function RoutesPage() {
                   <SlidersHorizontal className="w-4 h-4 mr-1.5" aria-hidden="true" />
                   {isZh ? "筛选" : "Filters"}
                   {activeFilterCount > 0 && (
-                    <span aria-hidden="true" className="ml-1.5 min-w-5 h-5 px-1.5 rounded-full bg-brand-600 text-white text-[11px] font-bold inline-flex items-center justify-center">
+                    <span aria-hidden="true" className="ml-1.5 min-w-5 h-5 px-1.5 rounded-full bg-brand-600 text-white text-micro font-bold inline-flex items-center justify-center">
                       {activeFilterCount}
                     </span>
                   )}

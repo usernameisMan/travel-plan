@@ -160,7 +160,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <p className="text-xs font-bold text-gray-900">
                 {zh ? "请在浏览器中打开，才能添加到桌面" : "Open in Browser to Add to Home Screen"}
               </p>
-              <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
+              <p className="text-micro text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
                 <span>{zh ? "点击右上角" : "Tap"}</span>
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold">
                   <MoreVertical className="w-3 h-3" />
@@ -175,7 +175,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5">
                 <button
                   onClick={handleCopyLink}
-                  className="tap-area inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-[11px] font-semibold shadow-sm"
+                  className="tap-area inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-micro font-semibold shadow-sm"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   {copied
@@ -191,7 +191,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <p className="text-xs font-bold text-gray-900">
                 {zh ? "添加到手机桌面，像原生 App 一样顺滑" : "Add PlanPinGo to Home Screen"}
               </p>
-              <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
+              <p className="text-micro text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
                 <span>{zh ? "点击底部" : "Tap"}</span>
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold">
                   <Share className="w-3 h-3" />
@@ -211,7 +211,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <p className="text-xs font-bold text-gray-900">
                 {zh ? "请用 Safari 打开后添加到桌面" : "Open in Safari to Add to Home Screen"}
               </p>
-              <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed">
+              <p className="text-micro text-gray-600 mt-0.5 leading-relaxed">
                 {zh
                   ? "iPhone 仅 Safari 支持添加到主屏幕，请复制链接后在 Safari 中打开"
                   : "On iPhone only Safari supports adding to Home Screen. Copy the link and open it in Safari."}
@@ -219,7 +219,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5">
                 <button
                   onClick={handleCopyLink}
-                  className="tap-area inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-[11px] font-semibold shadow-sm"
+                  className="tap-area inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-micro font-semibold shadow-sm"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   {copied
@@ -238,11 +238,11 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5 flex items-center gap-2">
                 <button
                   onClick={handleAndroidInstall}
-                  className="tap-area px-3 py-1.5 rounded-lg bg-brand-600 text-white text-[11px] font-semibold shadow-sm"
+                  className="tap-area px-3 py-1.5 rounded-lg bg-brand-600 text-white text-micro font-semibold shadow-sm"
                 >
                   {zh ? "立即添加到桌面" : "Install App"}
                 </button>
-                <span className="text-[11px] text-gray-500">
+                <span className="text-micro text-gray-500">
                   {zh ? "全屏运行 · 避免误触返回" : "Full-screen experience"}
                 </span>
               </div>
@@ -254,7 +254,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <p className="text-xs font-bold text-gray-900">
                 {zh ? "添加到手机桌面，像原生 App 一样顺滑" : "Add PlanPinGo to Home Screen"}
               </p>
-              <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
+              <p className="text-micro text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
                 <span>{zh ? "点击浏览器菜单" : "Tap browser menu"}</span>
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold">
                   <MoreVertical className="w-3 h-3" />

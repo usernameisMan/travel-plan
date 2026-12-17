@@ -23,7 +23,7 @@ interface Props {
   isZh: boolean;
 }
 
-const chip = "inline-flex items-center gap-1 text-[11px] text-gray-700 bg-gray-100 rounded-md px-1.5 py-0.5 max-w-full";
+const chip = "inline-flex items-center gap-1 text-micro text-gray-700 bg-gray-100 rounded-md px-1.5 py-0.5 max-w-full";
 
 function stepText(step: TransitStep, isZh: boolean): string {
   if (isZh && step.text) return step.text;
@@ -60,7 +60,7 @@ function LegConnector({ leg, isZh }: { leg?: ViewerLeg; isZh: boolean }) {
       )}
     </>
   );
-  const pill = "inline-flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1 text-left";
+  const pill = "inline-flex flex-wrap items-center gap-1.5 text-micro text-gray-600 bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1 text-left";
   return (
     <div className="ml-[11px] border-l-2 border-dashed border-gray-200 pl-3.5 py-1.5">
       {hasSteps ? (
@@ -76,7 +76,7 @@ function LegConnector({ leg, isZh }: { leg?: ViewerLeg; isZh: boolean }) {
         <span className={pill}>{content}</span>
       )}
       {open && leg.steps && (
-        <div className="mt-1.5 p-2.5 rounded-xl bg-brand-50/60 border border-brand-100 space-y-1.5 text-[11px] text-gray-700">
+        <div className="mt-1.5 p-2.5 rounded-xl bg-brand-50/60 border border-brand-100 space-y-1.5 text-micro text-gray-700">
           {leg.steps.map((st, i) => (
             <div key={i} className="flex items-start gap-1.5">
               <TravelModeIcon mode={st.type} className="mt-0.5 text-brand-600" />
@@ -132,12 +132,12 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
                     {name && <span className="font-semibold text-gray-600"> · {name}</span>}
                   </span>
                 </span>
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-gray-600 flex-shrink-0">
+                <span className="inline-flex items-center gap-0.5 text-micro font-medium text-gray-600 flex-shrink-0">
                   {stopCount(day.stops.length, isZh)}
                   <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </span>
               </button>
-              {day.description && <p className="px-3.5 pt-2 text-[11px] text-gray-600 line-clamp-2">{day.description}</p>}
+              {day.description && <p className="px-3.5 pt-2 text-micro text-gray-600 line-clamp-2">{day.description}</p>}
               <ol className="p-2 space-y-1">
                 {day.stops.map((stop, sIdx) => {
                   const active = activeKey === `${dIdx}-${sIdx}`;
@@ -152,7 +152,7 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
                     >
                       <span
                         aria-hidden="true"
-                        className="w-5 h-5 rounded-full text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0"
+                        className="w-5 h-5 rounded-full text-white text-micro font-bold flex items-center justify-center flex-shrink-0"
                         style={{ backgroundColor: color }}
                       >
                         {sIdx + 1}
@@ -164,7 +164,7 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
                         {stop.title}
                       </button>
                       <PhotoCount count={parseMarkerDescription(stop.description).images?.length} />
-                      <span className="text-[11px] text-gray-600 flex-shrink-0">{getMarkerLabel(stop.type, isZh ? "zh" : "en")}</span>
+                      <span className="text-micro text-gray-600 flex-shrink-0">{getMarkerLabel(stop.type, isZh ? "zh" : "en")}</span>
                       <NavButton title={stop.title} onClick={() => onNavigate(dIdx, sIdx)} isZh={isZh} small />
                     </li>
                   );
@@ -223,7 +223,7 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
                         {stop.title}
                       </button>
                     </h3>
-                    <span className="text-[11px] font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5 flex-shrink-0">
+                    <span className="text-micro font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5 flex-shrink-0">
                       {getMarkerLabel(stop.type, isZh ? "zh" : "en")}
                     </span>
                   </div>

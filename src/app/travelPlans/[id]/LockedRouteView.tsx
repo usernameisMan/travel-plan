@@ -93,7 +93,7 @@ export function LockedRouteView({ header, guide, ownerPreview, contact, creatorB
                     <li key={step} className="flex items-start gap-2.5 text-sm text-gray-700">
                       <span
                         aria-hidden="true"
-                        className="w-5 h-5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5"
+                        className="w-5 h-5 rounded-full bg-brand-50 text-brand-700 text-micro font-bold flex items-center justify-center flex-shrink-0 mt-0.5"
                       >
                         {i + 1}
                       </span>

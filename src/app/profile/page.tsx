@@ -351,7 +351,7 @@ export default function ProfilePage() {
                             </span>
                             <span
                               className={cn(
-                                "inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full",
+                                "inline-flex items-center gap-1 text-micro font-semibold px-2 py-0.5 rounded-full",
                                 isPaid
                                   ? "bg-gray-100 text-gray-700"
                                   : "bg-amber-50 text-amber-700"
@@ -514,7 +514,7 @@ export default function ProfilePage() {
                           <span className="font-bold text-sm text-gray-900 truncate">
                             {stripCopySuffix(log.clonedPacketName)}
                           </span>
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
+                          <span className="text-micro px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
                             {log.sourceType === "shared"
                               ? isZh
                                 ? "来自好友分享"

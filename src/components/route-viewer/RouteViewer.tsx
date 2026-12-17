@@ -211,7 +211,7 @@ export function RouteViewer({
         <div className={cn("px-3 pb-2 space-y-1.5", days.length < 2 && "pt-2")}>
           {heading && <h2 className="text-sm font-bold text-gray-900 leading-snug">{heading}</h2>}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-gray-600 min-w-0" aria-live="polite">
+            <p className="flex flex-wrap items-center gap-x-1.5 text-micro text-gray-600 min-w-0" aria-live="polite">
               {isOverview && <span>{dayCount(days.length, isZh)}</span>}
               {isOverview && <span aria-hidden="true">·</span>}
               <span>{stopCount(shownStops, isZh)}</span>
@@ -234,7 +234,7 @@ export function RouteViewer({
             <TravelModeToggle value={profile} onChange={setProfile} isZh={isZh} />
           </div>
           {overseasNote && profile === "transit" && (
-            <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+            <p className="text-micro text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
               {isZh
                 ? "这里暂时查不到公交线路，虚线是步行参考路线；导航时可用其他地图 App 查实时班次。"
                 : "Transit lines are not available here yet. Dashed lines are walking references; open another map app for live schedules."}
@@ -415,7 +415,7 @@ export function RouteViewer({
             <button
               type="button"
               onClick={fitView}
-              className="absolute bottom-[4.5rem] left-3 z-10 h-10 md:h-8 px-3 rounded-full bg-white border border-brand-100 shadow-md text-[11px] md:text-xs font-semibold text-brand-800 hover:bg-brand-50 flex items-center gap-1.5 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+              className="absolute bottom-[4.5rem] left-3 z-10 h-10 md:h-8 px-3 rounded-full bg-white border border-brand-100 shadow-md text-micro md:text-xs font-semibold text-brand-800 hover:bg-brand-50 flex items-center gap-1.5 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
             >
               <Maximize2 className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
               {isOverview || days.length < 2 ? (isZh ? "看全程" : "Whole route") : isZh ? "看全天" : "Whole day"}

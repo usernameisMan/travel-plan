@@ -147,7 +147,7 @@ export function PhotoCount({ count, className }: { count?: number; className?: s
   if (!count) return null;
   return (
     <span
-      className={cn("inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 flex-shrink-0", className)}
+      className={cn("inline-flex items-center gap-1 text-micro font-medium text-brand-700 flex-shrink-0", className)}
     >
       <Camera className="w-3 h-3" aria-hidden="true" />
       {language === "zh" ? `${count} 张` : count}

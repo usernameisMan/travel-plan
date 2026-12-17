@@ -106,7 +106,7 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
           <FavoriteHeart on={route.isFavorited} className="w-4 h-4" />
         </button>
 
-        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-[11px] font-semibold">
+        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-micro font-semibold">
           <span className="px-2 py-0.5 rounded-full bg-black/60">
             {dayCount(route.days, isZh)} · {stopCount(route.places, isZh)}
           </span>

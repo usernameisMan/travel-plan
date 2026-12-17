@@ -1,5 +1,5 @@
 "use client";
-import { Poppins } from "next/font/google";
+import { Noto_Sans_SC, Onest } from "next/font/google";
 import "./globals.css";
 import { usePathname } from "next/navigation";
 import {
@@ -33,11 +33,22 @@ import { VIEWPORT_LOCK_SCRIPT } from "@/lib/viewportLock";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
-const poppins = Poppins({ 
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-poppins",
+// Latin face. Its size and width sit level with PingFang / Noto Sans SC, so mixed lines read as one voice
+const onest = Onest({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-latin",
   display: "swap",
+});
+
+// Chinese face for devices without PingFang (Windows, Android, Linux). Google serves it in ~100
+// unicode-range slices; next/font self-hosts every slice and a page only downloads the ones its
+// characters touch. Apple devices list PingFang first in the stack, so they never fetch it.
+const notoSansSC = Noto_Sans_SC({
+  preload: false,
+  variable: "--font-cjk",
+  display: "swap",
+  adjustFontFallback: false,
+  fallback: [],
 });
 
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
@@ -285,7 +296,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN" suppressHydrationWarning className={cn("w-full", poppins.variable)}>
+    <html lang="zh-CN" suppressHydrationWarning className={cn("w-full", onest.variable, notoSansSC.variable)}>
       <head>
         {/* Must run before the app router starts listening; see lib/leaveGuard */}
         <script dangerouslySetInnerHTML={{ __html: LEAVE_GUARD_SCRIPT }} />
@@ -308,7 +319,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-title" content="PlanPinGo" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className={cn(poppins.className, "flex flex-col w-full min-h-dvh font-poppins relative")}>
+      <body className="flex flex-col w-full min-h-dvh font-sans relative">
         <ErrorBoundary>
           <AuthProvider>
             <AppLoading />

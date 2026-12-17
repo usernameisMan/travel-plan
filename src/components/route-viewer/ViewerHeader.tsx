@@ -58,7 +58,7 @@ export function AccessBadge({ tone, children }: { tone: "gated" | "free" | "unlo
   return (
     <span
       className={cn(
-        "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold flex-shrink-0",
+        "inline-flex items-center px-2 py-0.5 rounded-full text-micro font-semibold flex-shrink-0",
         tone === "gated" && "bg-brand-700 text-white",
         tone === "free" && "bg-brand-50 text-brand-800 border border-brand-100",
         tone === "unlocked" && "bg-emerald-700 text-white",

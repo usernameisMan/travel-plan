@@ -268,19 +268,19 @@ const Track: React.FC<Props> = ({
         {(meta.ticket || meta.duration || meta.entrance) && (
           <div className="flex flex-wrap gap-1 mt-1.5 pl-8">
             {meta.ticket && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-1.5 py-0.5 max-w-[160px] truncate">
+              <span className="inline-flex items-center gap-1 text-micro font-medium text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-1.5 py-0.5 max-w-[160px] truncate">
                 <Ticket className="w-3 h-3 flex-shrink-0 text-brand-600" aria-hidden="true" />
                 {meta.ticket}
               </span>
             )}
             {meta.duration && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-1.5 py-0.5 max-w-[130px] truncate">
+              <span className="inline-flex items-center gap-1 text-micro font-medium text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-1.5 py-0.5 max-w-[130px] truncate">
                 <Clock className="w-3 h-3 flex-shrink-0 text-brand-600" aria-hidden="true" />
                 {meta.duration}
               </span>
             )}
             {meta.entrance && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-1.5 py-0.5 max-w-[150px] truncate">
+              <span className="inline-flex items-center gap-1 text-micro font-medium text-gray-700 bg-gray-50 border border-gray-200 rounded-md px-1.5 py-0.5 max-w-[150px] truncate">
                 <DoorOpen className="w-3 h-3 flex-shrink-0 text-brand-600" aria-hidden="true" />
                 {meta.entrance}
               </span>

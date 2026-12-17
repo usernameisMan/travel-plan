@@ -405,7 +405,7 @@ const PacketsPage = () => {
                   {/* Status badges */}
                   <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
                     {packet.isRedeemed ? (
-                      <div className="px-2.5 py-1 bg-white/95 text-gray-800 text-[11px] font-bold rounded-full shadow flex items-center gap-1">
+                      <div className="px-2.5 py-1 bg-white/95 text-gray-800 text-micro font-bold rounded-full shadow flex items-center gap-1">
                         {packet.accessExpiresAt ? <Clock className="h-3 w-3" /> : <Ticket className="h-3 w-3" />}
                         {packet.accessExpiresAt
                           ? `${language === "zh" ? "有效至" : "Until"} ${formatExpiry(packet.accessExpiresAt)}`
@@ -416,7 +416,7 @@ const PacketsPage = () => {
                     ) : (
                       <div
                         className={cn(
-                          "px-2.5 py-1 text-[11px] font-bold rounded-full shadow-sm flex items-center gap-1",
+                          "px-2.5 py-1 text-micro font-bold rounded-full shadow-sm flex items-center gap-1",
                           shareMode === "code_gated" ? "bg-brand-700 text-white" : "bg-white text-gray-800"
                         )}
                       >
