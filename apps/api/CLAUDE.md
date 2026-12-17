@@ -91,7 +91,7 @@ lib/
   DELETE /api/packets/:id/share    # 停止分享
   PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）
   GET    /api/credits/me                 # 积分余额和记录
-  POST   /api/credits/creem-checkout     # 购买积分包（body: { packId }）
+  POST   /api/credits/creem-checkout     # 购买积分包（body: { packId, locale: zh | en }），预填买家邮箱，结账页语言跟随 locale
   GET    /api/creator/dashboard          # 解锁码管理页数据
   GET    /api/creator/guides/:id/codes   # 路线的解锁码
   POST   /api/creator/guides/:id/codes   # 批量生码 1–200 个，积分不足返回 402
@@ -131,7 +131,7 @@ QINIU_BUCKET=          # 新加坡区域的公开空间名称
 QINIU_DOMAIN=          # 空间绑定的访问域名，必须支持 HTTPS
 CREEM_API_KEY=         # 与 CREEM_WEBHOOK_SECRET 都配置后才开放购买
 CREEM_WEBHOOK_SECRET=  # webhook 验签密钥，积分由 webhook 发放
-CNY_TO_USD_RATE=7.2    # 人民币定价折算美元的汇率
+CNY_TO_USD_RATE=7.2    # 只用于折算改价前旧订单的美元金额；积分包的人民币和美元价格都在 CREDIT_PACKS 里写死
 ```
 
 ---
