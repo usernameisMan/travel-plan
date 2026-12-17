@@ -61,8 +61,8 @@ const DEMO_CITIES: DemoCity[] = [
     id: "chengdu",
     nameZh: "成都",
     nameEn: "Chengdu",
-    engineZh: "高德精准引擎",
-    engineEn: "Amap Engine",
+    engineZh: "国内地图",
+    engineEn: "China map",
     modeZh: "地铁 + 步行",
     modeEn: "Metro + Walk",
     statsZh: "4 站 · 18.6 km · 52 分钟",
@@ -83,8 +83,8 @@ const DEMO_CITIES: DemoCity[] = [
     id: "la",
     nameZh: "洛杉矶",
     nameEn: "Los Angeles",
-    engineZh: "全球 OSM 引擎",
-    engineEn: "Global OSM Engine",
+    engineZh: "海外地图",
+    engineEn: "World map",
     modeZh: "沿海自驾",
     modeEn: "Coastal Drive",
     statsZh: "4 站 · 46.2 km · 1 小时 15 分",
@@ -105,8 +105,8 @@ const DEMO_CITIES: DemoCity[] = [
     id: "tokyo",
     nameZh: "东京",
     nameEn: "Tokyo",
-    engineZh: "全球双引擎",
-    engineEn: "Global Engine",
+    engineZh: "海外地图",
+    engineEn: "World map",
     modeZh: "山手线推荐",
     modeEn: "Yamanote Line",
     statsZh: "4 站 · 21.4 km · 48 分钟",
@@ -322,7 +322,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[10px] text-gray-400">
-                <span>{language === "zh" ? "3D 网页导航中" : "3D In-App Nav"}</span>
+                <span>{language === "zh" ? "跟着导航走" : "Navigating"}</span>
                 <span>·</span>
                 <span className="text-emerald-400">{language === "zh" ? city.modeZh : city.modeEn}</span>
               </div>
@@ -444,7 +444,7 @@ export default function Home() {
         { icon: MapPin, label: "成都3日美食慢游", prompt: "帮我规划一个成都3日美食慢游行程" },
         { icon: MapPin, label: "洛杉矶5日海岸自驾", prompt: "帮我规划一个美国洛杉矶5日自驾攻略" },
         { icon: MapPin, label: "东京经典4日暴走", prompt: "帮我规划一个日本东京经典4日游" },
-        { icon: Camera, label: "攻略截图转 3D 地图", prompt: "" },
+        { icon: Camera, label: "攻略截图变成地图", prompt: "" },
       ]
     : [
         { icon: MapPin, label: "LA 5-Day Road Trip", prompt: "Plan a 5-day Los Angeles road trip" },
@@ -455,59 +455,59 @@ export default function Home() {
 
   const marqueeItems = isZh
     ? [
-        { icon: Globe2, text: "中国高德 + 全球 OSM 双引擎定位" },
-        { icon: Compass, text: "网页内 3D 实时语音导航 + 手机罗盘跟随" },
-        { icon: Train, text: "国内地铁/公交分段画线与换乘站标点" },
-        { icon: Camera, text: "旅行截图一键识别生成交互地图" },
-        { icon: Lock, text: "凭码解锁（Code-Gated）加密权限控制" },
-        { icon: KeyRound, text: "批量生成高熵短码 · 一键导出 TXT / CSV" },
-        { icon: Smartphone, text: "户外 GPS 快捷标记 + PWA 桌面级体验" },
+        { icon: Globe2, text: "国内、海外都能用" },
+        { icon: Compass, text: "手机打开就能语音导航" },
+        { icon: Train, text: "地铁公交怎么换乘，一目了然" },
+        { icon: Camera, text: "攻略截图一键变成地图" },
+        { icon: Lock, text: "好路线可以设成付费才能看" },
+        { icon: KeyRound, text: "解锁码一次生成一批，拿去自己店里卖" },
+        { icon: Smartphone, text: "边走边标记好去处" },
       ]
     : [
-        { icon: Globe2, text: "Dual-Engine Global & China Geocoding" },
-        { icon: Compass, text: "In-App 3D Voice Navigation + Live Compass" },
-        { icon: Train, text: "Multi-Segment Metro & Bus Transfer Routing" },
-        { icon: Camera, text: "Turn Travel Screenshots into Live Maps" },
-        { icon: Lock, text: "Code-Gated Private Map Access Control" },
-        { icon: KeyRound, text: "Batch Access Codes · 1-Click TXT / CSV Export" },
-        { icon: Smartphone, text: "Live GPS Quick Pins & PWA App Experience" },
+        { icon: Globe2, text: "Works in China and worldwide" },
+        { icon: Compass, text: "Voice navigation right on your phone" },
+        { icon: Train, text: "Clear metro and bus transfers" },
+        { icon: Camera, text: "Turn guide screenshots into maps" },
+        { icon: Lock, text: "Make your best routes paid-only" },
+        { icon: KeyRound, text: "Make unlock codes in bulk to sell in your own shop" },
+        { icon: Smartphone, text: "Pin great spots as you walk" },
       ];
 
   const codeGatedSteps = isZh
     ? [
         {
-          title: "创作者创作与加密锁内容",
-          desc: "在 PlanPinGo 制作含多图、门票预约、避坑贴士与 3D 导航的交互式旅行计划，将访问权限设为「凭码解锁（Code-Gated）」，未授权状态零坐标外泄。",
+          title: "做一条你最拿手的路线",
+          desc: "把你去过、玩得最好的地方画到地图上，配上照片、门票、交通和避坑提醒。AI 可以帮你起个草稿，你再慢慢改。",
         },
         {
-          title: "购买积分与批量导出",
-          desc: "购买积分后，在「分享码管理」选择码的类型和数量，系统按类型扣减积分（1 日码 1 积分，永久卡 6 积分，解锁全部路线 30 天的阅读订阅码 6 积分），瞬间生成高熵防伪短码（如 PPG-8K4M-9X2P），支持单条复制或导出 TXT/CSV。",
+          title: "设成「凭码解锁」，生成解锁码",
+          desc: "把路线设成「凭码解锁」，别人没有码就看不到具体地点。在「分享码管理」用积分生成解锁码（如 PPG-8K4M-9X2P）：1 日码 1 积分，永久卡 6 积分，解锁你全部路线 30 天的订阅码 6 积分。",
         },
         {
-          title: "创作者全渠道自主交付",
-          desc: "创作者可将导出的短码放进自己的小红书店铺、闲鱼、微信私域、Gumroad 或 Patreon 自动发货。PlanPinGo 仅提供地图 SaaS 工具，不设站内集市、不介入第三方交易结算。",
+          title: "自己定价，在自己的店里卖",
+          desc: "把解锁码放到你的小红书店铺、闲鱼、微信或粉丝群里卖，价格你说了算，钱直接进你自己的口袋。PlanPinGo 不经手你的收款，也不抽成。",
         },
         {
-          title: "读者回站核销与账号绑定",
-          desc: "读者登录后在「我的旅行计划」或「精选路线」点「兑换分享码」，输入短码 → 该码立即永久作废 → 完整交互地图永久绑定至该账号下，随时开启 3D 导航。",
+          title: "读者输入解锁码，看到完整路线",
+          desc: "读者登录后点「兑换分享码」，输入你给的码，就能看到完整地图并跟着导航走。每个码只能用一次。",
         },
       ]
     : [
         {
-          title: "Author & Lock Your Interactive Map",
-          desc: "Build rich 3D travel maps with photo galleries, transit routes, and insider tips on PlanPinGo, then set access permission to Code-Gated with zero coordinate leakage.",
+          title: "Make a route you know best",
+          desc: "Put the places you love on a map with photos, tickets, getting-there tips, and things to avoid. AI can draft it for you, then you polish it.",
         },
         {
-          title: "Buy Credits & Mint High-Entropy Codes",
-          desc: "Buy credits, then pick a code type and quantity in Access codes. A 1-day code uses 1 credit, a permanent code uses 6, and a 30-day subscription to all your routes uses 6. Unique codes (e.g. PPG-8K4M-9X2P) are ready at once, with 1-click TXT/CSV export.",
+          title: "Lock it and make unlock codes",
+          desc: "Set the route to unlock-by-code so nobody sees the exact spots without a code. Make codes (e.g. PPG-8K4M-9X2P) with credits in Access codes: a 1-day code is 1 credit, a permanent code is 6, and a 30-day pass to all your routes is 6.",
         },
         {
-          title: "Deliver via Your Own Channels",
-          desc: "Load exported codes into your own Gumroad, Patreon, newsletter, or social storefront for automated delivery. PlanPinGo is a software tool and never handles payments between you and your audience.",
+          title: "Set your price, sell in your own shop",
+          desc: "Sell the codes on your own Gumroad, Patreon, newsletter, or social shop. You set the price and keep all the money. PlanPinGo never touches your sales and takes no cut.",
         },
         {
-          title: "One-Time Redemption",
-          desc: "Recipients sign in, press Redeem a code in My plans or Routes, and enter their code → the code is permanently burned → the interactive map is permanently bound to their account.",
+          title: "Readers enter the code and see it all",
+          desc: "Readers sign in, press Redeem a code, and enter your code to see the full map and follow it with navigation. Each code works once.",
         },
       ];
 
@@ -518,13 +518,13 @@ export default function Home() {
           tag: "免费创作",
           price: "¥0",
           priceNote: "免费",
-          sub: "个人出行规划与完全免费公开分享",
+          sub: "自己规划出行，或免费分享给所有人",
           highlight: false,
           features: [
-            "AI 国内 + 全球双引擎路线规划",
-            "网页内 3D 实时语音导航与罗盘跟随",
-            "户外 GPS 快捷标记随手采集",
-            "发布彻底免费公开路线或私密保存",
+            "说一句话，AI 帮你排好行程",
+            "手机上跟着语音导航走",
+            "边走边标记好去处",
+            "路线可以免费公开，也可以只自己看",
           ],
           ctaText: "免费开始创作",
           ctaHref: "/createTravelPlan?ai=true",
@@ -534,13 +534,13 @@ export default function Home() {
           tag: "24 小时有效期",
           price: "1 积分",
           priceNote: "每个码，低至约 ¥3.1",
-          sub: "对方兑换后 24 小时内畅享完整地图与 3D 导航",
+          sub: "读者兑换后 24 小时内能看完整路线、跟着导航走",
           highlight: false,
           features: [
             "每个短码消耗 1 积分",
-            "积分永不过期，两种码通用",
-            "支持一键导出 TXT / CSV 批量卡密",
-            "一码一用，核销起倒计时 24 小时",
+            "积分永不过期，各种码通用",
+            "一次生成一批，方便放到店里自动发货",
+            "每个码只能用一次，兑换后 24 小时有效",
           ],
           ctaText: "购买积分",
           ctaHref: "/credits",
@@ -550,13 +550,13 @@ export default function Home() {
           tag: "永久绑定 · 最受欢迎",
           price: "6 积分",
           priceNote: "每个码，低至约 ¥18.4",
-          sub: "对方兑换后永久绑定至个人账号，随时查看、导航与克隆",
+          sub: "读者兑换后，这条路线一直留在 TA 的账号里",
           highlight: true,
           features: [
             "每个短码消耗 6 积分",
-            "开启「凭码解锁（Code-Gated）」零泄露锁图",
-            "兑换后该码作废，路线永久绑定对方账号",
-            "支持自由留联系方式，0% 平台抽成",
+            "没有码的人看不到具体地点",
+            "每个码只能用一次，路线永久归读者",
+            "卖多少钱你定，平台不抽成",
           ],
           ctaText: "购买积分",
           ctaHref: "/credits",
@@ -568,13 +568,13 @@ export default function Home() {
           tag: "Free Forever",
           price: "$0",
           priceNote: "Free",
-          sub: "Solo travel planning & free public route sharing",
+          sub: "Plan your own trips or share routes free with everyone",
           highlight: false,
           features: [
-            "Dual-engine Global & China AI route planner",
-            "In-browser 3D voice navigation & live compass",
-            "Live GPS Quick Pins for field capture",
-            "Publish completely free routes or keep private",
+            "Say where you want to go, AI plans the days",
+            "Follow voice navigation on your phone",
+            "Pin great spots as you walk",
+            "Share routes free or keep them private",
           ],
           ctaText: "Start Free",
           ctaHref: "/createTravelPlan?ai=true",
@@ -584,13 +584,13 @@ export default function Home() {
           tag: "24h Access",
           price: "1 credit",
           priceNote: "per code, from about $0.43",
-          sub: "Grants 24-hour full map & 3D navigation upon redemption",
+          sub: "Readers see the full route and navigation for 24 hours",
           highlight: false,
           features: [
-            "1 credit per single-use 24-hour code",
-            "Credits never expire and work for both code types",
-            "1-click TXT / CSV batch key export",
-            "Burns on redeem; 24h access timer starts",
+            "1 credit per code",
+            "Credits never expire and work for every code type",
+            "Make a batch at once for your shop's auto-delivery",
+            "Each code works once, for 24 hours after redeeming",
           ],
           ctaText: "Buy credits",
           ctaHref: "/credits",
@@ -600,13 +600,13 @@ export default function Home() {
           tag: "Forever Bound · Popular",
           price: "6 credits",
           priceNote: "per code, from about $2.60",
-          sub: "Permanently binds full interactive map to recipient's account",
+          sub: "The route stays in the reader's account for good",
           highlight: true,
           features: [
-            "6 credits per permanent Code-Gated unlock key",
-            "Zero-leak blurred lock until code redemption",
-            "Burns on use & binds permanently to buyer",
-            "Show creator contact on route cards · 0% fee",
+            "6 credits per code",
+            "No code, no exact spots",
+            "Each code works once; the reader keeps the route",
+            "You set the price, we take no cut",
           ],
           ctaText: "Buy credits",
           ctaHref: "/credits",
@@ -643,16 +643,16 @@ export default function Home() {
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.12] text-balance">
                 {isZh ? (
                   <>
-                    一句话，生成你的
+                    说出想去哪，
                     <span className="block mt-1.5 text-brand-300">
-                      3D 交互旅行地图
+                      行程就画在地图上
                     </span>
                   </>
                 ) : (
                   <>
-                    Turn Ideas into
+                    Say where you want to go.
                     <span className="block mt-1.5 text-brand-300">
-                      Live 3D Travel Maps
+                      Get your trip on a map.
                     </span>
                   </>
                 )}
@@ -660,8 +660,8 @@ export default function Home() {
 
               <p className="text-base sm:text-lg text-gray-300/90 leading-relaxed max-w-xl">
                 {isZh
-                  ? "告诉 AI 想去哪儿或导入攻略截图，自动完成国内/海外精准打点、路线耗时与换乘规划。出发时直接在网页开启 3D 语音导航；创作者还可将路线设为「凭码解锁」，批量生成专属解锁短码。"
-                  : "Describe any trip or drop a screenshot. PlanPinGo plots verified pins worldwide, builds routes, guides you with 3D voice navigation, and lets creators lock & share routes via one-time access codes."}
+                  ? "打一句话或贴一张攻略截图，AI 帮你把要去的地方标在地图上、排好每天怎么走，出门用手机跟着语音导航就行。你踩过的好路线，还能设成「凭码解锁」卖给读者，赚的钱全归你。"
+                  : "Type a sentence or paste a guide screenshot. AI puts the places on a map and plans each day, and your phone guides you there with voice navigation. Got a great route? Lock it and sell unlock codes to readers. You keep all the money."}
               </p>
 
               {/* Quick-Start Prompt Bar */}
@@ -733,7 +733,7 @@ export default function Home() {
                     className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
                     <MapPin className="w-4 h-4 mr-2 text-brand-300" />
-                    {isZh ? "空白地图自由创作" : "Open Map Editor"}
+                    {isZh ? "自己动手画路线" : "Draw a route yourself"}
                   </Button>
                 </Link>
               </div>
@@ -777,13 +777,13 @@ export default function Home() {
             <div>
               <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight text-balance">
                 {isZh
-                  ? "一次生码，全渠道自由分发与核销"
-                  : "Lock, Mint Access Codes, Deliver Anywhere"}
+                  ? "会玩就能赚钱：把你的路线卖给读者"
+                  : "Know great places? Sell your routes"}
               </h2>
               <p className="text-gray-500 text-sm sm:text-base mt-2 max-w-2xl leading-relaxed">
                 {isZh
-                  ? "PlanPinGo 是纯粹的交互式旅行地图 SaaS 创作与权限管理工具：创作者消耗积分批量导出高熵短码，读者在站内凭码一键核销并永久绑定至个人账号。"
-                  : "PlanPinGo is a pure SaaS map authoring and access-code platform: creators use credits to batch-export one-time short codes, and readers redeem them on the site for permanent account access."}
+                  ? "旅行博主、攻略达人、本地向导，或者只是比别人更会玩的你：把路线做成地图，读者花钱买码解锁。四步就能开始，收入全归你。手里有码？右边直接兑换。"
+                  : "Travel bloggers, local guides, or anyone who knows a place well: turn your route into a map and readers pay you for a code to unlock it. Four steps to start, and you keep all the money. Have a code? Redeem it on the right."}
               </p>
             </div>
 
@@ -856,7 +856,7 @@ export default function Home() {
         <div className="relative z-10 max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-14">
             <h2 className="text-3xl sm:text-5xl font-black tracking-tight text-balance">
-              {isZh ? "不只是画路线，而是全程同行" : "From First Idea to Final Step"}
+              {isZh ? "从想去哪，到走到哪，都帮你搞定" : "From Idea to Doorstep"}
             </h2>
           </div>
 
@@ -868,20 +868,20 @@ export default function Home() {
                   <Globe2 className="w-5 h-5" />
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold mb-2">
-                  {isZh ? "国内 + 全球双引擎 AI 规划" : "Global + China Dual-Engine AI"}
+                  {isZh ? "AI 帮你排行程，国内海外都行" : "AI Plans Your Trip, Anywhere"}
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "自动识别国内外目的地：中国行程调用高德精准 POI 与地铁换乘，海外行程自动切换全球 OSM/OSRM 路网；支持直接导入旅行笔记截图，秒级生成可交互地图。"
-                    : "Automatically routes China trips through Amap precision geocoding and worldwide destinations through global OSM/OSRM. Drop a screenshot or type a prompt to build a map in seconds."}
+                    ? "说一句「成都 3 天吃吃喝喝」，或贴一张小红书攻略截图，几秒钟就把地点标好、按顺路排好每天的路线，地铁公交怎么换乘也一起算好。"
+                    : "Say \"3 days of food in Chengdu\" or paste a guide screenshot. In seconds the places are pinned, each day is put in a sensible order, and transit changes are worked out."}
                 </p>
               </div>
               <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
-                  { icon: Camera, title: isZh ? "文字 / 截图" : "Text / Photo", sub: isZh ? "粘贴攻略即识别" : "Instant parse" },
-                  { icon: MapPin, title: isZh ? "高德国内引擎" : "China Engine", sub: isZh ? "中文 POI + 公交" : "POI + Transit" },
-                  { icon: Globe2, title: isZh ? "全球海外引擎" : "Global Engine", sub: isZh ? "欧美日韩精准落点" : "US/EU/JP Ready" },
-                  { icon: Zap, title: isZh ? "智能顺路优化" : "TSP Optimize", sub: isZh ? "一键重排不走回头路" : "Zero backtrack" },
+                  { icon: Camera, title: isZh ? "文字 / 截图" : "Text / Photo", sub: isZh ? "贴上攻略就能认" : "Paste a guide" },
+                  { icon: MapPin, title: isZh ? "国内出行" : "In China", sub: isZh ? "地铁公交都算好" : "Metro & bus" },
+                  { icon: Globe2, title: isZh ? "海外出行" : "Worldwide", sub: isZh ? "欧美日韩都能找到" : "US, EU, Japan…" },
+                  { icon: Zap, title: isZh ? "顺路排序" : "Smart order", sub: isZh ? "一键重排不走回头路" : "No backtracking" },
                 ].map((node) => {
                   const NodeIcon = node.icon;
                   return (
@@ -905,12 +905,12 @@ export default function Home() {
                   <Compass className="w-5 h-5" />
                 </div>
                 <h3 className="text-xl font-bold mb-2">
-                  {isZh ? "网页内 3D 实时导航" : "3D In-App Navigation"}
+                  {isZh ? "手机上跟着导航走" : "Navigation on Your Phone"}
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "第三人称 60° 倾斜视角、手机罗盘实时旋转、Web 语音播报与地铁站上下车标点，不用跳出网页。"
-                    : "Third-person 60° tilted camera, live phone compass rotation, voice guidance, and transit station pins right in your browser."}
+                    ? "打开网页就能用，地图跟着你转，语音提醒哪里转弯、哪站上下车，不用另外装 App。"
+                    : "Works right in your browser: the map turns with you and a voice tells you where to turn and which stop to get off. No app to install."}
                 </p>
               </div>
               <div className="mt-6 rounded-2xl bg-gradient-to-b from-cyan-950/60 to-slate-950 border border-cyan-400/20 p-4 flex items-center justify-between">
@@ -947,12 +947,12 @@ export default function Home() {
                   <MapPin className="w-5 h-5" />
                 </div>
                 <h3 className="text-xl font-bold mb-2">
-                  {isZh ? "复合攻略卡 & GPS 快捷标记" : "Rich Cards & GPS Quick Pins"}
+                  {isZh ? "每个地点都是一张小攻略" : "Every Stop Is a Mini Guide"}
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "旅途中点击「快捷标记」即可按实时 GPS 记录机位与贴士；每个标点支持多图画廊、门票预约、入口交通与避坑指南。"
-                    : "Capture live GPS spots on the go with Quick Pins. Attach photo galleries, ticket info, entrance tips, and pitfalls to every stop."}
+                    ? "走到好地方点一下「快捷标记」，位置自动记下；每个地点都能放照片、门票、怎么去和避坑提醒。"
+                    : "Tap Quick Pin at a great spot to save where you are. Add photos, tickets, how to get there, and things to avoid to every stop."}
                 </p>
               </div>
               <div className="mt-6 rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2">
@@ -961,7 +961,7 @@ export default function Home() {
                     {isZh ? "宽窄巷子 · 实地踩点" : "Kuanzhai Alley"}
                   </span>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300">
-                    {isZh ? "GPS 已采集" : "GPS Pinned"}
+                    {isZh ? "已标记" : "Pinned"}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[10px]">
@@ -982,31 +982,31 @@ export default function Home() {
                   <KeyRound className="w-5 h-5" />
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold mb-2">
-                  {isZh ? "凭码解锁与高熵短码生码引擎" : "Code-Gated Access & Batch Code Engine"}
+                  {isZh ? "你的路线，也能卖钱" : "Your Routes Can Earn Money"}
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "专为旅行博主与路线定制师打造的 SaaS 分发工具：将私藏地图设为「凭码解锁」，消耗积分秒级生成高熵一次性短码（如 PPG-8K4M-9X2P），一键导出 TXT/CSV 放入自有渠道发货，读者回站核销即永久绑定。"
-                    : "Built for travel creators and trip designers: lock private maps as Code-Gated, use credits to batch-mint one-time high-entropy codes (e.g. PPG-8K4M-9X2P), export TXT/CSV for your own channels, and bind permanently upon redemption."}
+                    ? "把私藏路线设成「凭码解锁」，生成一批解锁码（如 PPG-8K4M-9X2P），放到你的小红书、闲鱼或微信里卖。读者输入码就能看到完整路线。价格你定，钱直接到你手里，平台不抽成。"
+                    : "Lock your best route, make a batch of unlock codes (e.g. PPG-8K4M-9X2P), and sell them wherever your audience is. Readers enter a code to see the full route. You set the price and keep the money; we take no cut."}
                 </p>
               </div>
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
                   {
                     icon: Lock,
-                    label: isZh ? "Code-Gated 零泄露锁图" : "Code-Gated Map Lock",
+                    label: isZh ? "没码看不到具体地点" : "No code, no spots",
                     sub: "PPG-8K4M-9X2P",
                     accent: "text-brand-300",
                   },
                   {
                     icon: FileSpreadsheet,
-                    label: isZh ? "一键导出 TXT / CSV" : "1-Click TXT / CSV Export",
-                    sub: isZh ? "适配全平台自动发卡" : "Auto-delivery ready",
+                    label: isZh ? "一次生成一批码" : "Make codes in bulk",
+                    sub: isZh ? "方便放到店里自动发货" : "Ready for auto-delivery",
                     accent: "text-amber-300",
                   },
                   {
                     icon: Download,
-                    label: isZh ? "一码一核销 · 永久绑定" : "Single-Use · Forever Bound",
+                    label: isZh ? "一码一用 · 路线归读者" : "One code, one reader",
                     sub: isZh ? "兑换后进入我的旅行计划" : "Added to My plans",
                     accent: "text-emerald-300",
                   },
@@ -1038,12 +1038,12 @@ export default function Home() {
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight text-balance">
-              {isZh ? "个人创作免费，按需购买积分" : "Free to Create, Buy Credits When You Need Them"}
+              {isZh ? "自己用免费，想卖路线再买积分" : "Free to Use. Buy Credits Only to Sell"}
             </h2>
             <p className="text-sm sm:text-base text-gray-500 mt-2">
               {isZh
-                ? "积分一次性购买，永久有效不过期；平台不收取任何分成或手续费。"
-                : "Credits are a one-time purchase and never expire, with 0% commission."}
+                ? "积分只用来生成解锁码，买一次永久有效。你卖路线赚的钱，平台一分不抽。"
+                : "Credits are only for making unlock codes and never expire. Whatever you earn from your routes, we take none of it."}
             </p>
           </div>
 
@@ -1144,12 +1144,12 @@ export default function Home() {
             />
             <div className="relative z-10 max-w-2xl mx-auto space-y-5">
               <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-balance">
-                {isZh ? "现在就用 AI 画出你的第一张地图" : "Build Your First Interactive Map Today"}
+                {isZh ? "现在就做你的第一条路线" : "Make Your First Route Today"}
               </h2>
               <p className="text-sm sm:text-base text-gray-300 leading-relaxed">
                 {isZh
-                  ? "无论是自用出游导航、免费分享给同行好友，还是用「凭码解锁」向读者交付定制路线，立即在 PlanPinGo 开启创作。"
-                  : "Plan personal trips with 3D navigation, share free links with friends, or deliver Code-Gated custom routes to your audience on PlanPinGo."}
+                  ? "自己出去玩用它导航，发给朋友一起看，或者把拿手路线卖给读者赚点钱，都从这里开始。"
+                  : "Use it to get around on your own trips, share it with friends, or sell your best routes to readers. It all starts here."}
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                 <Link href="/createTravelPlan?ai=true" className="w-full sm:w-auto">
@@ -1158,7 +1158,7 @@ export default function Home() {
                     className="w-full sm:w-auto rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold px-8 h-12"
                   >
                     <Sparkles className="w-4 h-4 mr-2" />
-                    {isZh ? "立即体验 AI 规划" : "Try AI Planner Free"}
+                    {isZh ? "免费试试 AI 排行程" : "Try the AI Planner Free"}
                   </Button>
                 </Link>
                 <Link href={getRedeemEntryHref()} className="w-full sm:w-auto">
@@ -1187,7 +1187,7 @@ export default function Home() {
               Plan<span className="text-brand-600">Pin</span>Go
             </span>
             <span className="text-gray-300">·</span>
-            <span>{isZh ? "AI 3D 交互旅行地图 SaaS 工具" : "AI 3D Interactive Travel Map SaaS"}</span>
+            <span>{isZh ? "把旅行路线画在地图上" : "Your trips, on a map"}</span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-5 font-medium">
