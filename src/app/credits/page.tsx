@@ -228,7 +228,6 @@ export default function CreditsPage() {
               <p>{isZh ? "积分一次购买，永不过期。" : "Credits never expire."}</p>
             )}
           </div>
-          )}
         </section>
 
         <section aria-labelledby="uses-heading">

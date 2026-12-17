@@ -63,6 +63,8 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
   const [loadFailed, setLoadFailed] = useState(false);
   const [granting, setGranting] = useState(false);
   const [addingFriend, setAddingFriend] = useState(false);
+  /** The person found for the typed username, shown for a last check before a code is used up */
+  const [confirming, setConfirming] = useState<Friend | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -99,6 +101,11 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
     return remaining.routes[String(route.id)]?.[passType === "1day" ? "1day" : "permanent"] ?? 0;
   }, [remaining, passType, route]);
 
+  // Anything changed after the check needs a new check
+  useEffect(() => {
+    setConfirming(null);
+  }, [username, passType, routeId]);
+
   const target = cleanUsername(username);
   const isUsernameValid = USERNAME_PATTERN.test(target);
   const canGrant = isUsernameValid && (!needsRoute || route !== null) && (left ?? 0) > 0 && !granting;
@@ -107,25 +114,66 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
   const errorMessage = (err: unknown, fallback: string) =>
     err instanceof HttpError && typeof err.body?.message === "string" ? err.body.message : fallback;
 
-  const handleGrant = async (e: React.FormEvent) => {
+  // First step: look the username up and show who it is. A typo can match a real stranger.
+  const handleCheck = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canGrant) return;
     setGranting(true);
     try {
       await ensureToken();
+      const res = await http.get<{ data: Friend & { isSelf: boolean } }>(
+        `/api/users/lookup?username=${encodeURIComponent(target)}`
+      );
+      if (res.data.isSelf) {
+        toast.error(isZh ? "不能授权给自己" : "You cannot grant access to yourself");
+        return;
+      }
+      setConfirming({ username: res.data.username, displayName: res.data.displayName });
+    } catch (err) {
+      toast.error(
+        err instanceof HttpError && err.status === 404
+          ? isZh
+            ? "没有找到这个用户名，请让对方在个人中心查看自己的用户名"
+            : "No user with that username. They can find theirs on their profile page"
+          : isZh
+          ? "查询失败，请重试"
+          : "Lookup failed, please try again"
+      );
+    } finally {
+      setGranting(false);
+    }
+  };
+
+  const handleGrant = async () => {
+    if (!confirming || !canGrant) return;
+    setGranting(true);
+    try {
+      await ensureToken();
       const res = await http.post<{ data: { grants: GrantRecord[]; remaining: RemainingCodes }; message?: string }>(
         "/api/creator/grants",
-        { username: target, passType, packetId: route?.id ?? null }
+        { username: confirming.username, passType, packetId: route?.id ?? null }
       );
       setGrants(res.data.grants);
       setRemaining(res.data.remaining);
-      toast.success(res.message || (isZh ? `已授权给 ${target}` : `Access granted to ${target}`));
+      toast.success(
+        res.message || (isZh ? `已授权给 ${confirming.username}` : `Access granted to ${confirming.username}`)
+      );
       setUsername("");
+      setConfirming(null);
       onGranted();
     } catch (err) {
       console.error("Grant failed:", err);
-      toast.error(errorMessage(err, isZh ? "授权失败，卡密未消耗" : "Grant failed. No code was used"));
-      if (err instanceof HttpError && err.body?.code === "NO_CODES_LEFT") load();
+      // The server explains refusals; for anything else the outcome is unknown, so show the latest state
+      const refused = err instanceof HttpError && err.status >= 400 && err.status < 500;
+      toast.error(
+        refused
+          ? errorMessage(err, isZh ? "授权失败，卡密未消耗" : "Grant failed. No code was used")
+          : isZh
+          ? "授权结果未知，已刷新授权记录和余卡，请确认后再操作"
+          : "Not sure the grant went through. Check the refreshed list before trying again"
+      );
+      load();
+      onGranted();
     } finally {
       setGranting(false);
     }
@@ -182,7 +230,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
         </p>
       )}
 
-      <form onSubmit={handleGrant} className="mt-4 space-y-4">
+      <form onSubmit={handleCheck} className="mt-4 space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="grant-username">{isZh ? "对方用户名" : "Username"}</Label>
           <div className="flex flex-col sm:flex-row gap-2">
@@ -324,14 +372,47 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
           )}
         </div>
 
-        <Button
-          type="submit"
-          disabled={!canGrant}
-          className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
-        >
-          {granting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
-          {isZh ? `授权（消耗 1 张${passLabel}）` : `Grant (uses 1 ${passLabel} code)`}
-        </Button>
+        <p className="text-xs text-gray-500">
+          {isZh
+            ? "授权会用掉一张还没被兑换的卡密（优先用最新生成的）。如果你已经把卡密发给别人，建议单独生成一批留作授权。"
+            : "A grant uses up one unredeemed code, newest first. If you have handed codes out, generate a separate batch for grants."}
+        </p>
+
+        {confirming ? (
+          <div className="rounded-xl border border-brand-300 bg-white p-3 space-y-2.5" role="alertdialog" aria-live="polite">
+            <p className="text-sm text-gray-800">
+              {isZh ? "确认授权给 " : "Grant to "}
+              <span className="font-bold">@{confirming.username}</span>
+              {confirming.displayName && <span className="text-gray-500">（{confirming.displayName}）</span>}
+              {isZh
+                ? `？将消耗 1 张${passLabel}${route ? `，路线「${route.name}」` : ""}，无法撤回。`
+                : `? This uses 1 ${passLabel} code${route ? ` for "${route.name}"` : ""} and cannot be undone.`}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                onClick={handleGrant}
+                disabled={!canGrant}
+                className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
+              >
+                {granting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
+                {isZh ? "确认授权" : "Confirm"}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setConfirming(null)} className="rounded-xl">
+                {isZh ? "取消" : "Cancel"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button
+            type="submit"
+            disabled={!canGrant}
+            className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
+          >
+            {granting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
+            {isZh ? `授权（消耗 1 张${passLabel}）` : `Grant (uses 1 ${passLabel} code)`}
+          </Button>
+        )}
       </form>
 
       {grants.length > 0 && (

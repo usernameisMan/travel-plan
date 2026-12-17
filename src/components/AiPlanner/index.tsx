@@ -128,7 +128,7 @@ function getMarkerType(type: string): string {
 
 // The server sends a heartbeat every 10 seconds, so a silent minute means the connection is gone
 const STREAM_STALL_MS = 60_000;
-/** Matches the server's limit on what one message may contain once images are read */
+/** Typing limit; the server accepts up to 8000 so pasted guides still fit */
 const MAX_INPUT_CHARS = 2000;
 /** Credit amounts offered for exchange in the chat panel */
 const EXCHANGE_OPTIONS = [1, 5];
@@ -278,17 +278,31 @@ const AiPlanner: React.FC<Props> = ({
   const [showQuotaPanel, setShowQuotaPanel] = useState(false);
   const [exchanging, setExchanging] = useState<number | null>(null);
 
-  const loadQuota = React.useCallback(async () => {
+  const loadQuota = React.useCallback(async (): Promise<AiQuota | null> => {
     // Signed-out visitors have no allowance to show; the server still decides on every message
-    if (!useAuthStore.getState().token) return;
+    if (!useAuthStore.getState().token) return null;
     try {
       const next = await fetchAiQuota();
       setQuota(next);
       if (canChat(next)) setShowQuotaPanel(false);
+      return next;
     } catch (err) {
       console.warn("Could not load the AI allowance:", err);
+      return null;
     }
   }, []);
+
+  /**
+   * Whether a message may be sent. A stale "out of chats" (past midnight, points added in another tab)
+   * is checked again before blocking.
+   */
+  const ensureCanChat = async (): Promise<boolean> => {
+    if (canChat(quota)) return true;
+    const fresh = await loadQuota();
+    if (canChat(fresh)) return true;
+    setShowQuotaPanel(true);
+    return false;
+  };
 
   useEffect(() => {
     if (isOpen) loadQuota();
@@ -616,12 +630,12 @@ const AiPlanner: React.FC<Props> = ({
     }
   };
 
-  const sendMessage = (presetText?: string) => {
-    const content = (presetText ?? input).trim().slice(0, MAX_INPUT_CHARS);
+  const sendMessage = (presetText?: string, quotaChecked = false) => {
+    const content = (presetText ?? input).trim();
     if (isLoading || isReadingFiles || (!content && pendingImages.length === 0)) return;
-    // Known to be out of rounds and points: keep the draft and offer an exchange instead of a failed reply
-    if (!canChat(quota)) {
-      setShowQuotaPanel(true);
+    // Looks out of chats and points: check again, and if so keep the draft and offer an exchange
+    if (!quotaChecked && !canChat(quota)) {
+      ensureCanChat().then((ok) => ok && sendMessage(presetText, true));
       return;
     }
 
@@ -905,12 +919,8 @@ const AiPlanner: React.FC<Props> = ({
                         )}
                         <button
                           type="button"
-                          onClick={() => {
-                            if (!canChat(quota)) {
-                              setShowQuotaPanel(true);
-                              return;
-                            }
-                            requestReply(messages.slice(0, -1));
+                          onClick={async () => {
+                            if (await ensureCanChat()) requestReply(messages.slice(0, -1));
                           }}
                           className="inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-medium text-brand-700 border border-brand-200 bg-white hover:bg-brand-50 transition-colors"
                         >
