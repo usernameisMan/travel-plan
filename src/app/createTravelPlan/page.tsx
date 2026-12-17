@@ -845,7 +845,8 @@ const TravelPlanWithSearchParams = () => {
   }, [clearMapMarkers]);
 
   const openCreateMarkerDialogHandle = useCallback(() => {
-    setDialogPreset({ mode: "create" });
+    // Show the type picked on the map so a wrong pick can be changed here instead of starting over
+    setDialogPreset({ mode: "create", type: currentTrackRef.current?.type });
     setOpenCreateMarkerDialog(true);
   }, []);
 
@@ -1484,6 +1485,7 @@ const TravelPlanWithSearchParams = () => {
         initialTitle={dialogPreset.title}
         initialDescription={dialogPreset.description}
         initialType={dialogPreset.type}
+        dayNumber={Math.min(currentDayIndex, Math.max(0, tracks.length - 1)) + 1}
       />
 
       {/* Content Area: Desktop Split View | Mobile Unified Full Map + Draggable Bottom Sheet */}

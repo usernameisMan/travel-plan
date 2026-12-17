@@ -104,7 +104,7 @@ export const translations = {
     mapView: 'Map View',
     
     // Create Marker Dialog
-    createMarker: 'Create a Marker',
+    createMarker: 'Add a place',
     markerDescription: 'You can set the marker name, time, and any text information',
     title: 'Title',
     confirm: 'Confirm',
@@ -356,7 +356,7 @@ export const translations = {
     mapView: '地图视图',
     
     // Create Marker Dialog
-    createMarker: '创建标记',
+    createMarker: '添加地点',
     markerDescription: '您可以设置标记名称、时间和任何文本信息',
     title: '标题',
     confirm: '确认',

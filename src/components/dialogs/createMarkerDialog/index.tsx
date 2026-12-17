@@ -18,6 +18,7 @@ import { useTranslation } from "@/lib/i18n";
 import { markers } from "@/constant";
 import { parseMarkerDescription, serializeMarkerDescription } from "@/lib/markerMeta";
 import PlaceTypeIcon, { PlaceTypeName } from "@/components/PlaceTypeIcon";
+import { getPlaceTypeLabel } from "@/lib/placeTypes";
 import { cn } from "@/lib/utils";
 import { PhotoField, parsePhotoUrls } from "./PhotoField";
 import { Ticket, DoorOpen, Clock, Lightbulb, Link2, Tag } from "lucide-react";
@@ -35,6 +36,8 @@ interface Props {
   initialDescription?: string;
   initialType?: string;
   mode?: "create" | "edit";
+  /** Day the new place joins, shown in the header and on the confirm button (create mode) */
+  dayNumber?: number;
 }
 
 const CreateMarkerDialog: React.FC<Props> = (props) => {
@@ -52,6 +55,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
   const [refUrl, setRefUrl] = useState("");
   const [selectedType, setSelectedType] = useState("");
   const [activeTab, setActiveTab] = useState<"basic" | "guide">("basic");
+  const [typePickerOpen, setTypePickerOpen] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -68,6 +72,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
       setRefUrl(parsed.refUrl || "");
       setSelectedType(props.initialType || "");
       setActiveTab("basic");
+      setTypePickerOpen(false);
       setError("");
     }
   }, [props.open, props.initialTitle, props.initialDescription, props.initialType]);
@@ -109,18 +114,66 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
-              {isEdit
-                ? language === "zh"
-                  ? "编辑景点攻略详情"
-                  : "Edit Spot Guide"
-                : t.createMarker}
+              {isEdit ? (language === "zh" ? "编辑地点" : "Edit place") : t.createMarker}
             </DialogTitle>
             <DialogDescription>
               {language === "zh"
-                ? "完善基础介绍、门票预约、入口交通与避坑贴士，点击地图标记即可展开查看"
-                : "Add practical guide details like tickets, entrance tips, and duration for readers"}
+                ? "读者点开地图上的这个地点时，会看到这里写的内容。"
+                : "Readers see this when they open the place on the map."}
             </DialogDescription>
           </DialogHeader>
+
+
+          {/* Type and day at a glance; the full picker opens only on request (no nested scroll) */}
+          <div className="mt-3 rounded-xl border border-gray-200 px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2 text-sm text-gray-800">
+                <PlaceTypeIcon type={selectedType || "star"} size={24} />
+                <span className="truncate">
+                  <span className="font-semibold">{getPlaceTypeLabel(selectedType || "star", language)}</span>
+                  {!isEdit && props.dayNumber ? (
+                    <span className="text-gray-500">
+                      {language === "zh" ? ` · 加入第 ${props.dayNumber} 天` : ` · Day ${props.dayNumber}`}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setTypePickerOpen((v) => !v)}
+                aria-expanded={typePickerOpen}
+                className="min-h-[40px] shrink-0 rounded-lg px-2.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
+              >
+                {typePickerOpen ? (language === "zh" ? "收起" : "Done") : language === "zh" ? "更换类型" : "Change type"}
+              </button>
+            </div>
+            {typePickerOpen && (
+              <div className="mt-2 grid grid-cols-4 sm:grid-cols-5 gap-1.5 pb-1">
+                {markers.map((m) => (
+                  <button
+                    type="button"
+                    key={m.fileName}
+                    onClick={() => {
+                      setSelectedType(m.fileName);
+                      setTypePickerOpen(false);
+                    }}
+                    aria-pressed={selectedType === m.fileName}
+                    className={cn(
+                      "flex min-h-[60px] flex-col items-center p-1.5 rounded-lg border text-[11px] transition-colors",
+                      selectedType === m.fileName
+                        ? "border-brand-500 bg-brand-50"
+                        : "border-gray-200 hover:border-brand-300"
+                    )}
+                  >
+                    <PlaceTypeIcon type={m.fileName} size={24} />
+                    <span className="w-full text-center mt-0.5 text-gray-700 leading-tight line-clamp-2 break-words">
+                      <PlaceTypeName name={language === "zh" ? m.zhName : m.name} />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Creator Editor Tabs */}
           <div className="flex gap-1.5 bg-gray-100 p-1 rounded-xl mt-3">
@@ -128,25 +181,25 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
               type="button"
               onClick={() => setActiveTab("basic")}
               className={cn(
-                "flex-1 py-1.5 text-xs font-semibold rounded-lg transition",
+                "flex-1 min-h-[40px] text-sm font-semibold rounded-lg transition",
                 activeTab === "basic"
                   ? "bg-white text-brand-700 shadow-sm"
                   : "text-gray-600 hover:text-gray-900"
               )}
             >
-              {language === "zh" ? "基础信息 & 攻略正文" : "Basic & Guide"}
+              {language === "zh" ? "名称和介绍" : "Name & notes"}
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("guide")}
               className={cn(
-                "flex-1 py-1.5 text-xs font-semibold rounded-lg transition",
+                "flex-1 min-h-[40px] text-sm font-semibold rounded-lg transition",
                 activeTab === "guide"
                   ? "bg-white text-brand-700 shadow-sm"
                   : "text-gray-600 hover:text-gray-900"
               )}
             >
-              {language === "zh" ? "门票 / 入口 / 避坑拓展" : "Tickets / Entrance / Tips"}
+              {language === "zh" ? "门票、入口和贴士" : "Tickets, entrance & tips"}
             </button>
           </div>
 
@@ -169,7 +222,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1.5">
                 <Label htmlFor="marker-desc">
-                  {language === "zh" ? "攻略正文 / 亮点介绍" : t.description}
+                  {language === "zh" ? "介绍" : t.description}
                 </Label>
                 <Textarea
                   id="marker-desc"
@@ -184,38 +237,12 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                 />
               </div>
 
-              {(isEdit || props.initialType) && (
-                <div className="space-y-1.5">
-                  <Label>{language === "zh" ? "标记图标分类" : "Category Icon"}</Label>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 max-h-40 overflow-y-auto p-1">
-                    {markers.map((m) => (
-                      <button
-                        type="button"
-                        key={m.fileName}
-                        onClick={() => setSelectedType(m.fileName)}
-                        title={language === "zh" ? m.zhName : m.name}
-                        className={cn(
-                          "flex flex-col items-center p-1.5 rounded-lg border text-[11px] transition",
-                          selectedType === m.fileName
-                            ? "border-brand-500 bg-brand-50 ring-1 ring-brand-300"
-                            : "border-gray-200 hover:border-brand-300"
-                        )}
-                      >
-                        <PlaceTypeIcon type={m.fileName} size={26} />
-                        <span className="w-full text-center mt-0.5 text-gray-600 leading-tight line-clamp-2 break-words">
-                          <PlaceTypeName name={language === "zh" ? m.zhName : m.name} />
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           ) : (
             <div className="grid gap-3 py-4">
               <div className="space-y-1">
                 <Label htmlFor="marker-ticket" className="flex items-center gap-1.5 text-xs">
-                  <Ticket className="w-3.5 h-3.5 text-pink-500" />
+                  <Ticket className="w-3.5 h-3.5 text-gray-500" />
                   {language === "zh" ? "门票与预约信息" : "Tickets & Booking"}
                 </Label>
                 <Input
@@ -232,7 +259,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1">
                 <Label htmlFor="marker-entrance" className="flex items-center gap-1.5 text-xs">
-                  <DoorOpen className="w-3.5 h-3.5 text-sky-500" />
+                  <DoorOpen className="w-3.5 h-3.5 text-gray-500" />
                   {language === "zh" ? "推荐入口 / 停车 / 地铁口" : "Entrance & Access"}
                 </Label>
                 <Input
@@ -249,7 +276,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1">
                 <Label htmlFor="marker-duration" className="flex items-center gap-1.5 text-xs">
-                  <Clock className="w-3.5 h-3.5 text-emerald-500" />
+                  <Clock className="w-3.5 h-3.5 text-gray-500" />
                   {language === "zh" ? "建议游玩时长 / 最佳时段" : "Recommended Duration & Best Time"}
                 </Label>
                 <Input
@@ -266,7 +293,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1">
                 <Label htmlFor="marker-tips" className="flex items-center gap-1.5 text-xs">
-                  <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
+                  <Lightbulb className="w-3.5 h-3.5 text-gray-500" />
                   {language === "zh" ? "避坑指南 / 独家贴士" : "Pitfalls & Pro Tips"}
                 </Label>
                 <Textarea
@@ -346,7 +373,15 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
               disabled={isUploading}
               className="bg-brand-600 hover:bg-brand-700 text-white border-0"
             >
-              {t.confirm}
+              {isEdit
+                ? language === "zh"
+                  ? "保存"
+                  : "Save"
+                : props.dayNumber
+                ? language === "zh"
+                  ? `加入第 ${props.dayNumber} 天`
+                  : `Add to day ${props.dayNumber}`
+                : t.confirm}
             </Button>
           </DialogFooter>
         </form>
