@@ -572,6 +572,58 @@ const TravelPlanWithSearchParams = () => {
     }
   }, [mapInstance, currentDayIndex, showAllDaysOnMap]);
 
+  // Until a route is generated, a thin dashed line shows the day's order (straight lines, not roads)
+  const SKETCH_ID = "route-sketch";
+  const drawRouteSketch = useCallback(() => {
+    if (!mapInstance) return;
+    try {
+      if (!mapInstance.isStyleLoaded()) return;
+      const day = tracks[currentDayIndex];
+      const coords: [number, number][] = (day?.markers || [])
+        .map((m: any) => [parseFloat(m?.location?.lng), parseFloat(m?.location?.lat)] as [number, number])
+        .filter(([lng, lat]) => !Number.isNaN(lng) && !Number.isNaN(lat));
+      const hasRoute = (mapInstance.getStyle()?.layers || []).some((l: any) =>
+        l.id.startsWith(`route-segment-${currentDayIndex}-`)
+      );
+      const data: any = {
+        type: "Feature",
+        properties: {},
+        geometry: { type: "LineString", coordinates: !hasRoute && coords.length >= 2 ? coords : [] },
+      };
+      const source = mapInstance.getSource(SKETCH_ID) as any;
+      if (source) {
+        source.setData(data);
+        return;
+      }
+      mapInstance.addSource(SKETCH_ID, { type: "geojson", data });
+      mapInstance.addLayer({
+        id: SKETCH_ID,
+        type: "line",
+        source: SKETCH_ID,
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": DAY_COLORS[currentDayIndex % DAY_COLORS.length],
+          "line-width": 2,
+          "line-opacity": 0.7,
+          "line-dasharray": [1.5, 2],
+        },
+      });
+    } catch {
+      // Style switching; onLoadMap draws it again
+    }
+  }, [mapInstance, tracks, currentDayIndex]);
+
+  useEffect(() => {
+    drawRouteSketch();
+    try {
+      if (mapInstance?.getLayer(SKETCH_ID)) {
+        mapInstance.setPaintProperty(SKETCH_ID, "line-color", DAY_COLORS[currentDayIndex % DAY_COLORS.length]);
+      }
+    } catch {
+      // ignore while the style reloads
+    }
+  }, [drawRouteSketch, isRouting, mapInstance, currentDayIndex]);
+
   // Compute visible map viewport padding so Mobile Bottom Sheet never hides markers!
   const getMapPadding = useCallback(
     (snapOverride?: "peek" | "half" | "full") => {
@@ -840,10 +892,11 @@ const TravelPlanWithSearchParams = () => {
     renderMarkers();
     // Switching the map style drops every custom line
     if (routeLegsRef.current.size > 0) redrawRouteLines();
+    drawRouteSketch();
     if (isInitialized) {
       initializeMapPosition();
     }
-  }, [renderMarkers, redrawRouteLines, isInitialized, initializeMapPosition]);
+  }, [renderMarkers, redrawRouteLines, drawRouteSketch, isInitialized, initializeMapPosition]);
 
   useEffect(() => {
     if (!isInitialized || !mapInstance) return;
@@ -1239,7 +1292,8 @@ const TravelPlanWithSearchParams = () => {
     routeAbortRef.current?.abort();
     setIsRouting(false);
     if (routeLegsRef.current.size > 0) setRouteLegStats(redrawRouteLines());
-  }, [tracks, redrawRouteLines]);
+    drawRouteSketch();
+  }, [tracks, redrawRouteLines, drawRouteSketch]);
 
   useEffect(() => {
     if (!pendingDrawMode || !mapInstance || tracks.length === 0) return;
