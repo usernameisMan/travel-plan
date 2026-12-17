@@ -335,3 +335,11 @@ html, body {
     transition: none;
   }
 }
+
+/* Mapbox's own controls (locate, zoom) default to 29px: too small for a thumb */
+@media (max-width: 767px) {
+  .mapboxgl-ctrl-group button {
+    width: 40px;
+    height: 40px;
+  }
+}

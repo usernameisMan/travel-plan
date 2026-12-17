@@ -336,14 +336,14 @@ export const QuickPinsManager: React.FC<Props> = ({
                   <div className="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center flex-shrink-0">
                     <MapPin className="w-3.5 h-3.5" />
                   </div>
-                  <span className="truncate">
+                  <span className="leading-snug">
                     {variant === "picker"
                       ? isZh
-                        ? "快捷标记（新建 / 选用）"
-                        : "Quick Pins (Capture & Use)"
+                        ? "快捷标记"
+                        : "Quick pins"
                       : isZh
-                      ? "我的快捷标记列表"
-                      : "My GPS Quick Pins"}
+                      ? "我的快捷标记"
+                      : "My quick pins"}
                   </span>
                 </DialogTitle>
                 <p className="text-[11px] text-gray-500 mt-1">

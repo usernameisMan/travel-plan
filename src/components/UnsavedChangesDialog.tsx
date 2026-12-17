@@ -105,7 +105,11 @@ export function UnsavedChangesDialog({ active, saving = false, onSave, onDiscard
               : "Leaving now will lose your latest edits to this trip."}
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter className="gap-2 sm:gap-2">
+          {/* Staying is the safest answer, so it is always offered */}
+          <Button variant="ghost" disabled={saving} onClick={() => setPending(null)} className="sm:mr-auto">
+            {isZh ? "继续编辑" : "Keep editing"}
+          </Button>
           <Button
             variant="outline"
             disabled={saving}

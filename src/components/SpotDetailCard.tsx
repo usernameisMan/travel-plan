@@ -272,15 +272,15 @@ export const SpotDetailCard: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Coordinate pill with 1-tap copy */}
+          {/* Coordinates are for the rare copy into another app: a quiet line, not a card */}
           <button
             type="button"
             onClick={handleCopyCoords}
-            className="col-span-2 flex items-center justify-between rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200/70 px-2.5 py-1.5 max-md:min-h-11 text-[11px] text-gray-500 transition"
+            className="col-span-2 flex items-center justify-between rounded-lg px-1 py-1 max-md:min-h-11 text-[11px] text-gray-500 hover:text-gray-700 transition-colors"
           >
             <span className="inline-flex items-center gap-1.5 truncate">
-              <MapPin className="w-3 h-3 text-brand-500 flex-shrink-0" />
-              <span className="font-mono">{coordsLabel}</span>
+              <MapPin className="w-3 h-3 text-gray-400 flex-shrink-0" aria-hidden="true" />
+              <span className="font-mono tabular-nums">{coordsLabel}</span>
             </span>
             <span className="inline-flex items-center gap-1 text-brand-600 font-medium flex-shrink-0">
               <Copy className="w-3 h-3" />

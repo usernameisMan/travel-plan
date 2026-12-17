@@ -12,7 +12,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import Link from "next/link";
-import { Sparkles, Send, X, ChevronDown, ChevronUp, MapPin, Bot, User, ImageIcon, Trash2, Square, RotateCcw, Loader2, Coins } from "lucide-react";
+import { Sparkles, Send, X, ChevronDown, ChevronUp, MapPin, ImageIcon, Trash2, Square, RotateCcw, Loader2, Coins } from "lucide-react";
 import { LazyMarkdown } from "./LazyMarkdown";
 import { MAX_CHAT_IMAGES, prepareChatImage, type ChatImage } from "./chatImages";
 import { readChatStream } from "./chatStream";
@@ -786,22 +786,6 @@ const AiPlanner: React.FC<Props> = ({
                     msg.role === "user" ? "flex-row-reverse" : "flex-row"
                   )}
                 >
-                  {/* Avatar */}
-                  <div
-                    className={cn(
-                      "w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5",
-                      msg.role === "user"
-                        ? "bg-brand-600"
-                        : "bg-brand-50"
-                    )}
-                  >
-                    {msg.role === "user" ? (
-                      <User className="h-4 w-4 text-white" />
-                    ) : (
-                      <Bot className="h-4 w-4 text-brand-600" />
-                    )}
-                  </div>
-
                   <div
                     className={cn(
                       "flex-1 min-w-0",
@@ -813,9 +797,9 @@ const AiPlanner: React.FC<Props> = ({
                       <div className="bg-gray-100 rounded-2xl rounded-tl-sm px-4 py-3 inline-block min-w-[160px] max-w-[280px]">
                         {progressLog.length === 0 ? (
                           <div className="flex gap-1 items-center">
-                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce [animation-delay:0ms]" />
-                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce [animation-delay:150ms]" />
-                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce [animation-delay:300ms]" />
+                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce motion-reduce:animate-none [animation-delay:0ms]" />
+                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce motion-reduce:animate-none [animation-delay:150ms]" />
+                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce motion-reduce:animate-none [animation-delay:300ms]" />
                           </div>
                         ) : (
                           <div className="space-y-1">
@@ -941,20 +925,20 @@ const AiPlanner: React.FC<Props> = ({
                   {(currentTracksCount > 0
                     ? language === "zh"
                       ? [
-                          "优化当前行程顺序，少走回头路",
-                          "给第1天补充一家附近口碑川菜/特色餐厅",
-                          "帮我把行程扩充为3天深度游",
+                          "调整当前行程的顺序，少走回头路",
+                          "给第 1 天加一家附近的本地餐厅",
+                          "把行程扩成 3 天",
                         ]
                       : [
-                          "Optimize my current itinerary order",
-                          "Suggest a great local dinner spot for Day 1",
-                          "Extend this trip by 1 more day",
+                          "Reorder my stops to cut backtracking",
+                          "Add a local restaurant near day 1",
+                          "Stretch this trip to 3 days",
                         ]
                     : language === "zh"
                     ? [
-                        "规划成都2日美食与文化游（驾车）",
-                        "规划北京3日历史经典游（公共交通）",
-                        "规划杭州周末西湖漫步（步行）",
+                        "成都 2 天，吃和逛，自驾",
+                        "北京 3 天，看古迹，坐地铁",
+                        "杭州周末，西湖边走走",
                       ]
                     : [
                         "2-day Chengdu food & culture trip (driving)",
@@ -964,13 +948,21 @@ const AiPlanner: React.FC<Props> = ({
                   ).map((promptText, idx) => (
                     <button
                       key={idx}
-                      onClick={() => sendMessage(promptText)}
-                      className="inline-flex items-center gap-1.5 text-left text-xs px-3 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200/80 transition-colors"
+                      type="button"
+                      onClick={() => {
+                        setInput(promptText);
+                        textareaRef.current?.focus();
+                      }}
+                      className="inline-flex items-center text-left text-xs px-3 min-h-[36px] rounded-full bg-white hover:bg-brand-50 text-gray-700 hover:text-brand-700 border border-gray-200 transition-colors"
                     >
-                      <Sparkles className="w-3 h-3 flex-shrink-0" aria-hidden="true" />
                       {promptText}
                     </button>
                   ))}
+                  <p className="w-full text-[11px] text-gray-500 pt-0.5">
+                    {language === "zh"
+                      ? "点一个填进输入框，改好再发送；每次发送用 1 次免费对话。"
+                      : "Tap one to fill the box, edit, then send. Each send uses one free chat."}
+                  </p>
                 </div>
               )}
 
@@ -1115,15 +1107,16 @@ const AiPlanner: React.FC<Props> = ({
       <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
         <DialogContent className="sm:max-w-[400px] mx-4">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-brand-500" />
+            <DialogTitle>
               {t.aiPlannerConfirmTitle}
             </DialogTitle>
           </DialogHeader>
           <div className="py-2 text-sm text-gray-600">
             {currentTracksCount > 0
               ? t.aiPlannerConfirmReplace
-              : t.aiPlannerConfirmAppend}
+              : language === "zh"
+              ? "这些天和地点会放进当前计划，之后都可以修改。"
+              : "These days and places go into this plan. You can edit everything afterwards."}
           </div>
           {pendingRoute && (
             <div className="rounded-lg bg-brand-50 p-3 text-sm space-y-1">
@@ -1151,7 +1144,7 @@ const AiPlanner: React.FC<Props> = ({
                 onClick={() => handleConfirmApply("append")}
                 className="flex-1 border-brand-300 text-brand-700 hover:bg-brand-50"
               >
-                {language === "zh" ? "追加到末尾" : "Append Days"}
+                {language === "zh" ? "追加到末尾" : "Append days"}
               </Button>
             )}
             <Button

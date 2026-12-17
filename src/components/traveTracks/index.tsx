@@ -23,7 +23,6 @@ import {
   Navigation,
   Clock,
   Route,
-  Sparkles,
   Share2,
   ArrowDown,
   ChevronDown,
@@ -46,7 +45,8 @@ import {
   closestCenter,
   useSensor,
   useSensors,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   KeyboardSensor,
   DragEndEvent,
 } from "@dnd-kit/core";
@@ -167,8 +167,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   onTransportModeChange,
   currentPacket,
   onPacketUpdate,
-  packetName = "My Travel Plan",
-  packetDescription = "Carefully planned travel route",
+  packetName = "",
+  packetDescription = "",
   onPacketNameChange,
   onPacketDescriptionChange,
   externalActionsRef,
@@ -182,6 +182,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   const [dayDescription, setDayDescription] = useState("");
   const [isEditingPacket, setIsEditingPacket] = useState(false);
   const [tempPacketName, setTempPacketName] = useState(packetName);
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [tempPacketDescription, setTempPacketDescription] = useState(packetDescription);
   const [isSaving, setIsSaving] = useState(false);
   const [dayPendingDelete, setDayPendingDelete] = useState<number | null>(null);
@@ -205,11 +206,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   }, [packetName, packetDescription]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 5,
-      },
-    }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
@@ -250,11 +248,9 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   const mapToBackendFormat = (tracksData: DayTrack[], isUpdate: boolean = false) => {
     if (isUpdate && currentPacket) {
       return {
-        name: packetName || currentPacket.name || "My Travel Plan",
-        description:
-          packetDescription ||
-          currentPacket.description ||
-          "Carefully planned travel route",
+        name: (packetName || "").trim() || currentPacket.name || t.myTravelPlan,
+        // Sent as is, so a creator can clear the summary
+        description: packetDescription || "",
         cost: currentPacket.cost || "0.00",
         currencyCode: currentPacket.currencyCode || "CNY",
         itineraryDays: tracksData.map((track, index) => ({
@@ -287,8 +283,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     }
 
     return {
-      name: packetName || "My Travel Plan",
-      description: packetDescription || "Carefully planned travel route",
+      name: (packetName || "").trim() || t.myTravelPlan,
+      description: packetDescription || "",
       cost: "0.00",
       currencyCode: "CNY",
       itineraryDays: tracksData.map((track, index) => ({
@@ -352,6 +348,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
           // non-fatal
         }
         onMarkSaved?.();
+        setLastSavedAt(new Date());
         if (!opts?.silent) toast.success(t.updateSuccess);
         return latestPacket;
       } else {
@@ -370,6 +367,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
           const newUrl = `${window.location.pathname}?packetId=${newPacketId}`;
           router.replace(newUrl);
           onMarkSaved?.();
+          setLastSavedAt(new Date());
           if (!opts?.silent) toast.success(t.createSuccess);
           return latestPacket;
         }
@@ -521,29 +519,18 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             title={t.editPlanName}
           >
             <h2 className="text-base font-bold text-gray-900 truncate group-hover:text-brand-700 transition-colors">
-              {packetName}
+              {packetName || <span className="text-gray-500">{t.myTravelPlan}</span>}
             </h2>
             <Pencil className="h-3.5 w-3.5 text-brand-500 opacity-75 group-hover:opacity-100 flex-shrink-0" />
-            {hasUnsavedChanges && (
-              <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" title="Unsaved" />
-            )}
           </button>
-          <p className="text-xs text-gray-500 truncate mt-0.5">{packetDescription}</p>
+          <SaveStatus unsaved={Boolean(hasUnsavedChanges)} savedAt={lastSavedAt} isZh={language === "zh"} />
+          <p className="text-xs text-gray-500 truncate mt-0.5">
+            {packetDescription || (language === "zh" ? "点名称添加简介" : "Tap the name to add a summary")}
+          </p>
         </div>
 
-        {/* Compact Content-Sized Save + Publish Buttons */}
+        {/* Share, then Save on the right: same order as the phone sheet */}
         <div className="flex items-center gap-1.5 flex-shrink-0">
-          <Button
-            variant="default"
-            size="sm"
-            disabled={isSaving}
-            onClick={() => saveAllItinerary()}
-            className="h-8 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold border-0 flex items-center gap-1"
-          >
-            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            <span>{isSaving ? (language === "zh" ? "保存中" : "Saving") : t.save}</span>
-          </Button>
-
           <Button
             type="button"
             variant="outline"
@@ -551,13 +538,13 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             disabled={isSaving}
             onClick={handleOpenPublishDialog}
             className={cn(
-              "h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all",
+              "h-9 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors",
               shareMode !== "private"
-                ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                : "border-brand-200 text-brand-700 hover:bg-brand-50"
+                ? "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"
+                : "border-gray-200 text-gray-700 hover:bg-brand-50 hover:text-brand-700"
             )}
           >
-            <Share2 className="h-3.5 w-3.5" />
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
               {shareMode === "private"
                 ? language === "zh"
@@ -565,6 +552,17 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   : "Share"
                 : getAccessLabel(shareMode, language === "zh")}
             </span>
+          </Button>
+
+          <Button
+            variant="default"
+            size="sm"
+            disabled={isSaving}
+            onClick={() => saveAllItinerary()}
+            className="h-9 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold border-0 flex items-center gap-1"
+          >
+            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" aria-hidden="true" />}
+            <span>{isSaving ? (language === "zh" ? "保存中" : "Saving") : t.save}</span>
           </Button>
         </div>
       </div>
@@ -581,14 +579,15 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                 key={dayTrack.id || idx}
                 type="button"
                 onClick={() => onDaySelect(idx)}
-                style={active ? { backgroundColor: c } : undefined}
+                aria-pressed={active}
                 className={cn(
-                  "tap-area px-3 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 flex-shrink-0",
+                  "tap-area px-3 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 flex-shrink-0",
                   active
-                    ? "text-white shadow-sm"
-                    : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
+                    ? "bg-brand-600 text-white shadow-sm"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200/80"
                 )}
               >
+                <span className="h-2 w-2 rounded-full ring-1 ring-white/70" style={{ backgroundColor: c }} aria-hidden="true" />
                 <span>{language === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`}</span>
                 <span
                   className={cn(
@@ -764,11 +763,11 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     size="sm"
                     disabled={isRouting}
                     onClick={() => onOptimizeDay(safeDayIndex)}
-                    className="tap-area h-9 px-2.5 rounded-xl text-xs font-medium text-amber-700 border-amber-200 bg-amber-50/60 hover:bg-amber-100/70 flex items-center gap-1"
-                    title={language === "zh" ? "按地理距离智能优化当天游览顺序" : "Optimize stop order to minimize backtracking"}
+                    className="tap-area h-9 px-2.5 rounded-xl text-xs font-medium text-gray-700 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 flex items-center gap-1"
+                    title={language === "zh" ? "按距离重新排当天的顺序，少走回头路" : "Reorder the day's stops to cut backtracking"}
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                    <span>{language === "zh" ? "优化" : "Opt"}</span>
+                    <Route className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
+                    <span>{language === "zh" ? "排顺序" : "Reorder"}</span>
                   </Button>
                 )}
                 {tracks.length > 1 && (
@@ -780,7 +779,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     className="tap-area h-9 px-2 rounded-xl text-xs font-medium text-gray-600 hover:bg-brand-50 hover:text-brand-700"
                     title={t.generateAllRoutes}
                   >
-                    {language === "zh" ? "全部" : "All"}
+                    {language === "zh" ? "全部天" : "All days"}
                   </Button>
                 )}
               </div>
@@ -910,52 +909,59 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   </SortableContext>
                 </DndContext>
               ) : (
+                safeDayIndex > 0 ? (
+                  <p className="rounded-2xl border border-dashed border-gray-200 px-4 py-3 text-sm text-gray-600 leading-relaxed">
+                    {language === "zh"
+                      ? "这一天还没有地点。在地图上继续加，或在前几天的地点上点「换天」移过来。"
+                      : "No places on this day yet. Add some on the map, or use “Day” on a place from another day to move it here."}
+                  </p>
+                ) : (
                 <div className="rounded-2xl border border-dashed border-brand-200 bg-brand-50/40 p-4 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold text-brand-900">
-                    <Sparkles className="w-4 h-4 text-brand-600 flex-shrink-0" />
-                    <span>
-                      {language === "zh" ? "还没有添加地点 · 4 种方式轻松开始：" : "No stops yet · 4 ways to start:"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-1.5 text-xs leading-relaxed text-gray-600">
-                    <div className="flex items-start gap-2 px-2.5 py-0.5">
+                  <p className="text-sm font-semibold text-gray-900">
+                    {language === "zh" ? "还没有地点，可以这样开始：" : "No places yet. Start any of these ways:"}
+                  </p>
+                  <ol className="grid grid-cols-1 gap-1.5 text-sm leading-relaxed text-gray-700">
+                    <li className="flex items-start gap-2 px-1">
                       <span className="font-semibold tabular-nums text-brand-700">1</span>
                       <span>
                         {language === "zh"
-                          ? "在地图顶部「搜索框」输入景点或餐厅直接添加"
-                          : "Search any place in the top search bar"}
+                          ? "在地图顶部的搜索框搜景点、餐厅或酒店"
+                          : "Search a place in the bar at the top of the map"}
                       </span>
-                    </div>
-                    <div className="flex items-start gap-2 px-2.5 py-0.5">
+                    </li>
+                    <li className="flex items-start gap-2 px-1">
                       <span className="font-semibold tabular-nums text-brand-700">2</span>
                       <span>
                         {language === "zh"
-                          ? "点地图右上角「+」选分类图标 → 再点击地图任意位置落点（或长按地图）"
-                          : "Tap '+' top-right → pick icon → tap map to place"}
+                          ? "点地图上的 +，选一个类型后点地图落点，也可以直接长按地图"
+                          : "Tap + on the map, pick a type, then tap the map (or long-press it)"}
                       </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenQuickPins?.()}
-                      className="w-full text-left flex items-center gap-2 bg-white hover:bg-brand-50 rounded-xl px-2.5 py-2 border border-brand-200 transition cursor-pointer"
-                    >
-                      <span className="font-semibold tabular-nums text-brand-700">3</span>
-                      <span className="flex-1">
-                        {language === "zh"
-                          ? "点这里或地图「快捷标记」按 GPS 记录 / 一键导入收藏点"
-                          : "Tap here or 'Quick Pins' to capture GPS / import saved spots"}
-                      </span>
-                    </button>
-                    <div className="flex items-start gap-2 px-2.5 py-0.5">
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => onOpenQuickPins?.()}
+                        className="w-full min-h-[44px] text-left flex items-center gap-2 bg-white hover:bg-brand-50 rounded-xl px-2.5 py-2 border border-brand-200 transition-colors"
+                      >
+                        <span className="font-semibold tabular-nums text-brand-700">3</span>
+                        <span className="flex-1">
+                          {language === "zh"
+                            ? "用快捷标记：记下当前位置，或加入以前存过的地点"
+                            : "Quick pins: save where you are, or add places you saved before"}
+                        </span>
+                      </button>
+                    </li>
+                    <li className="flex items-start gap-2 px-1">
                       <span className="font-semibold tabular-nums text-brand-700">4</span>
                       <span>
                         {language === "zh"
-                          ? "点右下角「AI」按钮输入目的地或上传截图，自动生成整套路线"
-                          : "Tap the AI button bottom-right to auto-plan"}
+                          ? "点地图边上的 AI 按钮，说说去哪、玩几天"
+                          : "Tap the AI button by the map and say where and how long"}
                       </span>
-                    </div>
-                  </div>
+                    </li>
+                  </ol>
                 </div>
+                )
               )}
             </div>
           </div>
@@ -1073,3 +1079,23 @@ const TravelTracks: React.FC<Props> = (props) => {
 };
 
 export default TravelTracks;
+
+/** Words, not a coloured dot: whether the work is safe and where it is (F5/F6) */
+function SaveStatus({ unsaved, savedAt, isZh }: { unsaved: boolean; savedAt: Date | null; isZh: boolean }) {
+  if (unsaved) {
+    return (
+      <p className="text-xs text-amber-800 mt-0.5" role="status">
+        {isZh ? "未保存 · 修改已暂存在这台设备上" : "Not saved · changes kept on this device"}
+      </p>
+    );
+  }
+  if (savedAt) {
+    const time = savedAt.toLocaleTimeString(isZh ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" });
+    return (
+      <p className="text-xs text-gray-500 mt-0.5" role="status">
+        {isZh ? `已保存 ${time}` : `Saved ${time}`}
+      </p>
+    );
+  }
+  return null;
+}

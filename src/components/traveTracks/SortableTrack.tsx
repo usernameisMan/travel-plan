@@ -2,6 +2,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import Track from "./Track";
 import { GripVertical } from "lucide-react";
+import { useLanguageStore } from "@/store/languageStore";
 
 interface SortableTrackProps {
   id: string;
@@ -32,6 +33,7 @@ export function SortableTrack({
   onSelect,
   onHover,
 }: SortableTrackProps) {
+  const isZh = useLanguageStore((state) => state.language) === "zh";
   const {
     attributes,
     listeners,
@@ -63,8 +65,8 @@ export function SortableTrack({
         <div
           {...attributes}
           {...listeners}
-          className="flex items-center justify-center w-7 touch-none cursor-grab active:cursor-grabbing rounded-xl hover:bg-gray-100 transition-colors duration-150 opacity-70 group-hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Drag to reorder"
+          className="flex items-center justify-center w-10 min-h-[44px] touch-none cursor-grab active:cursor-grabbing rounded-xl hover:bg-gray-100 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={isZh ? "拖动调整顺序" : "Drag to reorder"}
         >
           <GripVertical className="h-4 w-4 text-gray-500" />
         </div>
