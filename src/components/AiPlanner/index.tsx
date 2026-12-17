@@ -83,6 +83,10 @@ interface Props {
   savedPacketId?: string | number | null;
   /** Position overrides for the floating button, so the page can keep it clear of its own panels */
   buttonClassName?: string;
+  /** Show the button's text on phones too, e.g. while the route is still empty and AI is a likely start */
+  showButtonLabel?: boolean;
+  /** Tells the page when the panel opens or closes, so it can hide its own floating buttons */
+  onOpenChange?: (open: boolean) => void;
 }
 
 // ─── 聊天记录本地持久化 ───────────────────────────────────────────────────────
@@ -239,6 +243,8 @@ const AiPlanner: React.FC<Props> = ({
   packetId,
   savedPacketId,
   buttonClassName,
+  showButtonLabel = false,
+  onOpenChange,
 }) => {
   const { language } = useLanguageStore();
   const t = useTranslation(language);
@@ -265,6 +271,14 @@ const AiPlanner: React.FC<Props> = ({
   const [quota, setQuota] = useState<AiQuota | null>(null);
   const [showQuotaPanel, setShowQuotaPanel] = useState(false);
   const [exchanging, setExchanging] = useState<number | null>(null);
+  // Credits are spent only after the user confirms the amount and the balance afterwards
+  const [exchangeToConfirm, setExchangeToConfirm] = useState<number | null>(null);
+
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  useEffect(() => {
+    onOpenChangeRef.current?.(isOpen);
+  }, [isOpen]);
 
   const loadQuota = React.useCallback(async (): Promise<AiQuota | null> => {
     // Signed-out visitors have no allowance to show; the server still decides on every message
@@ -302,6 +316,7 @@ const AiPlanner: React.FC<Props> = ({
   }, [loadQuota]);
 
   const handleExchange = async (credits: number) => {
+    setExchangeToConfirm(null);
     setExchanging(credits);
     try {
       const result = await exchangeCreditsForAiPoints(credits);
@@ -723,8 +738,8 @@ const AiPlanner: React.FC<Props> = ({
         title={t.aiPlannerTitle}
         aria-label={t.aiPlannerTitle}
       >
-        <Sparkles className="h-5 w-5" />
-        <span className="text-sm font-semibold hidden sm:inline">{t.aiPlanner}</span>
+        <Sparkles className="h-5 w-5" aria-hidden="true" />
+        <span className={cn("text-sm font-semibold", !showButtonLabel && "hidden sm:inline")}>{t.aiPlanner}</span>
       </button>
 
       {/* AI Planner Panel */}
@@ -925,9 +940,9 @@ const AiPlanner: React.FC<Props> = ({
                   {(currentTracksCount > 0
                     ? language === "zh"
                       ? [
-                          "调整当前行程的顺序，少走回头路",
+                          "调整当前路线的顺序，少走回头路",
                           "给第 1 天加一家附近的本地餐厅",
-                          "把行程扩成 3 天",
+                          "把路线扩成 3 天",
                         ]
                       : [
                           "Reorder my stops to cut backtracking",
@@ -959,9 +974,15 @@ const AiPlanner: React.FC<Props> = ({
                     </button>
                   ))}
                   <p className="w-full text-[11px] text-gray-500 pt-0.5">
-                    {language === "zh"
-                      ? "点一个填进输入框，改好再发送；每次发送用 1 次免费对话。"
-                      : "Tap one to fill the box, edit, then send. Each send uses one free chat."}
+                    {language === "zh" ? "点一个填进输入框，改好再发送。" : "Tap one to fill the box, edit, then send."}
+                    {quota &&
+                      (quota.freeLeft > 0
+                        ? language === "zh"
+                          ? `每次发送用 1 次免费对话，今天还剩 ${quota.freeLeft} 次。`
+                          : ` Each send uses one free chat; ${quota.freeLeft} left today.`
+                        : language === "zh"
+                        ? "今天的免费次数已用完，发送后按实际用量扣 AI 点数。"
+                        : " Today's free chats are used; sending uses AI points by actual use.")}
                   </p>
                 </div>
               )}
@@ -989,7 +1010,7 @@ const AiPlanner: React.FC<Props> = ({
                         key={credits}
                         size="sm"
                         disabled={exchanging !== null || quota.credits < credits}
-                        onClick={() => handleExchange(credits)}
+                        onClick={() => setExchangeToConfirm(credits)}
                         className="h-8 rounded-lg bg-brand-600 hover:bg-brand-700 text-white border-0"
                       >
                         {exchanging === credits && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}
@@ -1115,8 +1136,8 @@ const AiPlanner: React.FC<Props> = ({
             {currentTracksCount > 0
               ? t.aiPlannerConfirmReplace
               : language === "zh"
-              ? "这些天和地点会放进当前计划，之后都可以修改。"
-              : "These days and places go into this plan. You can edit everything afterwards."}
+              ? "这些天和地点会放进当前路线，之后都可以修改。"
+              : "These days and places go into this route. You can edit everything afterwards."}
           </div>
           {pendingRoute && (
             <div className="rounded-lg bg-brand-50 p-3 text-sm space-y-1">
@@ -1153,9 +1174,56 @@ const AiPlanner: React.FC<Props> = ({
             >
               {currentTracksCount > 0
                 ? language === "zh"
-                  ? "覆盖当前行程"
-                  : "Replace Current"
+                  ? "替换当前路线"
+                  : "Replace current"
                 : t.aiPlannerConfirmBtn}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm AI points exchange: spends credits, so the amount and the balance afterwards come first */}
+      <Dialog open={exchangeToConfirm !== null} onOpenChange={(open) => !open && setExchangeToConfirm(null)}>
+        <DialogContent className="sm:max-w-[400px] mx-4">
+          <DialogHeader>
+            <DialogTitle>
+              {language === "zh"
+                ? `用 ${exchangeToConfirm ?? 0} 积分兑换 AI 点数？`
+                : `Exchange ${exchangeToConfirm ?? 0} credit${(exchangeToConfirm ?? 0) > 1 ? "s" : ""} for AI points?`}
+            </DialogTitle>
+          </DialogHeader>
+          {quota && exchangeToConfirm !== null && (
+            <dl className="rounded-xl border border-gray-200 p-3 text-sm space-y-1.5">
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-600">{language === "zh" ? "扣除积分" : "Credits used"}</dt>
+                <dd className="font-semibold tabular-nums text-gray-900">{exchangeToConfirm}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-600">{language === "zh" ? "兑换后剩余积分" : "Credits left"}</dt>
+                <dd className="font-semibold tabular-nums text-gray-900">{quota.credits - exchangeToConfirm}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-600">{language === "zh" ? "AI 点数" : "AI points"}</dt>
+                <dd className="font-semibold tabular-nums text-gray-900">
+                  {quota.points} → {quota.points + exchangeToConfirm * quota.pointsPerCredit}
+                </dd>
+              </div>
+            </dl>
+          )}
+          <p className="text-xs text-gray-500">
+            {language === "zh"
+              ? "AI 点数每次对话按实际用量扣除。"
+              : "AI points are charged by actual use in each chat."}
+          </p>
+          <DialogFooter className="flex gap-2 sm:flex-row flex-col">
+            <Button variant="outline" autoFocus onClick={() => setExchangeToConfirm(null)} className="flex-1">
+              {t.cancel}
+            </Button>
+            <Button
+              onClick={() => exchangeToConfirm !== null && handleExchange(exchangeToConfirm)}
+              className="flex-1 bg-brand-600 hover:bg-brand-700 text-white border-0"
+            >
+              {language === "zh" ? "确认兑换" : "Exchange"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1172,8 +1240,8 @@ const AiPlanner: React.FC<Props> = ({
           </DialogHeader>
           <div className="py-2 text-sm text-gray-600">
             {language === "zh"
-              ? "确定要清空当前规划的全部聊天记录吗？此操作无法撤销。"
-              : "Clear all chat history for this plan? This cannot be undone."}
+              ? "确定要清空这条路线的全部聊天记录吗？清空后无法恢复。"
+              : "Clear all chat history for this route? This cannot be undone."}
           </div>
           <DialogFooter className="flex gap-2 sm:flex-row flex-col">
             <Button

@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { parseMarkerDescription } from "@/lib/markerMeta";
+import { reverseGeocode } from "@/lib/reverseGeocode";
 import { getMarkerLabel } from "@/constant";
 import PlaceTypeIcon from "@/components/PlaceTypeIcon";
 import CreateMarkerDialog from "@/components/dialogs/createMarkerDialog";
@@ -24,7 +25,6 @@ import { cn } from "@/lib/utils";
 import {
   Crosshair,
   Loader2,
-  MapPin,
   Pencil,
   Trash2,
   Plus,
@@ -49,10 +49,12 @@ export interface QuickMarkerItem {
 
 interface Props {
   /**
-   * "fab" = Floating GPS Quick Pin + List button on /packets
-   * "picker" =Controlled dialog or trigger inside /createTravelPlan editor to insert pins into itinerary
+   * "manager" = the list on /packets, opened from the page header; it loads the pins up front.
+   * "fab" = older name for "manager". The floating "pin where I am" button was dropped because on
+   *   phones it covered the route cards' delete buttons; pinning the current location is in the list.
+   * "picker" = controlled dialog inside the editor that adds a pin to the current day.
    */
-  variant?: "fab" | "picker";
+  variant?: "manager" | "fab" | "picker";
   /** Controlled open state for picker dialog */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -62,34 +64,8 @@ interface Props {
   onPickMarker?: (pin: QuickMarkerItem) => void;
 }
 
-async function reverseGeocodePlace(
-  lng: number,
-  lat: number,
-  lang: "zh" | "en"
-): Promise<{ suggestedTitle: string; address: string }> {
-  const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-  if (!token) return { suggestedTitle: "", address: "" };
-  try {
-    const resp = await fetch(
-      `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?limit=1&language=${
-        lang === "zh" ? "zh-Hans" : "en"
-      }&access_token=${token}`
-    );
-    if (!resp.ok) return { suggestedTitle: "", address: "" };
-    const data = await resp.json();
-    const feat = data?.features?.[0];
-    if (!feat) return { suggestedTitle: "", address: "" };
-    return {
-      suggestedTitle: typeof feat.text === "string" ? feat.text : "",
-      address: typeof feat.place_name === "string" ? feat.place_name : "",
-    };
-  } catch {
-    return { suggestedTitle: "", address: "" };
-  }
-}
-
 export const QuickPinsManager: React.FC<Props> = ({
-  variant = "fab",
+  variant = "manager",
   open: controlledOpen,
   onOpenChange,
   targetDayLabel,
@@ -155,7 +131,7 @@ export const QuickPinsManager: React.FC<Props> = ({
   }, [isAuthenticated, ensureToken]);
 
   useEffect(() => {
-    if (isAuthenticated && (variant === "fab" || listOpen)) {
+    if (isAuthenticated && (variant !== "picker" || listOpen)) {
       fetchQuickPins();
     }
   }, [isAuthenticated, variant, listOpen, fetchQuickPins]);
@@ -171,33 +147,28 @@ export const QuickPinsManager: React.FC<Props> = ({
       async (pos) => {
         const lng = pos.coords.longitude;
         const lat = pos.coords.latitude;
-        const geo = await reverseGeocodePlace(lng, lat, language);
+        const geo = await reverseGeocode(lng, lat, language);
         setLocatingGps(false);
         setEditingPin(null);
         setDialogMode("create");
         setPendingGps({
           lng,
           lat,
-          suggestedTitle: geo.suggestedTitle,
+          suggestedTitle: geo.name,
           address: geo.address,
         });
         setMarkerDialogOpen(true);
-        toast.success(
-          isZh
-            ? `已定位当前位置 (${lat.toFixed(4)}, ${lng.toFixed(4)})`
-            : `GPS locked (${lat.toFixed(4)}, ${lng.toFixed(4)})`
-        );
       },
       (err) => {
         setLocatingGps(false);
         const msg =
           err.code === 1
             ? isZh
-              ? "定位权限被拒绝，请在浏览器/手机设置中允许定位权限"
-              : "Location permission denied"
+              ? "没有定位权限。请在浏览器或手机设置里允许本网站使用位置。"
+              : "Location access is off. Allow this site to use your location in the browser or phone settings."
             : isZh
-            ? "GPS 定位超时或失败，请到开阔处重试"
-            : "Failed to acquire GPS position";
+            ? "没能定位到你，请到开阔处再试一次。"
+            : "Could not find your location. Try again somewhere more open.";
         toast.error(msg);
       },
       {
@@ -219,7 +190,7 @@ export const QuickPinsManager: React.FC<Props> = ({
         })) as any;
         if (res?.data) {
           setPins((prev) => prev.map((p) => (p.id === editingPin.id ? res.data : p)));
-          toast.success(isZh ? "快捷标记已更新" : "Quick pin updated");
+          toast.success(isZh ? "已保存快捷标记" : "Quick pin saved");
         }
       } else if (pendingGps) {
         const res = (await http.post("/api/quick-markers", {
@@ -234,14 +205,14 @@ export const QuickPinsManager: React.FC<Props> = ({
           setPins((prev) => [res.data, ...prev]);
           toast.success(
             isZh
-              ? "快捷标记已保存！可在快捷标记列表查看或在路线编辑中直接使用"
-              : "Quick pin saved!"
+              ? "已存为快捷标记。做路线时，在「+ 地点」里选「从快捷标记添加」就能用。"
+              : "Saved as a quick pin. When editing a route, use + Place, then Add from quick pins."
           );
         }
       }
     } catch (err) {
       console.error("Failed to save quick pin:", err);
-      toast.error(isZh ? "保存快捷标记失败，请重试" : "Failed to save quick pin");
+      toast.error(isZh ? "快捷标记没保存成功，请再试一次" : "Could not save the quick pin. Try again");
     }
   };
 
@@ -284,53 +255,23 @@ export const QuickPinsManager: React.FC<Props> = ({
 
   return (
     <>
-      {/* Floating Quick Pin & List Pill on /packets */}
-      {variant === "fab" && (
-        // One small button: the list itself opens from the page header
-        <div className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-6 z-40">
-          <button
-            type="button"
-            disabled={locatingGps}
-            onClick={handleTriggerGpsQuickPin}
-            aria-label={isZh ? "在当前位置打一个快捷标记" : "Pin where I am now"}
-            className="h-12 w-12 sm:w-auto sm:px-4 rounded-full bg-white hover:bg-brand-50 text-brand-700 border border-brand-200 shadow-md flex items-center justify-center gap-2 text-sm font-semibold transition-colors disabled:opacity-75"
-          >
-            {locatingGps ? <Loader2 className="w-5 h-5 animate-spin" /> : <Crosshair className="w-5 h-5" />}
-            <span className="hidden sm:inline">
-              {locatingGps ? (isZh ? "定位中…" : "Locating…") : isZh ? "在这里打点" : "Pin here"}
-            </span>
-          </button>
-        </div>
-      )}
-
       {/* Quick Pins List & Picker Modal */}
       <Dialog open={listOpen} onOpenChange={setListOpen}>
         <DialogContent className="sm:max-w-xl max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh] flex flex-col rounded-3xl p-0 overflow-hidden">
           <DialogHeader className="px-5 pt-5 pb-3 border-b border-gray-100 flex-shrink-0">
             <div className="flex items-center justify-between gap-3 pr-6">
               <div className="min-w-0">
-                <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold text-gray-900">
-                  <div className="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center flex-shrink-0">
-                    <MapPin className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="leading-snug">
-                    {variant === "picker"
-                      ? isZh
-                        ? "快捷标记"
-                        : "Quick pins"
-                      : isZh
-                      ? "我的快捷标记"
-                      : "My quick pins"}
-                  </span>
+                <DialogTitle className="text-base sm:text-lg font-bold text-gray-900 leading-snug">
+                  {isZh ? "快捷标记" : "Quick pins"}
                 </DialogTitle>
                 <p className="text-xs text-gray-500 mt-1">
                   {variant === "picker"
                     ? isZh
-                      ? "点右边按当前位置新建，或选一个已有标记加入行程"
-                      : "Pin where you are with the button on the right, or pick a saved pin for this trip"
+                      ? `选一个加入${targetDayLabel || "当前这一天"}，或先记下你现在的位置。`
+                      : `Add one to ${targetDayLabel || "this day"}, or pin where you are now.`
                     : isZh
-                    ? "在路上随手打的点。编辑行程时可以从这里选用"
-                    : "Spots you pinned on the go. Pick them when you edit a trip"}
+                    ? "在路上记下的地点。做路线时可以直接加进去。"
+                    : "Places you pinned on the go. Add them when you edit a route."}
                 </p>
               </div>
 
@@ -339,14 +280,14 @@ export const QuickPinsManager: React.FC<Props> = ({
                 size="sm"
                 disabled={locatingGps}
                 onClick={handleTriggerGpsQuickPin}
-                className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 text-xs h-8 px-3 flex-shrink-0"
+                className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 text-sm h-11 px-3.5 flex-shrink-0"
               >
                 {locatingGps ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                  <Loader2 className="w-4 h-4 animate-spin mr-1.5" aria-hidden="true" />
                 ) : (
-                  <Crosshair className="w-3.5 h-3.5 mr-1" />
+                  <Crosshair className="w-4 h-4 mr-1.5" aria-hidden="true" />
                 )}
-                {isZh ? "GPS 记当前位置" : "Pin GPS Now"}
+                {locatingGps ? (isZh ? "定位中…" : "Locating…") : isZh ? "记下当前位置" : "Pin my location"}
               </Button>
             </div>
 
@@ -356,10 +297,11 @@ export const QuickPinsManager: React.FC<Props> = ({
               <Input
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
+                aria-label={isZh ? "搜索快捷标记" : "Search quick pins"}
                 placeholder={
-                  isZh ? "搜索快捷标记名称、贴士或地址…" : "Search quick pins by title or notes…"
+                  isZh ? "搜名称、贴士或地址…" : "Search by name, notes or address…"
                 }
-                className="pl-8 pr-8 h-9 text-xs rounded-xl bg-gray-50 border-gray-200"
+                className="pl-8 pr-10 h-10 text-sm rounded-xl bg-gray-50 border-gray-200"
               />
               {searchText && (
                 <button
@@ -381,18 +323,23 @@ export const QuickPinsManager: React.FC<Props> = ({
                 <Loader2 className="w-7 h-7 text-brand-600 animate-spin" />
               </div>
             ) : filteredPins.length === 0 ? (
-              <div className="text-center py-12 px-4 space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center mx-auto">
-                  <Crosshair className="w-6 h-6" />
-                </div>
+              <div className="text-center py-12 px-4 space-y-2">
                 <p className="text-sm font-semibold text-gray-800">
-                  {isZh ? "还没有快捷标记" : "No quick pins saved yet"}
+                  {searchText.trim()
+                    ? isZh
+                      ? `没有找到「${searchText.trim()}」`
+                      : `Nothing matches "${searchText.trim()}"`
+                    : isZh
+                    ? "还没有快捷标记"
+                    : "No quick pins yet"}
                 </p>
-                <p className="text-xs text-gray-500 max-w-xs mx-auto leading-relaxed">
-                  {isZh
-                    ? "旅行途中点击「快捷标记」，即可直接按当前 GPS 位置记录景点、美食、门票与避坑贴士，回来写行程时一键导入！"
-                    : "Tap Quick Pin while traveling to capture your live GPS spot with notes & photos, then drop them straight into any itinerary!"}
-                </p>
+                {!searchText.trim() && (
+                  <p className="text-xs text-gray-500 max-w-xs mx-auto leading-relaxed">
+                    {isZh
+                      ? "走到一个想记的地方时，点上面的「记下当前位置」，写上名字和贴士。做路线时可以把它加进任意一天。"
+                      : "When you reach a place worth keeping, tap Pin my location above and add a name and tips. You can add it to any day of a route later."}
+                  </p>
+                )}
               </div>
             ) : (
               filteredPins.map((pin) => {
@@ -412,7 +359,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="text-sm font-bold text-gray-900 truncate">{pin.title}</h4>
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
                           {getMarkerLabel(pin.type, language)}
                         </span>
                       </div>
@@ -427,18 +374,19 @@ export const QuickPinsManager: React.FC<Props> = ({
                       {(meta.ticket || meta.duration || photoCount > 0 || (meta.tags && meta.tags.length > 0)) && (
                         <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
                           {meta.ticket && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700">
-                              <Ticket className="w-2.5 h-2.5" /> {meta.ticket}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-gray-700">
+                              <Ticket className="w-3 h-3 text-brand-600" aria-hidden="true" /> {meta.ticket}
                             </span>
                           )}
                           {meta.duration && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-700">
-                              <Clock className="w-2.5 h-2.5" /> {meta.duration}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-gray-700">
+                              <Clock className="w-3 h-3 text-brand-600" aria-hidden="true" /> {meta.duration}
                             </span>
                           )}
                           {photoCount > 0 && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pink-50 text-pink-700">
-                              <ImageIcon className="w-2.5 h-2.5" /> {photoCount}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-gray-700">
+                              <ImageIcon className="w-3 h-3 text-brand-600" aria-hidden="true" />
+                              {isZh ? `${photoCount} 张照片` : `${photoCount} photo${photoCount > 1 ? "s" : ""}`}
                             </span>
                           )}
                           {meta.tags?.slice(0, 3).map((tg) => (
@@ -452,16 +400,11 @@ export const QuickPinsManager: React.FC<Props> = ({
                         </div>
                       )}
 
+                      {/* The address is the readable location; raw coordinates mean nothing to people */}
                       <div className="text-[11px] text-gray-500 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        {pin.address ? (
-                          <span className="truncate max-w-[240px]">{pin.address}</span>
-                        ) : (
-                          <span className="font-mono">
-                            {Number(pin.lat).toFixed(4)}, {Number(pin.lng).toFixed(4)}
-                          </span>
-                        )}
-                        <span>·</span>
-                        <span>{formatDate(pin.createdAt)}</span>
+                        {pin.address && <span className="truncate max-w-[240px]">{pin.address}</span>}
+                        {pin.address && <span aria-hidden="true">·</span>}
+                        <span>{isZh ? `记于 ${formatDate(pin.createdAt)}` : `Pinned ${formatDate(pin.createdAt)}`}</span>
                       </div>
                     </div>
 
@@ -474,9 +417,9 @@ export const QuickPinsManager: React.FC<Props> = ({
                           onClick={() => {
                             onPickMarker(pin);
                           }}
-                          className="h-8 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 text-xs font-bold"
+                          className="h-10 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 text-xs font-semibold"
                         >
-                          <Plus className="w-3.5 h-3.5 mr-1" />
+                          <Plus className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
                           {targetDayLabel
                             ? isZh
                               ? `加入${targetDayLabel}`
@@ -494,9 +437,9 @@ export const QuickPinsManager: React.FC<Props> = ({
                           setDialogMode("edit");
                           setMarkerDialogOpen(true);
                         }}
-                        className="p-2 rounded-xl text-gray-500 hover:text-brand-600 hover:bg-brand-50 transition-colors"
+                        className="tap-area h-10 w-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-brand-600 hover:bg-brand-50 transition-colors"
                         title={isZh ? "编辑" : "Edit"}
-                        aria-label={isZh ? "编辑" : "Edit"}
+                        aria-label={isZh ? `编辑「${pin.title}」` : `Edit "${pin.title}"`}
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -507,9 +450,9 @@ export const QuickPinsManager: React.FC<Props> = ({
                           setPinToDelete(pin);
                           setConfirmDeleteOpen(true);
                         }}
-                        className="p-2 rounded-xl text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        className="tap-area h-10 w-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
                         title={isZh ? "删除" : "Delete"}
-                        aria-label={isZh ? "删除" : "Delete"}
+                        aria-label={isZh ? `删除「${pin.title}」` : `Delete "${pin.title}"`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -562,16 +505,10 @@ export const QuickPinsManager: React.FC<Props> = ({
         initialTitle={
           dialogMode === "edit" ? editingPin?.title || "" : pendingGps?.suggestedTitle || ""
         }
-        initialDescription={
-          dialogMode === "edit"
-            ? editingPin?.description || ""
-            : pendingGps?.address
-            ? isZh
-              ? `定位地址：${pendingGps.address}`
-              : `Address: ${pendingGps.address}`
-            : ""
-        }
+        // The address is stored on its own; the notes stay the creator's own words
+        initialDescription={dialogMode === "edit" ? editingPin?.description || "" : ""}
         initialType={dialogMode === "edit" ? editingPin?.type || "studio" : "studio"}
+        confirmLabel={isZh ? "保存" : "Save"}
         onconfirm={handleDialogConfirm}
       />
     </>

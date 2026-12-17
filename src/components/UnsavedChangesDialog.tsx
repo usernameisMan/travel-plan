@@ -101,8 +101,8 @@ export function UnsavedChangesDialog({ active, saving = false, onSave, onDiscard
           <DialogTitle>{isZh ? "有未保存的修改" : "You have unsaved changes"}</DialogTitle>
           <DialogDescription>
             {isZh
-              ? "现在离开会丢失刚才对行程的修改。"
-              : "Leaving now will lose your latest edits to this trip."}
+              ? "选「不保存，离开」会丢掉刚才对路线的修改，这台设备上暂存的副本也会一起删除。"
+              : "Leaving without saving drops your latest edits to this route and deletes the copy kept on this device."}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:gap-2">

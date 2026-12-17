@@ -10,16 +10,25 @@ import {
   preloadMap,
 } from "@/components/mapbox/lazy";
 import { fetchMapboxRoute, warmMapboxLegs } from "@/components/mapbox/directions";
-import TravelTracks, { DAY_COLORS, RouteLegStat } from "@/components/traveTracks";
+import TravelTracks, { DAY_COLORS, RouteLegStat, type TravelTracksActions } from "@/components/traveTracks";
 import CreateMarkerDialog from "@/components/dialogs/createMarkerDialog";
 import { useMapStore } from "@/app/store/mapStore";
 import type mapboxgl from "mapbox-gl";
 import { cloneDeep } from "@/lib/cloneDeep";
+import { plural } from "@/lib/plural";
 import { legKey, matchLegs, stopsSignature, type RouteLeg } from "@/lib/routeLegs";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { RestoreDraftDialog } from "@/components/RestoreDraftDialog";
 import { readOfflineCopy } from "@/lib/offlineTrips";
-import { clearTripDraft, readTripDraft, writeTripDraft, type TripDraft } from "@/lib/tripDraft";
+import {
+  adoptTripDraft,
+  clearTripDraft,
+  clearTripDraftKey,
+  findTripDraft,
+  writeTripDraft,
+  type FoundTripDraft,
+} from "@/lib/tripDraft";
+import { reverseGeocode } from "@/lib/reverseGeocode";
 import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { DayTrack } from "@/components/traveTracks/Track";
 import { useAuth0 } from "@auth0/auth0-react";
@@ -40,7 +49,7 @@ import { createMarkerIconElement } from "@/lib/placeTypes";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
 import { OPEN_ADD_MENU_EVENT } from "@/components/mapbox/events";
-import { Plus, Crosshair, ChevronUp, ChevronDown, ListChecks, Save, Share2, Pencil, Loader2, Lock } from "lucide-react";
+import { Plus, Maximize2, ChevronUp, ChevronDown, Save, Share2, Pencil, Loader2, ArrowLeft } from "lucide-react";
 import { LoginLink } from "@/components/LoginLink";
 
 // Note icon for markers that carry guide details (markers are plain DOM, outside React)
@@ -190,7 +199,7 @@ const TravelPlanWithSearchParams = () => {
 
   // Unsaved edits also live on this device: phones drop background tabs without any warning
   const draftOwner = user?.sub || "";
-  const [foundDraft, setFoundDraft] = useState<TripDraft | null>(null);
+  const [foundDraft, setFoundDraft] = useState<FoundTripDraft | null>(null);
   const saveDraftRef = useRef(() => {});
   saveDraftRef.current = () => {
     if (!hasUnsavedChanges || !draftOwner || foundDraft) return;
@@ -221,16 +230,25 @@ const TravelPlanWithSearchParams = () => {
     };
   }, []);
 
+  // This tab's own draft: cleared after saving or leaving without saving
   const forgetDraft = () => {
     if (draftOwner) clearTripDraft(draftOwner, packetId);
     setFoundDraft(null);
   };
 
+  // The offered draft may sit in another tab's slot (or the older shared one); only that copy is removed
+  const discardFoundDraft = () => {
+    if (foundDraft) clearTripDraftKey(foundDraft.key);
+    setFoundDraft(null);
+  };
+
   const restoreDraft = () => {
     if (!foundDraft) return;
-    setTracks(foundDraft.days);
-    setPacketName(foundDraft.name);
-    setPacketDescription(foundDraft.description);
+    if (draftOwner) adoptTripDraft(foundDraft, draftOwner, packetId);
+    const draft = foundDraft.draft;
+    setTracks(draft.days);
+    setPacketName(draft.name);
+    setPacketDescription(draft.description);
     setCurrentDayIndex(0);
     setActiveMarkerKey(null);
     setHasInitializedMap(false);
@@ -437,7 +455,7 @@ const TravelPlanWithSearchParams = () => {
           setPacketDescription("");
         }
         setHasUnsavedChanges(false);
-        setFoundDraft(readTripDraft(draftOwner, packetId));
+        setFoundDraft(findTripDraft(draftOwner, packetId));
         setIsInitialized(true);
       } catch (error) {
         console.error("Error initializing tracks:", error);
@@ -638,6 +656,43 @@ const TravelPlanWithSearchParams = () => {
       return { top: 112, bottom: bottomPx, left: 32, right: 32 };
     },
     [mapInstance]
+  );
+
+  /**
+   * Bring the given days' places into view (F10: the map follows a day switch, a generated route and a
+   * moved place). `days` defaults to the tracks in state; pass fresh ones when they were just changed.
+   */
+  const fitMapToDays = useCallback(
+    (dayIndices: number[], opts?: { days?: DayTrack[]; keepSheet?: boolean }) => {
+      const mapboxLib = getMapboxLib();
+      if (!mapInstance || !mapboxLib) return;
+      const source = opts?.days ?? tracks;
+      const coords: [number, number][] = [];
+      dayIndices.forEach((idx) => {
+        source[idx]?.markers?.forEach((m: any) => {
+          const lng = parseFloat(m?.location?.lng);
+          const lat = parseFloat(m?.location?.lat);
+          if (!Number.isNaN(lng) && !Number.isNaN(lat)) coords.push([lng, lat]);
+        });
+      });
+      if (coords.length === 0) return;
+      let snap = mobileSheetSnapRef.current;
+      if (!opts?.keepSheet && snap === "full") {
+        snap = "half";
+        setMobileSheetSnap("half");
+      }
+      const padding = getMapPadding(snap);
+      if (coords.length === 1) {
+        mapInstance.flyTo({ center: coords[0], zoom: Math.max(mapInstance.getZoom(), 13), padding, duration: 900 });
+      } else {
+        const bounds = coords.reduce(
+          (b, c) => b.extend(c as mapboxgl.LngLatLike),
+          new mapboxLib.LngLatBounds(coords[0], coords[0])
+        );
+        mapInstance.fitBounds(bounds, { padding, maxZoom: 14, duration: 900 });
+      }
+    },
+    [mapInstance, tracks, getMapPadding]
   );
 
   // Fit map to all markers on initial load of an existing plan
@@ -916,14 +971,32 @@ const TravelPlanWithSearchParams = () => {
     };
   }, [clearMapMarkers]);
 
+  // Name found near a point dropped on the map (F25); the lookup id ignores answers for an older point
+  const [suggestedTitle, setSuggestedTitle] = useState<{ value: string; loading: boolean }>({ value: "", loading: false });
+  const lookupIdRef = useRef(0);
+
   const openCreateMarkerDialogHandle = useCallback(() => {
     // Show the type picked on the map so a wrong pick can be changed here instead of starting over
     setDialogPreset({ mode: "create", type: currentTrackRef.current?.type });
     setOpenCreateMarkerDialog(true);
-  }, []);
+    const lng = parseFloat(currentTrackRef.current?.location?.lng);
+    const lat = parseFloat(currentTrackRef.current?.location?.lat);
+    const lookupId = ++lookupIdRef.current;
+    if (Number.isNaN(lng) || Number.isNaN(lat)) {
+      setSuggestedTitle({ value: "", loading: false });
+      return;
+    }
+    setSuggestedTitle({ value: "", loading: true });
+    reverseGeocode(lng, lat, language).then((result) => {
+      if (lookupId === lookupIdRef.current) setSuggestedTitle({ value: result.name, loading: false });
+    });
+  }, [language]);
 
   const handleSelectSearchPlace = useCallback(
     (place: { title: string; lng: number; lat: number; placeType: string }) => {
+      // A searched place already has its name
+      lookupIdRef.current += 1;
+      setSuggestedTitle({ value: "", loading: false });
       currentTrackRef.current = {
         type: place.placeType,
         location: { lng: String(place.lng), lat: String(place.lat) },
@@ -942,17 +1015,29 @@ const TravelPlanWithSearchParams = () => {
 
   const [showQuickPinsPicker, setShowQuickPinsPicker] = useState(false);
   const [isChildSaving, setIsChildSaving] = useState(false);
-  const tracksActionsRef = useRef<{
-    save: () => Promise<any | null>;
-    openEditPlanInfo: () => void;
-    openPublish: () => void;
-  } | null>(null);
+  const tracksActionsRef = useRef<TravelTracksActions | null>(null);
+  // Floating buttons step aside while the map or the AI panel has something open over them (F11)
+  const [mapOverlayOpen, setMapOverlayOpen] = useState(false);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  // Phones: searching lowers the panel so the results are not cut off (F12); the old height comes back after
+  const snapBeforeSearchRef = useRef<"peek" | "half" | "full" | null>(null);
+  const handleSearchActiveChange = useCallback((active: boolean) => {
+    if (typeof window === "undefined" || window.innerWidth >= 768) return;
+    if (active) {
+      if (snapBeforeSearchRef.current === null) snapBeforeSearchRef.current = mobileSheetSnapRef.current;
+      setMobileSheetSnap("peek");
+    } else if (snapBeforeSearchRef.current !== null) {
+      const previous = snapBeforeSearchRef.current;
+      snapBeforeSearchRef.current = null;
+      setMobileSheetSnap((current) => (current === "peek" ? previous : current));
+    }
+  }, []);
 
   const handlePickQuickMarker = (pin: QuickMarkerItem) => {
     const lngNum = parseFloat(String(pin.lng));
     const latNum = parseFloat(String(pin.lat));
     if (Number.isNaN(lngNum) || Number.isNaN(latNum)) {
-      toast.error(language === "zh" ? "该快捷标记坐标无效" : "Invalid quick pin coordinates");
+      toast.error(language === "zh" ? "这个快捷标记没有可用的位置" : "This quick pin has no usable location");
       return;
     }
 
@@ -1012,6 +1097,8 @@ const TravelPlanWithSearchParams = () => {
   const handleEditTrack = (dayIndex: number, trackIndex: number) => {
     const target = tracks[dayIndex]?.markers?.[trackIndex];
     if (!target) return;
+    lookupIdRef.current += 1;
+    setSuggestedTitle({ value: "", loading: false });
     setDialogPreset({
       mode: "edit",
       title: target.title,
@@ -1033,7 +1120,7 @@ const TravelPlanWithSearchParams = () => {
         if (type) target.type = type;
         setTracks(newTracks);
         setHasUnsavedChanges(true);
-        toast.success(language === "zh" ? "已更新地点信息" : "Stop updated");
+        toast.success(language === "zh" ? "已更新地点，记得保存路线" : "Place updated. Remember to save the route");
       }
       return;
     }
@@ -1253,11 +1340,13 @@ const TravelPlanWithSearchParams = () => {
         if (!controller.signal.aborted) {
           setRouteLegStats(nextStats);
           if (scope === "all") setShowAllDaysOnMap(true);
+          // Show the whole route that was just generated
+          fitMapToDays(dayIndices, { keepSheet: true });
           if (isTransit && transitFallbackCount === 0) {
             toast.success(
               language === "zh"
-                ? "已生成公共交通方案，点击站点间徽章可查看详细换乘"
-                : "Transit routes ready! Click badges between stops for transfer details"
+                ? "已生成公共交通路线，点两站之间的路段可以看换乘"
+                : "Transit routes ready. Tap a leg between places for transfers"
             );
           } else if (isTransit && transitFallbackCount > 0) {
             toast.info(
@@ -1273,7 +1362,7 @@ const TravelPlanWithSearchParams = () => {
         }
       }
     },
-    [mapInstance, tracks, currentDayIndex, clearRouteLayers, addRouteLine, routeLegStats, language, t.needTwoMarkers]
+    [mapInstance, tracks, currentDayIndex, clearRouteLayers, addRouteLine, routeLegStats, language, t.needTwoMarkers, fitMapToDays]
   );
 
   const createTracksPath = useCallback((mode: string) => drawRoutes(mode, "current"), [drawRoutes]);
@@ -1337,8 +1426,8 @@ const TravelPlanWithSearchParams = () => {
 
     toast.success(
       language === "zh"
-        ? `已将 ${newTracks.length} 天行程应用到画布`
-        : `Applied ${newTracks.length}-day itinerary`,
+        ? `已把 ${newTracks.length} 天的路线放进编辑器`
+        : `Added the ${newTracks.length}-day route to the editor`,
       {
         actionLabel: language === "zh" ? "撤销" : "Undo",
         onAction: () => {
@@ -1419,14 +1508,22 @@ const TravelPlanWithSearchParams = () => {
     newTracks[toDayIndex].markers.push(moved);
     setTracks(newTracks);
     setHasUnsavedChanges(true);
+    // Follow the place to its new day, in the list and on the map
+    setCurrentDayIndex(toDayIndex);
+    setActiveMarkerKey(`${toDayIndex}-${newTracks[toDayIndex].markers.length - 1}`);
+    fitMapToDays([toDayIndex], { days: newTracks, keepSheet: true });
 
     toast.success(
       language === "zh"
-        ? `已将「${item.title}」移至 ${targetDay.dayText}`
-        : `Moved "${item.title}" to ${targetDay.dayText}`,
+        ? `已把「${item.title}」移到第 ${toDayIndex + 1} 天`
+        : `Moved "${item.title}" to day ${toDayIndex + 1}`,
       {
         actionLabel: language === "zh" ? "撤销" : "Undo",
-        onAction: () => setTracks(snapshot),
+        onAction: () => {
+          setTracks(snapshot);
+          setCurrentDayIndex(fromDayIndex);
+          setActiveMarkerKey(null);
+        },
         duration: 5000,
       }
     );
@@ -1445,8 +1542,8 @@ const TravelPlanWithSearchParams = () => {
     if (sameOrder) {
       toast.info(
         language === "zh"
-          ? "当前顺序已经是较优路线，无需调整"
-          : "Current order is already optimal"
+          ? "现在的顺序已经比较顺，不用调整"
+          : "The current order is already efficient"
       );
       return;
     }
@@ -1460,8 +1557,8 @@ const TravelPlanWithSearchParams = () => {
     const savedKm = Math.max(0, beforeKm - afterKm).toFixed(1);
     toast.success(
       language === "zh"
-        ? `已优化当天顺序，预计减少绕路约 ${savedKm} km`
-        : `Optimized stop order (~${savedKm} km shorter)`,
+        ? `已重排当天顺序，约少走 ${savedKm} 公里`
+        : `Reordered the day (~${savedKm} km shorter)`,
       {
         actionLabel: language === "zh" ? "撤销" : "Undo",
         onAction: () => setTracks(snapshot),
@@ -1473,36 +1570,10 @@ const TravelPlanWithSearchParams = () => {
 
   // Fit map bounds to currently visible markers
   const handleFitView = () => {
-    const mapboxLib = getMapboxLib();
-    if (!mapInstance || !mapboxLib) return;
-    const coords: [number, number][] = [];
-    tracks.forEach((day, idx) => {
-      if (!showAllDaysOnMap && idx !== currentDayIndex) return;
-      day.markers?.forEach((m: any) => {
-        const lng = parseFloat(m?.location?.lng);
-        const lat = parseFloat(m?.location?.lat);
-        if (!Number.isNaN(lng) && !Number.isNaN(lat)) coords.push([lng, lat]);
-      });
-    });
-    if (coords.length === 0) return;
-    const targetSnap = mobileSheetSnap === "full" ? "half" : mobileSheetSnap;
-    if (mobileSheetSnap === "full") {
-      setMobileSheetSnap("half");
-    }
-    const padding = getMapPadding(targetSnap);
-    if (coords.length === 1) {
-      mapInstance.flyTo({ center: coords[0], zoom: 14, padding, duration: 900 });
-    } else {
-      const bounds = coords.reduce(
-        (b, c) => b.extend(c as mapboxgl.LngLatLike),
-        new mapboxLib.LngLatBounds(coords[0], coords[0])
-      );
-      mapInstance.fitBounds(bounds, {
-        padding,
-        maxZoom: 14,
-        duration: 900,
-      });
-    }
+    fitMapToDays(
+      showAllDaysOnMap ? tracks.map((_, i) => i) : [currentDayIndex],
+      { keepSheet: false }
+    );
   };
 
   if (isLoading) {
@@ -1512,10 +1583,7 @@ const TravelPlanWithSearchParams = () => {
   if (!isAuthenticated) {
     return (
       <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center p-8 bg-white rounded-3xl shadow-sm max-w-md mx-4 border border-brand-100">
-          <div className="w-14 h-14 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-5">
-            <Lock className="w-6 h-6" aria-hidden="true" />
-          </div>
+        <div className="text-center p-8 bg-white rounded-2xl shadow-sm max-w-md mx-4 border border-brand-100">
           <h1 className="text-2xl font-bold text-gray-900 mb-2">{t.loginRequired}</h1>
           <p className="text-gray-600 mb-6">{t.needToLogin}</p>
           <LoginLink className="inline-flex items-center justify-center w-full sm:w-auto bg-brand-600 hover:bg-brand-700 text-white h-11 px-8 rounded-xl font-semibold transition-colors">
@@ -1531,7 +1599,7 @@ const TravelPlanWithSearchParams = () => {
     return (
       <LoadError
         kind={loadError}
-        notFoundTitle={language === "zh" ? "找不到这个行程" : "Trip not found"}
+        notFoundTitle={language === "zh" ? "找不到这条路线" : "Route not found"}
         notFoundText={language === "zh" ? "它可能已被删除，或者属于另一个账号。" : "It may have been deleted, or it belongs to another account."}
         onRetry={() => setLoadError(null)}
       >
@@ -1559,6 +1627,8 @@ const TravelPlanWithSearchParams = () => {
         initialDescription={dialogPreset.description}
         initialType={dialogPreset.type}
         dayNumber={Math.min(currentDayIndex, Math.max(0, tracks.length - 1)) + 1}
+        suggestedTitle={suggestedTitle.value}
+        suggestingTitle={suggestedTitle.loading}
       />
 
       {/* Content Area: Desktop Split View | Mobile Unified Full Map + Draggable Bottom Sheet */}
@@ -1593,7 +1663,7 @@ const TravelPlanWithSearchParams = () => {
                   e.stopPropagation();
                   tracksActionsRef.current?.openEditPlanInfo();
                 }}
-                className="flex flex-col items-start tap-area min-w-0 max-w-[50%] px-1.5 py-0.5 -ml-1 rounded-lg hover:bg-brand-50 text-left transition active:scale-95"
+                className="flex flex-col items-start tap-area min-w-0 flex-1 px-1.5 py-0.5 -ml-1 rounded-lg hover:bg-brand-50 text-left transition active:scale-95"
                 title={language === "zh" ? "修改路线名称和简介" : "Rename the route"}
               >
                 <span className="flex max-w-full items-center gap-1">
@@ -1602,17 +1672,19 @@ const TravelPlanWithSearchParams = () => {
                   </span>
                   <Pencil className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" aria-hidden="true" />
                 </span>
-                <span
-                  className={cn("max-w-full truncate text-[11px]", hasUnsavedChanges ? "text-amber-800" : "text-gray-500")}
-                  role="status"
-                >
-                  {hasUnsavedChanges
-                    ? language === "zh"
-                      ? "未保存 · 已暂存在本机"
-                      : "Not saved · kept on device"
-                    : language === "zh"
+                {/* Save state and the current day side by side (F8): the day stays visible when unsaved */}
+                <span className="max-w-full truncate text-[11px] text-gray-500" role="status">
+                  {hasUnsavedChanges && (
+                    <span
+                      className="text-amber-800"
+                      title={language === "zh" ? "修改已暂存在这台设备上" : "Changes are kept on this device"}
+                    >
+                      {language === "zh" ? "未保存 · " : "Not saved · "}
+                    </span>
+                  )}
+                  {language === "zh"
                     ? `第 ${Math.min(currentDayIndex, Math.max(0, tracks.length - 1)) + 1} 天 · ${tracks[currentDayIndex]?.markers?.length || 0} 个地点`
-                    : `Day ${Math.min(currentDayIndex, Math.max(0, tracks.length - 1)) + 1} · ${tracks[currentDayIndex]?.markers?.length || 0} places`}
+                    : `Day ${Math.min(currentDayIndex, Math.max(0, tracks.length - 1)) + 1} · ${plural(tracks[currentDayIndex]?.markers?.length || 0, "place")}`}
                 </span>
               </button>
 
@@ -1658,26 +1730,23 @@ const TravelPlanWithSearchParams = () => {
                   <span>{language === "zh" ? "保存" : "Save"}</span>
                 </button>
 
-                <div className="flex items-center gap-0.5 text-[11px] text-gray-500 font-semibold pl-0.5">
-                  <span>
-                    {mobileSheetSnap === "peek"
-                      ? language === "zh"
-                        ? "展开"
-                        : "Open"
-                      : mobileSheetSnap === "half"
-                      ? language === "zh"
-                        ? "全屏"
-                        : "Full"
-                      : language === "zh"
-                      ? "收起"
-                      : "Map"}
-                  </span>
+                {/* The whole bar toggles the height; the arrow shows which way it goes */}
+                <span className="flex items-center text-gray-500 pl-0.5" aria-hidden="true">
                   {mobileSheetSnap === "full" ? (
-                    <ChevronDown className="w-3.5 h-3.5" />
+                    <ChevronDown className="w-4 h-4" />
                   ) : (
-                    <ChevronUp className="w-3.5 h-3.5" />
+                    <ChevronUp className="w-4 h-4" />
                   )}
-                </div>
+                </span>
+                <span className="sr-only">
+                  {mobileSheetSnap === "full"
+                    ? language === "zh"
+                      ? "点标题栏收起面板"
+                      : "Tap the bar to lower the panel"
+                    : language === "zh"
+                    ? "点标题栏展开面板"
+                    : "Tap the bar to raise the panel"}
+                </span>
               </div>
             </div>
           </div>
@@ -1721,6 +1790,7 @@ const TravelPlanWithSearchParams = () => {
               onDaySelect={(idx) => {
                 setCurrentDayIndex(idx);
                 setActiveMarkerKey(null);
+                fitMapToDays([idx], { keepSheet: true });
               }}
               activeMarkerKey={activeMarkerKey}
               onSelectMarker={(dayIdx, trackIdx) => {
@@ -1767,6 +1837,21 @@ const TravelPlanWithSearchParams = () => {
             openCreateMarkerDialog={openCreateMarkerDialogHandle}
             autoGeolocate={!packetId && !tracks.some((d) => (d.markers?.length || 0) > 0)}
             onSelectSearchPlace={handleSelectSearchPlace}
+            hasPlaces={tracks.some((d) => (d.markers?.length || 0) > 0)}
+            onOpenQuickPins={() => setShowQuickPinsPicker(true)}
+            onOverlayChange={setMapOverlayOpen}
+            onSearchActiveChange={handleSearchActiveChange}
+            leadingControl={
+              // Phones: the editor's way back out (desktop has it in the panel header); unsaved edits are guarded
+              <Link
+                href="/packets"
+                aria-label={language === "zh" ? "返回我的路线" : "Back to my routes"}
+                className="md:hidden h-10 px-2.5 rounded-lg bg-white border border-brand-200/80 shadow-sm text-gray-700 hover:bg-brand-50 flex items-center gap-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                <span>{language === "zh" ? "返回" : "Back"}</span>
+              </Link>
+            }
           />
 
           {/* Built-in 3D Turn-by-Turn In-App Navigator */}
@@ -1799,85 +1884,77 @@ const TravelPlanWithSearchParams = () => {
             }}
           />
 
-          {/* Map Controls: Day Focus Toggle + Fit View + Quick Pins (consistent top-left on both mobile & desktop) */}
+          {/* Map Controls: which days show, and fit them in view. Choosing days also brings them into view (F10). */}
           <div
             data-nav-hide
             className={cn(
               "absolute top-[3.75rem] md:top-12 left-2.5 right-2.5 md:right-auto z-20 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto",
-              mobileSheetSnap === "full" && "max-md:hidden"
+              (mobileSheetSnap === "full" || mapOverlayOpen) && "max-md:hidden"
             )}
           >
             {tracks.length > 1 && (
-              <div className="flex items-center bg-white rounded-full p-0.5 shadow-md border border-brand-100 text-[11px] font-medium">
+              <div className="flex items-center bg-white rounded-full p-0.5 shadow-md border border-brand-100 text-[11px] sm:text-xs font-medium">
                 <button
-                  onClick={() => setShowAllDaysOnMap(false)}
+                  onClick={() => {
+                    setShowAllDaysOnMap(false);
+                    fitMapToDays([currentDayIndex], { keepSheet: true });
+                  }}
                   aria-pressed={!showAllDaysOnMap}
                   className={cn(
-                    "tap-area px-2.5 max-md:h-9 md:py-1 rounded-full transition-all",
+                    "tap-area px-3 max-md:h-9 md:py-1 rounded-full transition-colors",
                     !showAllDaysOnMap
                       ? "bg-brand-600 text-white"
                       : "text-gray-600 hover:text-gray-900"
                   )}
                 >
-                  {language === "zh" ? `仅看第${currentDayIndex + 1}天` : `Day ${currentDayIndex + 1}`}
+                  {language === "zh" ? `只看第 ${currentDayIndex + 1} 天` : `Day ${currentDayIndex + 1} only`}
                 </button>
                 <button
-                  onClick={() => setShowAllDaysOnMap(true)}
+                  onClick={() => {
+                    setShowAllDaysOnMap(true);
+                    fitMapToDays(tracks.map((_, i) => i), { keepSheet: true });
+                  }}
                   aria-pressed={showAllDaysOnMap}
                   className={cn(
-                    "tap-area px-2.5 max-md:h-9 md:py-1 rounded-full transition-all",
+                    "tap-area px-3 max-md:h-9 md:py-1 rounded-full transition-colors",
                     showAllDaysOnMap
                       ? "bg-brand-600 text-white"
                       : "text-gray-600 hover:text-gray-900"
                   )}
                 >
-                  {language === "zh" ? `全部 ${tracks.length} 天` : `All ${tracks.length}d`}
+                  {language === "zh" ? `全部 ${tracks.length} 天` : `All ${tracks.length} days`}
                 </button>
               </div>
             )}
             {tracks.some((d) => (d.markers?.length || 0) > 0) && (
               <button
                 onClick={handleFitView}
-                className="h-10 md:h-8 px-3 md:px-2.5 rounded-full bg-white shadow-md border border-brand-100 text-gray-700 hover:text-brand-700 hover:bg-brand-50 flex items-center gap-1 text-[11px] sm:text-xs font-medium transition"
-                title={language === "zh" ? "一键居中显示全部标记" : "Fit all markers in view"}
-                aria-label={language === "zh" ? "一键居中显示全部标记" : "Fit all markers in view"}
+                className="tap-area h-10 md:h-8 px-3 md:px-2.5 rounded-full bg-white shadow-md border border-brand-100 text-gray-700 hover:text-brand-700 hover:bg-brand-50 flex items-center gap-1 text-[11px] sm:text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                title={language === "zh" ? "把显示的地点都放进视野" : "Fit the shown places in view"}
               >
-                <Crosshair className="w-3.5 h-3.5 text-brand-600" />
-                <span className="hidden sm:inline">{language === "zh" ? "居中" : "Fit"}</span>
+                <Maximize2 className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
+                <span>{language === "zh" ? "看全部地点" : "Fit places"}</span>
               </button>
             )}
-
-            {/* Quick Pins Button: Both capture live GPS pin & pick from saved Quick Pins */}
-            <button
-              type="button"
-              onClick={() => setShowQuickPinsPicker(true)}
-              className="h-10 md:h-8 px-3 rounded-full bg-white hover:bg-brand-50 text-brand-700 shadow-md border border-brand-200 flex items-center gap-1 text-[11px] sm:text-xs font-semibold transition active:scale-95"
-              title={
-                language === "zh"
-                  ? "按当前 GPS 位置新建快捷标记，或从快捷标记列表选用加入行程"
-                  : "Capture live GPS Quick Pin or insert saved Quick Pins"
-              }
-            >
-              <ListChecks className="w-3.5 h-3.5" />
-              <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
-            </button>
           </div>
         </div>
       </div>
 
       <RestoreDraftDialog
-        draft={foundDraft}
+        draft={foundDraft?.draft ?? null}
         savedSince={Boolean(
-          foundDraft?.baseUpdatedAt && currentPacket?.updatedAt && foundDraft.baseUpdatedAt !== currentPacket.updatedAt
+          foundDraft?.draft.baseUpdatedAt &&
+            currentPacket?.updatedAt &&
+            foundDraft.draft.baseUpdatedAt !== currentPacket.updatedAt
         )}
         onRestore={restoreDraft}
-        onDiscard={forgetDraft}
+        onDiscard={discardFoundDraft}
       />
 
       <UnsavedChangesDialog
         active={hasUnsavedChanges}
         saving={isChildSaving}
-        onSave={async () => Boolean(await tracksActionsRef.current?.save())}
+        onSave={async () => Boolean(await tracksActionsRef.current?.saveForLeave())}
         onDiscard={() => {
           setHasUnsavedChanges(false);
           forgetDraft();
@@ -1902,10 +1979,12 @@ const TravelPlanWithSearchParams = () => {
         currentItinerary={tracks}
         defaultOpen={openAiFromQuery}
         initialPrompt={initialAiPrompt}
+        onOpenChange={setAiPanelOpen}
+        showButtonLabel={!tracks.some((d) => (d.markers?.length || 0) > 0)}
         // On phones the button rides above the bottom sheet so it never covers Save or a stop's actions
         buttonClassName={cn(
           "md:bottom-6",
-          isSheetDragging && "max-md:opacity-0 max-md:pointer-events-none",
+          (isSheetDragging || mapOverlayOpen) && "max-md:opacity-0 max-md:pointer-events-none",
           mobileSheetSnap === "peek" && "bottom-[94px]",
           mobileSheetSnap === "half" && "bottom-[calc(56vh-1.25rem)] supports-[height:1dvh]:max-md:bottom-[calc(56dvh-1.25rem)]",
           mobileSheetSnap === "full" && (selectedSpot ? "bottom-20" : "bottom-6")
@@ -1913,13 +1992,15 @@ const TravelPlanWithSearchParams = () => {
       />
 
       {/* Phones: add a place from the thumb zone; opens the same type menu as the + on the map */}
-      {!selectedSpot && (
+      {/* The only add button on phones (the map's top bar has none there) */}
+      {!selectedSpot && !aiPanelOpen && (
         <button
           type="button"
           onClick={() => window.dispatchEvent(new Event(OPEN_ADD_MENU_EVENT))}
+          aria-label={language === "zh" ? "添加地点" : "Add a place"}
           className={cn(
-            "md:hidden fixed left-3 z-40 h-12 px-4 rounded-full bg-white border border-brand-200 shadow-lg text-sm font-semibold text-brand-700 flex items-center gap-1.5 transition-opacity",
-            isSheetDragging && "opacity-0 pointer-events-none",
+            "md:hidden fixed left-3 z-40 h-12 px-4 rounded-full bg-white border border-brand-200 shadow-lg text-sm font-semibold text-brand-700 flex items-center gap-1.5 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
+            (isSheetDragging || mapOverlayOpen) && "opacity-0 pointer-events-none",
             mobileSheetSnap === "peek" && "bottom-[94px]",
             mobileSheetSnap === "half" && "bottom-[calc(56vh-1.25rem)] supports-[height:1dvh]:bottom-[calc(56dvh-1.25rem)]",
             mobileSheetSnap === "full" && "hidden"

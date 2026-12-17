@@ -113,6 +113,29 @@ export const PLACE_TYPES: PlaceType[] = [
 /** How many leading PLACE_TYPES the type picker shows as the common group */
 export const COMMON_PLACE_TYPE_COUNT = 6;
 
+const RECENT_TYPES_KEY = "planpingo:recent-place-types";
+const MAX_RECENT_TYPES = 3;
+
+/** Place Types this device picked lately, newest first; the picker lifts them out of the folded group */
+export function readRecentPlaceTypes(): string[] {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(RECENT_TYPES_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((key): key is string => typeof key === "string" && BY_KEY.has(key)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordRecentPlaceType(key: string) {
+  if (!BY_KEY.has(key)) return;
+  try {
+    const next = [key, ...readRecentPlaceTypes().filter((k) => k !== key)].slice(0, MAX_RECENT_TYPES);
+    window.localStorage.setItem(RECENT_TYPES_KEY, JSON.stringify(next));
+  } catch {
+    // Storage blocked: the picker just keeps its default order
+  }
+}
+
 /** Place Type aliases from other vocabularies, such as the AI planner's place types */
 const PLACE_TYPE_ALIASES: Record<string, string> = {
   scenic: "studio",
