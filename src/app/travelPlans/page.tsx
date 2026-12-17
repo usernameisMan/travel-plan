@@ -21,7 +21,8 @@ import {
 } from "@/components/ui/select";
 import { useToggleFavorite } from "@/lib/useToggleFavorite";
 import { cn } from "@/lib/utils";
-import { Compass, Heart, MapPin, Plus, Search, Ticket, X } from "lucide-react";
+import { Compass, Heart, MapPin, Plus, Search, SlidersHorizontal, Ticket, X } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Tab = "discover" | "favorites" | "redeemed";
 type AccessFilter = "all" | "free" | "code_gated";
@@ -42,6 +43,7 @@ export default function RoutesPage() {
   const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");
   const [sortBy, setSortBy] = useState<SortBy>("newest");
   const [previewRoute, setPreviewRoute] = useState<RouteCardData | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const ensureOptionalToken = useCallback(async () => {
     if (!isAuthenticated || useAuthStore.getState().token) return;
@@ -142,6 +144,46 @@ export default function RoutesPage() {
     { id: "free", label: isZh ? "免费" : "Free" },
     { id: "code_gated", label: isZh ? "凭码解锁" : "Code-Gated" },
   ];
+  const sorts: Array<{ id: SortBy; label: string }> = [
+    { id: "newest", label: isZh ? "最新发布" : "Newest" },
+    { id: "popular", label: isZh ? "人气最高" : "Popular" },
+    { id: "most_redeemed", label: isZh ? "兑换最多" : "Most redeemed" },
+  ];
+  const activeFilterCount = Number(accessFilter !== "all") + Number(sortBy !== "newest");
+  const hasConditions = Boolean(searchQuery.trim()) || activeFilterCount > 0;
+  // Read back what was searched, so an empty result explains itself
+  const conditionText = [
+    searchQuery.trim() && (isZh ? `「${searchQuery.trim()}」` : `"${searchQuery.trim()}"`),
+    accessFilter !== "all" && filters.find((f) => f.id === accessFilter)?.label,
+    sortBy !== "newest" && sorts.find((o) => o.id === sortBy)?.label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const clearConditions = () => {
+    setSearchQuery("");
+    setAccessFilter("all");
+    setSortBy("newest");
+  };
+
+  const accessSegment = (
+    <div role="group" aria-label={isZh ? "路线类型" : "Route type"} className="flex items-center bg-gray-100 rounded-xl p-1 text-xs font-medium">
+      {filters.map((filter) => (
+        <button
+          key={filter.id}
+          type="button"
+          aria-pressed={accessFilter === filter.id}
+          onClick={() => setAccessFilter(filter.id)}
+          className={cn(
+            "flex-1 sm:flex-none px-3 h-10 md:h-8 rounded-lg transition-colors",
+            accessFilter === filter.id ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
+          )}
+        >
+          {filter.label}
+        </button>
+      ))}
+    </div>
+  );
+
   const emptyTitle =
     activeTab === "discover"
       ? isZh
@@ -164,16 +206,20 @@ export default function RoutesPage() {
               <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
                 {isZh ? "精选路线" : "Routes"}
               </h1>
+              {/* One short line on phones; the full explanation where there is room */}
+              <p className="sm:hidden text-sm text-gray-600 mt-1">
+                {isZh ? "免费路线直接看；凭码路线兑换分享码后看。" : "Free routes open now; code-gated ones after a code."}
+              </p>
               <p className="hidden sm:block text-base text-gray-600 mt-1.5 max-w-2xl">
                 {isZh
                   ? "免费路线可直接查看；凭码解锁的路线可先看评价，再联系创作者获取分享码。"
                   : "Open free routes right away. For code-gated ones, read the reviews and contact the creator for a code."}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <RedeemCodeButton onRedeemed={activeTab === "discover" ? fetchRoutes : fetchLibrary} />
+            <div className="grid grid-cols-2 sm:flex gap-2">
+              <RedeemCodeButton onRedeemed={activeTab === "discover" ? fetchRoutes : fetchLibrary} className="px-3 sm:px-4" />
               {/* Readers come here to find routes: sharing your own is the secondary action */}
-              <Button asChild variant="outline" className="rounded-xl h-11 px-4 font-semibold text-gray-700">
+              <Button asChild variant="outline" className="rounded-xl h-11 px-3 sm:px-4 font-semibold text-gray-700">
                 <Link href={isAuthenticated ? "/packets" : "/createTravelPlan"}>
                   <Plus className="w-4 h-4 mr-1.5" />
                   {isZh ? "分享我的路线" : "Share my route"}
@@ -182,7 +228,7 @@ export default function RoutesPage() {
             </div>
           </div>
 
-          <div className="mt-4 sm:mt-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <div className="mt-3 sm:mt-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl w-fit">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
@@ -205,9 +251,9 @@ export default function RoutesPage() {
             </div>
 
             {activeTab === "discover" && (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 sm:w-64 min-w-[200px]">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="flex items-center gap-2 sm:flex-wrap">
+                <div className="relative flex-1 sm:w-64 sm:flex-none min-w-0">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
                   <Input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -222,38 +268,43 @@ export default function RoutesPage() {
                       aria-label={isZh ? "清空搜索" : "Clear search"}
                       className="absolute right-0 top-1/2 -translate-y-1/2 p-3 text-gray-500 hover:text-gray-700"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   )}
                 </div>
 
-                <div className="flex items-center bg-gray-100 rounded-xl p-1 text-xs font-medium">
-                  {filters.map((filter) => (
-                    <button
-                      key={filter.id}
-                      type="button"
-                      aria-pressed={accessFilter === filter.id}
-                      onClick={() => setAccessFilter(filter.id)}
-                      className={cn(
-                        "px-3 h-11 md:h-8 rounded-lg transition-colors",
-                        accessFilter === filter.id ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
-                      )}
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
+                {/* Phones: type and order live behind one button */}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setFiltersOpen(true)}
+                  className="sm:hidden h-11 px-3 rounded-xl text-gray-700 flex-shrink-0"
+                  aria-label={isZh ? `筛选${activeFilterCount ? `（已选 ${activeFilterCount} 项）` : ""}` : `Filters${activeFilterCount ? ` (${activeFilterCount} on)` : ""}`}
+                >
+                  <SlidersHorizontal className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                  {isZh ? "筛选" : "Filters"}
+                  {activeFilterCount > 0 && (
+                    <span aria-hidden="true" className="ml-1.5 min-w-5 h-5 px-1.5 rounded-full bg-brand-600 text-white text-[11px] font-bold inline-flex items-center justify-center">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </Button>
 
-                <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortBy)}>
-                  <SelectTrigger className="w-32 h-10 bg-white border-gray-300 rounded-xl text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="newest">{isZh ? "最新发布" : "Newest"}</SelectItem>
-                    <SelectItem value="popular">{isZh ? "人气最高" : "Popular"}</SelectItem>
-                    <SelectItem value="most_redeemed">{isZh ? "兑换最多" : "Most redeemed"}</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="hidden sm:flex items-center gap-2">
+                  {accessSegment}
+                  <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortBy)}>
+                    <SelectTrigger aria-label={isZh ? "排序" : "Sort"} className="w-32 h-10 bg-white border-gray-300 rounded-xl text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {sorts.map((o) => (
+                        <SelectItem key={o.id} value={o.id}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             )}
           </div>
@@ -281,18 +332,32 @@ export default function RoutesPage() {
             className="h-auto py-6"
           />
         ) : displayedList.length === 0 ? (
-          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-brand-100">
-            <MapPin className="w-10 h-10 text-brand-600 mx-auto" />
+          <div className="text-center px-4 py-16 bg-white rounded-2xl border border-brand-100">
+            <MapPin className="w-10 h-10 text-brand-600 mx-auto" aria-hidden="true" />
             <h2 className="text-xl font-bold text-gray-800 mt-4">{emptyTitle}</h2>
-            <p className="text-sm text-gray-500 mt-2 max-w-md mx-auto">
+            {activeTab === "discover" && hasConditions && (
+              <p className="text-sm font-medium text-gray-700 mt-2 break-words">
+                {isZh ? `当前条件：${conditionText}` : `Current filters: ${conditionText}`}
+              </p>
+            )}
+            <p className="text-sm text-gray-600 mt-2 max-w-md mx-auto">
               {activeTab === "redeemed"
                 ? isZh
                   ? "拿到创作者的分享码后，点上方「兑换分享码」即可解锁。"
                   : "Press Redeem a code above and enter a creator's code to unlock a route."
+                : activeTab === "discover" && hasConditions
+                ? isZh
+                  ? "换个关键词，或者清除条件看全部路线。"
+                  : "Try other words, or clear the filters to see every route."
                 : isZh
-                ? "换个筛选条件，或者把你自己的行程分享出来。"
-                : "Try another filter, or share a plan of your own."}
+                ? "换个筛选条件，或者把你自己的路线分享出来。"
+                : "Try another filter, or share a route of your own."}
             </p>
+            {activeTab === "discover" && hasConditions && (
+              <Button onClick={clearConditions} className="mt-5 h-11 px-5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
+                {isZh ? "清除筛选" : "Clear filters"}
+              </Button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
@@ -307,6 +372,56 @@ export default function RoutesPage() {
           </div>
         )}
       </div>
+
+      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <DialogContent className="sm:max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base">{isZh ? "筛选路线" : "Filter routes"}</DialogTitle>
+            <DialogDescription className="sr-only">{isZh ? "按类型和排序筛选" : "Filter by type and order"}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-gray-900">{isZh ? "类型" : "Type"}</p>
+              {accessSegment}
+            </div>
+            <div className="space-y-2">
+              <p id="sort-label" className="text-sm font-semibold text-gray-900">{isZh ? "排序" : "Sort"}</p>
+              <div role="radiogroup" aria-labelledby="sort-label" className="grid gap-1.5">
+                {sorts.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={sortBy === o.id}
+                    onClick={() => setSortBy(o.id)}
+                    className={cn(
+                      "h-11 px-3 rounded-xl border text-sm text-left transition-colors",
+                      sortBy === o.id ? "border-brand-600 bg-brand-50 text-brand-800 font-semibold" : "border-gray-200 text-gray-700 hover:bg-gray-50"
+                    )}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button
+                variant="outline"
+                className="flex-1 h-11 rounded-xl"
+                onClick={() => {
+                  setAccessFilter("all");
+                  setSortBy("newest");
+                }}
+              >
+                {isZh ? "重置" : "Reset"}
+              </Button>
+              <Button className="flex-1 h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold" onClick={() => setFiltersOpen(false)}>
+                {isZh ? "看结果" : "Show routes"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <RoutePreviewDialog
         route={

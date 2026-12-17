@@ -7,6 +7,8 @@ import { CreatorLink } from "@/components/CreatorLink";
 import { Card } from "@/components/ui/card";
 import type { CreatorRef } from "@/lib/creators";
 import { plural } from "@/lib/plural";
+import { isPassActive } from "@/lib/access";
+import { formatShortEnd } from "@/components/route-viewer/format";
 import { getStaticMapCoverUrl } from "@/lib/staticMap";
 import { cn } from "@/lib/utils";
 import { useLanguageStore } from "@/store/languageStore";
@@ -31,6 +33,8 @@ export interface RouteCardData {
   isFavorited: boolean;
   isPurchased: boolean;
   isOwner: boolean;
+  /** End of the reader's 1-day code or subscription; null for permanent access */
+  accessExpiresAt?: string | null;
 }
 
 /** Locked routes open a preview with the reviews instead of the route page */
@@ -40,7 +44,7 @@ interface RouteCardProps {
   route: RouteCardData;
   onToggleFavorite: (route: RouteCardData) => void;
   onPreview: (route: RouteCardData) => void;
-  /** Off on the creator's own page, where every route is theirs */
+  /** Off on the creator's own page, where every route is theirs and the contact is in the page header */
   showCreator?: boolean;
 }
 
@@ -85,8 +89,8 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
 
         <span
           className={cn(
-            "absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-white text-xs font-bold",
-            route.isCodeGated ? "bg-brand-700" : "bg-emerald-700"
+            "absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-xs font-bold",
+            route.isCodeGated ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800 border border-brand-100"
           )}
         >
           {route.isCodeGated ? (isZh ? "凭码解锁" : "Code-Gated") : isZh ? "免费" : "Free"}
@@ -111,7 +115,17 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
           {(route.isOwner || (route.isCodeGated && route.isPurchased)) && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-700">
               <CheckCircle2 className="w-3 h-3" />
-              {route.isOwner ? (isZh ? "我的" : "Mine") : isZh ? "已解锁" : "Unlocked"}
+              {route.isOwner
+                ? isZh
+                  ? "我的"
+                  : "Mine"
+                : isPassActive(route.accessExpiresAt)
+                ? isZh
+                  ? `已解锁 · 至 ${formatShortEnd(route.accessExpiresAt!, true)}`
+                  : `Unlocked · until ${formatShortEnd(route.accessExpiresAt!, false)}`
+                : isZh
+                ? "已解锁"
+                : "Unlocked"}
             </span>
           )}
         </div>
@@ -141,10 +155,12 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
           <p className="text-xs text-gray-500 line-clamp-2 mt-1 leading-relaxed">{route.description}</p>
         )}
         {showCreator && <CreatorLink creator={route.creator} className="relative z-20 text-xs mt-2 w-fit max-w-full" />}
-        {route.creatorContact && (
-          <p className="relative z-20 flex items-center gap-1.5 text-xs text-brand-800 mt-2.5 w-fit max-w-full">
-            <MessageCircle className="w-3.5 h-3.5 flex-shrink-0" />
-            <span className="truncate select-all" title={route.creatorContact}>
+        {/* Labelled, and only where the creator differs per card: their own page shows it once in the header */}
+        {showCreator && route.creatorContact && (
+          <p className="relative z-20 flex items-center gap-1.5 text-xs text-gray-700 mt-2 w-fit max-w-full">
+            <MessageCircle className="w-3.5 h-3.5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+            <span className="flex-shrink-0 text-gray-600">{isZh ? "联系方式：" : "Contact: "}</span>
+            <span className="truncate select-all font-medium text-gray-900" title={route.creatorContact}>
               {route.creatorContact}
             </span>
           </p>
@@ -169,7 +185,7 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
               onClick={() => onPreview(route)}
               className="tap-area relative z-20 inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"
             >
-              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" aria-hidden="true" />
               {route.reviewCount > 0
                 ? isZh
                   ? `${route.avgRating.toFixed(1)} · ${route.reviewCount} 条评价`
