@@ -36,7 +36,8 @@ src/app/
 ├── travelPlans/[id]/page.tsx   # 路线详情（未解锁时隐藏地图和站点）
 ├── creators/[id]/page.tsx      # 创作者公开主页：名片 + 全部公开路线（免费的排前面），无需登录
 ├── redeem/page.tsx             # 旧兑换地址，跳转到 /travelPlans 并打开兑换弹窗（创作者已把它发给读者，不能删）
-├── creator/page.tsx            # 分享码管理（买额度、生码、导出）
+├── creator/page.tsx            # 分享码管理（买额度、生码、导出）+ 授权用户（按用户名直接授权、好友）
+├── credits/page.tsx            # 购买积分；「积分可以用来」列出生码、授权、AI 点数，并可兑换 AI 点数
 ├── profile/page.tsx            # 额度订单 & 兑换记录
 └── shared/[shareCode]/page.tsx # 公开分享页（无需登录）
 ```
@@ -57,6 +58,9 @@ src/components/
 ├── SpotPhotos.tsx             # 地点照片（点击放大）和照片数量标记
 ├── PlaceTypeIcon.tsx          # 地点类型的标记图标，用在类型选择器和列表；地图上用 lib/placeTypes.ts 的 createMarkerIconElement
 ├── RedeemCodeButton.tsx        # 兑换分享码（按钮 + 弹窗），用在我的旅行计划和精选路线
+├── GrantAccessPanel.tsx        # 创作者页的授权用户：输入用户名授权、显示余卡、好友列表、最近授权
+├── MyUsername.tsx              # 个人中心头部的「@用户名」，可复制、可修改
+├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
 └── ui/                         # shadcn/ui 组件库
 ```
@@ -111,6 +115,13 @@ src/components/
 - 阅读订阅（`creator_month`）：一个码解锁某位创作者的全部公开路线 30 天，只能查看、不能保存副本；重复兑换顺延
 - 平台只售卖积分（积分包 5 / 20 / 60 / 150，约 ¥3.1–¥5.8 / 积分，美元价格单独定，见后端 `CREDIT_PACKS`；1 日码 1、永久卡 6、阅读订阅码 6），路线本身没有价格，不做分成、提现和收款码
 - 已分享的计划卡片显示分享方式徽章，浏览次数在分享管理里
+- 直接授权：创作者输入对方用户名授权，不需要加好友；每次消耗一张同类型的未使用卡密（余卡为 0 时引导去生码）。好友只是创作者自己的联系人列表
+
+## AI 对话额度
+
+- 每人每天 3 次免费对话，不累计；用完后用 AI 点数，1 积分 = 1000 AI 点数，每轮按实际用量扣点
+- 前端只显示「免费剩余次数」「AI 点数」「本次消耗 N 点」，不要出现模型名、厂商、token 单价或加价比例
+- 额度接口和兑换在 `lib/aiQuota.ts`；兑换后派发 `ai-quota-changed` 事件，打开的 AI 面板和积分页会刷新
 
 ---
 

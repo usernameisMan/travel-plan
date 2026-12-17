@@ -11,7 +11,8 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Sparkles, Send, X, ChevronDown, ChevronUp, MapPin, Bot, User, ImageIcon, Trash2, Square, RotateCcw, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { Sparkles, Send, X, ChevronDown, ChevronUp, MapPin, Bot, User, ImageIcon, Trash2, Square, RotateCcw, Loader2, Coins } from "lucide-react";
 import { LazyMarkdown } from "./LazyMarkdown";
 import { MAX_CHAT_IMAGES, prepareChatImage, type ChatImage } from "./chatImages";
 import { readChatStream } from "./chatStream";
@@ -21,6 +22,14 @@ import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { DayTrack } from "@/components/traveTracks/Track";
+import {
+  AI_QUOTA_CHANGED_EVENT,
+  canChat,
+  exchangeCreditsForAiPoints,
+  fetchAiQuota,
+  type AiQuota,
+  type AiRoundUsage,
+} from "@/lib/aiQuota";
 import { normalizePlaceType } from "@/lib/placeTypes";
 
 interface ChatMessage {
@@ -36,6 +45,8 @@ interface ChatMessage {
   isStreaming?: boolean;
   /** "failed": content is only a notice, not a reply. "interrupted": content is a partial reply. */
   status?: "failed" | "interrupted";
+  /** AI points this reply used; absent for free rounds */
+  pointsUsed?: number;
 }
 
 interface PlaceSuggestion {
@@ -105,6 +116,10 @@ function buildInitialMessages(key: string, welcome: string): ChatMessage[] {
 
 // The server sends a heartbeat every 10 seconds, so a silent minute means the connection is gone
 const STREAM_STALL_MS = 60_000;
+/** Typing limit; the server accepts up to 8000 so pasted guides still fit */
+const MAX_INPUT_CHARS = 2000;
+/** Credit amounts offered for exchange in the chat panel */
+const EXCHANGE_OPTIONS = [1, 5];
 
 function toStoredMessage({ images, isStreaming, ...rest }: ChatMessage): ChatMessage {
   return rest;
@@ -247,6 +262,68 @@ const AiPlanner: React.FC<Props> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const [quota, setQuota] = useState<AiQuota | null>(null);
+  const [showQuotaPanel, setShowQuotaPanel] = useState(false);
+  const [exchanging, setExchanging] = useState<number | null>(null);
+
+  const loadQuota = React.useCallback(async (): Promise<AiQuota | null> => {
+    // Signed-out visitors have no allowance to show; the server still decides on every message
+    if (!useAuthStore.getState().token) return null;
+    try {
+      const next = await fetchAiQuota();
+      setQuota(next);
+      if (canChat(next)) setShowQuotaPanel(false);
+      return next;
+    } catch (err) {
+      console.warn("Could not load the AI allowance:", err);
+      return null;
+    }
+  }, []);
+
+  /**
+   * Whether a message may be sent. A stale "out of chats" (past midnight, points added in another tab)
+   * is checked again before blocking.
+   */
+  const ensureCanChat = async (): Promise<boolean> => {
+    if (canChat(quota)) return true;
+    const fresh = await loadQuota();
+    if (canChat(fresh)) return true;
+    setShowQuotaPanel(true);
+    return false;
+  };
+
+  useEffect(() => {
+    if (isOpen) loadQuota();
+  }, [isOpen, loadQuota]);
+
+  useEffect(() => {
+    window.addEventListener(AI_QUOTA_CHANGED_EVENT, loadQuota);
+    return () => window.removeEventListener(AI_QUOTA_CHANGED_EVENT, loadQuota);
+  }, [loadQuota]);
+
+  const handleExchange = async (credits: number) => {
+    setExchanging(credits);
+    try {
+      const result = await exchangeCreditsForAiPoints(credits);
+      toast.success(
+        language === "zh" ? `已兑换 ${result.pointsAdded} AI 点数` : `Added ${result.pointsAdded} AI points`
+      );
+      await loadQuota();
+    } catch (err) {
+      console.error("AI points exchange failed:", err);
+      toast.error(
+        err instanceof HttpError && err.status === 402
+          ? language === "zh"
+            ? "积分不足，请先购买积分"
+            : "Not enough credits. Buy credits first"
+          : language === "zh"
+          ? "兑换失败，积分未扣除"
+          : "Exchange failed. No credits were used"
+      );
+    } finally {
+      setExchanging(null);
+    }
+  };
 
   useEffect(() => {
     if (defaultOpen) setIsOpen(true);
@@ -471,8 +548,12 @@ const AiPlanner: React.FC<Props> = ({
           } else if (event.type === "route") {
             routeSuggestion = event.routeSuggestion ?? null;
             updateLastMessage({ routeSuggestion });
+          } else if (event.type === "usage") {
+            const usage = event as AiRoundUsage;
+            setQuota((prev) => (prev ? { ...prev, freeLeft: usage.freeLeft, points: usage.points } : prev));
+            if (usage.mode === "paid" && usage.pointsUsed > 0) updateLastMessage({ pointsUsed: usage.pointsUsed });
           } else if (event.type === "error") {
-            throw new HttpError(event.status ?? 500, event.message ?? "Unknown error");
+            throw new HttpError(event.status ?? 500, event.message ?? "Unknown error", event);
           }
         },
         resetStallTimer
@@ -496,8 +577,20 @@ const AiPlanner: React.FC<Props> = ({
       }
 
       const httpStatus = err instanceof HttpError ? err.status : undefined;
+      if (httpStatus === 402) {
+        const exhausted = (err as HttpError).body?.quota as Omit<AiQuota, "credits" | "maxExchangeCredits"> | undefined;
+        if (exhausted) setQuota((prev) => (prev ? { ...prev, ...exhausted } : prev));
+        setShowQuotaPanel(true);
+        loadQuota();
+      }
       const notice =
-        httpStatus === 503
+        httpStatus === 402
+          ? zh
+            ? "今天的免费次数已用完，AI 点数也不够了。兑换点数后点「重试」即可继续。"
+            : "Today's free chats are used up and you are out of AI points. Add points, then tap Try again."
+          : (httpStatus === 400 || httpStatus === 413) && err instanceof HttpError && err.message
+          ? err.message
+          : httpStatus === 503
           ? t.aiPlannerConfigMissing
           : httpStatus === 401
           ? t.authenticationFailed
@@ -525,9 +618,14 @@ const AiPlanner: React.FC<Props> = ({
     }
   };
 
-  const sendMessage = (presetText?: string) => {
+  const sendMessage = (presetText?: string, quotaChecked = false) => {
     const content = (presetText ?? input).trim();
     if (isLoading || isReadingFiles || (!content && pendingImages.length === 0)) return;
+    // Looks out of chats and points: check again, and if so keep the draft and offer an exchange
+    if (!quotaChecked && !canChat(quota)) {
+      ensureCanChat().then((ok) => ok && sendMessage(presetText, true));
+      return;
+    }
 
     const userMessage: ChatMessage = { role: "user", content };
     if (pendingImages.length > 0) {
@@ -794,6 +892,12 @@ const AiPlanner: React.FC<Props> = ({
                       </div>
                     )}
 
+                    {msg.role === "assistant" && msg.pointsUsed && !msg.isStreaming ? (
+                      <p className="mt-1 text-[11px] text-gray-400">
+                        {language === "zh" ? `消耗 ${msg.pointsUsed} 点` : `${msg.pointsUsed} points used`}
+                      </p>
+                    ) : null}
+
                     {canRetry && i === messages.length - 1 && (
                       <div className="mt-1.5 flex items-center gap-2">
                         {msg.status === "interrupted" && (
@@ -803,7 +907,9 @@ const AiPlanner: React.FC<Props> = ({
                         )}
                         <button
                           type="button"
-                          onClick={() => requestReply(messages.slice(0, -1))}
+                          onClick={async () => {
+                            if (await ensureCanChat()) requestReply(messages.slice(0, -1));
+                          }}
                           className="inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-medium text-brand-700 border border-brand-200 bg-white hover:bg-brand-50 transition-colors"
                         >
                           <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -873,6 +979,53 @@ const AiPlanner: React.FC<Props> = ({
 
             {/* Input */}
             <div className="flex-shrink-0 p-3 border-t border-gray-100">
+              {quota && (showQuotaPanel || !canChat(quota)) ? (
+                <div className="mb-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-2" role="status">
+                  <p className="font-semibold">
+                    {language === "zh"
+                      ? `今日 ${quota.freeDaily} 次免费对话已用完 · AI 点数 ${quota.points}`
+                      : `Today's ${quota.freeDaily} free chats are used · ${quota.points} AI points`}
+                  </p>
+                  <p>
+                    {language === "zh"
+                      ? `1 积分可兑换 ${quota.pointsPerCredit} AI 点数，每次对话按实际用量扣点。你有 ${quota.credits} 积分。`
+                      : `1 credit = ${quota.pointsPerCredit} AI points, charged by actual use. You have ${quota.credits} credits.`}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {EXCHANGE_OPTIONS.map((credits) => (
+                      <Button
+                        key={credits}
+                        size="sm"
+                        disabled={exchanging !== null || quota.credits < credits}
+                        onClick={() => handleExchange(credits)}
+                        className="h-8 rounded-lg bg-brand-600 hover:bg-brand-700 text-white border-0"
+                      >
+                        {exchanging === credits && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}
+                        {language === "zh"
+                          ? `${credits} 积分换 ${credits * quota.pointsPerCredit} 点`
+                          : `${credits} credit${credits > 1 ? "s" : ""} → ${credits * quota.pointsPerCredit} pts`}
+                      </Button>
+                    ))}
+                    <Link
+                      href="/credits"
+                      className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"
+                    >
+                      <Coins className="w-3.5 h-3.5" aria-hidden="true" />
+                      {language === "zh" ? "购买积分" : "Buy credits"}
+                    </Link>
+                  </div>
+                </div>
+              ) : quota ? (
+                <p className="mb-1.5 text-[11px] text-gray-500">
+                  {quota.freeLeft > 0
+                    ? language === "zh"
+                      ? `今日免费对话剩余 ${quota.freeLeft}/${quota.freeDaily} 次`
+                      : `${quota.freeLeft}/${quota.freeDaily} free chats left today`
+                    : language === "zh"
+                    ? `今日免费次数已用完 · 按用量扣 AI 点数（剩余 ${quota.points}）`
+                    : `Free chats used · paying with AI points (${quota.points} left)`}
+                </p>
+              ) : null}
               {(pendingImages.length > 0 || isReadingFiles) && (
                 <div className="flex flex-wrap items-center gap-2.5 mb-2 pt-1.5">
                   {pendingImages.map((image, n) => (
@@ -921,6 +1074,7 @@ const AiPlanner: React.FC<Props> = ({
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
+                  maxLength={MAX_INPUT_CHARS}
                   placeholder={
                     pendingImages.length > 0
                       ? language === "zh"
