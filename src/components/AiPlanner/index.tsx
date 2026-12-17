@@ -797,9 +797,9 @@ const AiPlanner: React.FC<Props> = ({
                       <div className="bg-gray-100 rounded-2xl rounded-tl-sm px-4 py-3 inline-block min-w-[160px] max-w-[280px]">
                         {progressLog.length === 0 ? (
                           <div className="flex gap-1 items-center">
-                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce [animation-delay:0ms]" />
-                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce [animation-delay:150ms]" />
-                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce [animation-delay:300ms]" />
+                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce motion-reduce:animate-none [animation-delay:0ms]" />
+                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce motion-reduce:animate-none [animation-delay:150ms]" />
+                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce motion-reduce:animate-none [animation-delay:300ms]" />
                           </div>
                         ) : (
                           <div className="space-y-1">
