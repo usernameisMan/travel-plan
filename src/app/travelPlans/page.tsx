@@ -142,7 +142,7 @@ export default function RoutesPage() {
   const filters: Array<{ id: AccessFilter; label: string }> = [
     { id: "all", label: isZh ? "全部" : "All" },
     { id: "free", label: isZh ? "免费" : "Free" },
-    { id: "code_gated", label: isZh ? "凭码解锁" : "Code-Gated" },
+    { id: "code_gated", label: isZh ? "凭码解锁" : "Code-gated" },
   ];
   const sorts: Array<{ id: SortBy; label: string }> = [
     { id: "newest", label: isZh ? "最新发布" : "Newest" },

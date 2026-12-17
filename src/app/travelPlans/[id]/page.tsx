@@ -274,7 +274,7 @@ export default function RouteDetailPage() {
         onRetry={fetchGuide}
       >
         <Button asChild className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
-          <Link href="/travelPlans">{isZh ? "返回精选路线" : "Back to Routes"}</Link>
+          <Link href="/travelPlans">{isZh ? "返回精选路线" : "Back to routes"}</Link>
         </Button>
       </LoadError>
     );
@@ -298,7 +298,7 @@ export default function RouteDetailPage() {
       {guide.accessExpiresAt && ` · ${isZh ? "至" : "until"} ${formatShortEnd(guide.accessExpiresAt, isZh)}`}
     </AccessBadge>
   ) : guide.isCodeGated ? (
-    <AccessBadge tone="gated">{isZh ? "凭码解锁" : "Code-Gated"}</AccessBadge>
+    <AccessBadge tone="gated">{isZh ? "凭码解锁" : "Code-gated"}</AccessBadge>
   ) : (
     <AccessBadge tone="free">{isZh ? "免费" : "Free"}</AccessBadge>
   );

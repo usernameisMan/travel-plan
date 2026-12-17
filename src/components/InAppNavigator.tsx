@@ -90,8 +90,8 @@ function formatEta(seconds: number, lang: string): string {
   const h = Math.floor(mins / 60);
   const rem = mins % 60;
   return lang === "zh"
-    ? `${h}小时${rem > 0 ? `${rem}分` : ""} · 预计 ${hh}:${mm} 到达`
-    : `${h}h ${rem}m · ETA ${hh}:${mm}`;
+    ? `${h} 小时${rem > 0 ? ` ${rem} 分` : ""} · 预计 ${hh}:${mm} 到达`
+    : `${h}h${rem > 0 ? ` ${rem}m` : ""} · ETA ${hh}:${mm}`;
 }
 
 function ManeuverIcon({ step, className }: { step?: NavStep; className?: string }) {
@@ -923,7 +923,7 @@ export const InAppNavigator: React.FC<Props> = ({
                 className="h-11 sm:h-9 px-2.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs flex items-center gap-1 transition"
               >
                 <span>
-                  {language === "zh" ? `步骤 (${steps.length})` : `Steps (${steps.length})`}
+                  {language === "zh" ? `步骤（${steps.length}）` : `Steps (${steps.length})`}
                 </span>
                 {showSteps ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
               </button>

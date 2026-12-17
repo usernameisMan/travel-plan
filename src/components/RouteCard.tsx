@@ -93,7 +93,7 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
             route.isCodeGated ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800 border border-brand-100"
           )}
         >
-          {route.isCodeGated ? (isZh ? "凭码解锁" : "Code-Gated") : isZh ? "免费" : "Free"}
+          {route.isCodeGated ? (isZh ? "凭码解锁" : "Code-gated") : isZh ? "免费" : "Free"}
         </span>
 
         <button
