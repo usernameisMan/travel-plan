@@ -10,7 +10,7 @@ export interface MarkerGuideMeta {
   refUrl?: string;     // 购票或官方参考链接
 }
 
-const META_MARKER_START = "\n<!--PLANPINGO_META:";
+const META_MARKER_START = "<!--PLANPINGO_META:";
 const META_MARKER_END = "-->";
 
 /** Strictly allow only http: / https: URLs to prevent javascript:/data: XSS */
@@ -39,8 +39,8 @@ export function parseMarkerDescription(raw?: string | null): MarkerGuideMeta {
     return { summary: raw.trim() };
   }
   const summary = raw.slice(0, startIdx).trim();
-  const endIdx = raw.indexOf(META_MARKER_END, startIdx + META_MARKER_START.length);
-  if (endIdx === -1) {
+  const endIdx = raw.lastIndexOf(META_MARKER_END);
+  if (endIdx < startIdx + META_MARKER_START.length) {
     return { summary };
   }
   const jsonStr = raw.slice(startIdx + META_MARKER_START.length, endIdx);
@@ -103,7 +103,7 @@ export function serializeMarkerDescription(meta: MarkerGuideMeta): string {
   if (Object.keys(extra).length === 0) {
     return summary;
   }
-  return `${summary}${META_MARKER_START}${JSON.stringify(extra)}${META_MARKER_END}`;
+  return `${summary}\n${META_MARKER_START}${JSON.stringify(extra)}${META_MARKER_END}`;
 }
 
 export function hasRichGuideMeta(meta: MarkerGuideMeta): boolean {
@@ -117,4 +117,13 @@ export function hasRichGuideMeta(meta: MarkerGuideMeta): boolean {
       (meta.tags && meta.tags.length > 0) ||
       meta.refUrl
   );
+}
+
+/** A rewritten description knows nothing of the photos and practical details added by hand, so carry them over. */
+export function keepGuideMeta(rewritten: string | undefined, original: string | undefined): string {
+  const before = parseMarkerDescription(original);
+  if (!hasRichGuideMeta(before)) return rewritten || "";
+  const after = parseMarkerDescription(rewritten);
+  if (hasRichGuideMeta(after)) return rewritten || "";
+  return serializeMarkerDescription({ ...before, summary: after.summary || before.summary });
 }

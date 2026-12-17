@@ -7,6 +7,8 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { KeyRound, Loader2, MessageCircle, Star } from "lucide-react";
 import { http } from "@/lib/http";
 import { getRedeemedHref, getRedeemEntryHref, getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
+import { CreatorLink } from "@/components/CreatorLink";
+import type { CreatorRef } from "@/lib/creators";
 import { plural } from "@/lib/plural";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
@@ -23,6 +25,7 @@ export interface RoutePreview {
   places: number;
   redeemedCount: number;
   creatorContact?: string;
+  creator?: CreatorRef | null;
   isLocked: boolean;
 }
 
@@ -124,6 +127,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
                 ? `${route.days} 天 · ${route.places} 站 · ${route.redeemedCount} 人已兑换`
                 : `${plural(route.days, "day")} · ${plural(route.places, "stop")} · ${route.redeemedCount} redeemed`}
             </p>
+            <CreatorLink creator={route.creator} className="text-sm max-w-full" />
             {route.description && (
               <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{route.description}</p>
             )}

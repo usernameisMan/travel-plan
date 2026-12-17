@@ -36,6 +36,9 @@ import {
 import { fetchMapboxRoute, fetchTransitRoute, warmMapboxLegs } from "@/components/mapbox/directions";
 import { ClampedText } from "@/components/ClampedText";
 import { SpotDetailCard, type SpotDetailData } from "@/components/SpotDetailCard";
+import { CreatorLink } from "@/components/CreatorLink";
+import { PhotoCount } from "@/components/SpotPhotos";
+import type { CreatorRef } from "@/lib/creators";
 import { TravelModeIcon } from "@/components/TravelModeIcon";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 import type { NavDestination } from "@/components/InAppNavigator";
@@ -104,6 +107,8 @@ interface PacketDetail {
   shareCode?: string | null;
   shareType?: string;
   shareViews?: number;
+  /** Set on saved copies: whose route this was */
+  originalCreator?: CreatorRef | null;
   itineraryDays?: any[];
 }
 
@@ -797,9 +802,10 @@ const ViewPacketPage = () => {
             <h1 className="text-sm sm:text-base font-bold text-gray-900 truncate" title={packet.name}>
               {packet.name}
             </h1>
-            {packet.description && (
-              <p className="text-[11px] sm:text-xs text-gray-500 truncate">{packet.description}</p>
-            )}
+            <div className="flex items-center gap-2.5 text-[11px] sm:text-xs text-gray-500">
+              <CreatorLink creator={packet.originalCreator} className="max-w-[50%] flex-shrink-0" />
+              {packet.description && <p className="truncate">{packet.description}</p>}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
@@ -1111,6 +1117,7 @@ const ViewPacketPage = () => {
                                 <button type="button" className="text-xs font-medium text-gray-800 flex-1 text-left truncate rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                                   {marker.title}
                                 </button>
+                                <PhotoCount count={parseMarkerDescription(marker.description).images?.length} />
                                 <span className="text-[10px] text-gray-500 flex-shrink-0">
                                   {getMarkerLabel(marker.type, language)}
                                 </span>
@@ -1190,6 +1197,7 @@ const ViewPacketPage = () => {
                                       {meta.summary}
                                     </p>
                                   )}
+                                  <PhotoCount count={meta.images?.length} className="mt-1.5" />
                                   {(meta.ticket || meta.duration) && (
                                     <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px]">
                                       {meta.ticket && (

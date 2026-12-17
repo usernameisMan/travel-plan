@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/credits";
+import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators";
+import { MySubscriptions } from "@/components/MySubscriptions";
 import {
   User,
   Receipt,
@@ -34,6 +36,8 @@ interface OrderItem {
   orderNumber: string;
   packetId: number | null;
   guideName: string;
+  /** Set when this order redeemed a subscription code */
+  subscribedCreator?: CreatorRef | null;
   isPublic: boolean;
   totalPrice: number;
   totalPriceUsd: number;
@@ -320,6 +324,8 @@ export default function ProfilePage() {
                                 ? isZh
                                   ? `${order.credits} 积分`
                                   : `${order.credits} credits`
+                                : order.subscribedCreator
+                                ? `${isZh ? "阅读订阅" : "Subscription"} · ${getCreatorName(order.subscribedCreator, isZh)}`
                                 : order.guideName}
                             </span>
                             <span
@@ -371,6 +377,14 @@ export default function ProfilePage() {
                               {formatPrice({ cny: order.totalPrice, usd: order.totalPriceUsd }, isZh)}
                             </span>
                           )}
+                          {order.subscribedCreator && (
+                            <Link href={getCreatorHref(order.subscribedCreator)}>
+                              <Button size="sm" variant="outline" className="rounded-xl text-xs h-8">
+                                {isZh ? "创作者主页" : "Creator page"}
+                                <ExternalLink className="w-3 h-3 ml-1" />
+                              </Button>
+                            </Link>
+                          )}
                           {order.packetId && (
                             <Link href={`/travelPlans/${order.packetId}`}>
                               <Button size="sm" variant="outline" className="rounded-xl text-xs h-8">
@@ -392,6 +406,7 @@ export default function ProfilePage() {
         {/* Tab 2: Unlocked & Favorited Guides */}
         {activeTab === "library" && (
           <div className="space-y-6">
+            <MySubscriptions />
             <Card className="rounded-3xl border-gray-200/80 shadow-sm">
               <CardContent className="p-5 sm:p-6 space-y-4">
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">

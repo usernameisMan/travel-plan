@@ -65,6 +65,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
   const [description, setDescription] = useState("");
   const [contact, setContact] = useState("");
   const [cover, setCover] = useState("");
+  const [creatorName, setCreatorName] = useState("");
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -78,6 +79,28 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
     setCopied(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, packet?.id]);
+
+  // The name belongs to the account, not to this plan
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!useAuthStore.getState().token) {
+          useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+        }
+        const res = await http.get<{ data?: { displayName?: string } }>("/api/creator/profile");
+        // Keep what the user may have typed while this was loading
+        if (!cancelled) setCreatorName((typed) => typed || res?.data?.displayName || "");
+      } catch (err) {
+        // Left empty, the saved name stays as it is
+        console.error("Failed to load creator name:", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, getAccessTokenSilently]);
 
   const options: Array<{ mode: ShareMode; icon: typeof Lock; title: string; desc: string }> = [
     {
@@ -131,6 +154,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
         description,
         coverImgUrl: cover.trim(),
         creatorContact: contact.trim(),
+        creatorName: creatorName.trim(),
       });
 
       let shareCode = packet.shareCode || undefined;
@@ -270,6 +294,22 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                   </Link>
                 </p>
               )}
+            </div>
+          )}
+
+          {mode !== "private" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="access-name" className="text-xs font-bold text-gray-700">
+                {isZh ? "创作者昵称（公开，用于你的全部路线）" : "Creator name (public, used on all your routes)"}
+              </Label>
+              <Input
+                id="access-name"
+                value={creatorName}
+                maxLength={80}
+                onChange={(e) => setCreatorName(e.target.value)}
+                placeholder={isZh ? "不填则显示为「旅行创作者」" : "Left empty, it reads “Travel creator”"}
+                className="rounded-xl h-9 text-sm"
+              />
             </div>
           )}
 

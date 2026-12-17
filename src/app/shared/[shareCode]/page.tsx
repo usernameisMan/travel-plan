@@ -34,6 +34,9 @@ import {
 import { fetchMapboxRoute, fetchTransitRoute, warmMapboxLegs } from "@/components/mapbox/directions";
 import { ClampedText } from "@/components/ClampedText";
 import { SpotDetailCard, type SpotDetailData } from "@/components/SpotDetailCard";
+import { CreatorLink } from "@/components/CreatorLink";
+import { PhotoCount } from "@/components/SpotPhotos";
+import type { CreatorRef } from "@/lib/creators";
 import { TravelModeIcon } from "@/components/TravelModeIcon";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 import type { NavDestination } from "@/components/InAppNavigator";
@@ -51,7 +54,6 @@ import {
   MapPin,
   Navigation,
   ExternalLink,
-  User,
   Calendar,
   Share2,
   BookmarkPlus,
@@ -101,9 +103,7 @@ interface SharedPacket {
   description?: string;
   shareType: string;
   shareViews: number;
-  author?: {
-    name: string;
-  };
+  author?: CreatorRef | null;
   itineraryDays: DayTrack[];
   createdAt: string;
 }
@@ -807,10 +807,7 @@ const SharedPacketPage = () => {
               </span>
             </div>
             <div className="flex items-center gap-2.5 text-[11px] sm:text-xs text-gray-500 mt-0.5">
-              <span className="inline-flex items-center gap-1 truncate">
-                <User className="h-3 w-3 flex-shrink-0" />
-                {packet.author?.name || "Travel Planner"}
-              </span>
+              <CreatorLink creator={packet.author} />
               <span className="hidden sm:inline-flex items-center gap-1">
                 <Calendar className="h-3 w-3" />
                 {formatDate(packet.createdAt)}
@@ -1188,6 +1185,7 @@ const SharedPacketPage = () => {
                                 <button type="button" className="text-xs font-medium text-gray-800 flex-1 text-left truncate rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                                   {marker.title}
                                 </button>
+                                <PhotoCount count={parseMarkerDescription(marker.description).images?.length} />
                                 <span className="text-[10px] text-gray-500 flex-shrink-0">
                                   {getMarkerLabel(marker.type, language)}
                                 </span>
@@ -1248,6 +1246,7 @@ const SharedPacketPage = () => {
                                   </p>
                                 )}
 
+                                <PhotoCount count={meta.images?.length} className="mt-1.5" />
                                 {(meta.ticket || meta.duration) && (
                                   <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] text-gray-500">
                                     {meta.ticket && (

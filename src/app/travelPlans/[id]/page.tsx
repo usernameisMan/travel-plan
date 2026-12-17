@@ -18,10 +18,14 @@ import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { http } from "@/lib/http";
 import { loadWithOfflineCopy } from "@/lib/offlineTrips";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
+import { formatPassEnd, getPassLabel, isPassActive, type PassType } from "@/lib/access";
+import type { CreatorRef } from "@/lib/creators";
 import { getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
 import { toast } from "@/components/ui/toaster";
 import { ClampedText } from "@/components/ClampedText";
+import { CreatorLink } from "@/components/CreatorLink";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
+import { PhotoCount } from "@/components/SpotPhotos";
 import { TravelModeIcon } from "@/components/TravelModeIcon";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 import type { NavDestination } from "@/components/InAppNavigator";
@@ -92,7 +96,6 @@ import {
 
 interface GuideReview {
   id: number;
-  userId: string;
   userName: string;
   rating: number;
   comment: string;
@@ -100,7 +103,6 @@ interface GuideReview {
 }
 
 interface CreatorPublicProfile {
-  displayName?: string;
   bio?: string;
   contactInfo?: string;
 }
@@ -135,11 +137,14 @@ interface MarketGuideDetail {
   favoritesCount: number;
   redeemedCount: number;
   creatorContact?: string;
+  creator?: CreatorRef | null;
   isFavorited: boolean;
   isOwner: boolean;
   unlocked: boolean;
   canClone: boolean;
+  passType?: PassType | null;
   passExpired: boolean;
+  expiredPassType?: PassType | null;
   accessExpiresAt?: string | null;
   totalStops: number;
   lockedStops: number;
@@ -309,6 +314,27 @@ export default function RouteDetailPage() {
   }, []);
 
   useDocumentTitle(guide?.name);
+
+  // Lock an open page when the pass runs out. Navigation in progress is not cut off.
+  const passEnd = guide?.unlocked ? guide.accessExpiresAt : null;
+  const isNavigating = Boolean(activeNavDest);
+  useEffect(() => {
+    if (!passEnd || isNavigating) return;
+    let done = false;
+    const check = () => {
+      if (done || isPassActive(passEnd)) return;
+      done = true;
+      setSelectedSpot(null);
+      fetchGuide();
+    };
+    // A single long timer would stop while the device sleeps
+    const timer = setInterval(check, 30_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [passEnd, isNavigating, fetchGuide]);
 
   // Effective unlocked state (supports creator's "Preview as Visitor" mode)
   const effectiveUnlocked = guide
@@ -741,8 +767,16 @@ export default function RouteDetailPage() {
     setRedeemError(null);
     try {
       await ensureToken();
-      await redeemCode(redeemCodeInput, guide.id);
-      toast.success(language === "zh" ? "兑换成功，已解锁完整路线" : "Redeemed! Full route unlocked");
+      const result = await redeemCode(redeemCodeInput, guide.id);
+      toast.success(
+        result.passType === "creator_month"
+          ? language === "zh"
+            ? "阅读订阅已生效，30 天内可查看该创作者的全部公开路线"
+            : "Subscribed! All of this creator's public routes are open for 30 days"
+          : language === "zh"
+          ? "兑换成功，已解锁完整路线"
+          : "Redeemed! Full route unlocked"
+      );
       setRedeemCodeInput("");
       setShowUnlockModal(false);
       await fetchGuide();
@@ -909,6 +943,7 @@ export default function RouteDetailPage() {
                   ? "免费"
                   : "FREE"}
               </span>
+              <CreatorLink creator={guide.creator} className="max-w-[9rem] sm:max-w-[14rem]" />
               <span className="inline-flex items-center gap-1 flex-shrink-0">
                 <Eye className="w-3 h-3" /> {guide.views}
               </span>
@@ -1192,9 +1227,7 @@ export default function RouteDetailPage() {
               {/* Creator Profile Card */}
               <div className="rounded-2xl bg-brand-50 border border-brand-100 p-3.5 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <p className="text-sm font-bold text-gray-900">
-                    {creatorProfile?.displayName || (language === "zh" ? "攻略创作者" : "Guide Creator")}
-                  </p>
+                  <CreatorLink creator={guide.creator} className="text-sm" />
                   {avgRating > 0 && (
                     <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700">
                       <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -1422,8 +1455,9 @@ export default function RouteDetailPage() {
             )}
             {guide.unlocked && guide.accessExpiresAt && (
               <p className="mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
-                {language === "zh" ? "1 日码有效期至 " : "Your 1-day access ends "}
-                {new Date(guide.accessExpiresAt).toLocaleString(language === "zh" ? "zh-CN" : "en-US")}
+                {getPassLabel(guide.passType || "1day", language === "zh")}
+                {language === "zh" ? "有效期至 " : " access ends "}
+                {formatPassEnd(guide.accessExpiresAt, language === "zh")}
               </p>
             )}
             {!effectiveUnlocked && (
@@ -1432,8 +1466,8 @@ export default function RouteDetailPage() {
                   <Lock className="w-4 h-4" />
                   {guide.passExpired
                     ? language === "zh"
-                      ? "你的 1 日码已过期"
-                      : "Your 1-day access has ended"
+                      ? `你的${getPassLabel(guide.expiredPassType || "1day", true)}已过期`
+                      : `Your ${getPassLabel(guide.expiredPassType || "1day", false).toLowerCase()} access has ended`
                     : language === "zh"
                     ? `${guide.totalStops} 站内容待解锁`
                     : `${plural(guide.totalStops, "stop")} locked`}
@@ -1560,6 +1594,7 @@ export default function RouteDetailPage() {
                             {meta.summary}
                           </p>
                         )}
+                        <PhotoCount count={meta.images?.length} className="mt-1.5" />
                         {(meta.ticket || meta.duration || meta.entrance) && (
                           <div className="flex flex-wrap gap-1 mt-1.5">
                             {meta.ticket && (
@@ -1798,8 +1833,8 @@ export default function RouteDetailPage() {
           <form onSubmit={handleRedeemCode} className="space-y-3 pt-1">
             <p className="text-sm text-gray-600 leading-relaxed">
               {language === "zh"
-                ? "1 日码可查看 24 小时；永久卡会把完整路线保存到你的账号。"
-                : "A 1-day code opens the route for 24 hours. A permanent code saves it to your account."}
+                ? "1 日码可查看 24 小时；永久卡会把完整路线保存到你的账号；阅读订阅码 30 天内可查看该创作者的全部公开路线。"
+                : "A 1-day code opens the route for 24 hours. A permanent code saves it to your account. A subscription code opens all of this creator's public routes for 30 days."}
             </p>
             <div className="flex gap-2">
               <Input

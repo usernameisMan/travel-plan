@@ -481,7 +481,7 @@ export default function Home() {
         },
         {
           title: "购买积分与批量导出",
-          desc: "购买积分后，在「分享码管理」选择码的类型和数量，系统按类型扣减积分（1 日码 1 积分，永久卡 6 积分），瞬间生成高熵防伪短码（如 PPG-8K4M-9X2P），支持单条复制或导出 TXT/CSV。",
+          desc: "购买积分后，在「分享码管理」选择码的类型和数量，系统按类型扣减积分（1 日码 1 积分，永久卡 6 积分，解锁全部路线 30 天的阅读订阅码 6 积分），瞬间生成高熵防伪短码（如 PPG-8K4M-9X2P），支持单条复制或导出 TXT/CSV。",
         },
         {
           title: "创作者全渠道自主交付",
@@ -499,7 +499,7 @@ export default function Home() {
         },
         {
           title: "Buy Credits & Mint High-Entropy Codes",
-          desc: "Buy credits, then pick a code type and quantity in Access codes. A 1-day code uses 1 credit and a permanent code uses 6. Unique codes (e.g. PPG-8K4M-9X2P) are ready at once, with 1-click TXT/CSV export.",
+          desc: "Buy credits, then pick a code type and quantity in Access codes. A 1-day code uses 1 credit, a permanent code uses 6, and a 30-day subscription to all your routes uses 6. Unique codes (e.g. PPG-8K4M-9X2P) are ready at once, with 1-click TXT/CSV export.",
         },
         {
           title: "Deliver via Your Own Channels",

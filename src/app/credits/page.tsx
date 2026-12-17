@@ -18,7 +18,7 @@ interface CreditAccount {
   transactions: CreditTransaction[];
 }
 
-const PASS_TYPES: PassType[] = ["1day", "permanent"];
+const PASS_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
 
 export default function CreditsPage() {
   const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
@@ -170,6 +170,10 @@ export default function CreditsPage() {
                         ? isZh
                           ? "兑换后可查看 24 小时"
                           : "24 hours of access"
+                        : type === "creator_month"
+                        ? isZh
+                          ? "30 天内可查看你的全部公开路线"
+                          : "All your public routes for 30 days"
                         : isZh
                         ? "路线永久保存到对方账号"
                         : "Saved to their account for good"}
