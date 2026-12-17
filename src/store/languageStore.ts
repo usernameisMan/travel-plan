@@ -13,7 +13,7 @@ interface LanguageState {
   initializeLanguage: () => Promise<void>;
 }
 
-// 检测浏览器语言
+// 检测浏览器语言 (lib/appLoading repeats this rule before the first paint)
 const detectBrowserLanguage = (): Language => {
   const preferred = navigator.languages?.length ? navigator.languages : [navigator.language];
   // The first language the app supports wins, so "ja, zh, en" gives Chinese
@@ -29,12 +29,6 @@ const readSavedLanguage = (): Language | null => {
     return null;
   }
 };
-
-/**
- * Pages are prerendered in Chinese. This runs before the first paint and hides the page for visitors
- * who read English, until LanguageInitializer has switched the text. The timer is a safety net.
- */
-export const LANGUAGE_PENDING_SCRIPT = `try{var s=localStorage.getItem("user-language"),l=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language],m=[].find.call(l,function(x){return /^(zh|en)\\b/i.test(x||"")});if(s?s==="en":!m||/^en/i.test(m)){var d=document.documentElement;d.dataset.languagePending="";setTimeout(function(){delete d.dataset.languagePending},4000)}}catch(e){}`;
 
 export const useLanguageStore = create<LanguageState>((set) => ({
   language: 'zh',

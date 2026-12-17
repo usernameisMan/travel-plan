@@ -320,8 +320,3 @@ html, body {
     display: none !important;
   }
 }
-
-/* Set before the first paint for visitors who read English; see LANGUAGE_PENDING_SCRIPT */
-html[data-language-pending] body {
-  visibility: hidden;
-}

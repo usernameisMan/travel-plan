@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { TriangleAlert } from 'lucide-react';
+import { finishAppLoading } from '@/lib/appLoading';
 import { useLanguageStore } from '@/store/languageStore';
 
 interface ErrorBoundaryState {
@@ -29,6 +30,8 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
+    // The error may come before the first page is ready, and the message must not stay hidden
+    finishAppLoading();
   }
 
   resetError = () => {

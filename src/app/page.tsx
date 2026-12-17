@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
 import { cn } from "@/lib/utils";
+import { isHomeRequested } from "@/lib/appLoading";
 import { getRedeemEntryHref } from "@/lib/redeem";
 import { useLanguageStore } from "@/store/languageStore";
 import { Button } from "@/components/ui/button";
@@ -419,8 +420,7 @@ export default function Home() {
     if (authLoading || !isAuthenticated || typeof window === "undefined") return;
     // AuthProvider is already leaving for the page that started the login
     if (window.location.pathname !== "/") return;
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.get("home") !== "1") {
+    if (!isHomeRequested()) {
       router.replace("/packets");
     }
   }, [authLoading, isAuthenticated, router]);
