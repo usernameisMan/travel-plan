@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/credits";
 import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators";
 import { MySubscriptions } from "@/components/MySubscriptions";
+import { MyUsername } from "@/components/MyUsername";
 import {
   User,
   Receipt,
@@ -201,6 +202,7 @@ export default function ProfilePage() {
               <div className="min-w-0">
                 <h1 className="text-xl sm:text-2xl font-black truncate">{user?.name || "Traveler"}</h1>
                 {user?.email && <p className="text-xs sm:text-sm text-gray-300 truncate">{user.email}</p>}
+                <MyUsername isZh={isZh} />
               </div>
             </div>
 
