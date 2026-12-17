@@ -39,7 +39,8 @@ import { parseMarkerDescription, hasRichGuideMeta, keepGuideMeta } from "@/lib/m
 import { createMarkerIconElement } from "@/lib/placeTypes";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
-import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, Share2, Pencil, Loader2, Lock } from "lucide-react";
+import { OPEN_ADD_MENU_EVENT } from "@/components/mapbox/events";
+import { Plus, Crosshair, ChevronUp, ChevronDown, ListChecks, Save, Share2, Pencil, Loader2, Lock } from "lucide-react";
 import { LoginLink } from "@/components/LoginLink";
 
 // Note icon for markers that carry guide details (markers are plain DOM, outside React)
@@ -646,9 +647,10 @@ const TravelPlanWithSearchParams = () => {
 
     if (!Array.isArray(tracks) || tracks.length === 0) return;
 
+    const currentDayEmpty = (tracks[currentDayIndex]?.markers?.length || 0) === 0;
     tracks.forEach((dayTrack: DayTrack, dayIndex: number) => {
       const isCurrentDay = dayIndex === currentDayIndex;
-      if (!isCurrentDay && !showAllDaysOnMap) return;
+      if (!isCurrentDay && !showAllDaysOnMap && !currentDayEmpty) return;
 
       const dayColor = DAY_COLORS[dayIndex % DAY_COLORS.length];
 
@@ -1520,16 +1522,27 @@ const TravelPlanWithSearchParams = () => {
                   e.stopPropagation();
                   tracksActionsRef.current?.openEditPlanInfo();
                 }}
-                className="inline-flex items-center gap-1 tap-area min-w-0 max-w-[48%] px-1.5 py-0.5 -ml-1 rounded-lg hover:bg-brand-50 text-left transition active:scale-95"
-                title={language === "zh" ? "点击修改计划标题与简介" : "Tap to rename plan"}
+                className="flex flex-col items-start tap-area min-w-0 max-w-[50%] px-1.5 py-0.5 -ml-1 rounded-lg hover:bg-brand-50 text-left transition active:scale-95"
+                title={language === "zh" ? "修改路线名称和简介" : "Rename the route"}
               >
-                <span className="font-bold text-sm text-gray-900 truncate underline decoration-dashed decoration-brand-300 underline-offset-4">
-                  {packetName || t.myTravelPlan}
+                <span className="flex max-w-full items-center gap-1">
+                  <span className={cn("font-bold text-sm truncate", packetName ? "text-gray-900" : "text-gray-500")}>
+                    {packetName || t.myTravelPlan}
+                  </span>
+                  <Pencil className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" aria-hidden="true" />
                 </span>
-                <Pencil className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" />
-                {hasUnsavedChanges && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
-                )}
+                <span
+                  className={cn("max-w-full truncate text-[11px]", hasUnsavedChanges ? "text-amber-800" : "text-gray-500")}
+                  role="status"
+                >
+                  {hasUnsavedChanges
+                    ? language === "zh"
+                      ? "未保存 · 已暂存在本机"
+                      : "Not saved · kept on device"
+                    : language === "zh"
+                    ? `第 ${Math.min(currentDayIndex, Math.max(0, tracks.length - 1)) + 1} 天 · ${tracks[currentDayIndex]?.markers?.length || 0} 个地点`
+                    : `Day ${Math.min(currentDayIndex, Math.max(0, tracks.length - 1)) + 1} · ${tracks[currentDayIndex]?.markers?.length || 0} places`}
+                </span>
               </button>
 
               {/* Right: Prominent Publish Button + Save Button + Expand/Collapse */}
@@ -1542,9 +1555,9 @@ const TravelPlanWithSearchParams = () => {
                   }}
                   className={cn(
                     "tap-area h-9 px-2.5 rounded-full text-xs font-semibold flex items-center gap-1 border transition active:scale-95",
-                    currentPacket?.isPublic
-                      ? "bg-emerald-50 border-emerald-300 text-emerald-700"
-                      : "bg-white border-brand-200 text-brand-700 hover:bg-brand-50"
+                    getShareMode(currentPacket) !== "private"
+                      ? "bg-brand-50 border-brand-200 text-brand-800"
+                      : "bg-white border-gray-200 text-gray-700 hover:bg-brand-50"
                   )}
                 >
                   <Share2 className="w-3.5 h-3.5" />
@@ -1716,7 +1729,13 @@ const TravelPlanWithSearchParams = () => {
           />
 
           {/* Map Controls: Day Focus Toggle + Fit View + Quick Pins (consistent top-left on both mobile & desktop) */}
-          <div data-nav-hide className="absolute top-[3.75rem] md:top-12 left-2.5 right-2.5 md:right-auto z-20 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
+          <div
+            data-nav-hide
+            className={cn(
+              "absolute top-[3.75rem] md:top-12 left-2.5 right-2.5 md:right-auto z-20 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto",
+              mobileSheetSnap === "full" && "max-md:hidden"
+            )}
+          >
             {tracks.length > 1 && (
               <div className="flex items-center bg-white rounded-full p-0.5 shadow-md border border-brand-100 text-[11px] font-medium">
                 <button
@@ -1821,6 +1840,24 @@ const TravelPlanWithSearchParams = () => {
           mobileSheetSnap === "full" && (selectedSpot ? "bottom-20" : "bottom-6")
         )}
       />
+
+      {/* Phones: add a place from the thumb zone; opens the same type menu as the + on the map */}
+      {!selectedSpot && (
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event(OPEN_ADD_MENU_EVENT))}
+          className={cn(
+            "md:hidden fixed left-3 z-40 h-12 px-4 rounded-full bg-white border border-brand-200 shadow-lg text-sm font-semibold text-brand-700 flex items-center gap-1.5 transition-opacity",
+            isSheetDragging && "opacity-0 pointer-events-none",
+            mobileSheetSnap === "peek" && "bottom-[94px]",
+            mobileSheetSnap === "half" && "bottom-[calc(56vh-1.25rem)] supports-[height:1dvh]:bottom-[calc(56dvh-1.25rem)]",
+            mobileSheetSnap === "full" && "hidden"
+          )}
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          {language === "zh" ? "地点" : "Place"}
+        </button>
+      )}
     </div>
   );
 };

@@ -13,6 +13,7 @@ import { getMarkerLabel } from "@/constant";
 import { markerCursor } from "@/lib/placeTypes";
 import { searchPlaces, type PlaceSearchResult } from "@/lib/placeSearch";
 import { getInitialEditorView, localizeMapLabels, saveEditorView } from "@/lib/mapLanguage";
+import { OPEN_ADD_MENU_EVENT } from "./events";
 import { Plus, Layers, Search, X, HelpCircle, MapPin } from "lucide-react";
 
 const MAP_STYLES = [
@@ -398,6 +399,13 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
       setSelectedMarkerFile("");
     }
   }, [props.createMarkerDialogIsOpen, mapInstance]);
+
+  useEffect(() => {
+    if (readOnly) return;
+    const open = () => setShowFloatingMenu(true);
+    window.addEventListener(OPEN_ADD_MENU_EVENT, open);
+    return () => window.removeEventListener(OPEN_ADD_MENU_EVENT, open);
+  }, [readOnly]);
 
   const cancelMarkerSelection = () => {
     if (mapInstance?.getCanvas()?.style) {
