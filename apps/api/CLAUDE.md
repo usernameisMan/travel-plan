@@ -30,6 +30,7 @@ api/
 ├── shared.ts             # /api/shared 路由（公开，无需认证）
 ├── marketplace.ts        # /api/marketplace 路由（精选路线列表、详情、收藏、保存副本）
 ├── creator.ts            # 积分、Creem、生码、兑换、评价、创作者资料
+├── uploads.ts            # 地点照片上传（Vercel Blob）
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
     ├── logging.ts        # 请求/错误日志中间件
@@ -93,6 +94,8 @@ lib/
   POST   /api/creator/guides/:id/codes   # 批量生码 1–200 个，积分不足返回 402
   POST   /api/redeem                     # 兑换解锁码（单事务）
   GET    /api/me/activity                # 积分订单与兑换记录
+  GET    /api/uploads/config             # 照片存储是否已开通
+  POST   /api/uploads/photos             # 上传一张地点照片（body: { image: dataURL }），返回公开地址
   GET    /user/profile             # 当前用户信息
 ```
 
@@ -115,6 +118,7 @@ DATABASE_URL=          # PostgreSQL 连接串
 AI_VISION_MODEL=       # 识别聊天图片的模型，必须支持图片；留空用 AI_MODEL
 AI_VISION_API_KEY=     # 留空用 OPENAI_API_KEY
 AI_VISION_BASE_URL=    # 留空用 OPENAI_BASE_URL
+BLOB_READ_WRITE_TOKEN= # 在 Vercel 给项目连接公开的 Blob 存储后自动生成；没有时前端隐藏照片上传
 CREEM_API_KEY=         # 与 CREEM_WEBHOOK_SECRET 都配置后才开放购买
 CREEM_WEBHOOK_SECRET=  # webhook 验签密钥，积分由 webhook 发放
 CNY_TO_USD_RATE=7.2    # 人民币定价折算美元的汇率
