@@ -1,5 +1,6 @@
 "use client";
-import { Auth0Provider, type AppState } from "@auth0/auth0-react";
+import { useEffect, useLayoutEffect } from "react";
+import { Auth0Provider, useAuth0, type AppState } from "@auth0/auth0-react";
 import TokenGuard from "@/components/TokenGuard";
 import { keepLoadingUntilReload } from "@/lib/appLoading";
 import { isSafeReturnTo } from "@/lib/loginHref";
@@ -14,6 +15,28 @@ function handleRedirectCallback(appState?: AppState) {
     return;
   }
   window.history.replaceState({}, document.title, window.location.pathname);
+}
+
+// Layout effects do nothing on the server and React warns about them there
+const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/**
+ * Auth0 reports a failed or cancelled login by returning to the site root with ?error=…&state=….
+ * The SDK records the error but leaves the visitor on the home page with nothing said, so hand it
+ * to the error card on /login. replace() also drops the error query from the address and history.
+ */
+function CallbackErrorRedirect() {
+  const { isLoading, error } = useAuth0();
+  // A layout effect placed before the app, so the loading sign stays up instead of the home page flashing
+  useBrowserLayoutEffect(() => {
+    if (isLoading || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("error");
+    if (!code || !params.has("state")) return;
+    keepLoadingUntilReload();
+    window.location.replace(`/login?error=${encodeURIComponent(code)}`);
+  }, [isLoading, error]);
+  return null;
 }
 
 export default function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -46,6 +69,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       useRefreshTokens={true}
       useRefreshTokensFallback={true}
     >
+      <CallbackErrorRedirect />
       <TokenGuard>
         {children}
       </TokenGuard>
