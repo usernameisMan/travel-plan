@@ -19,7 +19,7 @@ const authRouter: ExpressRouter = Router();
 
 // There is one kind of credit. Code types only differ in how many credits one code uses.
 // Credits cost ¥3.06–¥5.80 each depending on the pack (see CREDIT_PACKS).
-const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent: 6, creator_month: 6 };
+export const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent: 6, creator_month: 6 };
 
 interface CreditPackDef {
   id: string;
@@ -192,7 +192,7 @@ function verifyCreemSignature(rawBody: string, sigHeader: string, secret: string
 
 // `day_credits` holds the single balance (a 1-day code has always cost 1). `perm_credits` is only
 // filled by accounts from before credits were unified; it is converted the first time it is read.
-async function ensureUserCreditAccount(userId: string): Promise<{ balance: number }> {
+export async function ensureUserCreditAccount(userId: string): Promise<{ balance: number }> {
   await AppDataSource.query(
     `INSERT INTO user_code_credits (user_id, day_credits, perm_credits)
      VALUES ($1, 2, 0)
@@ -236,7 +236,7 @@ function listCreditTransactions(userId: string) {
   );
 }
 
-function parseId(raw: string): number | null {
+export function parseId(raw: string): number | null {
   if (!/^\d+$/.test(raw)) return null;
   const id = Number(raw);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -680,7 +680,7 @@ async function bindPermanentCopyToBuyer(
   return boundPacket;
 }
 
-class RedeemError extends Error {
+export class RedeemError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
   }
@@ -710,7 +710,7 @@ const createRedeemOrder = (
   );
 };
 
-interface RedeemOutcome {
+export interface RedeemOutcome {
   passType: PassType;
   /** null when a subscription was redeemed away from a route page */
   packet: Packet | null;
@@ -772,92 +772,105 @@ async function redeemSubscription(
 
 // Burn the code, grant access and bind the buyer's copy atomically:
 // any failure rolls everything back, so a code is never lost without access being granted.
-async function redeemCode(
+export async function redeemCode(
+  userId: string,
+  code: string,
+  expectedPacketId?: number | null,
+  /** Runs inside the same transaction, so whatever it records rolls back with the redemption */
+  onRedeemed?: (manager: EntityManager, outcome: RedeemOutcome) => Promise<void>
+): Promise<RedeemOutcome> {
+  return AppDataSource.transaction(async (manager) => {
+    const outcome = await redeemInTransaction(manager, userId, code, expectedPacketId);
+    if (onRedeemed) await onRedeemed(manager, outcome);
+    return outcome;
+  });
+}
+
+async function redeemInTransaction(
+  manager: EntityManager,
   userId: string,
   code: string,
   expectedPacketId?: number | null
 ): Promise<RedeemOutcome> {
-  return AppDataSource.transaction(async (manager) => {
-    const [codeRow] = await manager.query(
-      `SELECT id, packet_id AS "packetId", creator_id AS "creatorId", pass_type AS "passType", used_by AS "usedBy"
-       FROM guide_redeem_codes
-       WHERE code = $1
-       FOR UPDATE`,
-      [code]
-    );
-    if (codeRow?.passType === "creator_month" && !codeRow.usedBy) {
-      return redeemSubscription(manager, userId, codeRow, expectedPacketId);
-    }
-    const packetId = Number(codeRow?.packetId);
-    if (!codeRow || codeRow.usedBy || (expectedPacketId && packetId !== expectedPacketId)) {
-      throw new RedeemError(400, "INVALID_CODE", "兑换码无效或已被使用，请核对后重试");
-    }
-    const passType: PassType = codeRow.passType === "1day" ? "1day" : "permanent";
+  const [codeRow] = await manager.query(
+    `SELECT id, packet_id AS "packetId", creator_id AS "creatorId", pass_type AS "passType", used_by AS "usedBy"
+     FROM guide_redeem_codes
+     WHERE code = $1
+     FOR UPDATE`,
+    [code]
+  );
+  if (codeRow?.passType === "creator_month" && !codeRow.usedBy) {
+    return redeemSubscription(manager, userId, codeRow, expectedPacketId);
+  }
+  const packetId = Number(codeRow?.packetId);
+  if (!codeRow || codeRow.usedBy || (expectedPacketId && packetId !== expectedPacketId)) {
+    throw new RedeemError(400, "INVALID_CODE", "兑换码无效或已被使用，请核对后重试");
+  }
+  const passType: PassType = codeRow.passType === "1day" ? "1day" : "permanent";
 
-    const packet = await manager.getRepository(Packet).findOne({ where: { id: packetId } });
-    if (!packet) {
-      throw new RedeemError(404, "ROUTE_NOT_FOUND", "该兑换码对应的路线不存在");
-    }
-    if (packet.userId === userId) {
-      throw new RedeemError(409, "OWN_ROUTE", "这是你自己创作的路线，无需兑换，该兑换码未被消耗");
-    }
+  const packet = await manager.getRepository(Packet).findOne({ where: { id: packetId } });
+  if (!packet) {
+    throw new RedeemError(404, "ROUTE_NOT_FOUND", "该兑换码对应的路线不存在");
+  }
+  if (packet.userId === userId) {
+    throw new RedeemError(409, "OWN_ROUTE", "这是你自己创作的路线，无需兑换，该兑换码未被消耗");
+  }
 
-    // Serialize redemptions of the same route by the same user (two different codes at once)
-    await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`redeem:${userId}:${packetId}`]);
+  // Serialize redemptions of the same route by the same user (two different codes at once)
+  await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`redeem:${userId}:${packetId}`]);
 
-    const purchaseRepo = manager.getRepository(PacketPurchase);
-    const existing = await purchaseRepo.findOne({
-      where: { userId, itemId: packetId.toString(), itemType: "packet" },
-    });
-    const hasActivePass = isPurchaseActive(existing);
-    if (hasActivePass && !existing!.accessExpiresAt) {
-      throw new RedeemError(409, "ALREADY_UNLOCKED", "你已永久解锁该路线，该兑换码未被消耗");
-    }
-
-    // A second 1-day code extends the remaining time instead of overwriting it
-    let accessExpiresAt: Date | null = null;
-    if (passType === "1day") {
-      const start =
-        hasActivePass && existing!.accessExpiresAt
-          ? new Date(existing!.accessExpiresAt).getTime()
-          : Date.now();
-      accessExpiresAt = new Date(start + ONE_DAY_MS);
-
-      // The day would pass unnoticed inside a longer subscription
-      const [subscription] = await manager.query(
-        `SELECT 1 FROM creator_subscriptions WHERE user_id = $1 AND creator_id = $2 AND expires_at >= $3`,
-        [userId, packet.userId, accessExpiresAt]
-      );
-      if (packet.isPublic && subscription) {
-        throw new RedeemError(409, "ALREADY_SUBSCRIBED", "你的阅读订阅已包含该路线，该兑换码未被消耗");
-      }
-    }
-
-    await manager.query(`UPDATE guide_redeem_codes SET used_by = $1, used_at = NOW() WHERE id = $2`, [
-      userId,
-      codeRow.id,
-    ]);
-
-    const order = await createRedeemOrder(manager, {
-      buyerId: userId,
-      sellerId: packet.userId,
-      itemId: packetId.toString(),
-      itemType: "packet",
-    });
-
-    const purchase =
-      existing || purchaseRepo.create({ userId, itemId: packetId.toString(), itemType: "packet" });
-    purchase.orderId = order.id;
-    purchase.acquiredAt = new Date();
-    purchase.accessExpiresAt = accessExpiresAt;
-    purchase.revoked = false;
-    await purchaseRepo.save(purchase);
-
-    const boundPacket =
-      passType === "permanent" ? await bindPermanentCopyToBuyer(manager, packet, userId) : null;
-
-    return { packet, creatorId: packet.userId, passType, accessExpiresAt, boundPacket };
+  const purchaseRepo = manager.getRepository(PacketPurchase);
+  const existing = await purchaseRepo.findOne({
+    where: { userId, itemId: packetId.toString(), itemType: "packet" },
   });
+  const hasActivePass = isPurchaseActive(existing);
+  if (hasActivePass && !existing!.accessExpiresAt) {
+    throw new RedeemError(409, "ALREADY_UNLOCKED", "你已永久解锁该路线，该兑换码未被消耗");
+  }
+
+  // A second 1-day code extends the remaining time instead of overwriting it
+  let accessExpiresAt: Date | null = null;
+  if (passType === "1day") {
+    const start =
+      hasActivePass && existing!.accessExpiresAt
+        ? new Date(existing!.accessExpiresAt).getTime()
+        : Date.now();
+    accessExpiresAt = new Date(start + ONE_DAY_MS);
+
+    // The day would pass unnoticed inside a longer subscription
+    const [subscription] = await manager.query(
+      `SELECT 1 FROM creator_subscriptions WHERE user_id = $1 AND creator_id = $2 AND expires_at >= $3`,
+      [userId, packet.userId, accessExpiresAt]
+    );
+    if (packet.isPublic && subscription) {
+      throw new RedeemError(409, "ALREADY_SUBSCRIBED", "你的阅读订阅已包含该路线，该兑换码未被消耗");
+    }
+  }
+
+  await manager.query(`UPDATE guide_redeem_codes SET used_by = $1, used_at = NOW() WHERE id = $2`, [
+    userId,
+    codeRow.id,
+  ]);
+
+  const order = await createRedeemOrder(manager, {
+    buyerId: userId,
+    sellerId: packet.userId,
+    itemId: packetId.toString(),
+    itemType: "packet",
+  });
+
+  const purchase =
+    existing || purchaseRepo.create({ userId, itemId: packetId.toString(), itemType: "packet" });
+  purchase.orderId = order.id;
+  purchase.acquiredAt = new Date();
+  purchase.accessExpiresAt = accessExpiresAt;
+  purchase.revoked = false;
+  await purchaseRepo.save(purchase);
+
+  const boundPacket =
+    passType === "permanent" ? await bindPermanentCopyToBuyer(manager, packet, userId) : null;
+
+  return { packet, creatorId: packet.userId, passType, accessExpiresAt, boundPacket };
 }
 
 // ─── Core Redeem Handler (used by /api/redeem, /api/marketplace/redeem-code, /api/marketplace/:id/redeem) ─

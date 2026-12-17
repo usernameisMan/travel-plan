@@ -30,6 +30,8 @@ api/
 ├── shared.ts             # /api/shared 路由（公开，无需认证）
 ├── marketplace.ts        # /api/marketplace 路由（精选路线列表、详情、收藏、保存副本）
 ├── creator.ts            # 积分、Creem、生码、兑换、评价、创作者资料
+├── grants.ts             # 用户名、好友、创作者直接授权（消耗未使用的卡密）
+├── ai.ts                 # AI 对话（SSE）、AI 额度查询、积分兑换 AI 点数
 ├── uploads.ts            # 地点照片上传
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
@@ -40,6 +42,8 @@ lib/
 ├── data-source.ts        # TypeORM DataSource 配置与初始化
 ├── access.ts             # 谁能看、谁能保存副本：统一用 resolveRouteAccess
 ├── creators.ts           # 创作者公开 ID、名字和阅读订阅查询
+├── user-accounts.ts      # 用户名：首次请求时自动分配，可修改，按用户名精确查找
+├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
 ├── photo-storage.ts      # 图片存储：七牛云 Kodo 新加坡区域（as0），所有图片都存这里
 ├── creator-tables.ts     # 积分、解锁码、评价等表的建表语句（首次请求时执行）
 ├── entities/             # TypeORM 实体
@@ -101,6 +105,17 @@ lib/
   GET    /api/marketplace/my/subscriptions # 我订阅的创作者和到期时间
   POST   /api/redeem                     # 兑换解锁码（单事务）
   GET    /api/me/activity                # 积分订单与兑换记录
+  GET    /api/me/account                 # 我的用户名（没有就自动分配）
+  PUT    /api/me/account                 # 修改用户名（2–20 位字母/数字/下划线/中文，重名返回 409）
+  GET    /api/users/lookup?username=     # 按用户名精确查找
+  GET    /api/friends                    # 我的好友（单向联系人，对方不需要同意）
+  POST   /api/friends                    # 加好友（body: { username }）
+  DELETE /api/friends/:username          # 删除好友
+  GET    /api/creator/grants             # 授权记录 + 余卡（每条路线、每种类型的未使用卡密数）
+  POST   /api/creator/grants             # 直接授权（body: { username, passType, packetId? }），消耗一张未使用的卡密，没有余卡返回 409 NO_CODES_LEFT
+  POST   /api/ai/chat                    # AI 对话（SSE）；额度用完返回 error 事件 402 AI_QUOTA_EXHAUSTED，成功时 done 前有 usage 事件
+  GET    /api/ai/quota                   # 今日免费剩余次数、AI 点数、积分余额
+  POST   /api/ai/exchange                # 积分兑换 AI 点数（body: { credits }，1 积分 = 1000 点）
   GET    /api/uploads/config             # 照片存储是否已开通（missingConfig 列出缺少的变量）
   POST   /api/uploads/photos             # 上传一张地点照片（body: { image: dataURL }），返回公开地址
   GET    /user/profile             # 当前用户信息
@@ -132,6 +147,12 @@ QINIU_DOMAIN=          # 空间绑定的访问域名，必须支持 HTTPS
 CREEM_API_KEY=         # 与 CREEM_WEBHOOK_SECRET 都配置后才开放购买
 CREEM_WEBHOOK_SECRET=  # webhook 验签密钥，积分由 webhook 发放
 CNY_TO_USD_RATE=7.2    # 只用于折算改价前旧订单的美元金额；积分包的人民币和美元价格都在 CREDIT_PACKS 里写死
+AI_PRICE_INPUT_PER_M=2        # AI 计费：模型高峰时段每百万 token 价格（元），默认是当前对话模型的官方价
+AI_PRICE_CACHE_HIT_PER_M=0.04 # 缓存命中的输入
+AI_PRICE_OUTPUT_PER_M=8       # 输出
+AI_VISION_PRICE_INPUT_PER_M=  # 识图模型的三项价格（AI_VISION_PRICE_CACHE_HIT_PER_M / _INPUT_ / _OUTPUT_），留空沿用对话模型
+AI_BILLING_MARKUP=0.15        # 在 token 成本上加的比例，只在后端，不能返回给前端
+AI_CNY_PER_CREDIT=3.06        # 换算 AI 点数时 1 积分算多少元；取最便宜积分包的单价，保证任何买家都至少有这个加价
 ```
 
 ---
@@ -156,6 +177,9 @@ pnpm start  # node dist/api/index.js
 - 凭码路线（`code_gated`）不能有免费分享链接；返回内容前先用 `lib/access.ts` 判断权限
 - 阅读订阅存在 `creator_subscriptions`，只覆盖该创作者的公开路线；订阅码的 `guide_redeem_codes.packet_id` 为空
 - 公开接口不要返回 Auth0 用户 ID，用 `getCreatorPublicId` 生成的 ID 代替
+- 直接授权不另扣积分，而是消耗创作者一张未使用的同类卡密，走和兑换完全相同的 `redeemCode`；所以对方的「已兑换路线」和阅读订阅照常出现
+- AI 对话：每人每天（北京时间）3 次免费，不累计；之后每轮按实际 token 成本 ×（1 + `AI_BILLING_MARKUP`）换算成 AI 点数扣除，空闲时段按官方半价计算。付费轮开始时先预扣最多 300 点，结束时多退少补（余额扣到 0 为止），防止并发请求绕过余额检查。出错且用户什么都没收到（回复、路线、识图文字都没有）的一轮不计次、不扣点。成本明细记在 `ai_usage_logs`
+- 不要在任何返回给前端的内容里出现模型名、厂商、token 单价或加价比例；系统提示词也要求模型不透露身份
 
 ---
 
