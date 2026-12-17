@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import {
   Crosshair,
   Loader2,
+  RotateCw,
   Pencil,
   Trash2,
   Plus,
@@ -87,6 +88,8 @@ export const QuickPinsManager: React.FC<Props> = ({
 
   const [pins, setPins] = useState<QuickMarkerItem[]>([]);
   const [loadingPins, setLoadingPins] = useState(false);
+  /** A failed load is not "no pins yet": it gets its own message and a retry */
+  const [pinsFailed, setPinsFailed] = useState(false);
   const [locatingGps, setLocatingGps] = useState(false);
   const [searchText, setSearchText] = useState("");
 
@@ -117,6 +120,7 @@ export const QuickPinsManager: React.FC<Props> = ({
   const fetchQuickPins = useCallback(async () => {
     if (!isAuthenticated) return;
     setLoadingPins(true);
+    setPinsFailed(false);
     try {
       await ensureToken();
       const res = (await http.get("/api/quick-markers")) as any;
@@ -125,6 +129,7 @@ export const QuickPinsManager: React.FC<Props> = ({
       }
     } catch (err) {
       console.error("Failed to fetch quick pins:", err);
+      setPinsFailed(true);
     } finally {
       setLoadingPins(false);
     }
@@ -319,8 +324,16 @@ export const QuickPinsManager: React.FC<Props> = ({
           {/* List Body */}
           <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5">
             {loadingPins ? (
-              <div className="py-12 flex justify-center">
-                <Loader2 className="w-7 h-7 text-brand-600 animate-spin" />
+              <div role="status" aria-label={isZh ? "加载中" : "Loading"} className="py-12 flex justify-center">
+                <Loader2 className="w-7 h-7 text-brand-600 animate-spin" aria-hidden="true" />
+              </div>
+            ) : pinsFailed && pins.length === 0 ? (
+              <div role="alert" className="text-center py-12 px-4 space-y-3">
+                <p className="text-sm text-gray-600">{isZh ? "快捷标记没加载出来。" : "Could not load your quick pins."}</p>
+                <Button variant="outline" className="h-11 rounded-xl" onClick={() => fetchQuickPins()}>
+                  <RotateCw className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                  {isZh ? "重试" : "Try again"}
+                </Button>
               </div>
             ) : filteredPins.length === 0 ? (
               <div className="text-center py-12 px-4 space-y-2">

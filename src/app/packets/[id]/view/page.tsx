@@ -4,13 +4,14 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
-import { Eye, KeyRound, Lock, Pencil, Share2 } from "lucide-react";
+import { Eye, KeyRound, Pencil, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { http } from "@/lib/http";
 import { loadWithOfflineCopy } from "@/lib/offlineTrips";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
-import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore } from "@/store/languageStore";
+import { SignInGate } from "@/components/SignInGate";
 import { CreatorLink } from "@/components/CreatorLink";
 import type { CreatorRef } from "@/lib/creators";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
@@ -42,7 +43,7 @@ interface PacketDetail {
 }
 
 const ViewPacketPage = () => {
-  const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
+  const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
   const params = useParams();
   const router = useRouter();
   const packetId = params.id as string;
@@ -95,24 +96,10 @@ const ViewPacketPage = () => {
 
   if (!authLoading && !isAuthenticated && !packet && !error) {
     return (
-      <div className="w-full h-full flex items-center justify-center p-6">
-        <div className="w-full max-w-md text-center p-8 bg-white rounded-2xl border border-brand-100">
-          <Lock className="w-10 h-10 text-brand-600 mx-auto mb-5" aria-hidden="true" />
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">{isZh ? "登录后查看这条路线" : "Sign in to see this route"}</h1>
-          <p className="text-gray-600 mb-6">{isZh ? "这是你账号里的路线，登录后才能打开。" : "This route is in your account. Sign in to open it."}</p>
-          <Button
-            onClick={() =>
-              loginWithRedirect({
-                appState: { returnTo: `/packets/${packetId}/view` },
-                authorizationParams: { ui_locales: getAuth0UiLocale(language) },
-              })
-            }
-            className="bg-brand-600 hover:bg-brand-700 text-white px-8 h-11 rounded-xl font-semibold"
-          >
-            {isZh ? "去登录" : "Sign in"}
-          </Button>
-        </div>
-      </div>
+      <SignInGate
+        title={isZh ? "登录后查看这条路线" : "Sign in to see this route"}
+        text={isZh ? "这是你账号里的路线，登录后才能打开。" : "This route is in your account. Sign in to open it."}
+      />
     );
   }
 

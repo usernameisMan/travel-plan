@@ -10,7 +10,9 @@ import { getRedeemEntryHref } from "@/lib/redeem";
 import { getStaticMapCoverUrl } from "@/lib/staticMap";
 import { markCodesHandedOut } from "@/lib/handedOutCodes";
 import { useAuthStore } from "@/store/authStore";
-import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
+import { useLanguageStore } from "@/store/languageStore";
+import { SignInGate } from "@/components/SignInGate";
+import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +37,7 @@ import {
   Loader2,
   MapPin,
   Plus,
+  RotateCw,
   Save,
   Share2,
 } from "lucide-react";
@@ -137,12 +140,12 @@ function downloadFile(filename: string, content: string, mimeType: string) {
 }
 
 export default function AccessCodesPage() {
-  const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
+  const { isAuthenticated, isLoading, getAccessTokenSilently } = useAuth0();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState<LoadErrorKind | null>(null);
   const [profile, setProfile] = useState({ displayName: "", bio: "", contactInfo: "" });
   const [savingProfile, setSavingProfile] = useState(false);
   const [savedProfile, setSavedProfile] = useState({ displayName: "", bio: "", contactInfo: "" });
@@ -150,6 +153,8 @@ export default function AccessCodesPage() {
   const [target, setTarget] = useState<CodeTarget | null>(null);
   const [codes, setCodes] = useState<UnlockCode[]>([]);
   const [codesLoading, setCodesLoading] = useState(false);
+  /** A failed load is not "no codes yet": it gets its own message and a retry */
+  const [codesFailed, setCodesFailed] = useState(false);
   const [routePassType, setRoutePassType] = useState<PassType>("1day");
   const [count, setCount] = useState(String(DEFAULT_BATCH));
   const [gateAcknowledged, setGateAcknowledged] = useState(false);
@@ -174,11 +179,11 @@ export default function AccessCodesPage() {
       await ensureToken();
       const res = await http.get<{ data: Dashboard }>("/api/creator/dashboard");
       setDashboard(res.data);
-      setLoadFailed(false);
+      setLoadError(null);
       return res.data;
     } catch (err) {
       console.error("Failed to load access codes page:", err);
-      setLoadFailed(true);
+      setLoadError(getLoadErrorKind(err));
       return null;
     }
   }, [ensureToken]);
@@ -197,18 +202,20 @@ export default function AccessCodesPage() {
   const loadCodes = useCallback(
     async (codeTarget: CodeTarget) => {
       setCodesLoading(true);
+      setCodesFailed(false);
       try {
         await ensureToken();
         const res = await http.get<{ data: UnlockCode[] }>(getCodesPath(codeTarget));
         setCodes(res.data || []);
       } catch (err) {
         console.error("Failed to load codes:", err);
-        toast.error(isZh ? "加载分享码失败" : "Failed to load codes");
+        setCodes([]);
+        setCodesFailed(true);
       } finally {
         setCodesLoading(false);
       }
     },
-    [ensureToken, isZh]
+    [ensureToken]
   );
 
   /** Defaults to as many codes as the balance pays for, at most DEFAULT_BATCH and never below 1 */
@@ -395,38 +402,20 @@ export default function AccessCodesPage() {
 
   if (!isLoading && !isAuthenticated) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <h1 className="text-2xl font-bold text-gray-900">
-          {isZh ? "登录后管理分享码" : "Sign in to manage access codes"}
-        </h1>
-        <Button
-          onClick={() =>
-            loginWithRedirect({
-              appState: { returnTo: `${window.location.pathname}${window.location.search}` },
-              authorizationParams: { ui_locales: getAuth0UiLocale(language) },
-            })
-          }
-          className="bg-brand-600 hover:bg-brand-700 text-white rounded-xl px-6"
-        >
-          {isZh ? "登录" : "Sign in"}
-        </Button>
-      </div>
+      <SignInGate
+        title={isZh ? "登录后管理分享码" : "Sign in to manage access codes"}
+        text={isZh ? "生成和导出分享码、授权读者，都在这里。" : "Generate and export access codes and grant readers access here."}
+      />
     );
   }
 
   if (!dashboard) {
+    if (loadError) {
+      return <LoadError kind={loadError === "notFound" ? "failed" : loadError} onRetry={() => fetchDashboard()} />;
+    }
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-4">
-        {loadFailed ? (
-          <>
-            <p className="text-sm text-gray-600">{isZh ? "加载失败" : "Could not load your access codes"}</p>
-            <Button variant="outline" className="rounded-xl" onClick={() => fetchDashboard()}>
-              {isZh ? "重试" : "Try again"}
-            </Button>
-          </>
-        ) : (
-          <Loader2 className="w-10 h-10 text-brand-600 animate-spin" />
-        )}
+      <div role="status" aria-label={isZh ? "加载中" : "Loading"} className="w-full h-full flex items-center justify-center">
+        <Loader2 className="w-10 h-10 text-brand-600 animate-spin" aria-hidden="true" />
       </div>
     );
   }
@@ -1064,6 +1053,14 @@ export default function AccessCodesPage() {
             {codesLoading ? (
               <div className="flex justify-center py-8">
                 <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
+              </div>
+            ) : codesFailed ? (
+              <div role="alert" className="text-center py-6 space-y-2">
+                <p className="text-sm text-gray-600">{isZh ? "分享码没加载出来。" : "Could not load the codes."}</p>
+                <Button variant="outline" className="h-11 rounded-xl" onClick={() => target && loadCodes(target)}>
+                  <RotateCw className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                  {isZh ? "重试" : "Try again"}
+                </Button>
               </div>
             ) : codes.length === 0 ? (
               <p className="text-center py-6 text-sm text-gray-500">

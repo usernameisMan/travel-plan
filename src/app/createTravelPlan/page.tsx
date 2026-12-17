@@ -50,7 +50,7 @@ import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
 import { OPEN_ADD_MENU_EVENT } from "@/components/mapbox/events";
 import { Plus, Maximize2, ChevronUp, ChevronDown, Save, Share2, Pencil, Loader2, ArrowLeft } from "lucide-react";
-import { LoginLink } from "@/components/LoginLink";
+import { SignInGate } from "@/components/SignInGate";
 
 // Note icon for markers that carry guide details (markers are plain DOM, outside React)
 const GUIDE_ICON_SVG =
@@ -1582,15 +1582,7 @@ const TravelPlanWithSearchParams = () => {
 
   if (!isAuthenticated) {
     return (
-      <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center p-8 bg-white rounded-2xl shadow-sm max-w-md mx-4 border border-brand-100">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">{t.loginRequired}</h1>
-          <p className="text-gray-600 mb-6">{t.needToLogin}</p>
-          <LoginLink className="inline-flex items-center justify-center w-full sm:w-auto bg-brand-600 hover:bg-brand-700 text-white h-11 px-8 rounded-xl font-semibold transition-colors">
-            {t.goToLogin}
-          </LoginLink>
-        </div>
-      </div>
+      <SignInGate title={t.loginRequired} text={t.needToLogin} />
     );
   }
 
