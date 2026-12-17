@@ -405,7 +405,7 @@ export function RouteViewer({
             <button
               type="button"
               onClick={fitView}
-              className="absolute bottom-14 left-3 z-10 h-10 md:h-8 px-3 rounded-full bg-white border border-brand-100 shadow-md text-[11px] md:text-xs font-semibold text-brand-800 hover:bg-brand-50 flex items-center gap-1.5 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+              className="absolute bottom-[4.5rem] left-3 z-10 h-10 md:h-8 px-3 rounded-full bg-white border border-brand-100 shadow-md text-[11px] md:text-xs font-semibold text-brand-800 hover:bg-brand-50 flex items-center gap-1.5 transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
             >
               <Maximize2 className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
               {isOverview || days.length < 2 ? (isZh ? "看全程" : "Whole route") : isZh ? "看全天" : "Whole day"}

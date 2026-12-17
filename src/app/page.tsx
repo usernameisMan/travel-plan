@@ -500,7 +500,7 @@ export default function Home() {
     "font-semibold text-white underline underline-offset-4 hover:text-brand-200 rounded-sm",
     FOCUS_RING_ON_NIGHT
   );
-  const footerLink = cn("hover:text-brand-700 rounded-sm", FOCUS_RING);
+  const footerLink = cn("inline-flex items-center min-h-11 sm:min-h-0 hover:text-brand-700 rounded-sm", FOCUS_RING);
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-white font-poppins">
@@ -892,7 +892,7 @@ export default function Home() {
             <span className="text-gray-300" aria-hidden="true">·</span>
             <span>{isZh ? "把旅行路线画在地图上" : "Your trips, on a map"}</span>
           </div>
-          <nav aria-label={isZh ? "页脚" : "Footer"} className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-medium">
+          <nav aria-label={isZh ? "页脚" : "Footer"} className="flex flex-wrap items-center justify-center gap-x-5 sm:gap-y-2 font-medium">
             <Link href="/travelPlans" className={footerLink}>
               {isZh ? "精选路线" : "Routes"}
             </Link>
