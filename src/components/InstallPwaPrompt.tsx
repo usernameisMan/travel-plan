@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useLanguageStore } from "@/store/languageStore";
 import { X, Share, PlusSquare, Smartphone, MoreVertical, ExternalLink, Copy, Check } from "lucide-react";
@@ -19,7 +19,20 @@ type PromptMode =
 export const InstallPwaPrompt: React.FC = () => {
   const { language } = useLanguageStore();
   const pathname = usePathname();
-  const [mode, setMode] = useState<PromptMode>("hidden");
+  const [mode, setModeState] = useState<PromptMode>("hidden");
+  // The banner takes up space, so it only comes in together with the next page. Showing it on the
+  // page being read would push everything down under the visitor's finger.
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  const [readyPath, setReadyPath] = useState<string | null>(null);
+  useEffect(() => {
+    // Shown once, it may stay when the visitor comes back to the first page
+    if (readyPath && pathname !== readyPath) setReadyPath("");
+  }, [pathname, readyPath]);
+  const setMode = (next: PromptMode) => {
+    setModeState(next);
+    setReadyPath((path) => path ?? pathnameRef.current);
+  };
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [copied, setCopied] = useState(false);
 
@@ -129,15 +142,16 @@ export const InstallPwaPrompt: React.FC = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // In the editor the banner would sit on top of the search box and the add button
-  if (mode === "hidden" || pathname === "/createTravelPlan") return null;
+  // Map pages need every pixel on a phone, and people often arrive there just to look at one trip
+  const isMapPage = /^\/(createTravelPlan|shared\/|travelPlans\/|packets\/)/.test(pathname || "");
+  if (mode === "hidden" || isMapPage || pathname === readyPath) return null;
 
   const zh = language === "zh";
 
   return (
-    <div className="md:hidden fixed top-[68px] left-3 right-3 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-      <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-purple-200 p-3 flex items-start gap-2.5">
-        <div className="w-9 h-9 rounded-xl bg-purple-600 flex items-center justify-center flex-shrink-0 text-white shadow-sm">
+    <div className="md:hidden relative z-20 flex-shrink-0 px-3 pt-2 animate-in fade-in slide-in-from-top-2 duration-200">
+      <div className="bg-white rounded-2xl shadow-sm border border-brand-200 p-3 flex items-start gap-2.5">
+        <div className="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center flex-shrink-0 text-white shadow-sm">
           <Smartphone className="w-5 h-5" />
         </div>
         <div className="flex-1 min-w-0">
@@ -148,12 +162,12 @@ export const InstallPwaPrompt: React.FC = () => {
               </p>
               <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
                 <span>{zh ? "点击右上角" : "Tap"}</span>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold">
                   <MoreVertical className="w-3 h-3" />
                   ···
                 </span>
                 <span>→</span>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold">
                   <ExternalLink className="w-3 h-3" />
                   {zh ? "在浏览器中打开" : "Open in Browser"}
                 </span>
@@ -161,7 +175,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5">
                 <button
                   onClick={handleCopyLink}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
+                  className="tap-area inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-[11px] font-semibold shadow-sm"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   {copied
@@ -179,12 +193,12 @@ export const InstallPwaPrompt: React.FC = () => {
               </p>
               <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
                 <span>{zh ? "点击底部" : "Tap"}</span>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold">
                   <Share className="w-3 h-3" />
                   {zh ? "分享" : "Share"}
                 </span>
                 <span>→</span>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold">
                   <PlusSquare className="w-3 h-3" />
                   {zh ? "添加到主屏幕" : "Add to Home Screen"}
                 </span>
@@ -205,7 +219,7 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5">
                 <button
                   onClick={handleCopyLink}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
+                  className="tap-area inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-[11px] font-semibold shadow-sm"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   {copied
@@ -224,11 +238,11 @@ export const InstallPwaPrompt: React.FC = () => {
               <div className="mt-1.5 flex items-center gap-2">
                 <button
                   onClick={handleAndroidInstall}
-                  className="px-3 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-semibold shadow-sm"
+                  className="tap-area px-3 py-1.5 rounded-lg bg-brand-600 text-white text-[11px] font-semibold shadow-sm"
                 >
                   {zh ? "立即添加到桌面" : "Install App"}
                 </button>
-                <span className="text-[11px] text-gray-400">
+                <span className="text-[11px] text-gray-500">
                   {zh ? "全屏运行 · 避免误触返回" : "Full-screen experience"}
                 </span>
               </div>
@@ -242,12 +256,12 @@ export const InstallPwaPrompt: React.FC = () => {
               </p>
               <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed flex flex-wrap items-center gap-1">
                 <span>{zh ? "点击浏览器菜单" : "Tap browser menu"}</span>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold">
                   <MoreVertical className="w-3 h-3" />
                   ⋮
                 </span>
                 <span>→</span>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold">
                   <PlusSquare className="w-3 h-3" />
                   {zh ? "添加到主屏幕" : "Add to Home Screen"}
                 </span>
@@ -257,8 +271,8 @@ export const InstallPwaPrompt: React.FC = () => {
         </div>
         <button
           onClick={handleDismiss}
-          className="p-1 text-gray-400 hover:text-gray-600 rounded-lg flex-shrink-0"
-          aria-label="Dismiss"
+          className="tap-area p-1 text-gray-500 hover:text-gray-700 rounded-lg flex-shrink-0"
+          aria-label={zh ? "关闭" : "Dismiss"}
         >
           <X className="w-4 h-4" />
         </button>

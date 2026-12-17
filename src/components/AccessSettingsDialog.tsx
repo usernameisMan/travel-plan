@@ -126,10 +126,10 @@ export function AccessSettingsDialog({ packet, open, onOpenChange, onSaved }: Ac
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-md rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold">
-            <ShieldCheck className="w-5 h-5 text-purple-600" />
+            <ShieldCheck className="w-5 h-5 text-brand-600" />
             {isZh ? "访问权限设置" : "Access Control"}
           </DialogTitle>
         </DialogHeader>
@@ -148,10 +148,10 @@ export function AccessSettingsDialog({ packet, open, onOpenChange, onSaved }: Ac
                   onClick={() => setMode(option.mode)}
                   className={cn(
                     "w-full flex items-start gap-3 p-3 rounded-2xl border-2 text-left transition-colors",
-                    active ? "border-purple-500 bg-purple-50/50" : "border-gray-100 hover:border-gray-200"
+                    active ? "border-brand-500 bg-brand-50/50" : "border-gray-100 hover:border-gray-200"
                   )}
                 >
-                  <Icon className={cn("w-4 h-4 mt-0.5 flex-shrink-0", active ? "text-purple-600" : "text-gray-400")} />
+                  <Icon className={cn("w-4 h-4 mt-0.5 flex-shrink-0", active ? "text-brand-600" : "text-gray-400")} />
                   <span>
                     <span className="block text-sm font-bold text-gray-900">{option.title}</span>
                     <span className="block text-xs text-gray-500 mt-0.5 leading-relaxed">{option.desc}</span>
@@ -172,7 +172,7 @@ export function AccessSettingsDialog({ packet, open, onOpenChange, onSaved }: Ac
           {mode === "code_gated" && packet && (
             <p className="text-xs text-gray-600 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2">
               {isZh ? "保存后，到「解锁码管理」生成 1 日码或永久卡。" : "After saving, create 1-day or permanent codes in Access codes."}{" "}
-              <Link href={`/creator?guide=${packet.id}`} className="font-semibold text-purple-700 hover:underline">
+              <Link href={`/creator?guide=${packet.id}`} className="font-semibold text-brand-700 hover:underline">
                 {isZh ? "去批量生成解锁码" : "Generate codes"}
               </Link>
             </p>
@@ -229,7 +229,7 @@ export function AccessSettingsDialog({ packet, open, onOpenChange, onSaved }: Ac
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold"
+            className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Check className="w-4 h-4 mr-1.5" />}
             {isZh ? "保存设置" : "Save"}

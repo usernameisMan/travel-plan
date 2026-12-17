@@ -16,7 +16,7 @@ import { LazyMarkdown } from "./LazyMarkdown";
 import { MAX_CHAT_IMAGES, prepareChatImage, type ChatImage } from "./chatImages";
 import { readChatStream } from "./chatStream";
 import { toast } from "@/components/ui/toaster";
-import { API_BASE_URL, HttpError } from "@/lib/http";
+import { API_BASE_URL, HttpError, refreshSession } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
@@ -156,22 +156,22 @@ const RouteSuggestionCard: React.FC<{
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="mt-3 rounded-xl border border-purple-200 bg-purple-50 overflow-hidden">
+    <div className="mt-3 rounded-xl border border-brand-200 bg-brand-50 overflow-hidden">
       <button
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         className="w-full flex items-center justify-between px-4 py-3 text-left"
       >
         <div className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-purple-500 flex-shrink-0" />
-          <span className="font-semibold text-purple-800 text-sm">
+          <MapPin className="h-4 w-4 text-brand-500 flex-shrink-0" />
+          <span className="font-semibold text-brand-800 text-sm">
             {t.aiPlannerRouteSuggestion} · {suggestion.days.length} {t.aiPlannerDay}
           </span>
         </div>
         {expanded ? (
-          <ChevronUp className="h-4 w-4 text-purple-600 flex-shrink-0" />
+          <ChevronUp className="h-4 w-4 text-brand-600 flex-shrink-0" />
         ) : (
-          <ChevronDown className="h-4 w-4 text-purple-600 flex-shrink-0" />
+          <ChevronDown className="h-4 w-4 text-brand-600 flex-shrink-0" />
         )}
       </button>
 
@@ -179,7 +179,7 @@ const RouteSuggestionCard: React.FC<{
         <div className="px-4 pb-3 space-y-3">
           {suggestion.days.map((day, i) => (
             <div key={i} className="rounded-lg bg-white p-3">
-              <p className="font-medium text-purple-900 text-sm mb-1">{day.dayText}</p>
+              <p className="font-medium text-brand-900 text-sm mb-1">{day.dayText}</p>
               {day.description && (
                 <p className="text-xs text-gray-500 mb-2">{day.description}</p>
               )}
@@ -188,12 +188,12 @@ const RouteSuggestionCard: React.FC<{
                   <div key={j}>
                     {place.travelTime && (
                       <div className="flex items-center gap-1.5 pl-1 py-1">
-                        <div className="w-px h-4 bg-purple-200 ml-1.5" />
-                        <span className="text-xs text-purple-700">{place.travelTime}</span>
+                        <div className="w-px h-4 bg-brand-200 ml-1.5" />
+                        <span className="text-xs text-brand-700">{place.travelTime}</span>
                       </div>
                     )}
                     <div className="flex items-start gap-2">
-                      <span className="mt-0.5 w-4 h-4 rounded-full bg-purple-100 text-purple-600 text-xs flex items-center justify-center flex-shrink-0 font-bold">
+                      <span className="mt-0.5 w-4 h-4 rounded-full bg-brand-100 text-brand-600 text-xs flex items-center justify-center flex-shrink-0 font-bold">
                         {j + 1}
                       </span>
                       <div className="min-w-0">
@@ -215,7 +215,7 @@ const RouteSuggestionCard: React.FC<{
         <Button
           size="sm"
           onClick={onApply}
-          className="flex-1 bg-purple-600 hover:bg-purple-700 text-white border-0"
+          className="flex-1 bg-brand-600 hover:bg-brand-700 text-white border-0"
         >
           {t.aiPlannerApplyRoute}
         </Button>
@@ -441,16 +441,21 @@ const AiPlanner: React.FC<Props> = ({
 
     try {
       resetStallTimer();
-      const token = useAuthStore.getState().token;
-      const response = await fetch(`${API_BASE_URL}/api/ai/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
+      const send = (token: string | null) =>
+        fetch(`${API_BASE_URL}/api/ai/chat`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+      let response = await send(useAuthStore.getState().token);
+      if (response.status === 401) {
+        const freshToken = await refreshSession();
+        if (freshToken) response = await send(freshToken);
+      }
 
       if (response.status === 401) {
         window.dispatchEvent(new Event("auth-unauthorized"));
@@ -619,10 +624,11 @@ const AiPlanner: React.FC<Props> = ({
     <>
       {/* Floating AI Button */}
       <button
+        data-nav-hide
         onClick={() => setIsOpen(true)}
         className={cn(
           "fixed z-40 flex items-center gap-2 px-4 py-3 rounded-full shadow-lg",
-          "bg-purple-600 hover:bg-purple-700 text-white active:scale-95 transition-all duration-300 ease-out",
+          "bg-brand-600 hover:bg-brand-700 text-white active:scale-95 transition-all duration-300 ease-out",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
           "bottom-6 right-4 md:right-6",
           buttonClassName,
@@ -647,14 +653,14 @@ const AiPlanner: React.FC<Props> = ({
           <div
             className={cn(
               "fixed z-50 bg-white flex flex-col shadow-2xl",
-              "bottom-0 left-0 right-0 rounded-t-2xl max-h-[85vh]",
-              "md:bottom-4 md:right-4 md:left-auto md:rounded-2xl md:w-[380px] md:max-h-[calc(100vh-5rem)]"
+              "bottom-0 left-0 right-0 rounded-t-2xl max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh]",
+              "md:bottom-4 md:right-4 md:left-auto md:rounded-2xl md:w-[380px] md:max-h-[calc(100vh-5rem)] supports-[height:1dvh]:md:max-h-[calc(100dvh-5rem)]"
             )}
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 flex-shrink-0">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center flex-shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center flex-shrink-0">
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <div>
@@ -667,7 +673,7 @@ const AiPlanner: React.FC<Props> = ({
                   <button
                     onClick={() => setShowClearConfirm(true)}
                     disabled={isLoading}
-                    className="w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors disabled:opacity-40"
+                    className="tap-area w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors disabled:opacity-40"
                     title={language === "zh" ? "清空对话" : "Clear chat"}
                     aria-label={language === "zh" ? "清空对话" : "Clear chat"}
                   >
@@ -677,7 +683,7 @@ const AiPlanner: React.FC<Props> = ({
                 <button
                   onClick={() => setIsOpen(false)}
                   aria-label={language === "zh" ? "关闭" : "Close"}
-                  className="w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors"
+                  className="tap-area w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition-colors"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -699,14 +705,14 @@ const AiPlanner: React.FC<Props> = ({
                     className={cn(
                       "w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5",
                       msg.role === "user"
-                        ? "bg-purple-600"
-                        : "bg-purple-50"
+                        ? "bg-brand-600"
+                        : "bg-brand-50"
                     )}
                   >
                     {msg.role === "user" ? (
                       <User className="h-4 w-4 text-white" />
                     ) : (
-                      <Bot className="h-4 w-4 text-purple-600" />
+                      <Bot className="h-4 w-4 text-brand-600" />
                     )}
                   </div>
 
@@ -721,9 +727,9 @@ const AiPlanner: React.FC<Props> = ({
                       <div className="bg-gray-100 rounded-2xl rounded-tl-sm px-4 py-3 inline-block min-w-[160px] max-w-[280px]">
                         {progressLog.length === 0 ? (
                           <div className="flex gap-1 items-center">
-                            <div className="w-2 h-2 rounded-full bg-purple-400 animate-bounce [animation-delay:0ms]" />
-                            <div className="w-2 h-2 rounded-full bg-purple-400 animate-bounce [animation-delay:150ms]" />
-                            <div className="w-2 h-2 rounded-full bg-purple-400 animate-bounce [animation-delay:300ms]" />
+                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce [animation-delay:0ms]" />
+                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce [animation-delay:150ms]" />
+                            <div className="w-2 h-2 rounded-full bg-brand-400 animate-bounce [animation-delay:300ms]" />
                           </div>
                         ) : (
                           <div className="space-y-1">
@@ -735,13 +741,13 @@ const AiPlanner: React.FC<Props> = ({
                                   className={cn(
                                     "flex items-center gap-1.5 text-xs leading-snug",
                                     isCurrent
-                                      ? "text-purple-700 font-medium"
+                                      ? "text-brand-700 font-medium"
                                       : "text-gray-500"
                                   )}
                                 >
                                   <span className="flex-1">{entry}</span>
                                   {isCurrent && (
-                                    <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse flex-shrink-0" />
+                                    <div className="w-2 h-2 rounded-full bg-brand-500 animate-pulse flex-shrink-0" />
                                   )}
                                 </div>
                               );
@@ -754,7 +760,7 @@ const AiPlanner: React.FC<Props> = ({
                         className={cn(
                           "rounded-2xl px-3 py-2 text-sm leading-relaxed max-w-[90%]",
                           msg.role === "user"
-                            ? "bg-purple-600 text-white rounded-tr-sm"
+                            ? "bg-brand-600 text-white rounded-tr-sm"
                             : "bg-gray-100 text-gray-800 rounded-tl-sm"
                         )}
                       >
@@ -766,12 +772,12 @@ const AiPlanner: React.FC<Props> = ({
                             prose-ul:my-1 prose-ul:pl-4 prose-ol:my-1 prose-ol:pl-4
                             prose-li:my-0.5
                             prose-strong:font-semibold prose-strong:text-gray-900
-                            prose-code:text-purple-700 prose-code:bg-purple-50 prose-code:px-1 prose-code:rounded prose-code:text-xs
+                            prose-code:text-brand-700 prose-code:bg-brand-50 prose-code:px-1 prose-code:rounded prose-code:text-xs
                             prose-hr:my-2
                             [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
                             <LazyMarkdown content={msg.content} />
                             {msg.isStreaming && (
-                              <span className="inline-block w-[3px] h-[1em] bg-purple-500 ml-1 rounded-sm animate-pulse align-text-bottom" />
+                              <span className="inline-block w-[3px] h-[1em] bg-brand-500 ml-1 rounded-sm animate-pulse align-text-bottom" />
                             )}
                           </div>
                         ) : (
@@ -810,7 +816,7 @@ const AiPlanner: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => requestReply(messages.slice(0, -1))}
-                          className="inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-medium text-purple-700 border border-purple-200 bg-white hover:bg-purple-50 transition-colors"
+                          className="inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-medium text-brand-700 border border-brand-200 bg-white hover:bg-brand-50 transition-colors"
                         >
                           <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                           {language === "zh" ? "重试" : "Try again"}
@@ -865,7 +871,7 @@ const AiPlanner: React.FC<Props> = ({
                     <button
                       key={idx}
                       onClick={() => sendMessage(promptText)}
-                      className="inline-flex items-center gap-1.5 text-left text-xs px-3 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200/80 transition-colors"
+                      className="inline-flex items-center gap-1.5 text-left text-xs px-3 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200/80 transition-colors"
                     >
                       <Sparkles className="w-3 h-3 flex-shrink-0" aria-hidden="true" />
                       {promptText}
@@ -887,7 +893,7 @@ const AiPlanner: React.FC<Props> = ({
                       <img
                         src={image.thumb}
                         alt={language === "zh" ? `待发送的图片 ${n + 1}` : `Image to send ${n + 1}`}
-                        className="h-16 w-16 rounded-xl object-cover border border-purple-200"
+                        className="h-16 w-16 rounded-xl object-cover border border-brand-200"
                       />
                       <button
                         type="button"
@@ -899,7 +905,7 @@ const AiPlanner: React.FC<Props> = ({
                       </button>
                     </div>
                   ))}
-                  {isReadingFiles && <Loader2 className="h-5 w-5 text-purple-600 animate-spin" />}
+                  {isReadingFiles && <Loader2 className="h-5 w-5 text-brand-600 animate-spin" />}
                 </div>
               )}
               <div className="flex gap-2 items-end">
@@ -917,7 +923,7 @@ const AiPlanner: React.FC<Props> = ({
                   disabled={isLoading || isReadingFiles || pendingImages.length >= MAX_CHAT_IMAGES}
                   title={language === "zh" ? "添加图片（也可以直接粘贴）" : "Add images (or paste them)"}
                   aria-label={language === "zh" ? "添加图片" : "Add images"}
-                  className="h-10 w-10 rounded-xl flex items-center justify-center flex-shrink-0 border border-gray-200 text-gray-500 hover:border-purple-300 hover:text-purple-600 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                  className="h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0 border border-gray-200 text-gray-500 hover:border-brand-300 hover:text-brand-600 transition-colors disabled:opacity-40 disabled:pointer-events-none"
                 >
                   <ImageIcon className="h-4 w-4" />
                 </button>
@@ -935,14 +941,15 @@ const AiPlanner: React.FC<Props> = ({
                       : t.aiPlannerPlaceholder
                   }
                   rows={2}
-                  className="flex-1 resize-none text-sm rounded-xl border-gray-200 focus:border-purple-300 focus:ring-purple-200 min-h-[52px] max-h-[120px] transition-all duration-200"
+                  className="flex-1 resize-none text-sm rounded-xl border-gray-200 focus:border-brand-300 focus:ring-brand-200 min-h-[52px] max-h-[120px] transition-all duration-200"
                   disabled={isLoading}
                 />
                 {isLoading ? (
                   <Button
                     onClick={handleStopStream}
-                    className="h-10 w-10 rounded-xl p-0 bg-red-500 hover:bg-red-600 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
+                    className="h-11 w-11 rounded-xl p-0 bg-red-500 hover:bg-red-600 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
                     title={language === "zh" ? "停止生成" : "Stop generating"}
+                    aria-label={language === "zh" ? "停止生成" : "Stop generating"}
                   >
                     <Square className="h-3.5 w-3.5 fill-current" />
                   </Button>
@@ -950,7 +957,7 @@ const AiPlanner: React.FC<Props> = ({
                   <Button
                     onClick={() => sendMessage()}
                     disabled={isReadingFiles || (!input.trim() && pendingImages.length === 0)}
-                    className="h-10 w-10 rounded-xl p-0 bg-purple-600 hover:bg-purple-700 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
+                    className="h-11 w-11 rounded-xl p-0 bg-brand-600 hover:bg-brand-700 text-white border-0 flex-shrink-0 active:scale-95 transition-all duration-200"
                     aria-label={language === "zh" ? "发送" : "Send"}
                   >
                     <Send className="h-4 w-4" />
@@ -967,7 +974,7 @@ const AiPlanner: React.FC<Props> = ({
         <DialogContent className="sm:max-w-[400px] mx-4">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-purple-500" />
+              <Sparkles className="h-5 w-5 text-brand-500" />
               {t.aiPlannerConfirmTitle}
             </DialogTitle>
           </DialogHeader>
@@ -977,11 +984,11 @@ const AiPlanner: React.FC<Props> = ({
               : t.aiPlannerConfirmAppend}
           </div>
           {pendingRoute && (
-            <div className="rounded-lg bg-purple-50 p-3 text-sm space-y-1">
+            <div className="rounded-lg bg-brand-50 p-3 text-sm space-y-1">
               {pendingRoute.days.map((day, i) => (
-                <div key={i} className="flex items-center gap-2 text-purple-800">
+                <div key={i} className="flex items-center gap-2 text-brand-800">
                   <span className="font-medium">{day.dayText}</span>
-                  <span className="text-purple-700 text-xs">
+                  <span className="text-brand-700 text-xs">
                     · {day.places.length} {t.aiPlannerPlaces}
                   </span>
                 </div>
@@ -1000,14 +1007,14 @@ const AiPlanner: React.FC<Props> = ({
               <Button
                 variant="outline"
                 onClick={() => handleConfirmApply("append")}
-                className="flex-1 border-purple-300 text-purple-700 hover:bg-purple-50"
+                className="flex-1 border-brand-300 text-brand-700 hover:bg-brand-50"
               >
                 {language === "zh" ? "追加到末尾" : "Append Days"}
               </Button>
             )}
             <Button
               onClick={() => handleConfirmApply("replace")}
-              className="flex-1 bg-purple-600 hover:bg-purple-700 text-white border-0"
+              className="flex-1 bg-brand-600 hover:bg-brand-700 text-white border-0"
             >
               {currentTracksCount > 0
                 ? language === "zh"

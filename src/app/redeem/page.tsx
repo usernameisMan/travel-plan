@@ -83,10 +83,10 @@ export default function RedeemPage() {
       ? new Date(result.accessExpiresAt).toLocaleString(isZh ? "zh-CN" : "en-US")
       : "";
     return (
-      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
+      <div className="min-h-full flex items-center justify-center px-4 py-12">
         <div
           role="status"
-          className="w-full max-w-md rounded-3xl bg-white border border-purple-100 p-8 text-center animate-in fade-in zoom-in-95 duration-300"
+          className="w-full max-w-md rounded-3xl bg-white border border-brand-100 p-8 text-center animate-in fade-in zoom-in-95 duration-300"
         >
           <CheckCircle2 className="w-14 h-14 text-emerald-500 mx-auto" />
           <h1 className="text-2xl font-extrabold text-gray-900 mt-4">{isZh ? "兑换成功" : "Code redeemed"}</h1>
@@ -101,7 +101,7 @@ export default function RedeemPage() {
               : `You have access until ${expiry}`}
           </p>
           <Link href={getRedeemedHref(result)} className="block mt-6">
-            <Button className="w-full h-11 rounded-xl bg-purple-600 text-white border-0 font-bold">
+            <Button className="w-full h-11 rounded-xl bg-brand-600 text-white border-0 font-bold">
               <Navigation className="w-4 h-4 mr-2" />
               {isZh ? "查看地图并开始导航" : "Open map & navigate"}
             </Button>
@@ -112,7 +112,7 @@ export default function RedeemPage() {
               setResult(null);
               setCode("");
             }}
-            className="mt-4 text-sm font-medium text-purple-700 hover:underline"
+            className="mt-4 text-sm font-medium text-brand-700 hover:underline"
           >
             {isZh ? "再兑换一个" : "Redeem another code"}
           </button>
@@ -122,9 +122,9 @@ export default function RedeemPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-3xl bg-white border border-purple-100 p-6 sm:p-8">
-        <KeyRound className="w-10 h-10 text-purple-600" />
+    <div className="min-h-full flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md rounded-3xl bg-white border border-brand-100 p-6 sm:p-8">
+        <KeyRound className="w-10 h-10 text-brand-600" />
         <h1 className="text-2xl font-extrabold text-gray-900 mt-4">
           {isZh ? "凭码解锁路线" : "Unlock a route with a code"}
         </h1>
@@ -161,7 +161,7 @@ export default function RedeemPage() {
           <Button
             type="submit"
             disabled={submitting || isLoading}
-            className="w-full h-11 rounded-xl bg-purple-600 text-white border-0 font-bold"
+            className="w-full h-11 rounded-xl bg-brand-600 text-white border-0 font-bold"
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
             {isAuthenticated || isLoading
@@ -187,7 +187,7 @@ export default function RedeemPage() {
 
         <p className="mt-5 text-sm text-gray-500">
           {isZh ? "还没有码？" : "No code yet?"}{" "}
-          <Link href="/travelPlans" className="font-semibold text-purple-700 hover:underline">
+          <Link href="/travelPlans" className="font-semibold text-brand-700 hover:underline">
             {isZh ? "到精选路线联系创作者" : "Find a creator in Routes"}
           </Link>
         </p>

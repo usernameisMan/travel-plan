@@ -142,7 +142,7 @@ export default function CreditsPage() {
           </Link>
         </header>
 
-        <section className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6 grid gap-5 sm:grid-cols-2 sm:items-center">
+        <section className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 grid gap-5 sm:grid-cols-2 sm:items-center">
           <div>
             <h2 className="text-sm font-semibold text-gray-700">{isZh ? "我的积分" : "Your credits"}</h2>
             {!isLoading && !isAuthenticated ? (
@@ -197,7 +197,7 @@ export default function CreditsPage() {
                   {isZh ? "加载失败，重试" : "Could not load. Try again"}
                 </Button>
               ) : (
-                <Loader2 className="w-8 h-8 text-purple-600 animate-spin" />
+                <Loader2 className="w-8 h-8 text-brand-600 animate-spin" />
               )}
             </div>
           ) : (
@@ -216,14 +216,14 @@ export default function CreditsPage() {
                           {isZh ? "积分" : "credits"}
                         </span>
                       </p>
-                      <p className="text-lg font-bold text-purple-700 mt-1 mb-4">{price}</p>
+                      <p className="text-lg font-bold text-brand-700 mt-1 mb-4">{price}</p>
                       <Button
                         disabled={!store.creemEnabled || buyingPackId !== null || isLoading}
                         onClick={() => handleBuy(pack)}
                         aria-label={
                           isZh ? `购买 ${pack.credits} 积分，${price}` : `Buy ${pack.credits} credits for ${price}`
                         }
-                        className="w-full mt-auto rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold"
+                        className="w-full mt-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
                       >
                         {buyingPackId === pack.id && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
                         {isZh ? "购买" : "Buy"}
@@ -240,7 +240,7 @@ export default function CreditsPage() {
                   : isZh
                   ? "在线购买暂未开放，如需积分请联系 "
                   : "Online purchase is not available yet. For credits, contact "}
-                <a href="mailto:l2025y@foxmail.com" className="font-semibold text-purple-700 hover:underline">
+                <a href="mailto:l2025y@foxmail.com" className="font-semibold text-brand-700 hover:underline">
                   l2025y@foxmail.com
                 </a>
               </p>
@@ -251,7 +251,7 @@ export default function CreditsPage() {
         {account && (
           <section
             aria-labelledby="history-heading"
-            className="rounded-3xl bg-white border border-purple-100 p-5 sm:p-6"
+            className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6"
           >
             <h2 id="history-heading" className="text-lg font-bold text-gray-900">
               {isZh ? "积分记录" : "Credit history"}

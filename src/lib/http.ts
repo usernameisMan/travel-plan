@@ -31,6 +31,33 @@ export class HttpError extends Error {
   }
 }
 
+/** The server was never reached, or a gateway answered in its place. */
+export function isNetworkError(error: unknown): boolean {
+  if (error instanceof HttpError) return [0, 502, 503, 504].includes(error.status);
+  return error instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine);
+}
+
+type SessionRefresher = () => Promise<string | null>;
+let refresher: SessionRefresher | null = null;
+let pendingRefresh: Promise<string | null> | null = null;
+
+/** TokenGuard plugs in here, since only it can talk to Auth0. */
+export const setSessionRefresher = (next: SessionRefresher | null) => {
+  refresher = next;
+};
+
+/**
+ * Get a new token after the server rejected the old one. Resolves to null when the session is over
+ * and rejects when Auth0 cannot be reached, so being offline never signs anyone out.
+ */
+export const refreshSession: SessionRefresher = () => {
+  if (!refresher) return Promise.resolve(null);
+  pendingRefresh ??= refresher().finally(() => {
+    pendingRefresh = null;
+  });
+  return pendingRefresh;
+};
+
 export async function httpRequest<T>(
   endpoint: string,
   options: RequestOptions = {}
@@ -57,10 +84,25 @@ export async function httpRequest<T>(
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      ...fetchOptions,
-      headers,
-    });
+    // Safari words its network errors differently from Chrome, so catch them at the call itself
+    const send = () =>
+      fetch(`${API_BASE_URL}${endpoint}`, { ...fetchOptions, headers }).catch((error) => {
+        if (error?.name === 'AbortError') throw error;
+        throw new HttpError(0, 'Network error: Could not connect to server');
+      });
+
+    let response = await send();
+
+    // A phone that slept for hours often holds an expired token; renew it before giving up
+    if (response.status === 401 && headers.has('Authorization')) {
+      const token = await refreshSession().catch(() => {
+        throw new HttpError(0, 'Network error: Could not renew the session');
+      });
+      if (token && headers.get('Authorization') !== `Bearer ${token}`) {
+        headers.set('Authorization', `Bearer ${token}`);
+        response = await send();
+      }
+    }
 
     if (!response.ok) {
       // Handle 401 Unauthorized errors (token expired)
@@ -97,9 +139,6 @@ export async function httpRequest<T>(
   } catch (error) {
     if (error instanceof HttpError) {
       throw error;
-    }
-    if (error instanceof TypeError && error.message.includes('fetch')) {
-      throw new HttpError(0, 'Network error: Could not connect to server');
     }
     throw new HttpError(500, `Request failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }

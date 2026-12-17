@@ -51,7 +51,7 @@ export default function LoginPage() {
 
   if (error) {
     return (
-      <div className="flex justify-center items-center h-screen px-4">
+      <div className="flex justify-center items-center h-full px-4">
         <div className="text-center max-w-md bg-white p-8 rounded-3xl border border-red-100">
           <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-red-50 flex items-center justify-center text-red-500 text-2xl">
             !
@@ -62,7 +62,7 @@ export default function LoginPage() {
           <p className="text-sm text-gray-600 mb-6">{error.message}</p>
           <button
             onClick={loginWithUiLocale}
-            className="px-6 h-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="px-6 h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             {language === "zh" ? "重新登录" : "Try Again"}
           </button>
@@ -73,10 +73,10 @@ export default function LoginPage() {
 
   if (isLoading) {
     return (
-      <div className="flex justify-center items-center h-screen">
+      <div className="flex justify-center items-center h-full">
         <div className="text-center">
           <div className="relative inline-flex">
-            <div className="animate-spin rounded-full h-10 w-10 border-4 border-purple-200 border-t-purple-600"></div>
+            <div className="animate-spin rounded-full h-10 w-10 border-4 border-brand-200 border-t-brand-600"></div>
           </div>
           <p className="mt-4 text-lg font-medium text-gray-700">
             {t.loading}
@@ -88,10 +88,10 @@ export default function LoginPage() {
 
   if (isAuthenticated) {
     return (
-      <div className="flex justify-center items-center h-screen">
+      <div className="flex justify-center items-center h-full">
         <div className="text-center">
           <div className="relative inline-flex mb-4">
-            <CheckCircle2 className="w-10 h-10 text-purple-600" />
+            <CheckCircle2 className="w-10 h-10 text-brand-600" />
           </div>
           <p className="text-lg font-medium text-gray-700">
             {t.redirecting}

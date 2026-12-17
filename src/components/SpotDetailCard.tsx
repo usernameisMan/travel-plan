@@ -7,6 +7,7 @@ import { getMarkerLabel } from "@/constant";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
+import { BRAND_HEX } from "@/lib/dayColors";
 import { cn } from "@/lib/utils";
 import {
   X,
@@ -127,7 +128,7 @@ export const SpotDetailCard: React.FC<Props> = ({
 
   const meta = parseMarkerDescription(spot.description);
   const categoryLabel = getMarkerLabel(spot.type || "star", language);
-  const accentColor = spot.dayColor || "#7C3AED";
+  const accentColor = spot.dayColor || BRAND_HEX;
   const photos = meta.images && meta.images.length > 0 ? meta.images : meta.imageUrl ? [meta.imageUrl] : [];
   const coordsLabel = `${spot.lng.toFixed(4)}, ${spot.lat.toFixed(4)}`;
 
@@ -147,7 +148,7 @@ export const SpotDetailCard: React.FC<Props> = ({
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100 bg-gray-50/70 flex-shrink-0">
           <button
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 hover:text-purple-900"
+            className="tap-area inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-900"
           >
             <ArrowLeft className="w-4 h-4" />
             {language === "zh" ? "返回行程列表" : "Back to Itinerary"}
@@ -201,7 +202,7 @@ export const SpotDetailCard: React.FC<Props> = ({
             <div className="min-w-0">
               <h4 className="font-bold text-gray-900 text-base leading-snug">{spot.title}</h4>
               <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                <span className="inline-flex items-center text-[11px] font-semibold text-purple-700 bg-white/90 border border-purple-100 rounded-full px-2 py-0.5">
+                <span className="inline-flex items-center text-[11px] font-semibold text-brand-700 bg-white/90 border border-brand-100 rounded-full px-2 py-0.5">
                   {categoryLabel}
                 </span>
                 {meta.tags?.map((tag) => (
@@ -242,7 +243,7 @@ export const SpotDetailCard: React.FC<Props> = ({
               <h4 className="font-bold text-gray-900 text-base truncate">{spot.title}</h4>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-              <span className="text-[11px] font-medium text-purple-700 bg-purple-50 rounded-full px-2 py-0.5">
+              <span className="text-[11px] font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5">
                 {categoryLabel}
               </span>
               {meta.tags?.map((tag) => (
@@ -313,13 +314,13 @@ export const SpotDetailCard: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleCopyCoords}
-            className="col-span-2 flex items-center justify-between rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200/70 px-2.5 py-1.5 text-[11px] text-gray-500 transition"
+            className="col-span-2 flex items-center justify-between rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200/70 px-2.5 py-1.5 max-md:min-h-11 text-[11px] text-gray-500 transition"
           >
             <span className="inline-flex items-center gap-1.5 truncate">
-              <MapPin className="w-3 h-3 text-purple-500 flex-shrink-0" />
+              <MapPin className="w-3 h-3 text-brand-500 flex-shrink-0" />
               <span className="font-mono">{coordsLabel}</span>
             </span>
-            <span className="inline-flex items-center gap-1 text-purple-600 font-medium flex-shrink-0">
+            <span className="inline-flex items-center gap-1 text-brand-600 font-medium flex-shrink-0">
               <Copy className="w-3 h-3" />
               {language === "zh" ? "复制坐标" : "Copy"}
             </span>
@@ -355,7 +356,7 @@ export const SpotDetailCard: React.FC<Props> = ({
               href={safeRefUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between px-3 py-2 rounded-xl bg-purple-50 hover:bg-purple-100/80 border border-purple-100 text-xs font-semibold text-purple-700 transition"
+              className="flex items-center justify-between px-3 py-2 rounded-xl bg-brand-50 hover:bg-brand-100/80 border border-brand-100 text-xs font-semibold text-brand-700 transition"
             >
               <span>{language === "zh" ? "查看官方/购票链接" : "Open booking / reference link"}</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -370,7 +371,7 @@ export const SpotDetailCard: React.FC<Props> = ({
           <Button
             size="sm"
             onClick={onEdit}
-            className="flex-1 h-9 rounded-xl text-xs bg-purple-600 hover:bg-purple-700 text-white border-0 font-semibold"
+            className="flex-1 h-11 md:h-9 rounded-xl text-xs bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold"
           >
             <Pencil className="w-3.5 h-3.5 mr-1.5" />
             {language === "zh" ? "编辑攻略详情" : "Edit Guide"}
@@ -383,8 +384,8 @@ export const SpotDetailCard: React.FC<Props> = ({
             onClick={() => onNavigate(spot)}
             className={
               onEdit
-                ? "h-9 px-3 rounded-xl text-xs border-emerald-300 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100 font-semibold"
-                : "flex-1 h-9 rounded-xl text-xs bg-emerald-700 hover:bg-emerald-800 text-white border-0 font-semibold"
+                ? "h-11 md:h-9 px-3 rounded-xl text-xs border-emerald-300 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100 font-semibold"
+                : "flex-1 h-11 md:h-9 rounded-xl text-xs bg-emerald-700 hover:bg-emerald-800 text-white border-0 font-semibold"
             }
           >
             <Navigation className="w-3.5 h-3.5 mr-1.5" />
@@ -421,14 +422,14 @@ export const SpotDetailCard: React.FC<Props> = ({
           : undefined
       }
     >
-      <div className="relative bg-white rounded-2xl shadow-xl border border-purple-200/80 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative bg-white rounded-2xl shadow-xl border border-brand-200/80 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {compositeBody}
       </div>
 
       {/* Pointer arrow anchored straight toward the map marker */}
       {anchorPos && (
         <div
-          className="hidden md:block absolute w-3.5 h-3.5 bg-white border-purple-200/80 rotate-45 shadow-sm"
+          className="hidden md:block absolute w-3.5 h-3.5 bg-white border-brand-200/80 rotate-45 shadow-sm"
           style={{
             left: `calc(50% + ${anchorPos.caretOffset}px - 7px)`,
             ...(anchorPos.placeBelow

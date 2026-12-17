@@ -16,6 +16,10 @@ import { useMapStore } from "@/app/store/mapStore";
 import type mapboxgl from "mapbox-gl";
 import { cloneDeep } from "@/lib/cloneDeep";
 import { legKey, matchLegs, stopsSignature, type RouteLeg } from "@/lib/routeLegs";
+import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
+import { RestoreDraftDialog } from "@/components/RestoreDraftDialog";
+import { readOfflineCopy } from "@/lib/offlineTrips";
+import { clearTripDraft, readTripDraft, writeTripDraft, type TripDraft } from "@/lib/tripDraft";
 import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { DayTrack } from "@/components/traveTracks/Track";
 import { useAuth0 } from "@auth0/auth0-react";
@@ -38,7 +42,7 @@ import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, ShieldCheck, Penci
 
 // Note icon for markers that carry guide details (markers are plain DOM, outside React)
 const GUIDE_ICON_SVG =
-  '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#7e22ce" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
+  '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#025285" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
 
 function haversineKm(a: { lng: string; lat: string }, b: { lng: string; lat: string }): number {
   const R = 6371;
@@ -102,14 +106,17 @@ function optimizeStopsOrder<T extends { location: { lng: string; lat: string } }
 }
 
 const EditorLoading = ({ label }: { label: string }) => (
-  <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#faf9fc]" role="status">
-    <Loader2 className="w-7 h-7 text-purple-600 animate-spin" aria-hidden="true" />
+  <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#f8fafc]" role="status">
+    <Loader2 className="w-7 h-7 text-brand-600 animate-spin" aria-hidden="true" />
     <p className="text-sm font-medium text-gray-600">{label}</p>
   </div>
 );
 
+// Height of the sheet when only its handle and title row show; matches h-[78px] below
+const SHEET_PEEK_PX = 78;
+
 const TravelPlanWithSearchParams = () => {
-  const { isAuthenticated, isLoading, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading, user, getAccessTokenSilently } = useAuth0();
   const { language } = useLanguageStore();
   const t = useTranslation(language);
   const mapInstance = useMapStore((state) => state.mapboxInstance);
@@ -149,7 +156,16 @@ const TravelPlanWithSearchParams = () => {
   const [mobileSheetSnap, setMobileSheetSnap] = useState<"peek" | "half" | "full">("half");
   const mobileSheetSnapRef = useRef(mobileSheetSnap);
   mobileSheetSnapRef.current = mobileSheetSnap;
-  const sheetDragStartY = useRef<number | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetDrag = useRef<{
+    startY: number;
+    startHeight: number;
+    lastY: number;
+    lastTime: number;
+    velocity: number;
+    moved: boolean;
+  } | null>(null);
+  const [isSheetDragging, setIsSheetDragging] = useState(false);
   const [hasInitializedMap, setHasInitializedMap] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
@@ -166,6 +182,58 @@ const TravelPlanWithSearchParams = () => {
   useEffect(() => {
     preloadMap();
   }, []);
+
+  const [loadError, setLoadError] = useState<LoadErrorKind | null>(null);
+
+  // Unsaved edits also live on this device: phones drop background tabs without any warning
+  const draftOwner = user?.sub || "";
+  const [foundDraft, setFoundDraft] = useState<TripDraft | null>(null);
+  const saveDraftRef = useRef(() => {});
+  saveDraftRef.current = () => {
+    if (!hasUnsavedChanges || !draftOwner || foundDraft) return;
+    writeTripDraft(draftOwner, packetId, {
+      savedAt: Date.now(),
+      baseUpdatedAt: currentPacket?.updatedAt,
+      name: packetName,
+      description: packetDescription,
+      days: tracks,
+    });
+  };
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const timer = setTimeout(() => saveDraftRef.current(), 400);
+    return () => clearTimeout(timer);
+  }, [hasUnsavedChanges, tracks, packetName, packetDescription]);
+
+  useEffect(() => {
+    // iOS fires these, but not beforeunload, when the app goes to the background
+    const save = () => saveDraftRef.current();
+    const saveWhenHidden = () => document.visibilityState === "hidden" && save();
+    window.addEventListener("pagehide", save);
+    document.addEventListener("visibilitychange", saveWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", save);
+      document.removeEventListener("visibilitychange", saveWhenHidden);
+    };
+  }, []);
+
+  const forgetDraft = () => {
+    if (draftOwner) clearTripDraft(draftOwner, packetId);
+    setFoundDraft(null);
+  };
+
+  const restoreDraft = () => {
+    if (!foundDraft) return;
+    setTracks(foundDraft.days);
+    setPacketName(foundDraft.name);
+    setPacketDescription(foundDraft.description);
+    setCurrentDayIndex(0);
+    setActiveMarkerKey(null);
+    setHasInitializedMap(false);
+    setHasUnsavedChanges(true);
+    setFoundDraft(null);
+  };
 
   // Warn user before leaving with unsaved changes
   useEffect(() => {
@@ -197,22 +265,67 @@ const TravelPlanWithSearchParams = () => {
     );
   };
 
+  const getSnapHeights = () => {
+    const available = sheetRef.current?.parentElement?.clientHeight || window.innerHeight;
+    return { peek: SHEET_PEEK_PX, half: available * 0.56, full: available * 0.88 };
+  };
+
   const handleSheetTouchStart = (e: React.TouchEvent) => {
-    sheetDragStartY.current = e.touches[0].clientY;
+    if (!sheetRef.current) return;
+    const y = e.touches[0].clientY;
+    sheetDrag.current = {
+      startY: y,
+      startHeight: sheetRef.current.offsetHeight,
+      lastY: y,
+      lastTime: e.timeStamp,
+      velocity: 0,
+      moved: false,
+    };
+  };
+
+  // The height is written straight to the element: a render per touch event would stutter
+  const handleSheetTouchMove = (e: React.TouchEvent) => {
+    const drag = sheetDrag.current;
+    const sheet = sheetRef.current;
+    if (!drag || !sheet) return;
+    const y = e.touches[0].clientY;
+    if (!drag.moved) {
+      if (Math.abs(y - drag.startY) < 6) return;
+      drag.moved = true;
+      setIsSheetDragging(true);
+    }
+    const elapsed = e.timeStamp - drag.lastTime;
+    if (elapsed > 0) drag.velocity = (y - drag.lastY) / elapsed;
+    drag.lastY = y;
+    drag.lastTime = e.timeStamp;
+    const { peek, full } = getSnapHeights();
+    sheet.style.transition = "none";
+    sheet.style.height = `${Math.min(full, Math.max(peek, drag.startHeight + drag.startY - y))}px`;
   };
 
   const handleSheetTouchEnd = (e: React.TouchEvent) => {
-    if (sheetDragStartY.current === null) return;
-    const deltaY = e.changedTouches[0].clientY - sheetDragStartY.current;
-    sheetDragStartY.current = null;
-    if (Math.abs(deltaY) < 28) return;
-    if (deltaY < 0) {
-      // Swiped up -> expand
-      setMobileSheetSnap((prev) => (prev === "peek" ? "half" : "full"));
-    } else {
-      // Swiped down -> collapse
-      setMobileSheetSnap((prev) => (prev === "full" ? "half" : "peek"));
-    }
+    const drag = sheetDrag.current;
+    const sheet = sheetRef.current;
+    sheetDrag.current = null;
+    if (!drag?.moved || !sheet) return;
+
+    const heights = getSnapHeights();
+    const released = sheet.offsetHeight;
+    // A finger that rested before lifting is not a flick
+    const velocity = e.timeStamp - drag.lastTime < 80 ? drag.velocity : 0;
+    const order = ["peek", "half", "full"] as const;
+    let next = order.reduce((best, snap) =>
+      Math.abs(heights[snap] - released) < Math.abs(heights[best] - released) ? snap : best
+    );
+    if (velocity < -0.4) next = order.find((snap) => heights[snap] > released + 1) ?? "full";
+    if (velocity > 0.4) next = [...order].reverse().find((snap) => heights[snap] < released - 1) ?? "peek";
+
+    // Hand the height back to the snap classes, which animate from where the finger left it
+    sheet.style.transition = "";
+    void sheet.offsetHeight;
+    sheet.style.height = "";
+    setIsSheetDragging(false);
+    setMobileSheetSnap(next);
   };
 
   // Sync tracks when packet is saved/updated
@@ -271,10 +384,9 @@ const TravelPlanWithSearchParams = () => {
       return data;
     } catch (error) {
       console.error("Error fetching markers:", error);
-      toast.error(language === "zh" ? "加载行程失败，请刷新重试" : "Failed to load travel plan");
-      return null;
+      throw error;
     }
-  }, [packetId, getAccessTokenSilently, language]);
+  }, [packetId, getAccessTokenSilently]);
 
   // Must stay above the loading effect. Effects run in order, and a new plan finishes loading
   // within the same pass, so resetting afterwards would leave the page uninitialized for good
@@ -283,11 +395,13 @@ const TravelPlanWithSearchParams = () => {
     setIsInitialized(false);
     setHasInitializedMap(false);
     setHasUnsavedChanges(false);
+    setLoadError(null);
+    setFoundDraft(null);
   }, [packetId]);
 
   // Wait for Auth0 before loading packet data
   useEffect(() => {
-    if (isLoading || !isAuthenticated || isInitialized) return;
+    if (isLoading || !isAuthenticated || isInitialized || loadError) return;
 
     const initializeTracks = async () => {
       try {
@@ -296,6 +410,11 @@ const TravelPlanWithSearchParams = () => {
 
         if (packetId) {
           const response = await getMarkers();
+          // Never open an empty editor for an existing trip: it looks lost, and saving makes a copy
+          if (!response?.data) {
+            setLoadError("notFound");
+            return;
+          }
           const savedTracks = response?.data?.itineraryDays || [];
           setCurrentPacket(response?.data || null);
 
@@ -315,17 +434,16 @@ const TravelPlanWithSearchParams = () => {
           setPacketDescription(t.carefullyPlannedRoute);
         }
         setHasUnsavedChanges(false);
+        setFoundDraft(readTripDraft(draftOwner, packetId));
         setIsInitialized(true);
       } catch (error) {
         console.error("Error initializing tracks:", error);
-        setTracks([{ day: "Day 1", dayText: "Day 1", description: "", markers: [] }]);
-        setCurrentPacket(null);
-        setIsInitialized(true);
+        setLoadError(getLoadErrorKind(error));
       }
     };
 
     initializeTracks();
-  }, [isLoading, isAuthenticated, isInitialized, packetId, getMarkers, language, t.myTravelPlan, t.carefullyPlannedRoute]);
+  }, [isLoading, isAuthenticated, isInitialized, loadError, draftOwner, packetId, getMarkers, language, t.myTravelPlan, t.carefullyPlannedRoute]);
 
   // Inputs of the last marker draw; the map announces itself several times per load
   const drawnMarkersRef = useRef<{ map: any; tracks: any; day: number; all: boolean } | null>(null);
@@ -459,8 +577,8 @@ const TravelPlanWithSearchParams = () => {
       }
       const snap = snapOverride ?? mobileSheetSnapRef.current;
       const h = mapInstance?.getContainer()?.clientHeight || window.innerHeight - 56;
-      const bottomPx = snap === "peek" ? 100 : Math.round(h * 0.52);
-      return { top: 72, bottom: bottomPx, left: 32, right: 32 };
+      const bottomPx = snap === "peek" ? 100 : Math.round(h * 0.58);
+      return { top: 112, bottom: bottomPx, left: 32, right: 32 };
     },
     [mapInstance]
   );
@@ -1319,19 +1437,40 @@ const TravelPlanWithSearchParams = () => {
   if (!isAuthenticated) {
     return (
       <div className="w-full h-full flex items-center justify-center">
-        <div className="text-center p-8 bg-white rounded-3xl shadow-sm max-w-md mx-4 border border-purple-100">
-          <div className="w-14 h-14 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center mx-auto mb-5">
+        <div className="text-center p-8 bg-white rounded-3xl shadow-sm max-w-md mx-4 border border-brand-100">
+          <div className="w-14 h-14 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-5">
             <Lock className="w-6 h-6" aria-hidden="true" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900 mb-2">{t.loginRequired}</h1>
           <p className="text-gray-600 mb-6">{t.needToLogin}</p>
           <Link href="/login" className="block w-full sm:w-auto">
-            <Button className="w-full sm:w-auto bg-purple-600 hover:bg-purple-700 text-white border-0 h-11 px-8 rounded-xl font-semibold">
+            <Button className="w-full sm:w-auto bg-brand-600 hover:bg-brand-700 text-white border-0 h-11 px-8 rounded-xl font-semibold">
               {t.goToLogin}
             </Button>
           </Link>
         </div>
       </div>
+    );
+  }
+
+  if (loadError) {
+    const viewHref = `/packets/${packetId}/view`;
+    return (
+      <LoadError
+        kind={loadError}
+        notFoundTitle={language === "zh" ? "找不到这个行程" : "Trip not found"}
+        notFoundText={language === "zh" ? "它可能已被删除，或者属于另一个账号。" : "It may have been deleted, or it belongs to another account."}
+        onRetry={() => setLoadError(null)}
+      >
+        {loadError === "network" && readOfflineCopy(`packet:${packetId}`) && (
+          <Button asChild variant="outline" className="h-11 rounded-xl">
+            <Link href={viewHref}>{language === "zh" ? "查看上次保存的内容" : "View the saved copy"}</Link>
+          </Button>
+        )}
+        <Button asChild variant="outline" className="h-11 rounded-xl">
+          <Link href="/packets">{t.myTravelPlans}</Link>
+        </Button>
+      </LoadError>
     );
   }
 
@@ -1352,22 +1491,26 @@ const TravelPlanWithSearchParams = () => {
       <div className="flex-1 relative flex md:flex-row overflow-hidden">
         {/* Travel Tracks Panel — Desktop Left Sidebar / Mobile Draggable Bottom Sheet */}
         <div
+          ref={sheetRef}
+          data-nav-hide
           className={cn(
             "md:static md:block md:flex-shrink-0 md:h-full md:w-[400px] md:rounded-none md:shadow-none md:z-auto",
-            "absolute bottom-0 inset-x-0 z-30 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.14)] border-t border-purple-100 md:border-t-0 flex flex-col overflow-hidden transition-[height] duration-300 ease-out",
+            "absolute bottom-0 inset-x-0 z-30 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.14)] border-t border-brand-100 md:border-t-0 flex flex-col overflow-hidden transition-[height] duration-300 ease-out",
             mobileSheetSnap === "peek" && "h-[78px]",
-            mobileSheetSnap === "half" && "h-[50%]",
+            mobileSheetSnap === "half" && "h-[56%]",
             mobileSheetSnap === "full" && "h-[88%]"
           )}
         >
           {/* Mobile Bottom Sheet Drag Handle Bar (Clickable Editable Title + Publish + Save + Snap Toggle) */}
           <div
-            className="md:hidden flex flex-col items-center pt-2 pb-2.5 px-3 border-b border-gray-100 bg-white flex-shrink-0 select-none touch-none cursor-grab active:cursor-grabbing"
+            className="md:hidden flex flex-col items-center pt-1.5 pb-2 px-3 border-b border-gray-100 bg-white flex-shrink-0 select-none touch-none cursor-grab active:cursor-grabbing"
             onTouchStart={handleSheetTouchStart}
+            onTouchMove={handleSheetTouchMove}
             onTouchEnd={handleSheetTouchEnd}
+            onTouchCancel={handleSheetTouchEnd}
             onClick={cycleSheetSnap}
           >
-            <div className="w-10 h-1 rounded-full bg-gray-300 mb-2" />
+            <div className="w-10 h-1 rounded-full bg-gray-300 mb-1.5" />
             <div className="w-full flex items-center justify-between gap-1.5">
               {/* Left: Compact Text-Sized Editable Title */}
               <button
@@ -1376,13 +1519,13 @@ const TravelPlanWithSearchParams = () => {
                   e.stopPropagation();
                   tracksActionsRef.current?.openEditPlanInfo();
                 }}
-                className="inline-flex items-center gap-1 min-w-0 max-w-[48%] px-1.5 py-0.5 -ml-1 rounded-lg hover:bg-purple-50 text-left transition active:scale-95"
+                className="inline-flex items-center gap-1 tap-area min-w-0 max-w-[48%] px-1.5 py-0.5 -ml-1 rounded-lg hover:bg-brand-50 text-left transition active:scale-95"
                 title={language === "zh" ? "点击修改计划标题与简介" : "Tap to rename plan"}
               >
-                <span className="font-bold text-sm text-gray-900 truncate underline decoration-dashed decoration-purple-300 underline-offset-4">
+                <span className="font-bold text-sm text-gray-900 truncate underline decoration-dashed decoration-brand-300 underline-offset-4">
                   {packetName}
                 </span>
-                <Pencil className="w-3.5 h-3.5 text-purple-500 flex-shrink-0" />
+                <Pencil className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" />
                 {hasUnsavedChanges && (
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
                 )}
@@ -1397,10 +1540,10 @@ const TravelPlanWithSearchParams = () => {
                     tracksActionsRef.current?.openPublish();
                   }}
                   className={cn(
-                    "h-8 px-2.5 rounded-full text-xs font-semibold flex items-center gap-1 border transition active:scale-95",
+                    "tap-area h-9 px-2.5 rounded-full text-xs font-semibold flex items-center gap-1 border transition active:scale-95",
                     currentPacket?.isPublic
                       ? "bg-emerald-50 border-emerald-300 text-emerald-700"
-                      : "bg-white border-purple-200 text-purple-700 hover:bg-purple-50"
+                      : "bg-white border-brand-200 text-brand-700 hover:bg-brand-50"
                   )}
                 >
                   <ShieldCheck className="w-3.5 h-3.5" />
@@ -1420,7 +1563,7 @@ const TravelPlanWithSearchParams = () => {
                     e.stopPropagation();
                     tracksActionsRef.current?.save();
                   }}
-                  className="h-8 px-3 rounded-full bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold flex items-center gap-1 transition active:scale-95 disabled:opacity-60"
+                  className="tap-area h-9 px-3 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1 transition active:scale-95 disabled:opacity-60"
                 >
                   {isChildSaving ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1455,7 +1598,7 @@ const TravelPlanWithSearchParams = () => {
           </div>
 
           {/* Mobile Bottom Sheet Content: seamlessly switches between Spot Detail and Itinerary List */}
-          <div className={cn("flex-1 min-h-0 overflow-hidden", mobileSheetSnap === "peek" && "hidden md:block")}>
+          <div className={cn("flex-1 min-h-0 overflow-hidden", mobileSheetSnap === "peek" && !isSheetDragging && "hidden md:block")}>
             {/* Mobile-only Spot Detail inside Bottom Sheet */}
             {selectedSpot && (
               <div className="md:hidden h-full">
@@ -1503,7 +1646,10 @@ const TravelPlanWithSearchParams = () => {
               }}
               onHoverMarker={setHoveredMarkerKey}
               hasUnsavedChanges={hasUnsavedChanges}
-              onMarkSaved={() => setHasUnsavedChanges(false)}
+              onMarkSaved={() => {
+                setHasUnsavedChanges(false);
+                forgetDraft();
+              }}
               transportMode={transportMode}
               onTransportModeChange={setTransportMode}
               currentPacket={currentPacket}
@@ -1569,16 +1715,16 @@ const TravelPlanWithSearchParams = () => {
           />
 
           {/* Map Controls: Day Focus Toggle + Fit View + Quick Pins (consistent top-left on both mobile & desktop) */}
-          <div className="absolute top-12 left-2.5 right-2.5 md:right-auto z-20 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
+          <div data-nav-hide className="absolute top-[3.75rem] md:top-12 left-2.5 right-2.5 md:right-auto z-20 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
             {tracks.length > 1 && (
-              <div className="flex items-center bg-white rounded-full p-0.5 shadow-md border border-purple-100 text-[11px] font-medium">
+              <div className="flex items-center bg-white rounded-full p-0.5 shadow-md border border-brand-100 text-[11px] font-medium">
                 <button
                   onClick={() => setShowAllDaysOnMap(false)}
                   aria-pressed={!showAllDaysOnMap}
                   className={cn(
-                    "px-2 sm:px-2.5 py-1 rounded-full transition-all",
+                    "tap-area px-2.5 max-md:h-9 md:py-1 rounded-full transition-all",
                     !showAllDaysOnMap
-                      ? "bg-purple-600 text-white"
+                      ? "bg-brand-600 text-white"
                       : "text-gray-600 hover:text-gray-900"
                   )}
                 >
@@ -1588,9 +1734,9 @@ const TravelPlanWithSearchParams = () => {
                   onClick={() => setShowAllDaysOnMap(true)}
                   aria-pressed={showAllDaysOnMap}
                   className={cn(
-                    "px-2 sm:px-2.5 py-1 rounded-full transition-all",
+                    "tap-area px-2.5 max-md:h-9 md:py-1 rounded-full transition-all",
                     showAllDaysOnMap
-                      ? "bg-purple-600 text-white"
+                      ? "bg-brand-600 text-white"
                       : "text-gray-600 hover:text-gray-900"
                   )}
                 >
@@ -1601,11 +1747,11 @@ const TravelPlanWithSearchParams = () => {
             {tracks.some((d) => (d.markers?.length || 0) > 0) && (
               <button
                 onClick={handleFitView}
-                className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-full bg-white shadow-md border border-purple-100 text-gray-700 hover:text-purple-700 hover:bg-purple-50 flex items-center gap-1 text-[11px] sm:text-xs font-medium transition"
+                className="h-10 md:h-8 px-3 md:px-2.5 rounded-full bg-white shadow-md border border-brand-100 text-gray-700 hover:text-brand-700 hover:bg-brand-50 flex items-center gap-1 text-[11px] sm:text-xs font-medium transition"
                 title={language === "zh" ? "一键居中显示全部标记" : "Fit all markers in view"}
                 aria-label={language === "zh" ? "一键居中显示全部标记" : "Fit all markers in view"}
               >
-                <Crosshair className="w-3.5 h-3.5 text-purple-600" />
+                <Crosshair className="w-3.5 h-3.5 text-brand-600" />
                 <span className="hidden sm:inline">{language === "zh" ? "居中" : "Fit"}</span>
               </button>
             )}
@@ -1614,7 +1760,7 @@ const TravelPlanWithSearchParams = () => {
             <button
               type="button"
               onClick={() => setShowQuickPinsPicker(true)}
-              className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-white hover:bg-purple-50 text-purple-700 shadow-md border border-purple-200 flex items-center gap-1 text-[11px] sm:text-xs font-semibold transition active:scale-95"
+              className="h-10 md:h-8 px-3 rounded-full bg-white hover:bg-brand-50 text-brand-700 shadow-md border border-brand-200 flex items-center gap-1 text-[11px] sm:text-xs font-semibold transition active:scale-95"
               title={
                 language === "zh"
                   ? "按当前 GPS 位置新建快捷标记，或从快捷标记列表选用加入行程"
@@ -1628,11 +1774,23 @@ const TravelPlanWithSearchParams = () => {
         </div>
       </div>
 
+      <RestoreDraftDialog
+        draft={foundDraft}
+        savedSince={Boolean(
+          foundDraft?.baseUpdatedAt && currentPacket?.updatedAt && foundDraft.baseUpdatedAt !== currentPacket.updatedAt
+        )}
+        onRestore={restoreDraft}
+        onDiscard={forgetDraft}
+      />
+
       <UnsavedChangesDialog
         active={hasUnsavedChanges}
         saving={isChildSaving}
         onSave={async () => Boolean(await tracksActionsRef.current?.save())}
-        onDiscard={() => setHasUnsavedChanges(false)}
+        onDiscard={() => {
+          setHasUnsavedChanges(false);
+          forgetDraft();
+        }}
       />
 
       {/* Quick Pins Picker Modal */}
@@ -1656,8 +1814,9 @@ const TravelPlanWithSearchParams = () => {
         // On phones the button rides above the bottom sheet so it never covers Save or a stop's actions
         buttonClassName={cn(
           "md:bottom-6",
+          isSheetDragging && "max-md:opacity-0 max-md:pointer-events-none",
           mobileSheetSnap === "peek" && "bottom-[94px]",
-          mobileSheetSnap === "half" && "bottom-[calc(50vh-1rem)]",
+          mobileSheetSnap === "half" && "bottom-[calc(56vh-1.25rem)] supports-[height:1dvh]:max-md:bottom-[calc(56dvh-1.25rem)]",
           mobileSheetSnap === "full" && (selectedSpot ? "bottom-20" : "bottom-6")
         )}
       />

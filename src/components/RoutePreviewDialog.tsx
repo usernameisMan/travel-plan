@@ -112,7 +112,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
 
   return (
     <Dialog open={Boolean(route)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md rounded-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-md rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-base font-bold pr-6 break-words">{route?.name}</DialogTitle>
         </DialogHeader>
@@ -129,7 +129,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
             )}
 
             {contact && (
-              <div className="flex items-start gap-2 rounded-xl bg-purple-50 px-3 py-2.5 text-sm text-purple-900">
+              <div className="flex items-start gap-2 rounded-xl bg-brand-50 px-3 py-2.5 text-sm text-brand-900">
                 <MessageCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
                 <span className="break-all">
                   {isZh ? "联系创作者：" : "Contact the creator: "}
@@ -161,7 +161,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
                   <Button
                     type="submit"
                     disabled={redeeming || !code.trim()}
-                    className="h-10 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold"
+                    className="h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
                   >
                     {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : isZh ? "兑换" : "Redeem"}
                   </Button>
@@ -190,7 +190,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
                 </p>
               ) : !extras ? (
                 <div className="py-5 flex justify-center">
-                  <Loader2 className="w-5 h-5 text-purple-600 animate-spin" />
+                  <Loader2 className="w-5 h-5 text-brand-600 animate-spin" />
                 </div>
               ) : extras.reviews.length === 0 ? (
                 <p className="text-sm text-gray-500 py-3">{isZh ? "还没有评价" : "No reviews yet"}</p>
@@ -217,7 +217,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
 
             <Link
               href={`/travelPlans/${route.id}`}
-              className="block text-center text-sm font-semibold text-purple-700 hover:underline"
+              className="block text-center text-sm font-semibold text-brand-700 hover:underline"
             >
               {isZh ? "打开路线页面" : "Open route page"}
             </Link>
