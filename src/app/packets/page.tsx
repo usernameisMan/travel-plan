@@ -31,6 +31,7 @@ import { PageGuide } from "@/components/PageGuide";
 import { getStaticMapCoverUrl } from "@/lib/staticMap";
 import { SignInGate } from "@/components/SignInGate";
 import { CreatorLink } from "@/components/CreatorLink";
+import { dayCount, stopCount } from "@/components/route-viewer/format";
 import type { CreatorRef } from "@/lib/creators";
 
 interface Packet {
@@ -440,10 +441,10 @@ const PacketsPage = () => {
                   <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-xs font-semibold">
                     <div className="flex items-center gap-1.5">
                       <span className="px-2 py-0.5 rounded-full bg-black/60">
-                        {language === "zh" ? `${getDaysCount(packet)} ${t.days}` : plural(getDaysCount(packet), "day")}
+                        {dayCount(getDaysCount(packet), language === "zh")}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-black/60">
-                        {language === "zh" ? `${getMarkersCount(packet)} 个地点` : plural(getMarkersCount(packet), "place")}
+                        {stopCount(getMarkersCount(packet), language === "zh")}
                       </span>
                     </div>
                   </div>

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { toast } from "@/components/ui/toaster";
 import { http } from "@/lib/http";
@@ -15,13 +15,17 @@ export function useToggleFavorite(onChange: (routeId: number, next: FavoriteStat
   const { isAuthenticated, getAccessTokenSilently } = useAuth0();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
+  // A second tap while the first request runs would flip the favorite back, so it is ignored
+  const pending = useRef(new Set<number>());
 
   return useCallback(
     async (route: FavoriteState & { id: number }) => {
       if (!isAuthenticated) {
-        toast.info(isZh ? "请先登录后收藏路线" : "Please log in to save routes");
+        toast.info(isZh ? "请先登录后收藏路线" : "Sign in to save routes");
         return;
       }
+      if (pending.current.has(route.id)) return;
+      pending.current.add(route.id);
       try {
         if (!useAuthStore.getState().token) {
           useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
@@ -37,6 +41,8 @@ export function useToggleFavorite(onChange: (routeId: number, next: FavoriteStat
         );
       } catch {
         toast.error(isZh ? "操作失败" : "Action failed");
+      } finally {
+        pending.current.delete(route.id);
       }
     },
     [isAuthenticated, getAccessTokenSilently, isZh, onChange]
