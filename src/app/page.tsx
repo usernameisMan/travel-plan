@@ -173,28 +173,31 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
             <path d="M 245 5 L 220 245" />
             <path d="M 340 10 L 365 245" />
           </g>
-          <path d={city.pathD} fill="none" stroke="#ffffff" strokeWidth="9" strokeLinecap="round" />
-          <path d={city.pathD} fill="none" stroke={BRAND_HEX} strokeWidth="5" strokeLinecap="round" />
+          {/* Each city's route is drawn on like a pen line, then the stops are pressed in where it passes (keyed: a new city draws again) */}
+          <path key={`${city.id}-casing`} d={city.pathD} pathLength={1} fill="none" stroke="#ffffff" strokeWidth="9" strokeLinecap="round" className="animate-route-draw" />
+          <path key={`${city.id}-line`} d={city.pathD} pathLength={1} fill="none" stroke={BRAND_HEX} strokeWidth="5" strokeLinecap="round" className="animate-route-draw" />
           <path
+            key={`${city.id}-dash`}
             d={city.pathD}
             fill="none"
             stroke="#ffffff"
             strokeWidth="1.6"
             strokeLinecap="round"
-            opacity="0.9"
-            className="animate-route-dash"
+            className="animate-route-draw-then-dash"
           />
           {city.stops.map((s, i) => {
             const selected = i === stopIdx;
             const label = isZh ? s.labelZh : s.labelEn;
             return (
               <g
-                key={s.labelEn}
+                key={`${city.id}-${s.labelEn}`}
+                // Pressed in as the line reaches it
+                style={{ animationDelay: `${180 + i * 170}ms` }}
                 role="button"
                 tabIndex={0}
                 aria-label={isZh ? `第 ${i + 1} 站：${label}` : `Stop ${i + 1}: ${label}`}
                 aria-pressed={selected}
-                className="group cursor-pointer outline-none"
+                className="group cursor-pointer outline-none animate-stop-press"
                 onClick={() => pick(i)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
