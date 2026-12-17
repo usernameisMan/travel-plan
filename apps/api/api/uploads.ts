@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "crypto";
 import { Router, Request, Response } from "express";
-import { list, put } from "@vercel/blob";
+import { countPhotos, missingPhotoStorageConfig, storePhoto } from "../lib/photo-storage";
 
 const router: Router = Router();
 
@@ -8,10 +8,6 @@ const router: Router = Router();
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 // Storage is billed, so one account cannot fill it without limit
 const MAX_PHOTOS_PER_USER = 500;
-
-// Vercel sets one of these when a Blob store is connected to the project
-const isPhotoStorageEnabled = () =>
-  Boolean(process.env.BLOB_READ_WRITE_TOKEN || (process.env.VERCEL && process.env.BLOB_STORE_ID));
 
 /** Trust the bytes, not the type the caller claims. */
 const detectImageType = (bytes: Buffer): { contentType: string; extension: string } | null => {
@@ -29,7 +25,8 @@ const detectImageType = (bytes: Buffer): { contentType: string; extension: strin
 
 // GET /api/uploads/config — whether the client should offer photo uploads at all
 router.get("/config", (_req: Request, res: Response) => {
-  res.json({ success: true, data: { enabled: isPhotoStorageEnabled() } });
+  const missingConfig = missingPhotoStorageConfig();
+  res.json({ success: true, data: { enabled: missingConfig.length === 0, missingConfig } });
 });
 
 // POST /api/uploads/photos — body: { image: "data:image/jpeg;base64,..." }, returns the public URL
@@ -38,7 +35,7 @@ router.post("/photos", async (req: Request, res: Response) => {
   if (!userId) {
     return res.status(401).json({ success: false, message: "User not authenticated" });
   }
-  if (!isPhotoStorageEnabled()) {
+  if (missingPhotoStorageConfig().length > 0) {
     return res
       .status(503)
       .json({ success: false, code: "UPLOADS_DISABLED", message: "Photo storage is not configured" });
@@ -58,16 +55,11 @@ router.post("/photos", async (req: Request, res: Response) => {
   try {
     // Photo addresses are public, so they carry a hash instead of the account id
     const folder = `trip-photos/${createHash("sha256").update(userId).digest("hex").slice(0, 24)}/`;
-    const { blobs } = await list({ prefix: folder, limit: MAX_PHOTOS_PER_USER });
-    if (blobs.length >= MAX_PHOTOS_PER_USER) {
+    if ((await countPhotos(folder, MAX_PHOTOS_PER_USER)) >= MAX_PHOTOS_PER_USER) {
       return res.status(409).json({ success: false, code: "PHOTO_LIMIT", message: "Photo limit reached" });
     }
 
-    const { url } = await put(`${folder}${randomUUID()}.${type.extension}`, bytes, {
-      access: "public",
-      contentType: type.contentType,
-      cacheControlMaxAge: 365 * 24 * 60 * 60,
-    });
+    const url = await storePhoto(`${folder}${randomUUID()}.${type.extension}`, bytes, type.contentType);
     res.status(201).json({ success: true, data: { url } });
   } catch (error) {
     console.error("Photo upload failed:", error);

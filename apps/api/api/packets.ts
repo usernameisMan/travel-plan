@@ -59,7 +59,39 @@ async function loadCreatorContacts(packetIds: number[]): Promise<Map<number, str
   return new Map(rows.map((row) => [Number(row.packetId), row.contactInfo || ""]));
 }
 
-// GET /api/packets - Get all packets for current user
+interface RedeemedAccess {
+  packetId: number;
+  redeemedAt: Date;
+  accessExpiresAt: Date | null;
+}
+
+// Routes this user can open through a code but does not own. A permanent code also saves a private
+// copy, which is already one of the user's own packets, so those are left out.
+async function loadRedeemedAccess(userId: string): Promise<Map<number, RedeemedAccess>> {
+  await ensureCreatorTables();
+  const rows: RedeemedAccess[] = await AppDataSource.query(
+    `SELECT p.item_id::int AS "packetId", p.acquired_at AS "redeemedAt", p.access_expires_at AS "accessExpiresAt"
+     FROM packet_purchase p
+     WHERE p.user_id = $1
+       AND p.item_type = 'packet'
+       AND p.revoked IS NOT TRUE
+       AND (p.access_expires_at IS NULL OR p.access_expires_at > NOW())
+       AND EXISTS (
+         SELECT 1 FROM guide_redeem_codes c WHERE c.used_by = $1 AND c.packet_id::text = p.item_id
+       )
+       AND (
+         p.access_expires_at IS NOT NULL
+         OR NOT EXISTS (
+           SELECT 1 FROM guide_clone_logs l
+           WHERE l.user_id = $1 AND l.source_packet_id::text = p.item_id AND l.source_type = 'redeem'
+         )
+       )`,
+    [userId]
+  );
+  return new Map(rows.map((row) => [row.packetId, row]));
+}
+
+// GET /api/packets - Get all packets for current user, plus the routes unlocked with a code (`redeemed`)
 router.get("/", async (req: Request, res: Response) => {
   try {
     console.log("=== GET /api/packets Debug Start ===");
@@ -110,8 +142,14 @@ router.get("/", async (req: Request, res: Response) => {
       createdAt: userPackets[0].createdAt
     } : "No packets");
 
+    const redeemedAccess = await loadRedeemedAccess(userId);
+    const redeemedPackets =
+      redeemedAccess.size > 0
+        ? await packetRepository.find({ where: { id: In(Array.from(redeemedAccess.keys())) } })
+        : [];
+
     // Get packet IDs for batch query
-    const packetIds = userPackets.map((packet) => packet.id.toString());
+    const packetIds = [...userPackets, ...redeemedPackets].map((packet) => packet.id.toString());
 
     // Batch query itinerary days for all packets
     const itineraryDays = packetIds.length > 0
@@ -152,7 +190,7 @@ router.get("/", async (req: Request, res: Response) => {
 
     // Calculate days, places, and preview coordinates for each packet
     const contacts = await loadCreatorContacts(userPackets.map((packet) => packet.id));
-    const packetsWithStats = userPackets.map((packet) => {
+    const getStats = (packet: Packet) => {
       const packetIdStr = packet.id.toString();
       const packetDays = sortDays(itineraryDaysByPacketId[packetIdStr] || []);
       const days = packetDays.length;
@@ -175,21 +213,29 @@ router.get("/", async (req: Request, res: Response) => {
         }
       }
 
-      return {
-        ...packet,
-        days,
-        places,
-        previewCoords,
-        creatorContact: contacts.get(packet.id) || "",
-      };
-    });
+      return { days, places, previewCoords };
+    };
+
+    const packetsWithStats = userPackets.map((packet) => ({
+      ...packet,
+      ...getStats(packet),
+      creatorContact: contacts.get(packet.id) || "",
+    }));
+    const redeemed = redeemedPackets.map((packet) => ({
+      id: packet.id,
+      name: packet.name,
+      description: packet.description || "",
+      ...getStats(packet),
+      redeemedAt: redeemedAccess.get(packet.id)!.redeemedAt,
+      accessExpiresAt: redeemedAccess.get(packet.id)!.accessExpiresAt,
+    }));
 
     console.log("📋 Creating response DTO...");
     const response = new PacketListResponseDto(packetsWithStats);
     console.log("✅ Response DTO created successfully");
     console.log("=== GET /api/packets Debug End ===");
 
-    res.json(response);
+    res.json({ ...response, redeemed });
   } catch (error) {
     console.error("❌ Error fetching user packets:");
     console.error("Error name:", (error as any)?.name);

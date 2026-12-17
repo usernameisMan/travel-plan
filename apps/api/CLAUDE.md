@@ -30,7 +30,7 @@ api/
 ├── shared.ts             # /api/shared 路由（公开，无需认证）
 ├── marketplace.ts        # /api/marketplace 路由（精选路线列表、详情、收藏、保存副本）
 ├── creator.ts            # 积分、Creem、生码、兑换、评价、创作者资料
-├── uploads.ts            # 地点照片上传（Vercel Blob）
+├── uploads.ts            # 地点照片上传
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
     ├── logging.ts        # 请求/错误日志中间件
@@ -39,6 +39,7 @@ api/
 lib/
 ├── data-source.ts        # TypeORM DataSource 配置与初始化
 ├── access.ts             # 凭码解锁和访问有效期判断
+├── photo-storage.ts      # 图片存储：七牛云 Kodo 新加坡区域（as0），所有图片都存这里
 ├── creator-tables.ts     # 积分、解锁码、评价等表的建表语句（首次请求时执行）
 ├── entities/             # TypeORM 实体
 └── dto/                  # Data Transfer Objects（class-validator）
@@ -79,7 +80,7 @@ lib/
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
 
 认证路由（需 Bearer JWT）：
-  GET    /api/packets              # 当前用户的计划列表
+  GET    /api/packets              # 当前用户的计划列表；redeemed 是凭码解锁、仍在有效期内的他人路线
   POST   /api/packets              # 创建新计划
   GET    /api/packets/:id          # 计划详情
   PUT    /api/packets/:id          # 更新计划
@@ -94,7 +95,7 @@ lib/
   POST   /api/creator/guides/:id/codes   # 批量生码 1–200 个，积分不足返回 402
   POST   /api/redeem                     # 兑换解锁码（单事务）
   GET    /api/me/activity                # 积分订单与兑换记录
-  GET    /api/uploads/config             # 照片存储是否已开通
+  GET    /api/uploads/config             # 照片存储是否已开通（missingConfig 列出缺少的变量）
   POST   /api/uploads/photos             # 上传一张地点照片（body: { image: dataURL }），返回公开地址
   GET    /user/profile             # 当前用户信息
 ```
@@ -118,7 +119,10 @@ DATABASE_URL=          # PostgreSQL 连接串
 AI_VISION_MODEL=       # 识别聊天图片的模型，必须支持图片；留空用 AI_MODEL
 AI_VISION_API_KEY=     # 留空用 OPENAI_API_KEY
 AI_VISION_BASE_URL=    # 留空用 OPENAI_BASE_URL
-BLOB_READ_WRITE_TOKEN= # 在 Vercel 给项目连接公开的 Blob 存储后自动生成；没有时前端隐藏照片上传
+QINIU_ACCESS_KEY=      # 七牛云 AccessKey；四个 QINIU_ 变量缺任何一个，前端都会隐藏照片上传
+QINIU_SECRET_KEY=      # 七牛云 SecretKey
+QINIU_BUCKET=          # 新加坡区域的公开空间名称
+QINIU_DOMAIN=          # 空间绑定的访问域名，必须支持 HTTPS
 CREEM_API_KEY=         # 与 CREEM_WEBHOOK_SECRET 都配置后才开放购买
 CREEM_WEBHOOK_SECRET=  # webhook 验签密钥，积分由 webhook 发放
 CNY_TO_USD_RATE=7.2    # 人民币定价折算美元的汇率
