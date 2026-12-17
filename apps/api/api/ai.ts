@@ -14,6 +14,7 @@ import {
   AI_MAX_EXCHANGE_CREDITS,
   ExchangeError,
   UsageMeter,
+  VISION_PRICES,
   exchangeCreditsForPoints,
   finishAiRound,
   getAiQuota,
@@ -43,6 +44,9 @@ const MAX_HISTORY_MESSAGES = 20;
 const MAX_LATEST_CHARS = 8000;
 /** Earlier messages, including text read from images, are cut to this length */
 const MAX_HISTORY_CHARS = 6000;
+/** How text read from images is marked inside a message; the client uses the same marker */
+const IMAGE_TEXT_MARKER = "【图片识别内容】";
+const MAX_IMAGE_TEXT_CHARS = 6000;
 /** Caps on the itinerary sent as context, so a huge trip cannot blow up every request */
 const MAX_CONTEXT_DAYS = 30;
 const MAX_CONTEXT_STOPS_PER_DAY = 40;
@@ -827,11 +831,13 @@ async function runAgentLoop(
   const streamReply = async (timeoutMs: number): Promise<boolean> => {
     const { signal: callSignal, cleanup } = createRequestSignal(signal, timeoutMs);
     let hasText = false;
+    // Usage normally comes on the last chunk; some providers repeat running totals, so keep only the latest
+    let lastUsageChunk: unknown = null;
     try {
       const stream = await model.stream(loopMessages, { signal: callSignal });
       for await (const chunk of stream) {
+        if ((chunk as any).usage_metadata) lastUsageChunk = chunk;
         callSignal.throwIfAborted();
-        meter.add(chunk);
         const text = typeof chunk.content === "string" ? chunk.content : "";
         if (!text) continue;
         hasText = true;
@@ -842,6 +848,7 @@ async function runAgentLoop(
       if (!capturedRoute) throw err;
       console.error("[AI] summary stream failed:", err);
     } finally {
+      meter.add(lastUsageChunk);
       cleanup();
     }
     return hasText;
@@ -903,7 +910,12 @@ async function runAgentLoop(
         emit({ type: "text", content: text });
       } else if (!capturedRoute) {
         // An empty reply would show up as a failed message
-        emit({ type: "text", content: "抱歉，我没有理解你的需求，可以换个说法或补充目的地、天数和交通方式吗？" });
+        // Not billed: nothing useful came back
+        emit({
+          type: "text",
+          content: "抱歉，我没有理解你的需求，可以换个说法或补充目的地、天数和交通方式吗？",
+          fallback: true,
+        });
       }
       if (capturedRoute) emit({ type: "route", routeSuggestion: capturedRoute });
       return;
@@ -1170,9 +1182,13 @@ router.post("/chat", async (req: Request, res: Response) => {
   // Whether any reply or route reached the user; a round without one is not charged
   let delivered = false;
   const emit: SSEEmitter = (data: any) => {
+    // Text read from images counts too: the client keeps it and reuses it in later turns
     if (
       !abortController.signal.aborted &&
-      ((data.type === "text" && data.content) || (data.type === "route" && data.routeSuggestion))
+      !data.fallback &&
+      ((data.type === "text" && data.content) ||
+        (data.type === "route" && data.routeSuggestion) ||
+        (data.type === "image_text" && data.content))
     ) {
       delivered = true;
     }
@@ -1185,13 +1201,14 @@ router.post("/chat", async (req: Request, res: Response) => {
 
   const userId = req.user?.sub;
   const meter = new UsageMeter();
+  const visionMeter = new UsageMeter(VISION_PRICES);
   let round: AiRound | null = null;
   /** Settles the round once, whatever way the request ends */
   const settle = async (outcome: string) => {
     if (!round || !userId) return null;
     const current = round;
     round = null;
-    return finishAiRound(userId, current, meter, delivered, outcome);
+    return finishAiRound(userId, current, [meter, visionMeter], delivered, outcome);
   };
   const fail = (status: number, message: string, extra: object = {}) =>
     emit({ type: "error", status, message, ...extra });
@@ -1233,9 +1250,14 @@ router.post("/chat", async (req: Request, res: Response) => {
       fail(400, "消息不能为空", { code: "EMPTY_MESSAGE" });
       return;
     }
-    if (latestText.length > MAX_LATEST_CHARS) {
+    // A retried image message carries the text read from its images; only the user's own words are limited
+    const [ownWords, ...imageParts] = latestText.split(IMAGE_TEXT_MARKER);
+    if (ownWords.trim().length > MAX_LATEST_CHARS) {
       fail(413, `消息太长了，请控制在 ${MAX_LATEST_CHARS} 字以内`, { code: "MESSAGE_TOO_LONG" });
       return;
+    }
+    if (imageParts.length > 0) {
+      latestText = `${ownWords}${IMAGE_TEXT_MARKER}${imageParts.join(IMAGE_TEXT_MARKER).slice(0, MAX_IMAGE_TEXT_CHARS)}`;
     }
 
     if (!process.env.OPENAI_API_KEY) {
@@ -1284,10 +1306,10 @@ router.post("/chat", async (req: Request, res: Response) => {
 
     if (images.length > 0) {
       emit({ type: "stage", message: `🖼️ 正在识别 ${images.length} 张图片…` });
-      const imageText = await readImages(images, latestText, run.signal, meter);
+      const imageText = await readImages(images, latestText, run.signal, visionMeter);
       // The client keeps this with the message and sends it back as text in later turns
       emit({ type: "image_text", content: imageText });
-      latestText = `${latestText}\n\n【图片识别内容】\n${imageText}`.trim();
+      latestText = `${latestText}\n\n${IMAGE_TEXT_MARKER}\n${imageText.slice(0, MAX_IMAGE_TEXT_CHARS)}`.trim();
     }
 
     // Some providers reject empty messages; skip them instead of failing the whole chat

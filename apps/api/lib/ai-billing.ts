@@ -14,8 +14,13 @@ import { ensureCreatorTables } from "./creator-tables";
 
 export const AI_FREE_ROUNDS_PER_DAY = 3;
 export const AI_POINTS_PER_CREDIT = 1000;
-/** A paid round needs at least this many points to start, so one round cannot run far past the balance */
+/** A paid round needs at least this many points to start */
 export const AI_MIN_POINTS_TO_START = 10;
+/**
+ * Points held when a paid round starts and settled when it ends. Holding up front stops many chats
+ * sent at once from all passing the balance check and then charging almost nothing.
+ */
+const AI_POINTS_HOLD = 300;
 /** Most credits one exchange can convert */
 export const AI_MAX_EXCHANGE_CREDITS = 100;
 
@@ -26,9 +31,24 @@ const num = (raw: string | undefined, fallback: number) => {
 
 // Provider list prices in CNY per 1M tokens (peak hours), as published in December 2026.
 // Off-peak hours cost half. Override with env vars when the provider changes its prices.
-const PRICE_CACHE_HIT = num(process.env.AI_PRICE_CACHE_HIT_PER_M, 0.04);
-const PRICE_CACHE_MISS = num(process.env.AI_PRICE_INPUT_PER_M, 2);
-const PRICE_OUTPUT = num(process.env.AI_PRICE_OUTPUT_PER_M, 8);
+export interface TokenPrices {
+  cacheHit: number;
+  cacheMiss: number;
+  output: number;
+}
+
+export const CHAT_PRICES: TokenPrices = {
+  cacheHit: num(process.env.AI_PRICE_CACHE_HIT_PER_M, 0.04),
+  cacheMiss: num(process.env.AI_PRICE_INPUT_PER_M, 2),
+  output: num(process.env.AI_PRICE_OUTPUT_PER_M, 8),
+};
+
+// The image model can be another model with other prices; defaults to the chat prices
+export const VISION_PRICES: TokenPrices = {
+  cacheHit: num(process.env.AI_VISION_PRICE_CACHE_HIT_PER_M, CHAT_PRICES.cacheHit),
+  cacheMiss: num(process.env.AI_VISION_PRICE_INPUT_PER_M, CHAT_PRICES.cacheMiss),
+  output: num(process.env.AI_VISION_PRICE_OUTPUT_PER_M, CHAT_PRICES.output),
+};
 const MARKUP = num(process.env.AI_BILLING_MARKUP, 0.15);
 /** What one credit sells for, in CNY */
 const CNY_PER_CREDIT = num(process.env.AI_CNY_PER_CREDIT, 5) || 5;
@@ -48,6 +68,8 @@ export class UsageMeter {
   inputTokens = 0;
   cachedTokens = 0;
   outputTokens = 0;
+
+  constructor(private prices: TokenPrices = CHAT_PRICES) {}
 
   /** Adds the token usage of one model reply or stream chunk */
   add(message: any): void {
@@ -74,9 +96,8 @@ export class UsageMeter {
   costMicroCny(at: Date = new Date()): number {
     const factor = isPeakHour(at) ? 1 : 0.5;
     const miss = this.inputTokens - this.cachedTokens;
-    return Math.round(
-      (miss * PRICE_CACHE_MISS + this.cachedTokens * PRICE_CACHE_HIT + this.outputTokens * PRICE_OUTPUT) * factor
-    );
+    const { cacheHit, cacheMiss, output } = this.prices;
+    return Math.round((miss * cacheMiss + this.cachedTokens * cacheHit + this.outputTokens * output) * factor);
   }
 }
 
@@ -91,6 +112,8 @@ export interface AiRound {
   mode: "free" | "paid";
   /** The China-time date the free round was counted on, so a refund after midnight hits the right day */
   day: string | null;
+  /** Points taken from the wallet when a paid round started */
+  held: number;
 }
 
 export interface AiQuota {
@@ -132,10 +155,19 @@ export async function startAiRound(userId: string): Promise<AiRound | null> {
      RETURNING TO_CHAR(day, 'YYYY-MM-DD') AS day`,
     [userId, AI_FREE_ROUNDS_PER_DAY]
   );
-  if (free) return { mode: "free", day: free.day };
+  if (free) return { mode: "free", day: free.day, held: 0 };
 
-  const [wallet] = await AppDataSource.query(`SELECT points FROM ai_wallets WHERE user_id = $1`, [userId]);
-  return Number(wallet?.points || 0) >= AI_MIN_POINTS_TO_START ? { mode: "paid", day: null } : null;
+  return AppDataSource.transaction(async (manager) => {
+    const [wallet] = await manager.query(`SELECT points FROM ai_wallets WHERE user_id = $1 FOR UPDATE`, [userId]);
+    const points = Number(wallet?.points || 0);
+    if (points < AI_MIN_POINTS_TO_START) return null;
+    const held = Math.min(points, AI_POINTS_HOLD);
+    await manager.query(`UPDATE ai_wallets SET points = points - $2, updated_at = NOW() WHERE user_id = $1`, [
+      userId,
+      held,
+    ]);
+    return { mode: "paid" as const, day: null, held };
+  });
 }
 
 export interface AiRoundResult {
@@ -153,12 +185,14 @@ export interface AiRoundResult {
 export async function finishAiRound(
   userId: string,
   round: AiRound,
-  meter: UsageMeter,
+  meters: UsageMeter[],
   delivered: boolean,
   outcome: string
 ): Promise<AiRoundResult | null> {
   try {
-    const costMicroCny = meter.costMicroCny();
+    const costMicroCny = meters.reduce((sum, m) => sum + m.costMicroCny(), 0);
+    const tokens = (key: "inputTokens" | "cachedTokens" | "outputTokens") =>
+      meters.reduce((sum, m) => sum + m[key], 0);
     let pointsUsed = 0;
 
     if (round.mode === "free" && !delivered && round.day) {
@@ -167,24 +201,24 @@ export async function finishAiRound(
         [userId, round.day]
       );
     }
-    if (round.mode === "paid" && delivered) {
-      const due = pointsForCost(costMicroCny);
-      if (due > 0) {
-        // A round can cost more than what is left; the balance then stops at zero
-        pointsUsed = await AppDataSource.transaction(async (manager) => {
-          const [wallet] = await manager.query(`SELECT points FROM ai_wallets WHERE user_id = $1 FOR UPDATE`, [
-            userId,
-          ]);
-          const taken = Math.min(due, Number(wallet?.points || 0));
-          if (taken > 0) {
-            await manager.query(
-              `UPDATE ai_wallets SET points = points - $2, updated_at = NOW() WHERE user_id = $1`,
-              [userId, taken]
-            );
-          }
-          return taken;
-        });
-      }
+    if (round.mode === "paid") {
+      const due = delivered ? pointsForCost(costMicroCny) : 0;
+      // Settle against the hold: give back what was not used, or take the rest from the balance.
+      // A round that ran past the hold and the balance stops at zero.
+      pointsUsed = await AppDataSource.transaction(async (manager) => {
+        const [wallet] = await manager.query(`SELECT points FROM ai_wallets WHERE user_id = $1 FOR UPDATE`, [
+          userId,
+        ]);
+        const extra = Math.min(Math.max(0, due - round.held), Number(wallet?.points || 0));
+        const change = round.held - Math.min(due, round.held) - extra;
+        if (change !== 0) {
+          await manager.query(
+            `UPDATE ai_wallets SET points = points + $2, updated_at = NOW() WHERE user_id = $1`,
+            [userId, change]
+          );
+        }
+        return Math.min(due, round.held) + extra;
+      });
     }
 
     await AppDataSource.query(
@@ -193,9 +227,9 @@ export async function finishAiRound(
       [
         userId,
         round.mode,
-        meter.inputTokens,
-        meter.cachedTokens,
-        meter.outputTokens,
+        tokens("inputTokens"),
+        tokens("cachedTokens"),
+        tokens("outputTokens"),
         costMicroCny,
         pointsUsed,
         delivered ? outcome : `${outcome}:refunded`,

@@ -198,15 +198,16 @@ router.get("/creator/grants", async (req: Request, res: Response) => {
   }
 });
 
+// Takes the newest unused code: older ones are more likely to have been handed out already
 async function findUnusedCode(creatorId: string, passType: PassType, packetId: number | null) {
   const [row] = await AppDataSource.query(
     packetId === null
       ? `SELECT id, code FROM guide_redeem_codes
          WHERE creator_id = $1 AND pass_type = $2 AND packet_id IS NULL AND used_by IS NULL
-         ORDER BY created_at, id LIMIT 1`
+         ORDER BY created_at DESC, id DESC LIMIT 1`
       : `SELECT id, code FROM guide_redeem_codes
          WHERE creator_id = $1 AND pass_type = $2 AND packet_id = $3 AND used_by IS NULL
-         ORDER BY created_at, id LIMIT 1`,
+         ORDER BY created_at DESC, id DESC LIMIT 1`,
     packetId === null ? [creatorId, passType] : [creatorId, passType, packetId]
   );
   return (row as { id: number; code: string } | undefined) ?? null;
@@ -242,11 +243,13 @@ router.post("/creator/grants", async (req: Request, res: Response) => {
         return sendError(res, 409, "NO_CODES_LEFT", "这种卡密已经用完，请先生成后再授权");
       }
       try {
-        const outcome = await redeemCode(target.userId, code.code, packetId);
-        await AppDataSource.query(
-          `INSERT INTO creator_grants (creator_id, target_user_id, packet_id, pass_type, code_id, expires_at)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [creatorId, target.userId, packetId, passType, code.id, outcome.accessExpiresAt]
+        // The grant is recorded in the redemption's transaction: no code is used up without a record
+        const outcome = await redeemCode(target.userId, code.code, packetId, (manager, redeemed) =>
+          manager.query(
+            `INSERT INTO creator_grants (creator_id, target_user_id, packet_id, pass_type, code_id, expires_at)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [creatorId, target.userId, packetId, passType, code.id, redeemed.accessExpiresAt]
+          )
         );
         if (outcome.packet && outcome.boundPacket) {
           await recordCloneLog({

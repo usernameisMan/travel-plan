@@ -150,6 +150,7 @@ CNY_TO_USD_RATE=7.2    # 人民币定价折算美元的汇率
 AI_PRICE_INPUT_PER_M=2        # AI 计费：模型高峰时段每百万 token 价格（元），默认是当前对话模型的官方价
 AI_PRICE_CACHE_HIT_PER_M=0.04 # 缓存命中的输入
 AI_PRICE_OUTPUT_PER_M=8       # 输出
+AI_VISION_PRICE_INPUT_PER_M=  # 识图模型的三项价格（AI_VISION_PRICE_CACHE_HIT_PER_M / _INPUT_ / _OUTPUT_），留空沿用对话模型
 AI_BILLING_MARKUP=0.15        # 在 token 成本上加的比例，只在后端，不能返回给前端
 AI_CNY_PER_CREDIT=5           # 1 积分对应的人民币，用来把成本换算成 AI 点数
 ```
@@ -177,7 +178,7 @@ pnpm start  # node dist/api/index.js
 - 阅读订阅存在 `creator_subscriptions`，只覆盖该创作者的公开路线；订阅码的 `guide_redeem_codes.packet_id` 为空
 - 公开接口不要返回 Auth0 用户 ID，用 `getCreatorPublicId` 生成的 ID 代替
 - 直接授权不另扣积分，而是消耗创作者一张未使用的同类卡密，走和兑换完全相同的 `redeemCode`；所以对方的「已兑换路线」和阅读订阅照常出现
-- AI 对话：每人每天（北京时间）3 次免费，不累计；之后每轮按实际 token 成本 ×（1 + `AI_BILLING_MARKUP`）换算成 AI 点数扣除，空闲时段按官方半价计算。出错且用户什么都没收到的一轮不计次、不扣点。成本明细记在 `ai_usage_logs`
+- AI 对话：每人每天（北京时间）3 次免费，不累计；之后每轮按实际 token 成本 ×（1 + `AI_BILLING_MARKUP`）换算成 AI 点数扣除，空闲时段按官方半价计算。付费轮开始时先预扣最多 300 点，结束时多退少补（余额扣到 0 为止），防止并发请求绕过余额检查。出错且用户什么都没收到（回复、路线、识图文字都没有）的一轮不计次、不扣点。成本明细记在 `ai_usage_logs`
 - 不要在任何返回给前端的内容里出现模型名、厂商、token 单价或加价比例；系统提示词也要求模型不透露身份
 
 ---

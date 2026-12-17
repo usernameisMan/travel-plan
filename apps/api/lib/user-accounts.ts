@@ -22,16 +22,26 @@ export function normalizeUsername(raw: unknown): string {
   return typeof raw === "string" ? raw.trim().replace(/^@/, "") : "";
 }
 
-/** A first username from the profile claims, or a random one when nothing usable is there */
+// Auth0 fills name and nickname from the email for password sign-ups; never let that become public
+const looksLikeEmail = (raw: unknown) => typeof raw === "string" && raw.includes("@");
+
+/** A first username from the profile's nickname or name, or a random one when nothing usable is there */
 function suggestUsername(user: Request["user"]): string {
-  const candidates = [user?.nickname, user?.name, typeof user?.email === "string" ? user.email.split("@")[0] : ""];
-  for (const raw of candidates) {
-    const cleaned = String(raw || "")
+  const emailLocal = typeof user?.email === "string" ? user.email.toLowerCase().split("@")[0] : "";
+  for (const raw of [user?.nickname, user?.name]) {
+    if (!raw || looksLikeEmail(raw)) continue;
+    const cleaned = String(raw)
       .replace(/[^A-Za-z0-9_一-龥]/g, "")
       .slice(0, 14);
-    if (cleaned.length >= 2) return cleaned;
+    // A nickname equal to the email's local part would still reveal the address
+    if (cleaned.length >= 2 && cleaned.toLowerCase() !== emailLocal) return cleaned;
   }
-  return `user${crypto.randomInt(100000, 999999)}`;
+  return `user${crypto.randomInt(10_000_000, 99_999_999)}`;
+}
+
+function publicDisplayName(user: Request["user"]): string {
+  const raw = String(user?.name || user?.nickname || "").trim();
+  return looksLikeEmail(raw) ? "" : raw.slice(0, 80);
 }
 
 const knownUsers = new Set<string>();
@@ -50,7 +60,7 @@ export async function ensureUserAccount(user: Request["user"]): Promise<UserAcco
   if (existing) return existing;
 
   const base = suggestUsername(user);
-  const displayName = String(user?.name || user?.nickname || "").trim().slice(0, 80);
+  const displayName = publicDisplayName(user);
   // Try the plain name first, then add a numeric suffix on collision
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const username = attempt === 0 ? base : `${base.slice(0, 14)}${crypto.randomInt(1000, 999999)}`;
