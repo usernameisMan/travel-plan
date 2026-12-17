@@ -33,6 +33,7 @@ api/
 ├── grants.ts             # 用户名、好友、创作者直接授权（消耗未使用的卡密）
 ├── ai.ts                 # AI 对话（SSE）、AI 额度查询、积分兑换 AI 点数
 ├── uploads.ts            # 地点照片上传
+├── places.ts             # 编辑器地点搜索（高德输入提示，返回 WGS-84）
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
     ├── logging.ts        # 请求/错误日志中间件
@@ -45,6 +46,7 @@ lib/
 ├── contact.ts            # 创作者联系方式：保存时清洗（sanitizeContact），未登录不返回（visibleContact）
 ├── user-accounts.ts      # 用户名：首次请求时自动分配，可修改，按用户名精确查找
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
+├── gcj.ts                # WGS-84 与 GCJ-02（高德）坐标互转，route.ts 和 places.ts 共用
 ├── photo-storage.ts      # 图片存储：七牛云 Kodo 新加坡区域（as0），所有图片都存这里
 ├── creator-tables.ts     # 积分、解锁码、评价等表的建表语句（首次请求时执行）
 ├── entities/             # TypeORM 实体
@@ -119,6 +121,7 @@ lib/
   POST   /api/ai/chat                    # AI 对话（SSE）；额度用完返回 error 事件 402 AI_QUOTA_EXHAUSTED，成功时 done 前有 usage 事件
   GET    /api/ai/quota                   # 今日免费剩余次数、AI 点数、积分余额
   POST   /api/ai/exchange                # 积分兑换 AI 点数（body: { credits }，1 积分 = 1000 点）
+  GET    /api/places/search?keywords=&lng=&lat=  # 编辑器地点搜索（高德输入提示，最多 8 条），返回 WGS-84 坐标、地址和高德 typecode；lng/lat 用来优先附近结果
   GET    /api/uploads/config             # 照片存储是否已开通（missingConfig 列出缺少的变量）
   POST   /api/uploads/photos             # 上传一张地点照片（body: { image: dataURL }），返回公开地址
   GET    /user/profile             # 当前用户信息

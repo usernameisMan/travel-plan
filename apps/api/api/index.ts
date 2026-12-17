@@ -7,6 +7,7 @@ import packetsRouter from "./packets";
 import sharedRouter from "./shared";
 import aiRouter from "./ai";
 import routeRouter from "./route";
+import placesRouter from "./places";
 import uploadsRouter from "./uploads";
 import { marketplacePublicRouter, marketplaceAuthRouter } from "./marketplace";
 import { creatorPublicRouter, creatorAuthRouter } from "./creator";
@@ -96,6 +97,9 @@ app.use("/api", ensureDbReady, creatorAuthRouter);
 
 // Usernames, friends and access granted directly by a creator
 app.use("/api", ensureDbReady, grantsRouter);
+
+// Editor place search (Gaode input tips); signed-in only so the shared quota is not open to anyone
+app.use("/api/places", placesRouter);
 
 // Example route: demonstrate how to get user ID
 app.get("/user/profile", (req, res) => {
