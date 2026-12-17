@@ -6,9 +6,8 @@ import { CheckCircle2, Eye, Heart, Lock, MapPin, MessageCircle, Star, Ticket } f
 import { CreatorLink } from "@/components/CreatorLink";
 import { Card } from "@/components/ui/card";
 import type { CreatorRef } from "@/lib/creators";
-import { plural } from "@/lib/plural";
 import { isPassActive } from "@/lib/access";
-import { formatShortEnd } from "@/components/route-viewer/format";
+import { dayCount, formatShortEnd, stopCount } from "@/components/route-viewer/format";
 import { getStaticMapCoverUrl } from "@/lib/staticMap";
 import { cn } from "@/lib/utils";
 import { useLanguageStore } from "@/store/languageStore";
@@ -110,7 +109,7 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
 
         <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-[11px] font-semibold">
           <span className="px-2 py-0.5 rounded-full bg-black/60">
-            {isZh ? `${route.days} 天 · ${route.places} 站` : `${route.days}d · ${plural(route.places, "stop")}`}
+            {dayCount(route.days, isZh)} · {stopCount(route.places, isZh)}
           </span>
           {(route.isOwner || (route.isCodeGated && route.isPurchased)) && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-700">

@@ -186,6 +186,8 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
   const isListed = mode === "free" || mode === "code_gated";
   const hasLiveFreeLink = Boolean(packet?.shareCode) && packet?.shareType === "free";
   const endsFreeLink = hasLiveFreeLink && (mode === "private" || mode === "code_gated");
+  // Taking a code-gated route off the list ends subscriptions to it; passes already redeemed stay (backend resolveRouteAccess)
+  const unlistsGatedRoute = savedMode === "code_gated" && (mode === "private" || mode === "link");
   const askRename = isCopy(packet) && mode !== "private";
   const cheapestCode = codeCosts ? Math.min(...PASS_TYPES.map((type) => codeCosts[type])) : null;
   const shortOfCredits = balance !== null && cheapestCode !== null && balance < cheapestCode;
@@ -339,7 +341,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold">
             <Share2 className="w-5 h-5 text-brand-600" aria-hidden="true" />
-            {isZh ? "分享管理" : "Sharing"}
+            {isZh ? "分享方式" : "Sharing"}
           </DialogTitle>
         </DialogHeader>
 
@@ -419,6 +421,14 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
               {isZh
                 ? "保存后，之前发出的免费分享链接将无法再查看完整内容。"
                 : "After saving, the free share link you sent earlier will no longer show the full content."}
+            </p>
+          )}
+
+          {unlistsGatedRoute && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              {isZh
+                ? "保存后，这条路线会从精选路线下架，用阅读订阅看它的读者也会看不到。已经兑换 1 日码（到期前）或永久卡的读者不受影响。"
+                : "After saving, this route leaves Routes and subscribers can no longer see it. Readers who redeemed a 1-day code (until it ends) or a permanent code keep access."}
             </p>
           )}
 

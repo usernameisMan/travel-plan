@@ -6,7 +6,8 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { http } from "@/lib/http";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
-import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
+import { useLanguageStore } from "@/store/languageStore";
+import { SignInGate } from "@/components/SignInGate";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -76,7 +77,7 @@ interface CloneLogItem {
 }
 
 export default function ProfilePage() {
-  const { isAuthenticated, isLoading, user, getAccessTokenSilently, loginWithRedirect } = useAuth0();
+  const { isAuthenticated, isLoading, user, getAccessTokenSilently } = useAuth0();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -164,26 +165,14 @@ export default function ProfilePage() {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center px-4">
-        <Card className="max-w-md w-full rounded-3xl border-brand-100 shadow-sm">
-          <CardContent className="p-8 text-center space-y-4">
-            <h1 className="text-xl font-bold text-gray-900">
-              {isZh ? "登录查看个人中心" : "Sign in to view your profile"}
-            </h1>
-            <p className="text-sm text-gray-600">
-              {isZh
-                ? "查看积分订单、兑换和收藏的路线，以及你保存的路线。"
-                : "See your credit orders, redeemed and favorite routes, and routes you saved."}
-            </p>
-            <Button
-              onClick={() => loginWithRedirect({ appState: { returnTo: "/profile" }, authorizationParams: { ui_locales: getAuth0UiLocale(language) } })}
-              className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold"
-            >
-              {isZh ? "立即登录" : "Sign In"}
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+      <SignInGate
+        title={isZh ? "登录查看个人中心" : "Sign in to view your profile"}
+        text={
+          isZh
+            ? "查看积分订单、兑换和收藏的路线，以及你保存的路线。"
+            : "See your credit orders, redeemed and favorite routes, and routes you saved."
+        }
+      />
     );
   }
 

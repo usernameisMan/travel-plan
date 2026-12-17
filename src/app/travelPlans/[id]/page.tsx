@@ -21,6 +21,7 @@ import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 import { RedeemDialog, takePendingRedeem } from "@/components/RedeemDialog";
 import { shareLink } from "@/lib/shareLink";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
+import { useToggleFavorite } from "@/lib/useToggleFavorite";
 import { guessTransportMode } from "@/lib/transportGuess";
 import { cn } from "@/lib/utils";
 import { RouteViewer } from "@/components/route-viewer/RouteViewer";
@@ -194,25 +195,20 @@ export default function RouteDetailPage() {
     else if (result === "failed") toast.error(isZh ? "复制失败，请手动复制浏览器地址栏" : "Copy failed");
   };
 
-  const handleToggleFavorite = async () => {
+  const toggleFavorite = useToggleFavorite(
+    useCallback((_id: number, next: { isFavorited: boolean; favoritesCount: number }) => {
+      setGuide((prev) => (prev ? { ...prev, ...next } : null));
+    }, [])
+  );
+
+  const handleToggleFavorite = () => {
     if (!guide) return;
+    // On the route itself, signing in brings the visitor straight back here
     if (!isAuthenticated) {
       handleLogin();
       return;
     }
-    try {
-      await ensureToken();
-      const res = guide.isFavorited
-        ? ((await http.delete(`/api/marketplace/${guide.id}/favorite`)) as any)
-        : ((await http.post(`/api/marketplace/${guide.id}/favorite`)) as any);
-      setGuide((prev) =>
-        prev
-          ? { ...prev, isFavorited: Boolean(res?.data?.isFavorited), favoritesCount: res?.data?.favoritesCount ?? prev.favoritesCount }
-          : null
-      );
-    } catch {
-      toast.error(isZh ? "收藏操作失败" : "Failed to update favorite");
-    }
+    toggleFavorite(guide);
   };
 
   const handleUnlock = () => {

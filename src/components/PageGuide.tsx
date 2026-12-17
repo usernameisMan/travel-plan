@@ -64,7 +64,7 @@ const CONTENT: Record<GuidePage, GuideContent> = {
         short: { zh: "做一条路线", en: "Make a route" },
       },
       {
-        zh: "点「分享管理」选分享方式：仅自己可见、链接分享、免费公开或凭码解锁",
+        zh: "点「分享方式」选谁能看：仅自己可见、链接分享、免费公开或凭码解锁",
         en: "Tap “Sharing” to pick who can see it: only you, anyone with the link, public, or code-gated",
         short: { zh: "选分享方式", en: "Choose sharing" },
       },
