@@ -1,4 +1,4 @@
-name: 需求
+name: 新需求
 description: 提一个新需求或修改（一个可独立验收的改动）
 body:
   - type: textarea
