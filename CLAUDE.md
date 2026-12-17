@@ -146,6 +146,16 @@ pnpm lint
 
 ---
 
+## 在浏览器中查看页面
+
+- 要在浏览器里看页面（核对效果、截图、设计评审、验证修复）时，一律用 ego-browser（先读 `ego-browser` skill）打开 production：https://www.planpingo.site/
+- 不看 Vercel Preview，也不在本地启动。项目还在开发阶段，代码合并到 `main` 后第一时间发布到 production。
+- 不要用 `travel-plan-mauve.vercel.app` 等 vercel.app 域名：Auth0 没有登记它们的回调地址，登录会报 Callback URL mismatch。
+- 需要登录的页面：用户通常已在 ego-browser 里登录 planpingo.site。没登录时把页面交给用户登录（`task.handOff()`），不代填账号密码。
+- 在 production 上只看不改：不要替用户创建或删除数据、购买积分、生码或兑换，除非任务本身就是这么要求的。
+
+---
+
 ## 开发工作流（每个改文件的任务都按此执行）
 
 任务只要会改本仓库的文件（代码、文档、CLAUDE.md 都算），就从第 0 步走到第 6 步；纯问答和只读调研不走。在本仓库里，commit、push 功能分支、建 PR、建 Ticket、在 Ticket 下评论和改状态 label 都已获授权，直接执行，不用先问。始终守住：PR 留给用户合并，push 只推功能分支，从不 force push，从不关闭 Ticket（关闭留给需求方验收）。用户当次说「先别提交」「别建 PR」时，停在那一步。
@@ -168,8 +178,8 @@ pnpm lint
 3. **merge 远端 main**：`git fetch origin && git merge origin/main`（用 merge）。有冲突时按两边意图合并，提交 merge commit，并记下每个冲突文件的处理方式，写进 PR 正文。只有两边意图互斥、留哪边都会丢掉一方功能时，才停下来问用户。
 4. **push 并建 PR**：`git push -u origin <分支>`，然后 `gh pr create --base main`。
    - 正文第一行写 `Ticket: usernameisMan/travel-plan#<N>`。不用 `Closes` / `Fixes`：Ticket 由需求方验收后手动关闭，不随 PR 合并自动关闭。
-   - 标题用英文 conventional 格式；正文用中文，写改了什么、怎么在 Vercel Preview 上测、冲突怎么处理的（如有）。
-   - 跨仓库时，两个 PR 互相附链接并注明合并顺序（一般先合后端）。前端 Preview 的 `/api` 指向生产后端，依赖新接口的前端改动要等后端上线后才能测，在 PR 里写明。
+   - 标题用英文 conventional 格式；正文用中文，写改了什么、合并上线后怎么在 production（https://www.planpingo.site/）上测、冲突怎么处理的（如有）。
+   - 跨仓库时，两个 PR 互相附链接并注明合并顺序（一般先合后端）。依赖新接口的前端改动要等后端上线后才能在 production 上测，在 PR 里写明。
    - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。例外：前端仓库是私有仓库，提交作者不在 Vercel 项目里，Vercel 检查会以 "Git author ... must have access to the project on Vercel" 失败；这种失败与代码无关，不用修，在 PR 正文注明「前端 Preview 被 Vercel 拦截，合并后在 Production 验证」即可。
 5. **在 Ticket 下汇报**（构建结束后）
    - `## 🛠 实施结果` 评论：改了什么，附上前后端 PR 链接和合并顺序。
@@ -182,7 +192,7 @@ pnpm lint
 - **验收没过**（需求方在 Ticket 下留言，Ticket 仍开着）：在同一个 Ticket 下继续，从第 0 步读新评论、发新的计划；原 PR 已合并就开新分支和新 PR，未合并就按下一条处理。Ticket 关闭后再提的修改，开新 Ticket，并在正文里链接原 Ticket。
 - **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> ../.worktrees/<仓库名>/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–6 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 0 步开始。
 - **任务没做完**（被叫停，或在等用户 / 需求方回答）：保留 worktree，下次接着用；清理只在 PR 建好之后做。
-- `dev` 分支已停用（保留不删）；线上测试用每个 PR 的 Vercel Preview，`main` 部署到 Production。
+- `dev` 分支已停用（保留不删）；`main` 合并后立即部署到 production（https://www.planpingo.site/），线上测试都在 production 上做。Vercel Preview 只当构建检查，不用来看页面。
 
 ## 自动检测（定时任务执行）
 
