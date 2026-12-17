@@ -684,7 +684,7 @@ export const InAppNavigator: React.FC<Props> = ({
         setTotalDistance(0);
         speak(
           language === "zh"
-            ? `您已到达目的地${destination.title}附近，本次导航结束`
+            ? `你已到达目的地${destination.title}附近，本次导航结束`
             : `You have arrived at ${destination.title}`
         );
         return;
