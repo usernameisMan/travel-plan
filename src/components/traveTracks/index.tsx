@@ -277,7 +277,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     const dayNum = tracks.length + 1;
     const newDay: DayTrack = {
       day: `Day ${dayNum}`,
-      dayText: language === "zh" ? `第${dayNum}天` : `Day ${dayNum}`,
+      dayText: language === "zh" ? `第 ${dayNum} 天` : `Day ${dayNum}`,
       description: "",
       markers: [],
     };
@@ -743,7 +743,11 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                         style={{ backgroundColor: dayColor }}
                       />
                       <h3 className="text-base font-semibold text-gray-900 truncate">
-                        {currentDay.dayText}
+                        {isDefaultDayLabel(currentDay.dayText)
+                          ? language === "zh"
+                            ? `第 ${safeDayIndex + 1} 天`
+                            : `Day ${safeDayIndex + 1}`
+                          : currentDay.dayText}
                       </h3>
                     </div>
                     <div className="flex gap-0.5 flex-shrink-0">
