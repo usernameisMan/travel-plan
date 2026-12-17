@@ -709,7 +709,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                 {active && <Pencil className="md:hidden h-3 w-3 opacity-80" aria-hidden="true" />}
                 <span
                   className={cn(
-                    "text-[11px] px-1.5 rounded-full tabular-nums",
+                    "text-micro px-1.5 rounded-full tabular-nums",
                     active ? "bg-black/20 text-white" : "bg-white text-gray-600"
                   )}
                 >
@@ -781,17 +781,17 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
 
                   {/* Daily Route Summary Pills */}
                   <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
+                    <span className="inline-flex items-center gap-1 text-micro font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
                       <MapIcon className="w-3 h-3 text-brand-500" />
                       {language === "zh" ? `${markersCount} 个地点` : plural(markersCount, "place")}
                     </span>
                     {hasDayRouteStats && (
                       <>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
+                        <span className="inline-flex items-center gap-1 text-micro font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
                           <Route className="w-3 h-3 text-brand-500" aria-hidden="true" />
                           {formatDistance(dayTotalDistance, language)}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
+                        <span className="inline-flex items-center gap-1 text-micro font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
                           <Clock className="w-3 h-3 text-brand-500" aria-hidden="true" />
                           {formatDuration(dayTotalDuration, language)}
                         </span>
@@ -962,7 +962,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                         aria-expanded={
                                           legStat.transitSteps?.length ? !!expandedTransitLegs[key] : undefined
                                         }
-                                        className={`tap-area inline-flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600 bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1 text-left transition ${
+                                        className={`tap-area inline-flex flex-wrap items-center gap-1.5 text-micro text-gray-600 bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1 text-left transition ${
                                           legStat.transitSteps?.length
                                             ? "hover:bg-brand-50 hover:border-brand-200 cursor-pointer"
                                             : "cursor-default"
@@ -991,7 +991,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                           </>
                                         ) : null}
                                         {legStat.transitSteps && legStat.transitSteps.length > 0 && (
-                                          <span className="inline-flex items-center gap-0.5 text-[11px] text-brand-700 ml-0.5">
+                                          <span className="inline-flex items-center gap-0.5 text-micro text-brand-700 ml-0.5">
                                             {expandedTransitLegs[key]
                                               ? language === "zh"
                                                 ? "收起"
@@ -1011,7 +1011,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                       {expandedTransitLegs[key] &&
                                         legStat.transitSteps &&
                                         legStat.transitSteps.length > 0 && (
-                                          <div className="mt-1.5 p-2.5 rounded-xl bg-brand-50/70 border border-brand-100 space-y-1.5 text-[11px] text-gray-700">
+                                          <div className="mt-1.5 p-2.5 rounded-xl bg-brand-50/70 border border-brand-100 space-y-1.5 text-micro text-gray-700">
                                             {legStat.transitSteps.map((st, sIdx) => (
                                               <div key={sIdx} className="flex items-start gap-1.5">
                                                 <TravelModeIcon mode={st.type} className="mt-0.5 text-brand-600" />

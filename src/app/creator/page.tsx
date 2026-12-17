@@ -614,7 +614,7 @@ export default function AccessCodesPage() {
                           <span className="font-bold text-gray-900 truncate">{route.name}</span>
                           <span
                             className={cn(
-                              "px-2 py-0.5 rounded-full text-[11px] font-semibold flex-shrink-0",
+                              "px-2 py-0.5 rounded-full text-micro font-semibold flex-shrink-0",
                               mode === "private" ? "bg-gray-100 text-gray-600" : "bg-brand-50 text-brand-700"
                             )}
                           >

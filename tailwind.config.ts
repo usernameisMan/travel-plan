@@ -99,8 +99,31 @@ const config = {
         colors: "color, background-color, border-color, text-decoration-color, fill, stroke, scale",
       },
       fontFamily: {
-        sans: ["var(--font-poppins)", ...fontFamily.sans],
-        poppins: ["var(--font-poppins)", ...fontFamily.sans],
+        // Latin glyphs come from Onest; Chinese falls through to PingFang on Apple devices,
+        // locally installed Source Han / Noto CJK, then the self-hosted Noto Sans SC.
+        // Microsoft YaHei only shows if the web font fails to load.
+        sans: [
+          "var(--font-latin)",
+          '"PingFang SC"',
+          '"Hiragino Sans GB"',
+          '"Source Han Sans SC"',
+          '"Noto Sans CJK SC"',
+          "var(--font-cjk)",
+          '"Microsoft YaHei"',
+          ...fontFamily.sans,
+        ],
+      },
+      fontSize: {
+        // Chinese needs more leading than Latin; the defaults (16px / 20px) crowd two-line Chinese copy
+        xs: ["0.75rem", { lineHeight: "1.125rem" }],
+        sm: ["0.875rem", { lineHeight: "1.375rem" }],
+        // Map chips, cover badges, stop counts (DESIGN.md: Micro)
+        micro: ["0.6875rem", { lineHeight: "1rem" }],
+      },
+      letterSpacing: {
+        // Set per language in globals.css: Latin headings tighten, Chinese ones stay at their natural set
+        display: "var(--tracking-display)",
+        heading: "var(--tracking-heading)",
       },
     },
   },

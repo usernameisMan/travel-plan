@@ -95,6 +95,14 @@ src/components/
 
 ---
 
+## 字体与排版
+
+- 英文 Onest，中文苹方（苹果设备）/ 自托管思源黑体 Noto Sans SC（其他设备），都在 `src/app/layout.tsx` 用 next/font 加载，字体栈在 `tailwind.config.ts` 的 `fontFamily.sans`；不要在组件里写 `font-family` 或再引入字体
+- 标题字距用 `tracking-display` / `tracking-heading`（按页面语言切换），不要用 `tracking-tight`；11px 角标用 `text-micro`
+- 规则见 `DESIGN.md` 的 Typography 一节
+
+---
+
 ## 动效
 
 - 规则见 `DESIGN.md` 的 Motion 一节；时长和缓动 token 在 `src/app/globals.css`，Tailwind 用 `ease-out-expo`

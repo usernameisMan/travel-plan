@@ -894,7 +894,7 @@ const AiPlanner: React.FC<Props> = ({
                     )}
 
                     {msg.role === "assistant" && msg.pointsUsed && !msg.isStreaming ? (
-                      <p className="mt-1 text-[11px] text-gray-400">
+                      <p className="mt-1 text-micro text-gray-400">
                         {language === "zh" ? `消耗 ${msg.pointsUsed} 点` : `${msg.pointsUsed} points used`}
                       </p>
                     ) : null}
@@ -975,7 +975,7 @@ const AiPlanner: React.FC<Props> = ({
                       {promptText}
                     </button>
                   ))}
-                  <p className="w-full text-[11px] text-gray-500 pt-0.5">
+                  <p className="w-full text-micro text-gray-500 pt-0.5">
                     {language === "zh" ? "点一个填进输入框，改好再发送。" : "Tap one to fill the box, edit, then send."}
                     {quota &&
                       (quota.freeLeft > 0
@@ -1031,7 +1031,7 @@ const AiPlanner: React.FC<Props> = ({
                   </div>
                 </div>
               ) : quota ? (
-                <p className="mb-1.5 text-[11px] text-gray-500">
+                <p className="mb-1.5 text-micro text-gray-500">
                   {quota.freeLeft > 0
                     ? language === "zh"
                       ? `今日免费对话剩余 ${quota.freeLeft}/${quota.freeDaily} 次`

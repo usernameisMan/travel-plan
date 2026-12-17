@@ -372,7 +372,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="text-sm font-bold text-gray-900 truncate">{pin.title}</h4>
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
+                        <span className="text-micro px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
                           {getMarkerLabel(pin.type, language)}
                         </span>
                       </div>
@@ -385,7 +385,7 @@ export const QuickPinsManager: React.FC<Props> = ({
 
                       {/* Rich metadata pills */}
                       {(meta.ticket || meta.duration || photoCount > 0 || (meta.tags && meta.tags.length > 0)) && (
-                        <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2 text-micro">
                           {meta.ticket && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-gray-700">
                               <Ticket className="w-3 h-3 text-brand-600" aria-hidden="true" /> {meta.ticket}
@@ -414,7 +414,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                       )}
 
                       {/* The address is the readable location; raw coordinates mean nothing to people */}
-                      <div className="text-[11px] text-gray-500 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <div className="text-micro text-gray-500 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         {pin.address && <span className="truncate max-w-[240px]">{pin.address}</span>}
                         {pin.address && <span aria-hidden="true">·</span>}
                         <span>{isZh ? `记于 ${formatDate(pin.createdAt)}` : `Pinned ${formatDate(pin.createdAt)}`}</span>

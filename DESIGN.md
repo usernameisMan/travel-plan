@@ -23,39 +23,38 @@ colors:
   alert-red: "#DC2626"
 typography:
   display:
-    fontFamily: "Poppins, PingFang SC, system-ui, sans-serif"
+    fontFamily: "Onest, PingFang SC, Noto Sans SC, sans-serif"
     fontSize: "3.75rem"
     fontWeight: 800
     lineHeight: 1.12
     letterSpacing: "-0.025em"
   headline:
-    fontFamily: "Poppins, PingFang SC, system-ui, sans-serif"
+    fontFamily: "Onest, PingFang SC, Noto Sans SC, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 700
-    lineHeight: 1.2
-    letterSpacing: "-0.02em"
+    lineHeight: 1.25
+    letterSpacing: "-0.015em"
   title:
-    fontFamily: "Poppins, PingFang SC, system-ui, sans-serif"
+    fontFamily: "Onest, PingFang SC, Noto Sans SC, sans-serif"
     fontSize: "1rem"
     fontWeight: 700
     lineHeight: 1.4
     letterSpacing: "-0.01em"
   body:
-    fontFamily: "Poppins, PingFang SC, system-ui, sans-serif"
+    fontFamily: "Onest, PingFang SC, Noto Sans SC, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.6
-    letterSpacing: "-0.01em"
   label:
-    fontFamily: "Poppins, PingFang SC, system-ui, sans-serif"
+    fontFamily: "Onest, PingFang SC, Noto Sans SC, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 600
-    lineHeight: 1.33
+    lineHeight: 1.5
   micro:
-    fontFamily: "Poppins, PingFang SC, system-ui, sans-serif"
-    fontSize: "11px"
+    fontFamily: "Onest, PingFang SC, Noto Sans SC, sans-serif"
+    fontSize: "0.6875rem"
     fontWeight: 600
-    lineHeight: 1.3
+    lineHeight: 1.45
 rounded:
   sm: "4px"
   md: "6px"
@@ -176,17 +175,25 @@ components:
 
 ## Typography
 
-**字体：** Poppins（400 / 500 / 600 / 700 / 800，仅拉丁字符），中文落到系统字体（苹方等）。Poppins 几何、圆润，和胶囊按钮、圆角卡片相配；中文部分实际由系统字体承担，所以层级主要靠字号和字重，而不是字形。
+**字体：**
+- 英文和数字用 **Onest**（可变字重，构建时自托管）。人文无衬线，略带圆润，延续胶囊按钮和圆角卡片的亲和感；字宽和 x 高度与中文黑体相当，中英混排时两边一样大。
+- 中文在苹果设备上用**苹方**（本地字体，不下载），其他设备用自托管的**思源黑体（Noto Sans SC）**，按 Google 的分片按需加载，页面只下载用到的字。微软雅黑只在字体加载失败时出现。
+- 字体栈只在 `tailwind.config.ts` 的 `fontFamily.sans` 定义一次，组件里不要再写 `font-family` 或引入别的字体；分享码这类真正的码用 `font-mono`。
 
-全局设置：标题字重 600、字距 -0.02em、行高 1.2；正文行高 1.6、字距 -0.01em；开启连字和字距调整。
+**中英文分开调：**
+- 字距按页面语言切换（`globals.css` 的 `--tracking-display` / `--tracking-heading`，Tailwind 用 `tracking-display` / `tracking-heading`）：英文标题略收紧，中文标题不收紧。不要在标题上用 `tracking-tight`，它会把中文挤在一起。
+- 苹方只有到中粗（600）的字重，700 和 800 在苹果设备上显示为 600；中文的层级要同时靠字号和颜色，不能只靠 700 和 600 的差别。
+- 12px 和 14px 的默认行高是 18px 和 22px（比 Tailwind 默认高），两行中文描述才不挤。
+- 中文和英文、数字相邻处由浏览器自动加细空格（`text-autospace`）；文案里已经手写的空格照旧。
+- 标题 `text-wrap: balance`，正文 `text-wrap: pretty`；表格和 `<time>` 用等宽数字。
 
 ### Hierarchy
-- **Display**（800，3.75rem 桌面 / 2.25rem 手机，行高 1.12，字距 -0.025em，`text-balance`）：只用在落地页首屏和分区大标题。
+- **Display**（800，3.75rem 桌面 / 2.25rem 手机，行高 1.12，`tracking-display`，`text-balance`）：只用在落地页首屏和分区大标题。
 - **Headline**（700，1.5rem，行高 1.2）：页面标题、弹窗标题。
 - **Title**（700，1rem，行高 1.4）：路线卡片标题、列表项标题，单行截断。
 - **Body**（400，0.875rem，行高 1.6）：正文、描述；卡片描述用 0.75rem 并截断两行。
 - **Label**（600，0.75rem）：按钮、表单标签、元信息，是全站用得最多的字号。
-- **Micro**（600，11px）：地图浮动按钮、封面上的徽章、站点计数。10px 只用于极少数角标。
+- **Micro**（600，11px，`text-micro`）：地图浮动按钮、封面上的徽章、站点计数。10px 只用于极少数角标。
 
 ### Named Rules
 **The Weight Not Size Rule.** 手机上同一屏里字号差别小，层级靠字重（400 / 500 / 600 / 700）拉开，而不是不断加大字号。
@@ -280,7 +287,7 @@ components:
 
 ### Don't:
 - **Don't** 再写 `purple-*` 或引入第二种品牌强调色。
-- **Don't** 用 `font-black`（900）：Poppins 只加载到 800，900 会被浏览器合成或回落；最粗用 800。
+- **Don't** 用 `font-black`（900）：苹方最粗只到 600，900 只会让英文比中文粗一大截；最粗用 800。
 - **Don't** 做成灰白卡片层层堆叠、处处一样的通用 SaaS 后台样子。
 - **Don't** 用大红促销色、倒计时、促销弹窗（促销型 OTA 的样子）。
 - **Don't** 用 emoji 当图标、加装饰性渐变、贴纸或闪烁动画。

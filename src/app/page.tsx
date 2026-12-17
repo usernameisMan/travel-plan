@@ -243,7 +243,7 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
                   textAnchor="middle"
                   fill="#111827"
                   fontSize="11"
-                  className="text-[14px] sm:text-[11px]"
+                  className="text-[14px] sm:text-micro"
                   fontWeight={selected ? 700 : 500}
                   stroke="#F3F6F9"
                   strokeWidth="4"
@@ -506,13 +506,13 @@ export default function Home() {
   const footerLink = cn("inline-flex items-center min-h-11 sm:min-h-0 hover:text-brand-700 rounded-sm", FOCUS_RING);
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-white font-poppins">
+    <div className="min-h-screen w-full overflow-x-hidden bg-white">
       {/* ── 1. Hero: plain night backdrop, the route demo carries the colour ── */}
       <section className="bg-[#070812] text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-16 sm:pb-20 lg:pt-20 lg:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-6 space-y-6">
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.12] text-balance">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-display leading-[1.12] text-balance">
                 {isZh ? (
                   <>
                     把你走过的路线，
@@ -620,7 +620,7 @@ export default function Home() {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-8">
                 <div className="max-w-2xl">
-                  <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
+                  <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-display text-balance">
                     {isZh ? "精选路线里的真实路线" : "Real routes from Routes"}
                   </h2>
                   <p className="text-gray-600 text-base mt-3 leading-relaxed">
@@ -649,7 +649,7 @@ export default function Home() {
       <section className="py-16 sm:py-24 border-t border-gray-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl mb-12">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-display text-balance">
               {isZh ? "会玩的人，把路线卖给读者" : "Know a place well? Sell the route"}
             </h2>
             <p className="text-gray-600 text-base mt-3 leading-relaxed">
@@ -719,7 +719,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
           {/* Sticky on wide screens, so the sample stays beside the longer list instead of leaving a gap */}
           <div className="lg:col-span-5 lg:sticky lg:top-8">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-display text-balance">
               {isZh ? "从想去哪，到走到哪" : "From an idea to the door"}
             </h2>
             {/* A sample stop list, the way a reader sees one day of a route; plain text, nothing to press */}
@@ -768,7 +768,7 @@ export default function Home() {
       <section id="pricing" className="py-16 sm:py-24 scroll-mt-4">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl mb-10">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-display text-balance">
               {isZh ? "自己用免费，卖路线才用积分" : "Free to use. Credits only to sell"}
             </h2>
             <p className="text-base text-gray-600 mt-3 leading-relaxed">
@@ -868,7 +868,7 @@ export default function Home() {
       {/* ── 6. Closing call: same words and target as the hero ── */}
       <section className="pb-16 sm:pb-24 px-4 sm:px-6 lg:px-8">
         <div className="max-w-5xl mx-auto rounded-3xl bg-brand-50 border border-brand-100 p-8 sm:p-12 text-center">
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-display text-balance">
             {isZh ? "现在就做你的第一条路线" : "Make your first route today"}
           </h2>
           <p className="text-base text-gray-600 mt-3 max-w-xl mx-auto leading-relaxed">

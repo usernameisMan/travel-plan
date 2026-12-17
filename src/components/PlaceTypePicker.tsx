@@ -62,7 +62,7 @@ export function PlaceTypePicker({ value, onSelect, language, className }: Props)
         )}
       >
         <PlaceTypeIcon type={type.key} size={28} />
-        <span className="w-full break-words text-center text-[11px] font-medium leading-tight text-gray-700 line-clamp-2">
+        <span className="w-full break-words text-center text-micro font-medium leading-tight text-gray-700 line-clamp-2">
           <PlaceTypeName name={name} />
         </span>
       </button>

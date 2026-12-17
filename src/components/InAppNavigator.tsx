@@ -817,10 +817,10 @@ export const InAppNavigator: React.FC<Props> = ({
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] text-emerald-100 font-medium truncate">
+                <p className="text-micro text-emerald-100 font-medium truncate">
                   {language === "zh" ? `导航前往：${destination.title}` : `To: ${destination.title}`}
                   {gpsStatus === "tracking" && (
-                    <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] bg-white/20 px-1.5 py-0.5 rounded-full">
+                    <span className="ml-1.5 inline-flex items-center gap-1 text-micro bg-white/20 px-1.5 py-0.5 rounded-full">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-200" aria-hidden="true" />
                       GPS
                     </span>
@@ -875,7 +875,7 @@ export const InAppNavigator: React.FC<Props> = ({
               <span aria-hidden="true">·</span>
               <span>{formatEta(totalDuration, language)}</span>
               {speedKmh !== null && speedKmh > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-white/20 text-[11px] font-bold">{speedKmh} km/h</span>
+                <span className="px-1.5 py-0.5 rounded bg-white/20 text-micro font-bold">{speedKmh} km/h</span>
               )}
             </p>
           )}
@@ -953,7 +953,7 @@ export const InAppNavigator: React.FC<Props> = ({
                 </span>
                 <span className="flex-1 leading-snug">{st.instruction}</span>
                 {st.distance > 0 && (
-                  <span className="text-[11px] text-gray-500 flex-shrink-0">
+                  <span className="text-micro text-gray-500 flex-shrink-0">
                     {formatDist(st.distance, language)}
                   </span>
                 )}

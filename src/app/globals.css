@@ -108,49 +108,50 @@ html, body {
     * {
       @apply border-border;
     }
+    :root {
+      /* Latin display and headings tighten slightly; Chinese is set solid, so squeezing it only crowds the glyphs */
+      --tracking-display: -0.025em;
+      --tracking-heading: -0.015em;
+    }
+    :root:lang(zh) {
+      --tracking-display: -0.01em;
+      --tracking-heading: 0em;
+    }
+
     body {
-      @apply text-foreground font-poppins;
+      @apply text-foreground font-sans;
       background-color: #f8fafc;
       font-feature-settings: 'liga' 1, 'kern' 1;
-      text-rendering: optimizeLegibility;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
+      /* A thin gap where Chinese meets Latin letters or digits ("第3天" reads as "第 3 天").
+         Browsers without support keep the copy as written */
+      text-autospace: normal;
     }
-    
-    /* 优化 Poppins 字体显示 */
+
     h1, h2, h3, h4, h5, h6 {
-      @apply font-poppins;
       font-weight: 600;
-      letter-spacing: -0.02em;
-      line-height: 1.2;
+      letter-spacing: var(--tracking-heading);
+      line-height: 1.25;
+      text-wrap: balance;
     }
-    
+
     p {
-      @apply font-poppins;
       font-weight: 400;
       line-height: 1.6;
-      letter-spacing: -0.01em;
       /* Avoid a lone character on the last line ("…都在这里" breaking before "里") */
       text-wrap: pretty;
     }
-    
+
+    /* Counts, prices and dates line up in tables and stay put while they change */
+    table, time {
+      font-variant-numeric: tabular-nums;
+    }
+
     ::selection {
       background-color: rgb(var(--brand-200));
       color: rgb(var(--brand-950));
     }
-
-    .font-medium {
-      font-weight: 500;
-    }
-    
-    .font-semibold {
-      font-weight: 600;
-    }
-    
-    .font-bold {
-      font-weight: 700;
-    }
-    
   }
 
   @layer utilities {

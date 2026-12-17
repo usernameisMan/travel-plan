@@ -1679,7 +1679,7 @@ const TravelPlanWithSearchParams = () => {
                   <Pencil className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" aria-hidden="true" />
                 </span>
                 {/* Save state and the current day side by side (F8): the day stays visible when unsaved */}
-                <span className="max-w-full truncate text-[11px] text-gray-500" role="status">
+                <span className="max-w-full truncate text-micro text-gray-500" role="status">
                   {hasUnsavedChanges && (
                     <span
                       className="text-amber-800"
@@ -1899,7 +1899,7 @@ const TravelPlanWithSearchParams = () => {
             )}
           >
             {tracks.length > 1 && (
-              <div className="flex items-center bg-white rounded-full p-0.5 shadow-md border border-brand-100 text-[11px] sm:text-xs font-medium">
+              <div className="flex items-center bg-white rounded-full p-0.5 shadow-md border border-brand-100 text-micro sm:text-xs font-medium">
                 <button
                   onClick={() => {
                     setShowAllDaysOnMap(false);
@@ -1935,7 +1935,7 @@ const TravelPlanWithSearchParams = () => {
             {tracks.some((d) => (d.markers?.length || 0) > 0) && (
               <button
                 onClick={handleFitView}
-                className="tap-area h-10 md:h-8 px-3 md:px-2.5 rounded-full bg-white shadow-md border border-brand-100 text-gray-700 hover:text-brand-700 hover:bg-brand-50 flex items-center gap-1 text-[11px] sm:text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                className="tap-area h-10 md:h-8 px-3 md:px-2.5 rounded-full bg-white shadow-md border border-brand-100 text-gray-700 hover:text-brand-700 hover:bg-brand-50 flex items-center gap-1 text-micro sm:text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                 title={language === "zh" ? "把显示的地点都放进视野" : "Fit the shown places in view"}
               >
                 <Maximize2 className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
