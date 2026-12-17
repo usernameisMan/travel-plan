@@ -130,6 +130,73 @@ export async function ensureCreatorTables(): Promise<void> {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+    // Usernames let creators find people to add as friends or grant access to
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS user_accounts (
+        user_id TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        username_lower TEXT NOT NULL UNIQUE,
+        display_name TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    // A creator's own contact list; the friend does not have to accept
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS user_friends (
+        user_id TEXT NOT NULL,
+        friend_id TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (user_id, friend_id)
+      );
+    `);
+    // Access a creator granted directly; each grant used up one of the creator's unused codes
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS creator_grants (
+        id SERIAL PRIMARY KEY,
+        creator_id TEXT NOT NULL,
+        target_user_id TEXT NOT NULL,
+        packet_id INTEGER,
+        pass_type TEXT NOT NULL,
+        code_id INTEGER NOT NULL,
+        expires_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE INDEX IF NOT EXISTS creator_grants_creator_idx ON creator_grants (creator_id, created_at DESC);
+    `);
+    // AI chat: free rounds per day, a points wallet bought with credits, and a cost log per round
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS ai_daily_usage (
+        user_id TEXT NOT NULL,
+        day DATE NOT NULL,
+        free_used INTEGER NOT NULL DEFAULT 0 CHECK (free_used >= 0),
+        PRIMARY KEY (user_id, day)
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS ai_wallets (
+        user_id TEXT PRIMARY KEY,
+        points BIGINT NOT NULL DEFAULT 0 CHECK (points >= 0),
+        total_points_added BIGINT NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS ai_usage_logs (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        cached_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        cost_micro_cny BIGINT NOT NULL DEFAULT 0,
+        points INTEGER NOT NULL DEFAULT 0,
+        outcome TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
   })();
   try {
     await tablesReadyPromise;

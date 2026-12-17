@@ -19,7 +19,7 @@ const authRouter: ExpressRouter = Router();
 
 // There is one kind of credit. Code types only differ in how many credits one code uses.
 // At ¥5 per credit a 30-day subscription costs the creator ¥30.
-const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent: 6, creator_month: 6 };
+export const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent: 6, creator_month: 6 };
 
 interface CreditPackDef {
   id: string;
@@ -101,7 +101,7 @@ function verifyCreemSignature(rawBody: string, sigHeader: string, secret: string
 
 // `day_credits` holds the single balance (a 1-day code has always cost 1). `perm_credits` is only
 // filled by accounts from before credits were unified; it is converted the first time it is read.
-async function ensureUserCreditAccount(userId: string): Promise<{ balance: number }> {
+export async function ensureUserCreditAccount(userId: string): Promise<{ balance: number }> {
   await AppDataSource.query(
     `INSERT INTO user_code_credits (user_id, day_credits, perm_credits)
      VALUES ($1, 2, 0)
@@ -145,7 +145,7 @@ function listCreditTransactions(userId: string) {
   );
 }
 
-function parseId(raw: string): number | null {
+export function parseId(raw: string): number | null {
   if (!/^\d+$/.test(raw)) return null;
   const id = Number(raw);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -580,7 +580,7 @@ async function bindPermanentCopyToBuyer(
   return boundPacket;
 }
 
-class RedeemError extends Error {
+export class RedeemError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
   }
@@ -672,7 +672,7 @@ async function redeemSubscription(
 
 // Burn the code, grant access and bind the buyer's copy atomically:
 // any failure rolls everything back, so a code is never lost without access being granted.
-async function redeemCode(
+export async function redeemCode(
   userId: string,
   code: string,
   expectedPacketId?: number | null

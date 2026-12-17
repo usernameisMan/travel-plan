@@ -10,6 +10,8 @@ import routeRouter from "./route";
 import uploadsRouter from "./uploads";
 import { marketplacePublicRouter, marketplaceAuthRouter } from "./marketplace";
 import { creatorPublicRouter, creatorAuthRouter } from "./creator";
+import grantsRouter from "./grants";
+import { trackUserAccount } from "../lib/user-accounts";
 import { initializeDatabase } from "../lib/data-source";
 
 const app: Express = express();
@@ -83,12 +85,17 @@ app.use("/api/route", routeRouter);
 app.use(checkJwt);
 app.use(extractUser); // Extract user information
 app.use(handleAuthError);
+// Gives every signed-in user a username, so creators can find them
+app.use(trackUserAccount);
 
 // Register authenticated marketplace routes (favorite, acquire, clone, library)
 app.use("/api/marketplace", ensureDbReady, marketplaceAuthRouter);
 
 // Register authenticated creator/credits/redeem/review routes
 app.use("/api", ensureDbReady, creatorAuthRouter);
+
+// Usernames, friends and access granted directly by a creator
+app.use("/api", ensureDbReady, grantsRouter);
 
 // Example route: demonstrate how to get user ID
 app.get("/user/profile", (req, res) => {
@@ -111,7 +118,7 @@ app.use("/api/packets", ensureDbReady, packetsRouter);
 app.use("/api/uploads", uploadsRouter);
 
 // Register AI routes (authentication required)
-app.use("/api/ai", aiRouter);
+app.use("/api/ai", ensureDbReady, aiRouter);
 
 // Error logging middleware - must be after all routes
 app.use(errorLoggingMiddleware);
