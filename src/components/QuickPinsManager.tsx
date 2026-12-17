@@ -23,7 +23,6 @@ import {
 import { cn } from "@/lib/utils";
 import {
   Crosshair,
-  ListChecks,
   Loader2,
   MapPin,
   Pencil,
@@ -287,40 +286,18 @@ export const QuickPinsManager: React.FC<Props> = ({
     <>
       {/* Floating Quick Pin & List Pill on /packets */}
       {variant === "fab" && (
-        <div className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-6 z-40 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setListOpen(true)}
-            className="h-12 px-4 rounded-2xl bg-white hover:bg-brand-50 text-gray-800 border border-brand-200 shadow-lg flex items-center gap-2 text-xs sm:text-sm font-bold transition-all active:scale-95"
-          >
-            <ListChecks className="w-4 h-4 text-brand-600" />
-            <span>{isZh ? "快捷标记列表" : "Quick Pins"}</span>
-            {pins.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-extrabold">
-                {pins.length}
-              </span>
-            )}
-          </button>
-
+        // One small button: the list itself opens from the page header
+        <div className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-6 z-40">
           <button
             type="button"
             disabled={locatingGps}
             onClick={handleTriggerGpsQuickPin}
-            className="h-12 px-5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white shadow-lg flex items-center gap-2 text-xs sm:text-sm font-extrabold transition-all active:scale-95 disabled:opacity-75"
+            aria-label={isZh ? "在当前位置打一个快捷标记" : "Pin where I am now"}
+            className="h-12 w-12 sm:w-auto sm:px-4 rounded-full bg-white hover:bg-brand-50 text-brand-700 border border-brand-200 shadow-md flex items-center justify-center gap-2 text-sm font-semibold transition-colors disabled:opacity-75"
           >
-            {locatingGps ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Crosshair className="w-4 h-4" />
-            )}
-            <span>
-              {locatingGps
-                ? isZh
-                  ? "GPS 定位中…"
-                  : "Locating…"
-                : isZh
-                ? "快捷标记"
-                : "Quick Pin"}
+            {locatingGps ? <Loader2 className="w-5 h-5 animate-spin" /> : <Crosshair className="w-5 h-5" />}
+            <span className="hidden sm:inline">
+              {locatingGps ? (isZh ? "定位中…" : "Locating…") : isZh ? "在这里打点" : "Pin here"}
             </span>
           </button>
         </div>
@@ -346,10 +323,14 @@ export const QuickPinsManager: React.FC<Props> = ({
                       : "My quick pins"}
                   </span>
                 </DialogTitle>
-                <p className="text-[11px] text-gray-500 mt-1">
-                  {isZh
-                    ? "可点右上角按当前 GPS 位置新建标记，或直接选用下方标记加入行程"
-                    : "Capture your live GPS spot top-right, or insert any saved pin below"}
+                <p className="text-xs text-gray-500 mt-1">
+                  {variant === "picker"
+                    ? isZh
+                      ? "点右边按当前位置新建，或选一个已有标记加入行程"
+                      : "Pin where you are with the button on the right, or pick a saved pin for this trip"
+                    : isZh
+                    ? "在路上随手打的点。编辑行程时可以从这里选用"
+                    : "Spots you pinned on the go. Pick them when you edit a trip"}
                 </p>
               </div>
 

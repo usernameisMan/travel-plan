@@ -215,7 +215,7 @@ const PacketsPage = () => {
         setPackets(prev => prev.filter(p => p.id !== packet.id));
         setDeletingPacket(null);
       } else {
-        setDeleteError(error instanceof Error ? error.message : t.error);
+        setDeleteError(language === "zh" ? "删除失败，请稍后重试" : "Could not delete. Try again later");
       }
     } finally {
       setDeleteLoading(false);
@@ -281,7 +281,7 @@ const PacketsPage = () => {
                 type="button"
                 variant="outline"
                 onClick={() => setShowQuickPinsModal(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border-brand-200 text-brand-700 bg-white hover:bg-brand-50 px-4 h-11 font-semibold shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-xl border-gray-200 text-gray-700 bg-white hover:bg-brand-50 px-4 h-11 font-semibold shrink-0"
               >
                 <ListChecks className="h-4 w-4" />
                 <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
@@ -300,6 +300,16 @@ const PacketsPage = () => {
         <PageGuide page="packets" className="mb-6" />
 
         <MySubscriptions reloadKey={packets} activeOnly className="mb-6" />
+
+        {/* Only redeemed routes: the empty state never shows, so offer making one here */}
+        {!loading && !error && packets.length > 0 && packets.every((p) => p.isRedeemed) && (
+          <div className="mb-6 rounded-2xl border border-gray-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-700">
+            <span>{language === "zh" ? "下面都是兑换来的路线，你还没有自己做的路线。" : "Everything below is redeemed. You have not made a route of your own yet."}</span>
+            <Link href="/createTravelPlan" className="font-semibold text-brand-700 hover:underline">
+              {language === "zh" ? "做一条自己的路线" : "Make your own route"}
+            </Link>
+          </div>
+        )}
 
         {/* Content */}
         {loading ? (
@@ -373,11 +383,10 @@ const PacketsPage = () => {
                       <MapPin className="h-8 w-8 text-brand-400" />
                     </div>
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
                   {/* Status badges */}
                   <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
                     {packet.isRedeemed ? (
-                      <div className="px-2.5 py-1 bg-brand-700 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1">
+                      <div className="px-2.5 py-1 bg-white/95 text-gray-800 text-[11px] font-bold rounded-full shadow flex items-center gap-1">
                         {packet.accessExpiresAt ? <Clock className="h-3 w-3" /> : <Ticket className="h-3 w-3" />}
                         {packet.accessExpiresAt
                           ? `${language === "zh" ? "有效至" : "Until"} ${formatExpiry(packet.accessExpiresAt)}`
@@ -389,8 +398,8 @@ const PacketsPage = () => {
                       shareMode !== "private" && (
                         <div
                           className={cn(
-                            "px-2.5 py-1 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1",
-                            shareMode === "free" ? "bg-emerald-700" : "bg-brand-700"
+                            "px-2.5 py-1 text-[11px] font-bold rounded-full shadow flex items-center gap-1",
+                            shareMode === "code_gated" ? "bg-brand-700 text-white" : "bg-white/95 text-gray-800"
                           )}
                         >
                           {shareMode === "code_gated" ? (
@@ -436,10 +445,22 @@ const PacketsPage = () => {
 
                 <CardContent className="pt-1 pb-3.5 relative z-10 flex-1 flex flex-col justify-end space-y-3">
                   {packet.createdAt && (
-                    <div className="text-xs text-gray-500 flex items-center gap-1">
-                      <Calendar className="w-3 h-3" />
-                      {packet.isRedeemed ? (language === "zh" ? "兑换于" : "Redeemed on") : t.createdOn}{" "}
-                      {formatDate(packet.createdAt)}
+                    <div className="text-xs text-gray-500 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="w-3 h-3" />
+                        {packet.isRedeemed ? (language === "zh" ? "兑换于" : "Redeemed on") : t.createdOn}{" "}
+                        {formatDate(packet.createdAt)}
+                      </span>
+                      {!packet.isRedeemed && shareMode !== "private" && (
+                        <span className="tabular-nums">
+                          {language === "zh" ? `· ${packet.shareViews || 0} 次浏览` : `· ${plural(packet.shareViews || 0, "view")}`}
+                        </span>
+                      )}
+                      {!packet.isRedeemed && shareMode === "code_gated" && (
+                        <Link href={`/creator?guide=${packet.id}`} className="font-semibold text-brand-700 hover:underline">
+                          {language === "zh" ? "生成分享码" : "Create codes"}
+                        </Link>
+                      )}
                     </div>
                   )}
 
@@ -447,7 +468,7 @@ const PacketsPage = () => {
                   <div className="flex items-center gap-1.5 pt-2.5 border-t border-gray-100">
                     <Button asChild
                         size="sm"
-                        className="flex-1 tap-area w-full h-9 px-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs"
+                        className="flex-1 tap-area w-full h-9 px-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold text-xs"
                       >
                       <Link href={getViewHref(packet)}>
                         {language === "zh" ? "查看路线" : t.view}
