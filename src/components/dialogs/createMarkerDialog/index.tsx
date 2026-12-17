@@ -17,7 +17,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { markers } from "@/constant";
 import { parseMarkerDescription, serializeMarkerDescription } from "@/lib/markerMeta";
-import Image from "next/image";
+import PlaceTypeIcon from "@/components/PlaceTypeIcon";
 import { cn } from "@/lib/utils";
 import { PhotoField, parsePhotoUrls } from "./PhotoField";
 import { Ticket, DoorOpen, Clock, Lightbulb, Link2, Tag } from "lucide-react";
@@ -201,12 +201,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                             : "border-gray-200 hover:border-brand-300"
                         )}
                       >
-                        <Image
-                          src={`/markers/resized/${m.fileName}.png`}
-                          alt={m.name}
-                          width={22}
-                          height={22}
-                        />
+                        <PlaceTypeIcon type={m.fileName} size={26} />
                         <span className="truncate w-full text-center mt-0.5 text-gray-600">
                           {language === "zh" ? m.zhName : m.name}
                         </span>

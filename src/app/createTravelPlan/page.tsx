@@ -36,6 +36,7 @@ import { QuickPinsManager, type QuickMarkerItem } from "@/components/QuickPinsMa
 import type { NavDestination } from "@/components/InAppNavigator";
 import { requestCompassPermission } from "@/lib/compass";
 import { parseMarkerDescription, hasRichGuideMeta, keepGuideMeta } from "@/lib/markerMeta";
+import { createMarkerIconElement } from "@/lib/placeTypes";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
 import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, Share2, Pencil, Loader2, Lock } from "lucide-react";
@@ -681,18 +682,7 @@ const TravelPlanWithSearchParams = () => {
         iconWrap.style.width = isCurrentDay ? "38px" : "30px";
         iconWrap.style.height = isCurrentDay ? "38px" : "30px";
 
-        const iconImg = document.createElement("img");
-        iconImg.src = `/markers/resized/${track.type || "star"}.png`;
-        iconImg.onerror = () => {
-          iconImg.onerror = null;
-          iconImg.src = "/markers/resized/studio.png";
-        };
-        iconImg.alt = track.title || "";
-        iconImg.style.width = "100%";
-        iconImg.style.height = "100%";
-        iconImg.style.objectFit = "contain";
-        iconImg.style.pointerEvents = "none";
-        iconWrap.appendChild(iconImg);
+        iconWrap.appendChild(createMarkerIconElement(track.type, isCurrentDay ? 38 : 30, track.title || ""));
 
         // Day-colored numbered badge on top-right
         const badge = document.createElement("div");
