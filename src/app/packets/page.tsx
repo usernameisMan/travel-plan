@@ -530,7 +530,7 @@ const PacketsPage = () => {
                               : "border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100"
                           )}
                         >
-                          {language === "zh" ? "分享管理" : "Sharing"}
+                          {language === "zh" ? "分享方式" : "Sharing"}
                         </Button>
                         <Button asChild
                             variant="outline"
