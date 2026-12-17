@@ -104,6 +104,10 @@ export async function ensureCreatorTables(): Promise<void> {
         PRIMARY KEY (pack_id, price_cents, currency, creem_mode)
       );
     `);
+    // A product is reused only while its name is unchanged, so renaming a pack creates a new product
+    await AppDataSource.query(`
+      ALTER TABLE creem_saas_product_cache ADD COLUMN IF NOT EXISTS product_name TEXT;
+    `);
     await AppDataSource.query(`
       CREATE TABLE IF NOT EXISTS guide_clone_logs (
         id SERIAL PRIMARY KEY,
