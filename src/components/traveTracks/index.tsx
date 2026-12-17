@@ -167,8 +167,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   onTransportModeChange,
   currentPacket,
   onPacketUpdate,
-  packetName = "My Travel Plan",
-  packetDescription = "Carefully planned travel route",
+  packetName = "",
+  packetDescription = "",
   onPacketNameChange,
   onPacketDescriptionChange,
   externalActionsRef,
@@ -250,11 +250,9 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   const mapToBackendFormat = (tracksData: DayTrack[], isUpdate: boolean = false) => {
     if (isUpdate && currentPacket) {
       return {
-        name: packetName || currentPacket.name || "My Travel Plan",
-        description:
-          packetDescription ||
-          currentPacket.description ||
-          "Carefully planned travel route",
+        name: (packetName || "").trim() || currentPacket.name || t.myTravelPlan,
+        // Sent as is, so a creator can clear the summary
+        description: packetDescription || "",
         cost: currentPacket.cost || "0.00",
         currencyCode: currentPacket.currencyCode || "CNY",
         itineraryDays: tracksData.map((track, index) => ({
@@ -287,8 +285,8 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     }
 
     return {
-      name: packetName || "My Travel Plan",
-      description: packetDescription || "Carefully planned travel route",
+      name: (packetName || "").trim() || t.myTravelPlan,
+      description: packetDescription || "",
       cost: "0.00",
       currencyCode: "CNY",
       itineraryDays: tracksData.map((track, index) => ({
@@ -521,14 +519,16 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             title={t.editPlanName}
           >
             <h2 className="text-base font-bold text-gray-900 truncate group-hover:text-brand-700 transition-colors">
-              {packetName}
+              {packetName || <span className="text-gray-500">{t.myTravelPlan}</span>}
             </h2>
             <Pencil className="h-3.5 w-3.5 text-brand-500 opacity-75 group-hover:opacity-100 flex-shrink-0" />
             {hasUnsavedChanges && (
               <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" title="Unsaved" />
             )}
           </button>
-          <p className="text-xs text-gray-500 truncate mt-0.5">{packetDescription}</p>
+          <p className="text-xs text-gray-500 truncate mt-0.5">
+            {packetDescription || (language === "zh" ? "点名称添加简介" : "Tap the name to add a summary")}
+          </p>
         </div>
 
         {/* Compact Content-Sized Save + Publish Buttons */}

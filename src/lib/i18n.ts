@@ -110,7 +110,7 @@ export const translations = {
     confirm: 'Confirm',
     
     // Travel Tracks
-    myTravelPlan: 'My Travel Plan',
+    myTravelPlan: 'Untitled route',
     carefullyPlannedRoute: 'Carefully planned travel route',
     addNewDay: 'Add New Day',
     editDay: 'Edit Day',
@@ -362,7 +362,7 @@ export const translations = {
     confirm: '确认',
     
     // Travel Tracks
-    myTravelPlan: '我的旅行计划',
+    myTravelPlan: '未命名路线',
     carefullyPlannedRoute: '精心规划的旅行路线',
     addNewDay: '添加新的一天',
     editDay: '编辑天数',

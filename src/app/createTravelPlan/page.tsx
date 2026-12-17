@@ -177,8 +177,8 @@ const TravelPlanWithSearchParams = () => {
   const initialAiPrompt = searchParams.get("prompt") || "";
 
   const [currentPacket, setCurrentPacket] = useState<any>(null);
-  const [packetName, setPacketName] = useState<string>(t.myTravelPlan);
-  const [packetDescription, setPacketDescription] = useState<string>(t.carefullyPlannedRoute);
+  const [packetName, setPacketName] = useState<string>("");
+  const [packetDescription, setPacketDescription] = useState<string>("");
 
   // Download the map while login and plan data are still loading
   useEffect(() => {
@@ -432,8 +432,8 @@ const TravelPlanWithSearchParams = () => {
         } else {
           setTracks([{ day: "Day 1", dayText: defaultDayText, description: "", markers: [] }]);
           setCurrentPacket(null);
-          setPacketName(t.myTravelPlan);
-          setPacketDescription(t.carefullyPlannedRoute);
+          setPacketName("");
+          setPacketDescription("");
         }
         setHasUnsavedChanges(false);
         setFoundDraft(readTripDraft(draftOwner, packetId));
@@ -1524,7 +1524,7 @@ const TravelPlanWithSearchParams = () => {
                 title={language === "zh" ? "点击修改计划标题与简介" : "Tap to rename plan"}
               >
                 <span className="font-bold text-sm text-gray-900 truncate underline decoration-dashed decoration-brand-300 underline-offset-4">
-                  {packetName}
+                  {packetName || t.myTravelPlan}
                 </span>
                 <Pencil className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" />
                 {hasUnsavedChanges && (
