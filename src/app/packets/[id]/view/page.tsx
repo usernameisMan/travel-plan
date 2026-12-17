@@ -23,7 +23,6 @@ import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
-import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
 import { parseMarkerDescription } from "@/lib/markerMeta";
 import { createMarkerIconElement, normalizePlaceType } from "@/lib/placeTypes";
 import { getMarkerLabel } from "@/constant";
@@ -57,7 +56,6 @@ import {
   Navigation,
   ExternalLink,
   Share2,
-  Download,
   Crosshair,
   Route,
   Clock,
@@ -810,20 +808,6 @@ const ViewPacketPage = () => {
                 <span className="hidden sm:inline text-xs">{language === "zh" ? "编辑" : "Edit"}</span>
               </Button>
             </Link>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                downloadItineraryMarkdown(packet.name, packet.description || "", tracks, language);
-                toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Exported (.md)");
-              }}
-              className="tap-area h-9 px-2.5 rounded-xl text-gray-700"
-              aria-label={language === "zh" ? "导出行程" : "Export itinerary"}
-              >
-              <Download className="h-4 w-4 sm:mr-1.5" />
-              <span className="hidden md:inline text-xs">{language === "zh" ? "导出" : "Export"}</span>
-            </Button>
 
             <Button
               variant={packet.shareCode ? "outline" : "default"}

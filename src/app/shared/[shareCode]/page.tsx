@@ -21,7 +21,6 @@ import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
-import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
 import { parseMarkerDescription } from "@/lib/markerMeta";
 import { createMarkerIconElement, normalizePlaceType } from "@/lib/placeTypes";
 import { getMarkerLabel } from "@/constant";
@@ -59,7 +58,6 @@ import {
   Share2,
   BookmarkPlus,
   CheckCircle,
-  Download,
   Crosshair,
   Route,
   Clock,
@@ -831,23 +829,6 @@ const SharedPacketPage = () => {
                   : language === "zh"
                   ? "复制链接"
                   : "Copy"}
-              </span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                downloadItineraryMarkdown(packet.name, packet.description || "", tracks, language);
-                toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Exported (.md)");
-              }}
-              className="tap-area h-9 px-2.5 rounded-xl text-gray-600 hover:text-brand-700 hover:border-brand-200"
-              title={language === "zh" ? "导出行程单" : "Export"}
-              aria-label={language === "zh" ? "导出行程单" : "Export"}
-            >
-              <Download className="h-4 w-4" />
-              <span className="hidden md:inline ml-1.5 text-xs">
-                {language === "zh" ? "导出" : "Export"}
               </span>
             </Button>
 

@@ -38,7 +38,6 @@ import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
 import { createMarkerIconElement } from "@/lib/placeTypes";
 import { getMarkerLabel } from "@/constant";
 import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
-import { downloadItineraryMarkdown } from "@/lib/exportItinerary";
 // Type only: a value import would bundle the editor's drag-and-drop panel into this page
 import type { RouteLegStat } from "@/components/traveTracks";
 import { Button } from "@/components/ui/button";
@@ -75,7 +74,6 @@ import {
   Lock,
   Unlock,
   BookmarkPlus,
-  Download,
   Ticket,
   Clock,
   DoorOpen,
@@ -710,12 +708,6 @@ export default function RouteDetailPage() {
     }
   };
 
-  const handleExport = () => {
-    if (!guide) return;
-    downloadItineraryMarkdown(guide.name, guide.description, guide.itineraryDays, language);
-    toast.success(language === "zh" ? "已导出 Markdown 行程单" : "Exported (.md)");
-  };
-
   const handleLogin = () =>
     loginWithRedirect({
       appState: { returnTo: `/travelPlans/${guideId}` },
@@ -1036,18 +1028,6 @@ export default function RouteDetailPage() {
 
           {effectiveUnlocked ? (
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleExport}
-                aria-label={language === "zh" ? "导出行程单" : "Export itinerary"}
-                className="hidden sm:inline-flex h-9 px-2.5 rounded-xl"
-              >
-                <Download className="w-4 h-4 sm:mr-1" />
-                <span className="hidden md:inline text-xs">
-                  {language === "zh" ? "导出" : "Export"}
-                </span>
-              </Button>
               {guide.canClone && (
               <Button
                 size="sm"
@@ -1066,6 +1046,7 @@ export default function RouteDetailPage() {
               </Button>
               )}
               {/* Phones: one menu keeps the title readable */}
+              {(guide.canClone || guide.isOwner) && (
               <Menubar className="sm:hidden h-9 p-0 border-0 bg-transparent">
                 <MenubarMenu>
                   <MenubarTrigger
@@ -1081,10 +1062,6 @@ export default function RouteDetailPage() {
                         {language === "zh" ? "克隆到我的行程" : "Clone to my trips"}
                       </MenubarItem>
                     )}
-                    <MenubarItem onSelect={handleExport} className="h-11 gap-2.5">
-                      <Download className="w-4 h-4 text-gray-500" />
-                      {language === "zh" ? "导出行程单" : "Export itinerary"}
-                    </MenubarItem>
                     {guide.isOwner && (
                       <MenubarItem
                         onSelect={() => router.push(`/createTravelPlan?packetId=${guide.id}`)}
@@ -1103,6 +1080,7 @@ export default function RouteDetailPage() {
                   </MenubarContent>
                 </MenubarMenu>
               </Menubar>
+              )}
             </>
           ) : (
             <Button
