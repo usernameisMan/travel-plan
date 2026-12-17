@@ -191,7 +191,7 @@ export const translations = {
     aiPlannerDay: 'Day',
     aiPlannerPlaces: 'places',
     aiPlannerWelcome: 'Hi! I\'m your AI travel planner. Tell me where you\'d like to go and I\'ll create a personalized itinerary for you.',
-    aiPlannerConfigMissing: 'AI service not configured. Please set OPENAI_API_KEY in the backend .env file.',
+    aiPlannerConfigMissing: 'The AI planner is not available right now. Please try again later.',
 
     // Shared UI strings — view / shared / packets pages
     back: 'Back',
@@ -443,7 +443,7 @@ export const translations = {
     aiPlannerDay: '天',
     aiPlannerPlaces: '个地点',
     aiPlannerWelcome: '你好！我是您的 AI 旅行规划助手。告诉我您想去哪里，我来为您定制专属行程！',
-    aiPlannerConfigMissing: 'AI 服务未配置，请在后端 .env 文件中设置 OPENAI_API_KEY。',
+    aiPlannerConfigMissing: 'AI 规划暂时不可用，请稍后再试。',
 
     // 共用 UI 字符串
     back: '返回',

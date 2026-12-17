@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
-import { http } from "@/lib/http";
+import { http, HttpError } from "@/lib/http";
 import { getPassLabel, type PassType } from "@/lib/access";
 import { formatPrice, type CreditPack, type CreditStore, type CreditTransaction } from "@/lib/credits";
 import { useAuthStore } from "@/store/authStore";
@@ -11,14 +11,21 @@ import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { KeyRound, Loader2 } from "lucide-react";
+import { BookOpen, CalendarClock, Infinity as InfinityIcon, KeyRound, Loader2, Sparkles, UserCheck } from "lucide-react";
+import { AI_QUOTA_CHANGED_EVENT, exchangeCreditsForAiPoints, fetchAiQuota, type AiQuota } from "@/lib/aiQuota";
 
 interface CreditAccount {
   balance: number;
   transactions: CreditTransaction[];
 }
 
+const PASS_ICONS: Record<PassType, React.ComponentType<{ className?: string }>> = {
+  "1day": CalendarClock,
+  permanent: InfinityIcon,
+  creator_month: BookOpen,
+};
 const PASS_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
+const AI_EXCHANGE_OPTIONS = [1, 5, 10];
 
 export default function CreditsPage() {
   const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
@@ -30,6 +37,8 @@ export default function CreditsPage() {
   const [account, setAccount] = useState<CreditAccount | null>(null);
   const [accountFailed, setAccountFailed] = useState(false);
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [aiQuota, setAiQuota] = useState<AiQuota | null>(null);
+  const [exchanging, setExchanging] = useState<number | null>(null);
   const handledReturnRef = useRef(false);
 
   const ensureToken = useCallback(async () => {
@@ -67,9 +76,53 @@ export default function CreditsPage() {
     loadStore();
   }, [loadStore]);
 
+  const loadAiQuota = useCallback(async () => {
+    try {
+      await ensureToken();
+      setAiQuota(await fetchAiQuota());
+    } catch (err) {
+      console.warn("Failed to load AI allowance:", err);
+    }
+  }, [ensureToken]);
+
   useEffect(() => {
-    if (!isLoading && isAuthenticated) loadAccount();
-  }, [isLoading, isAuthenticated, loadAccount]);
+    if (!isLoading && isAuthenticated) {
+      loadAccount();
+      loadAiQuota();
+    }
+  }, [isLoading, isAuthenticated, loadAccount, loadAiQuota]);
+
+  useEffect(() => {
+    window.addEventListener(AI_QUOTA_CHANGED_EVENT, loadAiQuota);
+    return () => window.removeEventListener(AI_QUOTA_CHANGED_EVENT, loadAiQuota);
+  }, [loadAiQuota]);
+
+  const handleExchange = async (credits: number) => {
+    if (!isAuthenticated) {
+      signIn();
+      return;
+    }
+    setExchanging(credits);
+    try {
+      await ensureToken();
+      const result = await exchangeCreditsForAiPoints(credits);
+      toast.success(isZh ? `已兑换 ${result.pointsAdded} AI 点数` : `Added ${result.pointsAdded} AI points`);
+      await loadAccount();
+    } catch (err) {
+      console.error("AI points exchange failed:", err);
+      toast.error(
+        err instanceof HttpError && err.status === 402
+          ? isZh
+            ? "积分不足，请先购买积分"
+            : "Not enough credits. Buy credits first"
+          : isZh
+          ? "兑换失败，积分未扣除"
+          : "Exchange failed. No credits were used"
+      );
+    } finally {
+      setExchanging(null);
+    }
+  };
 
   useEffect(() => {
     if (isLoading || !isAuthenticated || handledReturnRef.current) return;
@@ -115,6 +168,7 @@ export default function CreditsPage() {
     if (tx.txType === "credit_unification") {
       return isZh ? "永久卡额度折算为积分" : "Permanent-card balance converted";
     }
+    if (tx.txType === "ai_exchange") return isZh ? "兑换 AI 点数" : "AI points added";
     if (tx.txType === "batch_code_mint") {
       const pass = getPassLabel(tx.passType as PassType, isZh);
       return isZh ? `生成分享码 · ${pass}` : `Codes generated · ${pass}`;
@@ -130,8 +184,8 @@ export default function CreditsPage() {
             <h1 className="text-3xl font-extrabold text-gray-900">{isZh ? "购买积分" : "Buy credits"}</h1>
             <p className="text-sm text-gray-600 mt-1.5">
               {isZh
-                ? "积分用来为你的路线生成分享码，一次购买，永不过期。"
-                : "Use credits to create access codes for your routes. Credits never expire."}
+                ? "积分可以生成分享码、直接授权给用户，也可以兑换 AI 规划点数。一次购买，永不过期。"
+                : "Use credits for access codes, direct grants and AI planning. Credits never expire."}
             </p>
           </div>
           <Link href="/creator">
@@ -159,35 +213,121 @@ export default function CreditsPage() {
               </p>
             )}
           </div>
-          {store && (
-            <dl className="text-sm divide-y divide-gray-100 sm:border-l sm:border-gray-100 sm:pl-6">
-              {PASS_TYPES.map((type) => (
-                <div key={type} className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-gray-700">
-                    <span className="font-semibold">{getPassLabel(type, isZh)}</span>
-                    <span className="text-gray-500 ml-2">
-                      {type === "1day"
-                        ? isZh
-                          ? "兑换后可查看 24 小时"
-                          : "24 hours of access"
-                        : type === "creator_month"
-                        ? isZh
-                          ? "30 天内可查看你的全部公开路线"
-                          : "All your public routes for 30 days"
-                        : isZh
-                        ? "路线永久保存到对方账号"
-                        : "Saved to their account for good"}
-                    </span>
-                  </dt>
-                  <dd className="font-bold text-gray-900 whitespace-nowrap">
-                    {isZh
-                      ? `${store.codeCosts[type]} 积分 / 个`
-                      : `${store.codeCosts[type]} ${store.codeCosts[type] === 1 ? "credit" : "credits"} each`}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+          <div className="text-sm text-gray-600 sm:border-l sm:border-gray-100 sm:pl-6">
+            {aiQuota ? (
+              <>
+                <p className="font-semibold text-gray-700">{isZh ? "AI 点数" : "AI points"}</p>
+                <p className="text-2xl font-extrabold text-gray-900 tabular-nums mt-0.5">{aiQuota.points}</p>
+                <p className="text-xs text-gray-500 mt-1">
+                  {isZh
+                    ? `今日免费对话剩余 ${aiQuota.freeLeft}/${aiQuota.freeDaily} 次`
+                    : `${aiQuota.freeLeft}/${aiQuota.freeDaily} free AI chats left today`}
+                </p>
+              </>
+            ) : (
+              <p>{isZh ? "积分一次购买，永不过期。" : "Credits never expire."}</p>
+            )}
+          </div>
           )}
+        </section>
+
+        <section aria-labelledby="uses-heading">
+          <h2 id="uses-heading" className="text-lg font-bold text-gray-900">
+            {isZh ? "积分可以用来" : "What credits are for"}
+          </h2>
+          <ul className="mt-4 grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {PASS_TYPES.map((type) => {
+              const Icon = PASS_ICONS[type];
+              return (
+                <li key={type} className="rounded-3xl bg-white border border-gray-200 p-4 sm:p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-bold text-gray-900 flex items-center gap-2">
+                      <Icon className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                      {isZh ? `生成${getPassLabel(type, isZh)}` : `${getPassLabel(type, isZh)} codes`}
+                    </p>
+                    {store && (
+                      <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
+                        {isZh
+                          ? `${store.codeCosts[type]} 积分 / 个`
+                          : `${store.codeCosts[type]} ${store.codeCosts[type] === 1 ? "credit" : "credits"} each`}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm text-gray-600 mt-1.5">
+                    {type === "1day"
+                      ? isZh
+                        ? "读者兑换后可查看这条路线 24 小时。"
+                        : "Readers can view the route for 24 hours."
+                      : type === "creator_month"
+                      ? isZh
+                        ? "读者 30 天内可查看你的全部公开路线。"
+                        : "Readers get all your public routes for 30 days."
+                      : isZh
+                      ? "路线永久保存到读者账号。"
+                      : "The route is saved to the reader's account for good."}
+                  </p>
+                </li>
+              );
+            })}
+            <li className="rounded-3xl bg-white border border-gray-200 p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-bold text-gray-900 flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                  {isZh ? "直接授权给用户" : "Grant access to a user"}
+                </p>
+                <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
+                  {isZh ? "每次 1 张卡密" : "1 code each"}
+                </span>
+              </div>
+              <p className="text-sm text-gray-600 mt-1.5">
+                {isZh
+                  ? "输入对方用户名即可授权，不用加好友，也不用发码。消耗一张同类型的未使用卡密。"
+                  : "Enter a username to grant access, no friend request or code needed. Uses one unused code of that type."}
+              </p>
+              <Link href="/creator#grants-heading" className="inline-block text-sm font-semibold text-brand-700 hover:underline mt-2">
+                {isZh ? "去授权" : "Grant access"}
+              </Link>
+            </li>
+            <li className="rounded-3xl bg-white border border-brand-200 p-4 sm:p-5 sm:col-span-2">
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-bold text-gray-900 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                  {isZh ? "AI 行程规划" : "AI trip planning"}
+                </p>
+                <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
+                  {isZh
+                    ? `1 积分 = ${aiQuota?.pointsPerCredit ?? 1000} AI 点数`
+                    : `1 credit = ${aiQuota?.pointsPerCredit ?? 1000} AI points`}
+                </span>
+              </div>
+              <p className="text-sm text-gray-600 mt-1.5">
+                {isZh
+                  ? `每天 ${aiQuota?.freeDaily ?? 3} 次免费对话，当天有效、不累计。用完后按每次对话的实际用量扣 AI 点数，简单问答通常只要几个点。`
+                  : `${aiQuota?.freeDaily ?? 3} free chats every day; unused ones do not carry over. After that each chat uses AI points based on how much it does; a simple question usually takes a few points.`}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 mt-3">
+                {AI_EXCHANGE_OPTIONS.map((credits) => (
+                  <Button
+                    key={credits}
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      exchanging !== null ||
+                      isLoading ||
+                      (isAuthenticated && account !== null && account.balance < credits)
+                    }
+                    onClick={() => handleExchange(credits)}
+                    className="rounded-xl border-brand-300 text-brand-700 hover:bg-brand-50"
+                  >
+                    {exchanging === credits && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}
+                    {isZh
+                      ? `用 ${credits} 积分兑换 ${credits * (aiQuota?.pointsPerCredit ?? 1000)} 点`
+                      : `${credits} credit${credits > 1 ? "s" : ""} → ${credits * (aiQuota?.pointsPerCredit ?? 1000)} points`}
+                  </Button>
+                ))}
+              </div>
+            </li>
+          </ul>
         </section>
 
         <section aria-labelledby="packs-heading">
