@@ -23,6 +23,7 @@ import type { CreatorRef } from "@/lib/creators";
 import { getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
 import { toast } from "@/components/ui/toaster";
 import { ClampedText } from "@/components/ClampedText";
+import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
 import { CreatorLink } from "@/components/CreatorLink";
 import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
 import { PhotoCount } from "@/components/SpotPhotos";
@@ -294,6 +295,7 @@ export default function RouteDetailPage() {
     try {
       const res = (await http.get(`/api/marketplace/${guideId}/extras`, {
         requiresAuth: false,
+        optionalAuth: true,
       })) as any;
       if (res?.data) {
         setReviews(res.data.reviews || []);
@@ -1234,6 +1236,7 @@ export default function RouteDetailPage() {
                     <span className="select-all break-all">{creatorContact}</span>
                   </p>
                 )}
+                {!creatorContact && !guide.isOwner && <ContactLoginPrompt className="text-[11px]" />}
               </div>
 
               {/* Write a Review Form */}
@@ -1473,6 +1476,7 @@ export default function RouteDetailPage() {
                     </>
                   )}
                 </p>
+                {!creatorContact && <ContactLoginPrompt className="text-xs" />}
                 <Button
                   size="sm"
                   onClick={handleUnlock}
@@ -1889,6 +1893,7 @@ export default function RouteDetailPage() {
                 <span className="font-semibold text-brand-800 select-all break-all">{creatorContact}</span>
               </p>
             )}
+            {!creatorContact && <ContactLoginPrompt className="text-sm" />}
           </form>
         </DialogContent>
       </Dialog>

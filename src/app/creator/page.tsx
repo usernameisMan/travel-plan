@@ -508,15 +508,26 @@ export default function AccessCodesPage() {
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="profile-contact">{isZh ? "默认联系方式（公开）" : "Default contact (public)"}</Label>
+              <Label htmlFor="profile-contact">
+                {isZh ? "默认联系方式（所有登录用户可见）" : "Default contact (visible to all signed-in users)"}
+              </Label>
               <Input
                 id="profile-contact"
                 value={profile.contactInfo}
+                maxLength={160}
+                placeholder={isZh ? "例如：微信 planpingo / 小红书号" : "e.g. WeChat, Instagram or email"}
                 onChange={(e) => setProfile({ ...profile, contactInfo: e.target.value })}
                 className="rounded-xl"
               />
               <p className="text-xs text-gray-500">
-                {isZh ? "路线没有单独填写联系方式时显示这一项。" : "Shown when a route has no contact of its own."}
+                {isZh
+                  ? "显示在你的创作者主页和路线上，读者通过它联系你购买分享码 / 阅读订阅码；路线没有单独填写联系方式时也显示这一项。"
+                  : "Shown on your creator page and routes so readers can contact you to buy codes; also used when a route has no contact of its own."}
+              </p>
+              <p className="text-xs text-amber-700">
+                {isZh
+                  ? "会公开给所有登录用户（未登录访客看不到），请注意隐私，不要填写身份证号、家庭住址等敏感信息。"
+                  : "Visible to every signed-in user (not to visitors who are signed out). Mind your privacy: don't enter ID numbers, home addresses or other sensitive details."}
               </p>
             </div>
             <div className="space-y-1.5">
