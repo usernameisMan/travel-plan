@@ -185,7 +185,7 @@ pnpm lint
 
 ## 自动检测（定时任务执行）
 
-本地定时任务 `travel-plan-ticket-watch` 每天 9:00–23:00 每 15 分钟运行一次，按本节检查前端仓库 `usernameisMan/travel-plan` 的 Ticket。手动派活照旧，两者靠 `进行中` 这把锁互不冲突。每次运行都是没人看着的全新 session：除了「停下问用户」改为在 Ticket 下说明并写进总结，其余全部按上面的「开发工作流」执行。下文的「需求方回复」指作者是 `usernameisMan` 的评论。
+本地定时任务 `travel-plan-ticket-watch` 每天 9:00–23:00 每 15 分钟运行一次，按本节检查前端仓库 `usernameisMan/travel-plan` 的 Ticket。手动派活照旧，两者靠 `进行中` 这把锁互不冲突。每次运行都是没人看着的全新 session：除了「停下问用户」改为在 Ticket 下说明并写进总结，其余全部按上面的「开发工作流」执行。下文的「需求方回复」指作者是 `usernameisMan` 的评论。只看 open 的 Ticket：已关闭的 Ticket 不论挂着什么 label、之后有没有新评论，一律不处理。
 
 1. **顺手处理**（每次都做，不占实施名额）
    - **合并检查**：对每个带 `进行中` 的 open Ticket，找最近一条 `🛠 实施结果` 评论里列出的 PR；全部已合并时，label 换成 `待验收`（`--add-label 待验收 --remove-label 进行中`），并评论「关联 PR 已全部合并上线，请按 🧪 测试结果 里的步骤验收。」
