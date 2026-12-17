@@ -148,8 +148,8 @@ export function RedeemCodeButton({ onRedeemed }: RedeemCodeButtonProps) {
                   : `Added to My plans. You have access until ${expiry}`}
               </p>
               {/* Closes the dialog too: on the creator's own page the link leads nowhere new */}
-              <Link href={getRedeemedHref(result)} onClick={() => setOpen(false)} className="block mt-6">
-                <Button className="w-full h-11 rounded-xl bg-brand-600 text-white border-0 font-bold">
+              <Button asChild className="mt-6 w-full h-11 rounded-xl bg-brand-600 text-white border-0 font-bold">
+                <Link href={getRedeemedHref(result)} onClick={() => setOpen(false)}>
                   <Navigation className="w-4 h-4 mr-2" />
                   {isSubscription
                     ? isZh
@@ -158,8 +158,8 @@ export function RedeemCodeButton({ onRedeemed }: RedeemCodeButtonProps) {
                     : isZh
                     ? "查看地图并开始导航"
                     : "Open map & navigate"}
-                </Button>
-              </Link>
+                </Link>
+              </Button>
               <button
                 type="button"
                 onClick={reset}

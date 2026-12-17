@@ -139,12 +139,12 @@ export default function CreatorPage() {
             </div>
           </div>
           {creator.isOwner ? (
-            <Link href="/creator" className="flex-shrink-0">
-              <Button variant="outline" className="h-11 rounded-xl">
+            <Button asChild variant="outline" className="flex-shrink-0 h-11 rounded-xl">
+              <Link href="/creator">
                 <Pencil className="w-4 h-4 mr-1.5" aria-hidden="true" />
                 {isZh ? "编辑名片与分享码" : "Edit profile and codes"}
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           ) : (
             gatedCount > 0 && <RedeemCodeButton onRedeemed={fetchCreator} />
           )}

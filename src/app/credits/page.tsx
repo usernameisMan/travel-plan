@@ -191,12 +191,12 @@ export default function CreditsPage() {
                 : "Use credits for access codes, direct grants and AI planning. Credits never expire."}
             </p>
           </div>
-          <Link href="/creator">
-            <Button variant="outline" className="rounded-xl">
+          <Button asChild variant="outline" className="rounded-xl">
+            <Link href="/creator">
               <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
               {isZh ? "管理分享码" : "Manage access codes"}
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </header>
 
         <PageGuide page="credits" />

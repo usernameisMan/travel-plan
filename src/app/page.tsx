@@ -716,26 +716,26 @@ export default function Home() {
 
               {/* Secondary Actions: Direct Redeem Entry + Free Map Editor */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link href={getRedeemEntryHref()}>
-                  <Button
+                <Button asChild
                     size="lg"
                     variant="outline"
                     className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
+                  <Link href={getRedeemEntryHref()}>
                     <KeyRound className="w-4 h-4 mr-2 text-brand-300" />
                     {isZh ? "输入分享码解锁路线" : "Redeem Access Code"}
-                  </Button>
-                </Link>
-                <Link href="/createTravelPlan">
-                  <Button
+                  </Link>
+                </Button>
+                <Button asChild
                     size="lg"
                     variant="outline"
                     className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
+                  <Link href="/createTravelPlan">
                     <MapPin className="w-4 h-4 mr-2 text-brand-300" />
                     {isZh ? "自己动手画路线" : "Draw a route yourself"}
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
 
@@ -1110,8 +1110,7 @@ export default function Home() {
                   </ul>
                 </div>
 
-                <Link href={pack.ctaHref}>
-                  <Button
+                <Button asChild
                     className={cn(
                       "w-full h-11 rounded-2xl font-bold text-xs sm:text-sm",
                       pack.highlight
@@ -1119,10 +1118,11 @@ export default function Home() {
                         : "bg-slate-900 hover:bg-slate-800 text-white border-0"
                     )}
                   >
+                  <Link href={pack.ctaHref}>
                     {pack.ctaText}
                     <ArrowRight className="w-4 h-4 ml-1.5" />
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             ))}
           </div>
@@ -1152,25 +1152,25 @@ export default function Home() {
                   : "Use it to get around on your own trips, share it with friends, or sell your best routes to readers. It all starts here."}
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                <Link href="/createTravelPlan?ai=true" className="w-full sm:w-auto">
-                  <Button
+                <Button asChild
                     size="lg"
                     className="w-full sm:w-auto rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold px-8 h-12"
                   >
+                  <Link href="/createTravelPlan?ai=true">
                     <Sparkles className="w-4 h-4 mr-2" />
                     {isZh ? "免费试试 AI 排行程" : "Try the AI Planner Free"}
-                  </Button>
-                </Link>
-                <Link href={getRedeemEntryHref()} className="w-full sm:w-auto">
-                  <Button
+                  </Link>
+                </Button>
+                <Button asChild
                     size="lg"
                     variant="outline"
                     className="w-full sm:w-auto rounded-2xl border-white/20 bg-white/[0.06] text-white hover:bg-white/15 hover:text-white font-semibold px-8 h-12"
                   >
+                  <Link href={getRedeemEntryHref()}>
                     <KeyRound className="w-4 h-4 mr-2 text-amber-300" />
                     {isZh ? "凭分享码解锁路线" : "Redeem Access Code"}
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
           </div>

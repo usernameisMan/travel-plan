@@ -320,11 +320,11 @@ export default function AccessCodesPage() {
                 : `${summary.codeGatedGuides} code-gated routes · ${summary.totalUnusedCodes} unused codes · ${summary.totalRedeemed} redeemed`}
             </p>
           </div>
-          <Link href="/packets">
-            <Button variant="outline" className="rounded-xl">
+          <Button asChild variant="outline" className="rounded-xl">
+            <Link href="/packets">
               {isZh ? "管理我的行程" : "My plans"}
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </header>
 
         <PageGuide page="creator" />
@@ -344,12 +344,12 @@ export default function AccessCodesPage() {
                 : `Credits per code: ${codeCosts["1day"]} for 1-day, ${codeCosts.permanent} for permanent, ${codeCosts.creator_month} for subscription`}
             </p>
           </div>
-          <Link href="/credits">
-            <Button className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold">
+          <Button asChild className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold">
+            <Link href="/credits">
               <Coins className="w-4 h-4 mr-1.5" aria-hidden="true" />
               {isZh ? "购买积分" : "Buy credits"}
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </section>
 
         <section

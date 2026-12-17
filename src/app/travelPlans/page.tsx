@@ -172,12 +172,12 @@ export default function RoutesPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <RedeemCodeButton onRedeemed={activeTab === "discover" ? fetchRoutes : fetchLibrary} />
-              <Link href={isAuthenticated ? "/packets" : "/createTravelPlan"}>
-                <Button className="bg-brand-600 hover:bg-brand-700 text-white rounded-xl border-0 h-11 px-5 font-semibold">
+              <Button asChild className="bg-brand-600 hover:bg-brand-700 text-white rounded-xl border-0 h-11 px-5 font-semibold">
+                <Link href={isAuthenticated ? "/packets" : "/createTravelPlan"}>
                   <Plus className="w-4 h-4 mr-1.5" />
                   {isZh ? "分享我的路线" : "Share my route"}
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
 

@@ -797,17 +797,17 @@ const ViewPacketPage = () => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-            <Link href={`/createTravelPlan?packetId=${packet.id}`}>
-              <Button
+            <Button asChild
                 variant="outline"
                 size="sm"
                 aria-label={language === "zh" ? "编辑行程" : "Edit trip"}
                 className="tap-area h-9 px-2.5 rounded-xl text-gray-700"
               >
+              <Link href={`/createTravelPlan?packetId=${packet.id}`}>
                 <Pencil className="h-4 w-4 sm:mr-1.5" />
                 <span className="hidden sm:inline text-xs">{language === "zh" ? "编辑" : "Edit"}</span>
-              </Button>
-            </Link>
+              </Link>
+            </Button>
 
             <Button
               variant={packet.shareCode ? "outline" : "default"}
