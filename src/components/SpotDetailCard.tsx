@@ -24,6 +24,8 @@ import {
   MapPin,
   Copy,
   Plus,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 export interface SpotDetailData {
@@ -47,6 +49,11 @@ interface Props {
   onClose: () => void;
   onEdit?: () => void;
   onNavigate?: (spot: SpotDetailData) => void;
+  /** Step through the day's stops without going back to the list */
+  onPrev?: () => void;
+  onNext?: () => void;
+  /** e.g. "2 / 5" */
+  position?: string;
 }
 
 export const SpotDetailCard: React.FC<Props> = ({
@@ -57,6 +64,9 @@ export const SpotDetailCard: React.FC<Props> = ({
   onClose,
   onEdit,
   onNavigate,
+  onPrev,
+  onNext,
+  position,
 }) => {
   const { language } = useLanguageStore();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -123,14 +133,15 @@ export const SpotDetailCard: React.FC<Props> = ({
       {variant === "sheet" && (
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100 bg-gray-50/70 flex-shrink-0">
           <button
+            type="button"
             onClick={onClose}
             className="tap-area inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-900"
           >
-            <ArrowLeft className="w-4 h-4" />
-            {language === "zh" ? "返回行程列表" : "Back to Itinerary"}
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            {language === "zh" ? "返回列表" : "Back to list"}
           </button>
-          <span className="text-[11px] text-gray-500">
-            {language === "zh" ? `第 ${spot.trackIndex + 1} 站` : `Stop ${spot.trackIndex + 1}`}
+          <span className="text-[11px] text-gray-600 tabular-nums">
+            {position || (language === "zh" ? `第 ${spot.trackIndex + 1} 站` : `Stop ${spot.trackIndex + 1}`)}
           </span>
         </div>
       )}
@@ -143,7 +154,7 @@ export const SpotDetailCard: React.FC<Props> = ({
             <button
               onClick={onClose}
               className="absolute top-3 right-3 w-7 h-7 rounded-full bg-black/55 hover:bg-black/75 text-white flex items-center justify-center transition"
-              aria-label="Close"
+              aria-label={language === "zh" ? "关闭" : "Close"}
             >
               <X className="w-4 h-4" />
             </button>
@@ -170,7 +181,7 @@ export const SpotDetailCard: React.FC<Props> = ({
                 {meta.tags?.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex items-center text-[11px] font-semibold text-pink-700 bg-pink-50 border border-pink-100 rounded-full px-2 py-0.5"
+                    className="inline-flex items-center text-[11px] font-medium text-gray-700 bg-white/90 border border-gray-200 rounded-full px-2 py-0.5"
                   >
                     #{tag}
                   </span>
@@ -182,7 +193,7 @@ export const SpotDetailCard: React.FC<Props> = ({
             <button
               onClick={onClose}
               className="w-7 h-7 rounded-full bg-white/80 hover:bg-white text-gray-500 hover:text-gray-700 flex items-center justify-center flex-shrink-0 transition shadow-sm"
-              aria-label="Close"
+              aria-label={language === "zh" ? "关闭" : "Close"}
             >
               <X className="w-4 h-4" />
             </button>
@@ -211,7 +222,7 @@ export const SpotDetailCard: React.FC<Props> = ({
               {meta.tags?.map((tag) => (
                 <span
                   key={tag}
-                  className="text-[11px] font-semibold text-pink-700 bg-pink-50 border border-pink-100 rounded-full px-2 py-0.5"
+                  className="text-[11px] font-medium text-gray-700 bg-gray-100 rounded-full px-2 py-0.5"
                 >
                   #{tag}
                 </span>
@@ -221,10 +232,11 @@ export const SpotDetailCard: React.FC<Props> = ({
         )}
 
         {/* 2x2 Composite Practical Info Cards */}
+        {(meta.ticket || meta.duration || meta.entrance || onEdit) && (
         <div className="grid grid-cols-2 gap-2 text-xs">
           {meta.ticket ? (
-            <div className="rounded-xl bg-pink-50/70 border border-pink-100 p-2">
-              <div className="flex items-center gap-1 text-[11px] font-semibold text-pink-700">
+            <div className="rounded-xl bg-gray-50 border border-gray-200 p-2">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-gray-600">
                 <Ticket className="w-3 h-3" />
                 {language === "zh" ? "门票/预约" : "Tickets"}
               </div>
@@ -233,9 +245,9 @@ export const SpotDetailCard: React.FC<Props> = ({
           ) : onEdit ? (
             <button
               onClick={onEdit}
-              className="rounded-xl border border-dashed border-pink-200 hover:bg-pink-50/60 p-2 text-left transition"
+              className="rounded-xl border border-dashed border-gray-300 hover:bg-brand-50/60 p-2 text-left transition"
             >
-              <div className="flex items-center gap-1 text-[11px] font-semibold text-pink-700">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-brand-700">
                 <Plus className="w-3 h-3" />
                 {language === "zh" ? "补充门票/预约" : "Add tickets"}
               </div>
@@ -243,8 +255,8 @@ export const SpotDetailCard: React.FC<Props> = ({
           ) : null}
 
           {meta.duration ? (
-            <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 p-2">
-              <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+            <div className="rounded-xl bg-gray-50 border border-gray-200 p-2">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-gray-600">
                 <Clock className="w-3 h-3" />
                 {language === "zh" ? "建议时长" : "Duration"}
               </div>
@@ -253,9 +265,9 @@ export const SpotDetailCard: React.FC<Props> = ({
           ) : onEdit ? (
             <button
               onClick={onEdit}
-              className="rounded-xl border border-dashed border-emerald-200 hover:bg-emerald-50/60 p-2 text-left transition"
+              className="rounded-xl border border-dashed border-gray-300 hover:bg-brand-50/60 p-2 text-left transition"
             >
-              <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-brand-700">
                 <Plus className="w-3 h-3" />
                 {language === "zh" ? "补充建议时长" : "Add duration"}
               </div>
@@ -263,31 +275,16 @@ export const SpotDetailCard: React.FC<Props> = ({
           ) : null}
 
           {meta.entrance && (
-            <div className="col-span-2 rounded-xl bg-sky-50/70 border border-sky-100 p-2">
-              <div className="flex items-center gap-1 text-[11px] font-semibold text-sky-700">
+            <div className="col-span-2 rounded-xl bg-gray-50 border border-gray-200 p-2">
+              <div className="flex items-center gap-1 text-[11px] font-semibold text-gray-600">
                 <DoorOpen className="w-3 h-3" />
                 {language === "zh" ? "推荐入口 / 交通贴士" : "Entrance & Access"}
               </div>
               <p className="text-gray-800 font-medium mt-0.5 leading-snug">{meta.entrance}</p>
             </div>
           )}
-
-          {/* Coordinates are for the rare copy into another app: a quiet line, not a card */}
-          <button
-            type="button"
-            onClick={handleCopyCoords}
-            className="col-span-2 flex items-center justify-between rounded-lg px-1 py-1 max-md:min-h-11 text-[11px] text-gray-500 hover:text-gray-700 transition-colors"
-          >
-            <span className="inline-flex items-center gap-1.5 truncate">
-              <MapPin className="w-3 h-3 text-gray-400 flex-shrink-0" aria-hidden="true" />
-              <span className="font-mono tabular-nums">{coordsLabel}</span>
-            </span>
-            <span className="inline-flex items-center gap-1 text-brand-600 font-medium flex-shrink-0">
-              <Copy className="w-3 h-3" />
-              {language === "zh" ? "复制坐标" : "Copy"}
-            </span>
-          </button>
         </div>
+        )}
 
         {/* Main Guide Description */}
         {meta.summary && (
@@ -325,6 +322,21 @@ export const SpotDetailCard: React.FC<Props> = ({
             </a>
           );
         })()}
+        {/* Coordinates are for the rare copy into another app: a quiet footnote after the guide, not main info */}
+        <button
+          type="button"
+          onClick={handleCopyCoords}
+          className="w-full flex items-center justify-between rounded-lg px-1 py-1 max-md:min-h-11 text-[11px] text-gray-500 hover:text-gray-700 transition-colors"
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <MapPin className="w-3 h-3 text-gray-400 flex-shrink-0" aria-hidden="true" />
+            <span className="tabular-nums">{coordsLabel}</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-brand-700 font-medium flex-shrink-0">
+            <Copy className="w-3 h-3" aria-hidden="true" />
+            {language === "zh" ? "复制坐标" : "Copy coordinates"}
+          </span>
+        </button>
       </div>
 
       {/* Action Footer */}
@@ -339,6 +351,19 @@ export const SpotDetailCard: React.FC<Props> = ({
             {language === "zh" ? "编辑攻略详情" : "Edit Guide"}
           </Button>
         )}
+        {(onPrev || onNext) && (
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            onClick={onPrev}
+            disabled={!onPrev}
+            aria-label={language === "zh" ? "上一站" : "Previous stop"}
+            className="h-11 w-11 md:h-9 md:w-9 rounded-xl flex-shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          </Button>
+        )}
         {onNavigate && (
           <Button
             size="sm"
@@ -346,12 +371,25 @@ export const SpotDetailCard: React.FC<Props> = ({
             onClick={() => onNavigate(spot)}
             className={
               onEdit
-                ? "h-11 md:h-9 px-3 rounded-xl text-xs border-emerald-300 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100 font-semibold"
-                : "flex-1 h-11 md:h-9 rounded-xl text-xs bg-emerald-700 hover:bg-emerald-800 text-white border-0 font-semibold"
+                ? "h-11 md:h-9 px-3 rounded-xl text-xs border-brand-200 text-brand-700 bg-white hover:bg-brand-50 font-semibold"
+                : "flex-1 h-11 md:h-9 rounded-xl text-xs bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold"
             }
           >
-            <Navigation className="w-3.5 h-3.5 mr-1.5" />
+            <Navigation className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
             {language === "zh" ? "实时导航" : "Navigate"}
+          </Button>
+        )}
+        {(onPrev || onNext) && (
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            onClick={onNext}
+            disabled={!onNext}
+            aria-label={language === "zh" ? "下一站" : "Next stop"}
+            className="h-11 w-11 md:h-9 md:w-9 rounded-xl flex-shrink-0"
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </Button>
         )}
       </div>

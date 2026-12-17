@@ -1,0 +1,440 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type mapboxgl from "mapbox-gl";
+import { getMapboxLib } from "@/components/mapbox/lazy";
+import { fetchMapboxRoute, fetchTransitRoute, warmMapboxLegs } from "@/components/mapbox/directions";
+import { createMarkerIconElement } from "@/lib/placeTypes";
+import { getMarkerLabel } from "@/constant";
+import { DAY_COLORS } from "@/lib/dayColors";
+import { OVERVIEW, type TravelProfile, type ViewerDay, type ViewerLeg, type ViewerStop } from "./types";
+
+const PIN = 40;
+const LABEL_H = 18;
+const EDGE = 4;
+
+function safeGetStyle(map: mapboxgl.Map | null) {
+  if (!map) return null;
+  try {
+    return map.getStyle() || null;
+  } catch {
+    return null;
+  }
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+interface PinEntry {
+  key: string;
+  lngLat: [number, number];
+  marker: mapboxgl.Marker;
+  el: HTMLElement;
+  label: HTMLElement;
+  width: number;
+}
+
+/** Map padding that keeps pins clear of the floating controls (style switcher on top, "Whole route" below) */
+function fitPadding(map: mapboxgl.Map) {
+  const { clientHeight: h, clientWidth: w } = map.getContainer();
+  if (h < 240 || w < 240) return 24;
+  return { top: 64, bottom: 80, left: 56, right: 56 };
+}
+
+interface Options {
+  map: mapboxgl.Map | null;
+  days: ViewerDay[];
+  /** OVERVIEW or a day index */
+  selectedDay: number;
+  profile: TravelProfile;
+  /** `${day}-${stop}` of the open stop: its label always wins a collision */
+  activeKey: string | null;
+  onSelectStop: (dayIndex: number, stopIndex: number) => void;
+  isZh: boolean;
+  /** Layer and source id prefix, unique per page */
+  prefix: string;
+}
+
+/**
+ * Draws one route on the shared Mapbox map: numbered place-type pins, day-coloured legs and leg stats.
+ * Pin labels never overlap each other or other pins: a label that would collide is hidden (the pin
+ * keeps its accessible name and shows the label on hover or focus), and labels near the edge slide in.
+ */
+export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSelectStop, isZh, prefix }: Options) {
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const [styleVersion, setStyleVersion] = useState(0);
+  const [legs, setLegs] = useState<ViewerLeg[]>([]);
+  const [routing, setRouting] = useState(false);
+  const [overseasNote, setOverseasNote] = useState(false);
+
+  const pinsRef = useRef<PinEntry[]>([]);
+  const activeKeyRef = useRef(activeKey);
+  activeKeyRef.current = activeKey;
+  const onSelectRef = useRef(onSelectStop);
+  onSelectRef.current = onSelectStop;
+  const isZhRef = useRef(isZh);
+  isZhRef.current = isZh;
+
+  const isOverview = selectedDay === OVERVIEW;
+
+  // Track load and style changes (switching the map style drops every layer)
+  useEffect(() => {
+    if (!map) return;
+    if (map.loaded() || Boolean(safeGetStyle(map))) setMapLoaded(true);
+    const onLoad = () => setMapLoaded(true);
+    const onStyleLoad = () => {
+      setMapLoaded(true);
+      setStyleVersion((v) => v + 1);
+    };
+    map.on("load", onLoad);
+    map.on("style.load", onStyleLoad);
+    return () => {
+      map.off("load", onLoad);
+      map.off("style.load", onStyleLoad);
+    };
+  }, [map]);
+
+  const layoutLabels = useCallback(() => {
+    if (!map) return;
+    const pins = pinsRef.current;
+    if (pins.length === 0) return;
+    const { clientWidth: W, clientHeight: H } = map.getContainer();
+    const points = pins.map((p) => map.project(p.lngLat));
+    const pinRects: Rect[] = points.map((pt) => ({ x: pt.x - PIN / 2 + 4, y: pt.y - PIN, w: PIN - 8, h: PIN }));
+    const order = pins.map((_, i) => i);
+    const active = activeKeyRef.current;
+    order.sort((a, b) => Number(pins[b].key === active) - Number(pins[a].key === active));
+
+    const placed: Rect[] = [];
+    order.forEach((i) => {
+      const pin = pins[i];
+      const pt = points[i];
+      if (!pin.width) pin.width = pin.label.offsetWidth || 80;
+      const w = pin.width;
+      let x = pt.x - w / 2;
+      const shift = Math.min(Math.max(x, EDGE), W - EDGE - w) - x;
+      x += shift;
+      const rect = { x, y: pt.y + 2, w, h: LABEL_H };
+      const offscreen = pt.x < 0 || pt.x > W || rect.y + rect.h > H - EDGE || rect.y < 0;
+      const blocked =
+        offscreen ||
+        placed.some((r) => overlaps(r, rect)) ||
+        pinRects.some((r, j) => j !== i && overlaps(r, rect));
+      pin.label.style.transform = `translateX(calc(-50% + ${Math.round(shift)}px))`;
+      const show = !blocked || pin.key === active;
+      pin.label.style.visibility = show ? "visible" : "hidden";
+      pin.el.dataset.labelHidden = show ? "" : "1";
+      if (show) placed.push(rect);
+    });
+  }, [map]);
+
+  // Re-run the label layout on every camera move, at most once per frame
+  useEffect(() => {
+    if (!map) return;
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        layoutLabels();
+      });
+    };
+    map.on("move", schedule);
+    map.on("resize", schedule);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      map.off("move", schedule);
+      map.off("resize", schedule);
+    };
+  }, [map, layoutLabels]);
+
+  useEffect(() => {
+    layoutLabels();
+  }, [activeKey, layoutLabels]);
+
+  const visibleStops = useCallback((): ViewerStop[] => {
+    if (isOverview) return days.flatMap((d) => d.stops);
+    return days[selectedDay]?.stops || [];
+  }, [days, selectedDay, isOverview]);
+
+  const fitView = useCallback(() => {
+    const lib = getMapboxLib();
+    const stops = visibleStops();
+    if (!map || !lib || stops.length === 0) return;
+    if (stops.length === 1) {
+      map.flyTo({ center: [stops[0].lng, stops[0].lat], zoom: 14, duration: 700 });
+      return;
+    }
+    const bounds = new lib.LngLatBounds();
+    stops.forEach((s) => bounds.extend([s.lng, s.lat]));
+    try {
+      map.fitBounds(bounds, { padding: fitPadding(map), maxZoom: 15, duration: 700 });
+    } catch {
+      // The container can be too small for the padding while the sheet animates
+    }
+  }, [map, visibleStops]);
+
+  const fitViewRef = useRef(fitView);
+  fitViewRef.current = fitView;
+
+  const clearOverlay = useCallback(() => {
+    pinsRef.current.forEach((p) => p.marker.remove());
+    pinsRef.current = [];
+    const style = safeGetStyle(map);
+    if (!map || !style) return;
+    (style.layers || []).forEach((layer: any) => {
+      if (layer.id.startsWith(`${prefix}-`)) {
+        try {
+          map.removeLayer(layer.id);
+        } catch {}
+      }
+    });
+    Object.keys(style.sources || {}).forEach((id) => {
+      if (id.startsWith(`${prefix}-`)) {
+        try {
+          map.removeSource(id);
+        } catch {}
+      }
+    });
+  }, [map, prefix]);
+
+  useEffect(() => {
+    const lib = getMapboxLib();
+    if (!map || !lib || !mapLoaded || days.length === 0) return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const aborted = () => cancelled || controller.signal.aborted;
+
+    const addPin = (stop: ViewerStop, dIdx: number, sIdx: number, color: string) => {
+      const zh = isZhRef.current;
+      const el = document.createElement("div");
+      el.className = "rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
+      el.style.cursor = "pointer";
+      el.style.zIndex = "10";
+      el.tabIndex = 0;
+      el.setAttribute("role", "button");
+      const number = isOverview ? `${dIdx + 1}-${sIdx + 1}` : String(sIdx + 1);
+      const typeLabel = getMarkerLabel(stop.type, zh ? "zh" : "en");
+      el.setAttribute(
+        "aria-label",
+        zh
+          ? `${isOverview ? `第 ${dIdx + 1} 天 ` : ""}第 ${sIdx + 1} 站：${stop.title}（${typeLabel}）`
+          : `${isOverview ? `Day ${dIdx + 1}, ` : ""}stop ${sIdx + 1}: ${stop.title} (${typeLabel})`
+      );
+
+      const iconWrap = document.createElement("div");
+      iconWrap.style.position = "relative";
+      iconWrap.style.width = `${PIN}px`;
+      iconWrap.style.height = `${PIN}px`;
+      iconWrap.style.transition = "transform 160ms ease";
+      iconWrap.appendChild(createMarkerIconElement(stop.type, PIN));
+
+      const badge = document.createElement("span");
+      badge.textContent = number;
+      badge.setAttribute("aria-hidden", "true");
+      badge.style.cssText = `position:absolute;top:-4px;right:${isOverview ? "-12px" : "-6px"};min-width:20px;height:20px;padding:0 5px;border-radius:9999px;background:${color};color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 3px rgba(15,23,42,0.28);`;
+      iconWrap.appendChild(badge);
+
+      // Positioned below the pin, so the pin's tip (the anchor) stays on the exact place
+      const label = document.createElement("div");
+      label.textContent = stop.title;
+      label.setAttribute("aria-hidden", "true");
+      label.style.cssText =
+        "position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 7px;border-radius:9999px;background:rgba(17,24,39,0.86);color:#fff;font-size:11px;font-weight:600;line-height:14px;pointer-events:none;";
+
+      el.appendChild(iconWrap);
+      el.appendChild(label);
+
+      const reveal = (on: boolean) => {
+        el.style.zIndex = on ? "50" : "10";
+        iconWrap.style.transform = on ? "translateY(-2px) scale(1.06)" : "";
+        if (el.dataset.labelHidden === "1") label.style.visibility = on ? "visible" : "hidden";
+      };
+      el.addEventListener("mouseenter", () => reveal(true));
+      el.addEventListener("mouseleave", () => reveal(false));
+      el.addEventListener("focus", () => reveal(true));
+      el.addEventListener("blur", () => reveal(false));
+      const select = (e: Event) => {
+        e.stopPropagation();
+        onSelectRef.current(dIdx, sIdx);
+      };
+      el.addEventListener("click", select);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          select(e);
+        }
+      });
+
+      const marker = new lib.Marker({ element: el, anchor: "bottom" }).setLngLat([stop.lng, stop.lat]).addTo(map);
+      pinsRef.current.push({ key: `${dIdx}-${sIdx}`, lngLat: [stop.lng, stop.lat], marker, el, label, width: 0 });
+    };
+
+    const drawLeg = (srcId: string, geometry: any, color: string, dashed: boolean) => {
+      if (!geometry || !safeGetStyle(map) || map.getSource(srcId)) return;
+      try {
+        map.addSource(srcId, { type: "geojson", data: { type: "Feature", properties: {}, geometry } });
+        map.addLayer({
+          id: `${srcId}-casing`,
+          type: "line",
+          source: srcId,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.75 },
+        });
+        map.addLayer({
+          id: `${srcId}-line`,
+          type: "line",
+          source: srcId,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": color,
+            "line-width": 4.5,
+            "line-opacity": 0.92,
+            ...(dashed ? { "line-dasharray": [2, 1.5] } : {}),
+          },
+        });
+        map.addLayer({
+          id: `${srcId}-arrow`,
+          type: "symbol",
+          source: srcId,
+          layout: {
+            "symbol-placement": "line",
+            "text-field": "▶",
+            "text-size": 10,
+            "symbol-spacing": 110,
+            "text-keep-upright": false,
+          },
+          paint: { "text-color": "#ffffff", "text-halo-color": color, "text-halo-width": 1.5 },
+        });
+      } catch {}
+    };
+
+    const render = async () => {
+      clearOverlay();
+      setLegs([]);
+      setOverseasNote(false);
+
+      const dayIndices = isOverview ? days.map((_, i) => i) : days[selectedDay] ? [selectedDay] : [];
+      dayIndices.forEach((dIdx) => {
+        const color = DAY_COLORS[dIdx % DAY_COLORS.length];
+        days[dIdx].stops.forEach((s, sIdx) => addPin(s, dIdx, sIdx, color));
+      });
+      fitViewRef.current();
+      requestAnimationFrame(() => layoutLabels());
+
+      if (!dayIndices.some((d) => days[d].stops.length >= 2)) return;
+
+      setRouting(true);
+      const next: ViewerLeg[] = [];
+      let sawOverseas = false;
+      try {
+        // Start every lookup now; the loop below still draws them in order
+        if (profile !== "transit") {
+          dayIndices.forEach((dIdx) => {
+            const pts = days[dIdx].stops.map((s): [number, number] => [s.lng, s.lat]);
+            if (pts.length < 2) return;
+            if (isOverview && pts.length <= 25) void fetchMapboxRoute(profile, pts);
+            else warmMapboxLegs(profile, pts);
+          });
+        }
+
+        for (const dIdx of dayIndices) {
+          const stops = days[dIdx].stops;
+          const color = DAY_COLORS[dIdx % DAY_COLORS.length];
+          if (stops.length < 2) continue;
+
+          // Overview: one request per day is enough for the line and the totals
+          if (isOverview && profile !== "transit" && stops.length <= 25) {
+            const route = await fetchMapboxRoute(profile, stops.map((s): [number, number] => [s.lng, s.lat]));
+            if (aborted()) return;
+            if (route?.geometry) {
+              drawLeg(`${prefix}-day-${dIdx}`, route.geometry, color, false);
+              next.push({ dayIndex: dIdx, fromIndex: -1, distance: route.distance, duration: route.duration, mode: profile });
+            }
+            continue;
+          }
+
+          for (let i = 0; i < stops.length - 1; i++) {
+            if (aborted()) return;
+            const from = stops[i];
+            const to = stops[i + 1];
+            let leg: ViewerLeg | null = null;
+            let geometry: any = null;
+
+            if (profile === "transit") {
+              const res = await fetchTransitRoute([from.lng, from.lat], [to.lng, to.lat]);
+              if (aborted()) return;
+              const td = res?.data;
+              if (res?.success && td?.coordinates?.length >= 2) {
+                geometry = td.geometry || { type: "LineString", coordinates: td.coordinates };
+                leg = {
+                  dayIndex: dIdx,
+                  fromIndex: i,
+                  distance: td.distance || 0,
+                  duration: td.duration || 0,
+                  mode: "transit",
+                  summary: td.summary,
+                  cost: td.cost ?? null,
+                  steps: td.steps || [],
+                };
+              } else if (res?.overseas) {
+                sawOverseas = true;
+              }
+            }
+
+            if (!leg) {
+              // Transit is not available here: a walking reference path, drawn dashed
+              const mode = profile === "transit" ? "walking" : profile;
+              const route = await fetchMapboxRoute(mode, [
+                [from.lng, from.lat],
+                [to.lng, to.lat],
+              ]);
+              if (aborted()) return;
+              if (route) {
+                geometry = route.geometry;
+                leg = {
+                  dayIndex: dIdx,
+                  fromIndex: i,
+                  distance: route.distance,
+                  duration: route.duration,
+                  mode,
+                  fallback: profile === "transit",
+                };
+              }
+            }
+
+            if (!leg) continue;
+            drawLeg(`${prefix}-seg-${dIdx}-${i}`, geometry, color, Boolean(leg.fallback));
+            next.push(leg);
+          }
+        }
+      } catch (err: any) {
+        if (err?.name === "AbortError") return;
+      } finally {
+        if (!cancelled) {
+          setLegs(next);
+          setOverseasNote(sawOverseas);
+          setRouting(false);
+        }
+      }
+    };
+
+    render();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [map, mapLoaded, styleVersion, days, selectedDay, isOverview, profile, prefix, clearOverlay, layoutLabels]);
+
+  // Leave nothing behind when the page goes away
+  useEffect(() => () => clearOverlay(), [clearOverlay]);
+
+  return { legs, routing, overseasNote, fitView };
+}
