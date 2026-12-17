@@ -2,11 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { http, HttpError } from "@/lib/http";
-import { getPassLabel, type PassType } from "@/lib/access";
+import { getCodeTypeName, type PassType } from "@/lib/access";
+import { wasCodeHandedOut } from "@/lib/handedOutCodes";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PassTypePicker } from "@/components/PassTypePicker";
 import { cn } from "@/lib/utils";
 import { Loader2, UserCheck, UserPlus, X } from "lucide-react";
 
@@ -35,13 +37,29 @@ interface RemainingCodes {
   routes: Record<string, { "1day": number; permanent: number }>;
 }
 
+/** The fields of a code this panel needs to say which one a grant will use */
+interface CodeRow {
+  id: number;
+  code: string;
+  passType: PassType;
+  usedBy: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface GenerateCodesPreset {
+  passType: PassType;
+  /** One code kept for a grant: the server uses the newest unused code, so a fresh one is the one used */
+  forGrant?: boolean;
+}
+
 interface Props {
   routes: GrantRoute[];
   isZh: boolean;
   /** Makes sure the auth token is in the store before a request */
   ensureToken: () => Promise<void>;
   /** Opens code generation for a route, or for subscription codes */
-  onGenerateCodes: (target: GrantRoute | "subscription") => void;
+  onGenerateCodes: (target: GrantRoute | "subscription", preset?: GenerateCodesPreset) => void;
   /** Called after a grant used up a code, so the page can refresh its own counts */
   onGranted: () => void;
   /** Bumped by the page whenever codes were generated, to reload what is left */
@@ -65,6 +83,8 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
   const [addingFriend, setAddingFriend] = useState(false);
   /** The person found for the typed username, shown for a last check before a code is used up */
   const [confirming, setConfirming] = useState<Friend | null>(null);
+  /** The code the next grant will use up, so the creator can tell whether it was already sold */
+  const [nextCode, setNextCode] = useState<CodeRow | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -106,10 +126,42 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
     setConfirming(null);
   }, [username, passType, routeId]);
 
+  const routeIdForCodes = route?.id ?? null;
+  // Mirrors findUnusedCode on the server: the newest unused code of this type is the one a grant takes
+  useEffect(() => {
+    setNextCode(null);
+    if (!left) return;
+    if (needsRoute && routeIdForCodes === null) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        await ensureToken();
+        const path =
+          passType === "creator_month" ? "/api/creator/subscription-codes" : `/api/creator/guides/${routeIdForCodes}/codes`;
+        const res = await http.get<{ data: CodeRow[] }>(path);
+        const newest = (res.data || [])
+          .filter((c) => !c.usedBy && c.passType === passType)
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || b.id - a.id)[0];
+        if (!cancelled) setNextCode(newest ?? null);
+      } catch (err) {
+        // Only a hint; the grant itself still works
+        console.warn("Failed to load the next code for a grant:", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [left, needsRoute, routeIdForCodes, passType, ensureToken]);
+
   const target = cleanUsername(username);
   const isUsernameValid = USERNAME_PATTERN.test(target);
   const canGrant = isUsernameValid && (!needsRoute || route !== null) && (left ?? 0) > 0 && !granting;
-  const passLabel = getPassLabel(passType, isZh);
+  const passLabel = getCodeTypeName(passType, isZh);
+  const nextCodeHandedOut = nextCode ? wasCodeHandedOut(nextCode.code) : false;
+  const hasAnyCode =
+    remaining === null ||
+    remaining.subscription > 0 ||
+    Object.values(remaining.routes).some((counts) => counts["1day"] > 0 || counts.permanent > 0);
 
   const errorMessage = (err: unknown, fallback: string) =>
     err instanceof HttpError && typeof err.body?.message === "string" ? err.body.message : fallback;
@@ -169,7 +221,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
         refused
           ? errorMessage(err, isZh ? "授权失败，分享码未消耗" : "Grant failed. No code was used")
           : isZh
-          ? "授权结果未知，已刷新授权记录和余卡，请确认后再操作"
+          ? "授权结果未知，已刷新授权记录和未使用的码，请确认后再操作"
           : "Not sure the grant went through. Check the refreshed list before trying again"
       );
       load();
@@ -200,6 +252,21 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
       await ensureToken();
       const res = await http.delete<{ data: Friend[] }>(`/api/friends/${encodeURIComponent(friend.username)}`);
       setFriends(res.data);
+      // Friends are only a contact list, so adding them back restores everything
+      toast.info(isZh ? `已删除好友 @${friend.username}` : `Removed @${friend.username}`, {
+        actionLabel: isZh ? "撤销" : "Undo",
+        duration: 6000,
+        onAction: async () => {
+          try {
+            await ensureToken();
+            const restored = await http.post<{ data: Friend[] }>("/api/friends", { username: friend.username });
+            setFriends(restored.data);
+          } catch (undoErr) {
+            console.error("Undo remove friend failed:", undoErr);
+            toast.error(isZh ? "撤销失败，请重新添加" : "Could not undo. Add them again");
+          }
+        },
+      });
     } catch (err) {
       console.error("Remove friend failed:", err);
       toast.error(isZh ? "删除失败，请重试" : "Could not remove friend");
@@ -208,6 +275,33 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
 
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleString(isZh ? "zh-CN" : "en-US", { dateStyle: "short", timeStyle: "short" });
+
+  const renderGrants = () => (
+    <div className="mt-6">
+      <h3 className="text-sm font-semibold text-gray-700">{isZh ? "最近授权" : "Recent grants"}</h3>
+      <ul className="mt-2 divide-y divide-gray-100 max-h-72 overflow-y-auto">
+        {grants.map((grant) => (
+          <li key={grant.id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
+            <div className="min-w-0">
+              <p className="font-medium text-gray-900 truncate">
+                @{grant.username || (isZh ? "已注销用户" : "deleted user")}
+                <span className="text-gray-500 font-normal">
+                  {" · "}
+                  {getCodeTypeName(grant.passType, isZh)}
+                  {grant.routeName ? ` · ${grant.routeName}` : ""}
+                </span>
+              </p>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {formatDate(grant.createdAt)}
+                {grant.expiresAt &&
+                  (isZh ? ` · 到期 ${formatDate(grant.expiresAt)}` : ` · ends ${formatDate(grant.expiresAt)}`)}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 
   if (routes.length === 0) {
     return (
@@ -221,6 +315,30 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
             ? "有了路线和分享码之后，可以在这里输入对方用户名直接授权。"
             : "Once you have a route and codes, you can grant access here by username."}
         </p>
+      </section>
+    );
+  }
+
+  // Nothing to grant with yet: one line and the way forward instead of a form that cannot be used
+  if (!hasAnyCode && !loadFailed) {
+    return (
+      <section aria-labelledby="grants-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 scroll-mt-20">
+        <h2 id="grants-heading" className="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <UserCheck className="w-5 h-5 text-brand-600" aria-hidden="true" />
+          {isZh ? "授权用户" : "Grant access"}
+        </h2>
+        <p className="text-sm text-gray-600 mt-1">
+          {isZh
+            ? "输入对方用户名就能直接授权，每次用掉一个未使用的分享码。你现在还没有分享码。"
+            : "You can grant access by username; each grant uses one unused code. You have no codes yet."}
+        </p>
+        <a
+          href="#routes-heading"
+          className="tap-area mt-2 inline-flex items-center text-sm font-semibold text-brand-700 hover:underline underline-offset-2"
+        >
+          {isZh ? "先为一条路线生成分享码" : "Generate codes for a route first"}
+        </a>
+        {grants.length > 0 && renderGrants()}
       </section>
     );
   }
@@ -295,7 +413,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
                   <button
                     type="button"
                     onClick={() => setUsername(friend.username)}
-                    className="pl-3 pr-1.5 py-1 hover:text-brand-700"
+                    className="tap-area pl-3 pr-1.5 py-1 hover:text-brand-700"
                     title={friend.displayName || friend.username}
                   >
                     @{friend.username}
@@ -307,7 +425,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
                     type="button"
                     onClick={() => handleRemoveFriend(friend)}
                     aria-label={isZh ? `删除好友 ${friend.username}` : `Remove ${friend.username}`}
-                    className="w-9 h-9 -my-1 flex items-center justify-center text-gray-400 hover:text-red-600"
+                    className="tap-area w-9 h-9 -my-1 flex items-center justify-center text-gray-500 hover:text-red-600"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -317,27 +435,13 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
           )}
         </div>
 
-        <fieldset className="space-y-1.5">
-          <legend className="text-sm font-medium text-gray-900 mb-1.5">{isZh ? "授权类型" : "Access type"}</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {PASS_TYPES.map((type) => (
-              <button
-                key={type}
-                type="button"
-                aria-pressed={passType === type}
-                onClick={() => setPassType(type)}
-                className={cn(
-                  "rounded-xl border px-2 py-2 text-sm font-semibold transition-colors",
-                  passType === type
-                    ? "border-brand-500 bg-brand-50 text-brand-800"
-                    : "border-gray-200 text-gray-700 hover:border-brand-300"
-                )}
-              >
-                {getPassLabel(type, isZh)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <PassTypePicker
+          types={PASS_TYPES}
+          value={passType}
+          onChange={setPassType}
+          isZh={isZh}
+          label={isZh ? "授权类型" : "Access type"}
+        />
 
         {needsRoute && (
           <div className="space-y-1.5">
@@ -371,28 +475,58 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
           <span>
             {left === null
               ? isZh
-                ? "正在查询余卡…"
+                ? "正在查询未使用的码…"
                 : "Checking codes left…"
               : isZh
-              ? `余卡：${needsRoute && route ? `「${route.name}」的` : ""}${passLabel}还剩 ${left} 张`
-              : `${left} unused ${passLabel} code${left === 1 ? "" : "s"} left${needsRoute && route ? ` for "${route.name}"` : ""}`}
+              ? `${needsRoute && route ? `「${route.name}」的` : ""}${passLabel}还剩 ${left} 个未使用`
+              : `${left} unused: ${passLabel.toLowerCase()}${needsRoute && route ? ` for "${route.name}"` : ""}`}
           </span>
           {left === 0 && (needsRoute ? route : true) && (
             <button
               type="button"
-              onClick={() => onGenerateCodes(needsRoute && route ? route : "subscription")}
-              className="font-semibold text-brand-700 hover:underline"
+              onClick={() => onGenerateCodes(needsRoute && route ? route : "subscription", { passType })}
+              className="tap-area font-semibold text-brand-700 hover:underline"
             >
               {isZh ? "去生成分享码" : "Generate codes"}
             </button>
           )}
         </div>
 
-        <p className="text-xs text-gray-500">
-          {isZh
-            ? "授权会用掉一个还没被兑换的分享码（优先用最新生成的）。如果你已经把分享码发给别人，建议单独生成一批留作授权。"
-            : "A grant uses up one unredeemed code, newest first. If you have handed codes out, generate a separate batch for grants."}
-        </p>
+        {nextCode ? (
+          <div
+            className={cn(
+              "rounded-xl border px-3 py-2.5 text-xs leading-relaxed",
+              nextCodeHandedOut ? "border-amber-200 bg-amber-50 text-amber-900" : "border-gray-200 text-gray-600"
+            )}
+          >
+            <p>
+              {isZh ? "这次授权会用掉最新生成的未使用码 " : "This grant uses your newest unused code "}
+              <code className="font-mono font-semibold text-gray-900">{nextCode.code}</code>
+              {nextCode.note && (isZh ? `（备注：${nextCode.note}）` : ` (note: ${nextCode.note})`)}
+              {isZh ? "。" : "."}
+            </p>
+            {nextCodeHandedOut && (
+              <p className="mt-1 font-medium">
+                {isZh
+                  ? "你在这台设备上复制或导出过这个码，它可能已经发给读者了。"
+                  : "You copied or exported this code on this device, so it may already be with a reader."}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => onGenerateCodes(needsRoute && route ? route : "subscription", { passType, forGrant: true })}
+              className="tap-area mt-1 font-semibold text-brand-700 hover:underline underline-offset-2"
+            >
+              {isZh ? "先生成 1 个授权专用码" : "Make 1 code just for this grant"}
+            </button>
+          </div>
+        ) : (
+          <p className="text-xs text-gray-500">
+            {isZh
+              ? "授权会用掉最新生成的那个未使用码。已经把码发出去的话，先生成 1 个授权专用码再授权。"
+              : "A grant uses your newest unused code. If you have handed codes out, make one code just for the grant first."}
+          </p>
+        )}
 
         {confirming ? (
           <div className="rounded-xl border border-brand-300 bg-white p-3 space-y-2.5" role="alertdialog" aria-live="polite">
@@ -402,7 +536,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
               {confirming.displayName && <span className="text-gray-500">（{confirming.displayName}）</span>}
               {isZh
                 ? `？将消耗 1 个 ${passLabel}${route ? `，路线「${route.name}」` : ""}，无法撤回。`
-                : `? This uses 1 ${passLabel} code${route ? ` for "${route.name}"` : ""} and cannot be undone.`}
+                : `? This uses 1 ${passLabel.toLowerCase()}${route ? ` for "${route.name}"` : ""} and cannot be undone.`}
             </p>
             <div className="flex gap-2">
               <Button
@@ -426,37 +560,12 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
             className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
           >
             {granting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
-            {isZh ? `授权（消耗 1 个 ${passLabel}）` : `Grant (uses 1 ${passLabel} code)`}
+            {isZh ? `授权（消耗 1 个 ${passLabel}）` : `Grant (uses 1 ${passLabel.toLowerCase()})`}
           </Button>
         )}
       </form>
 
-      {grants.length > 0 && (
-        <div className="mt-6">
-          <h3 className="text-sm font-semibold text-gray-700">{isZh ? "最近授权" : "Recent grants"}</h3>
-          <ul className="mt-2 divide-y divide-gray-100 max-h-72 overflow-y-auto">
-            {grants.map((grant) => (
-              <li key={grant.id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
-                <div className="min-w-0">
-                  <p className="font-medium text-gray-900 truncate">
-                    @{grant.username || (isZh ? "已注销用户" : "deleted user")}
-                    <span className="text-gray-500 font-normal">
-                      {" · "}
-                      {getPassLabel(grant.passType, isZh)}
-                      {grant.routeName ? ` · ${grant.routeName}` : ""}
-                    </span>
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {formatDate(grant.createdAt)}
-                    {grant.expiresAt &&
-                      (isZh ? ` · 到期 ${formatDate(grant.expiresAt)}` : ` · ends ${formatDate(grant.expiresAt)}`)}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {grants.length > 0 && renderGrants()}
     </section>
   );
 }
