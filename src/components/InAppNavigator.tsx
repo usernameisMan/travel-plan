@@ -249,7 +249,7 @@ export const InAppNavigator: React.FC<Props> = ({
         container.style.cssText = "display:flex;flex-direction:column;align-items:center;";
 
         const pill = document.createElement("div");
-        pill.style.cssText = `display:flex;align-items:center;gap:5px;background:${bg};color:#fff;padding:4px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.28);white-space:nowrap;font-size:11px;font-weight:700;`;
+        pill.style.cssText = `display:flex;align-items:center;gap:5px;background:${bg};color:#fff;padding:4px 9px;border-radius:9999px;border:2px solid #fff;box-shadow:0 3px 10px rgba(15,23,42,0.28);white-space:nowrap;font-size:11px;font-weight:700;`;
 
         const iconSpan = document.createElement("span");
         iconSpan.style.cssText = "display:inline-flex;align-items:center;";

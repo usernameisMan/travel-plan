@@ -2,19 +2,16 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useAuth0 } from "@auth0/auth0-react";
-import { Loader2, MessageCircle, Star } from "lucide-react";
+import { KeyRound, Loader2, MessageCircle, Star } from "lucide-react";
 import { http } from "@/lib/http";
-import { getRedeemedHref, getRedeemEntryHref, getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
 import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
 import { CreatorLink } from "@/components/CreatorLink";
 import type { CreatorRef } from "@/lib/creators";
 import { plural } from "@/lib/plural";
-import { useAuthStore } from "@/store/authStore";
-import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
-import { toast } from "@/components/ui/toaster";
-import { RedeemForm } from "@/components/RedeemForm";
+import { useLanguageStore } from "@/store/languageStore";
+import { Button } from "@/components/ui/button";
+import { RedeemDialog, type RedeemTarget } from "@/components/RedeemDialog";
+import { StarRating } from "@/components/route-viewer/StarRating";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export interface RoutePreview {
@@ -49,18 +46,15 @@ interface RoutePreviewDialogProps {
   onClose: () => void;
 }
 
-// Public information about a route: reviews and creator contact, never the stops themselves
+// Public information about a route: reviews and creator contact, never the stops themselves.
+// Redeeming hands over to the shared RedeemDialog, so every code entry looks the same.
 export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) {
-  const router = useRouter();
-  const { isAuthenticated, getAccessTokenSilently, loginWithRedirect } = useAuth0();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
   const [extras, setExtras] = useState<RouteExtras | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [redeeming, setRedeeming] = useState(false);
+  const [redeemTarget, setRedeemTarget] = useState<RedeemTarget | null>(null);
 
   const routeId = route?.id;
   useEffect(() => {
@@ -68,8 +62,6 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
     let cancelled = false;
     setExtras(null);
     setLoadFailed(false);
-    setCode("");
-    setError(null);
     http
       .get<{ data: RouteExtras }>(`/api/marketplace/${routeId}/extras`, { requiresAuth: false, optionalAuth: true })
       .then((res) => !cancelled && setExtras(res.data))
@@ -82,38 +74,10 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
     };
   }, [routeId]);
 
-  const handleRedeem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = code.trim().toUpperCase();
-    if (!route || !trimmed) return;
-    if (!isAuthenticated) {
-      loginWithRedirect({
-        appState: { returnTo: getRedeemEntryHref(trimmed) },
-        authorizationParams: { ui_locales: getAuth0UiLocale(language) },
-      });
-      return;
-    }
-    setRedeeming(true);
-    setError(null);
-    try {
-      if (!useAuthStore.getState().token) {
-        useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
-      }
-      const result = await redeemCode(trimmed, route.id);
-      toast.success(isZh ? "兑换成功" : "Code redeemed");
-      onClose();
-      router.push(getRedeemedHref(result));
-    } catch (err) {
-      console.error("Failed to redeem code:", err);
-      setError(getRedeemErrorMessage(err, isZh));
-    } finally {
-      setRedeeming(false);
-    }
-  };
-
   const contact = route?.creatorContact || extras?.creatorProfile?.contactInfo;
 
   return (
+    <>
     <Dialog open={Boolean(route)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         className="sm:max-w-md rounded-2xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto"
@@ -150,20 +114,17 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
             {!contact && <ContactLoginPrompt className="text-sm" />}
 
             {route.isLocked && (
-              <RedeemForm
-                id="route-code"
-                value={code}
-                onValueChange={(next) => {
-                  setCode(next);
-                  setError(null);
+              <Button
+                type="button"
+                onClick={() => {
+                  setRedeemTarget({ id: route.id, name: route.name, creator: route.creator, contact });
+                  onClose();
                 }}
-                onSubmit={handleRedeem}
-                submitting={redeeming}
-                disabled={!code.trim()}
-                error={error}
-                signedIn={isAuthenticated}
-                className="rounded-2xl border border-brand-100 bg-brand-50/60 p-3.5"
-              />
+                className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold"
+              >
+                <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                {isZh ? "输入分享码" : "Enter a code"}
+              </Button>
             )}
 
             <section>
@@ -194,8 +155,9 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
                         <span className="font-semibold text-gray-800 truncate">
                           {review.userName || (isZh ? "旅行者" : "Traveler")}
                         </span>
-                        <span className="flex-shrink-0">
-                          ★ {review.rating} · {new Date(review.createdAt).toLocaleDateString(isZh ? "zh-CN" : "en-US")}
+                        <span className="flex-shrink-0 inline-flex items-center gap-1.5">
+                          <StarRating rating={review.rating} isZh={isZh} />
+                          {new Date(review.createdAt).toLocaleDateString(isZh ? "zh-CN" : "en-US")}
                         </span>
                       </div>
                       {review.comment && (
@@ -217,5 +179,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
         )}
       </DialogContent>
     </Dialog>
+    <RedeemDialog open={Boolean(redeemTarget)} onOpenChange={(open) => !open && setRedeemTarget(null)} guide={redeemTarget} />
+    </>
   );
 }

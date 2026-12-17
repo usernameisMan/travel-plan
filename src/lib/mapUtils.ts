@@ -150,6 +150,14 @@ export const openInMapApp = (app: MapApp, location: MapLocation) => {
   }
 };
 
-export const getAvailableMapApps = (): MapApp[] => {
-  return mapApps.filter(app => app.isAvailable());
+/** Whether a WGS-84 point is in mainland China, where Amap and Baidu know the roads better than Google */
+export const isInChina = (lng: number, lat: number) => !outOfChina(lng, lat);
+
+const CHINA_ORDER = ['高德地图', '百度地图', 'Apple Maps', 'Google Maps'];
+
+/** Map apps this device can open; for a place in China, the Chinese apps come first */
+export const getAvailableMapApps = (location?: Pick<MapLocation, 'lng' | 'lat'>): MapApp[] => {
+  const apps = mapApps.filter(app => app.isAvailable());
+  if (!location || !isInChina(location.lng, location.lat)) return apps;
+  return [...apps].sort((a, b) => CHINA_ORDER.indexOf(a.name) - CHINA_ORDER.indexOf(b.name));
 }; 
