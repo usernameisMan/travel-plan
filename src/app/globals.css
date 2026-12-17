@@ -11,6 +11,9 @@ html, body {
 
   @layer base {
     :root {
+      /* Only a light theme exists: keep form controls and scrollbars light, and opt out of forced dark modes */
+      color-scheme: light only;
+
       --background: 0 0% 100%;
       --foreground: 222.2 84% 4.9%;
 
@@ -190,39 +193,6 @@ html, body {
 
     .safe-right {
       padding-right: env(safe-area-inset-right);
-    }
-
-    /* Mobile-first responsive text sizing */
-    .text-responsive-xs {
-      font-size: 0.75rem;
-      line-height: 1rem;
-    }
-
-    .text-responsive-sm {
-      font-size: 0.875rem;
-      line-height: 1.25rem;
-    }
-
-    .text-responsive-base {
-      font-size: 1rem;
-      line-height: 1.5rem;
-    }
-
-    @media (min-width: 640px) {
-      .text-responsive-xs {
-        font-size: 0.875rem;
-        line-height: 1.25rem;
-      }
-
-      .text-responsive-sm {
-        font-size: 1rem;
-        line-height: 1.5rem;
-      }
-
-      .text-responsive-base {
-        font-size: 1.125rem;
-        line-height: 1.75rem;
-      }
     }
   }
 
