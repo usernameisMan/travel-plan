@@ -111,7 +111,7 @@ src/components/
 - `shareType: 'code_gated'` — 凭码解锁；没有免费分享链接，旧链接会跳到 `/travelPlans/:id`
 - 分享方式和分享链接统一在 `components/ShareManagerDialog.tsx`（仅自己可见 / 链接分享 / 免费公开 / 凭码解锁），判断用 `lib/access.ts` 的 `getShareMode`；不要只看 `shareCode`，改成私密后它仍在但链接已失效
 - 阅读订阅（`creator_month`）：一个码解锁某位创作者的全部公开路线 30 天，只能查看、不能保存副本；重复兑换顺延
-- 平台只售卖积分（约 ¥5 / 积分；1 日码 1、永久卡 6、阅读订阅码 6），路线本身没有价格，不做分成、提现和收款码
+- 平台只售卖积分（积分包 5 / 20 / 60 / 150，约 ¥3.1–¥5.8 / 积分，美元价格单独定，见后端 `CREDIT_PACKS`；1 日码 1、永久卡 6、阅读订阅码 6），路线本身没有价格，不做分成、提现和收款码
 - 已分享的计划卡片显示分享方式徽章，浏览次数在分享管理里
 - 直接授权：创作者输入对方用户名授权，不需要加好友；每次消耗一张同类型的未使用卡密（余卡为 0 时引导去生码）。好友只是创作者自己的联系人列表
 
@@ -159,10 +159,10 @@ pnpm lint
 4. **push 并建 PR**：`git push -u origin <分支>`，然后 `gh pr create --base main`。
    - 标题用英文 conventional 格式；正文用中文，写改了什么、怎么在 Vercel Preview 上测、冲突怎么处理的（如有）。
    - 跨仓库时，两个 PR 互相附链接并注明合并顺序（一般先合后端）。前端 Preview 的 `/api` 指向生产后端，依赖新接口的前端改动要等后端上线后才能测，在 PR 里写明。
-   - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。
+   - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。例外：前端仓库是私有仓库，提交作者不在 Vercel 项目里，Vercel 检查会以 "Git author ... must have access to the project on Vercel" 失败；这种失败与代码无关，不用修，在 PR 正文注明「前端 Preview 被 Vercel 拦截，合并后在 Production 验证」即可。
 5. **清理**：在主仓库目录执行 `git worktree remove ../.worktrees/<仓库名>/<分支>` 和 `git branch -D <分支>`（只删本地分支，远端分支留给 PR）。
 
-完成标准：PR 已建好、Vercel 构建通过、worktree 和本地分支已删除，并把 PR 链接发给用户。
+完成标准：PR 已建好、Vercel 构建通过（前端被拦截时除外）、worktree 和本地分支已删除，并把 PR 链接发给用户。
 
 - **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> ../.worktrees/<仓库名>/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–5 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 1 步开始。
 - **任务没做完**（被叫停，或在等用户回答）：保留 worktree，下次接着用；清理只在 PR 建好之后做。

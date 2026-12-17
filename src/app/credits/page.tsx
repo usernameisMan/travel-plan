@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http, HttpError } from "@/lib/http";
 import { getPassLabel, type PassType } from "@/lib/access";
-import { formatPrice, type CreditPack, type CreditStore, type CreditTransaction } from "@/lib/credits";
+import { formatPrice, getPackCopy, type CreditPack, type CreditStore, type CreditTransaction } from "@/lib/credits";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
@@ -151,8 +151,10 @@ export default function CreditsPage() {
     setBuyingPackId(pack.id);
     try {
       await ensureToken();
+      // The backend prefills the buyer's email and opens Creem's checkout in this page's language
       const res = await http.post<{ data?: { url?: string } }>("/api/credits/creem-checkout", {
         packId: pack.id,
+        locale: language,
       });
       if (!res.data?.url) throw new Error("Checkout URL missing");
       window.location.href = res.data.url;
@@ -348,11 +350,28 @@ export default function CreditsPage() {
               <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {store.packs.map((pack) => {
                   const price = formatPrice({ cny: pack.priceCny, usd: pack.priceUsd }, isZh);
+                  const copy = getPackCopy(pack, store.packs, isZh);
                   return (
                     <div
                       key={pack.id}
-                      className="rounded-3xl bg-white border border-gray-200 p-4 sm:p-5 flex flex-col"
+                      className={cn(
+                        "rounded-3xl bg-white border p-4 sm:p-5 flex flex-col",
+                        pack.featured ? "border-2 border-brand-500 shadow-lg shadow-brand-100" : "border-gray-200"
+                      )}
                     >
+                      {copy && (
+                        <div className="mb-3">
+                          <p className="text-sm font-bold text-gray-900">{copy.name}</p>
+                          <p
+                            className={cn(
+                              "mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold",
+                              pack.featured ? "bg-brand-600 text-white" : "bg-brand-50 text-brand-700"
+                            )}
+                          >
+                            {copy.tag}
+                          </p>
+                        </div>
+                      )}
                       <p className="text-2xl font-extrabold text-gray-900">
                         {pack.credits}
                         <span className="text-sm font-medium text-gray-500 ml-1.5">
@@ -375,7 +394,17 @@ export default function CreditsPage() {
                   );
                 })}
               </div>
-              <p className="mt-4 text-xs text-gray-500">
+              <p className="mt-3 text-xs text-gray-500">
+                {isZh
+                  ? "结算时将按实时汇率折算，支持支付宝与国际信用卡"
+                  : "Prices are charged in USD at checkout. Alipay and major cards accepted."}
+              </p>
+              {isZh && store.creemEnabled && (
+                <p className="mt-1.5 text-xs text-gray-600">
+                  支持支付宝 / 信用卡：跳转后确认信息并点击 Continue to payment，下一步即可选择 Alipay 扫码付款。
+                </p>
+              )}
+              <p className="mt-3 text-xs text-gray-500">
                 {store.creemEnabled
                   ? isZh
                     ? "支付由 Creem 处理，实付金额以结账页为准。付款或积分问题请联系 "

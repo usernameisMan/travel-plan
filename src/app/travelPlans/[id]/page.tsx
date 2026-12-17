@@ -224,8 +224,15 @@ export default function RouteDetailPage() {
   const [navTarget, setNavTarget] = useState<{ title: string; lng: number; lat: number } | null>(null);
   const [activeNavDest, setActiveNavDest] = useState<NavDestination | null>(null);
   const [isMobilePanelCollapsed, setIsMobilePanelCollapsed] = useState(false);
+  // Phone only: slide the map down so the itinerary takes the whole screen
+  const [isMobileMapHidden, setIsMobileMapHidden] = useState(false);
 
-  // Resize Mapbox when collapsing/expanding mobile upper panel
+  const hideMobileMap = () => {
+    setIsMobilePanelCollapsed(false);
+    setIsMobileMapHidden(true);
+  };
+
+  // Resize Mapbox when collapsing/expanding mobile upper panel or map
   useEffect(() => {
     if (!mapInstance) return;
     const timer = setTimeout(() => {
@@ -236,7 +243,7 @@ export default function RouteDetailPage() {
       }
     }, 260);
     return () => clearTimeout(timer);
-  }, [isMobilePanelCollapsed, mapInstance]);
+  }, [isMobilePanelCollapsed, isMobileMapHidden, mapInstance]);
 
   const markersRef = useRef<mapboxgl.Marker[]>([]);
   const routeAbortRef = useRef<AbortController | null>(null);
@@ -1130,13 +1137,20 @@ export default function RouteDetailPage() {
           data-nav-hide
           className={cn(
             "w-full md:w-[420px] md:h-full bg-white border-b md:border-b-0 md:border-r border-gray-200 flex flex-col min-h-0 overflow-hidden transition-[height] duration-250 ease-out",
-            isMobilePanelCollapsed ? "h-[44px]" : "h-[55%]"
+            isMobilePanelCollapsed
+              ? "h-[44px]"
+              : isMobileMapHidden
+              ? "h-[calc(100%-44px)]"
+              : "h-[55%]"
           )}
         >
           {/* Phone bar while the list is closed or a stop is open; the list carries its own collapse button */}
           <button
             type="button"
-            onClick={() => setIsMobilePanelCollapsed((v) => !v)}
+            onClick={() => {
+              setIsMobileMapHidden(false);
+              setIsMobilePanelCollapsed((v) => !v);
+            }}
             aria-expanded={!isMobilePanelCollapsed}
             className={cn(
               "md:hidden h-[44px] px-4 items-center justify-between bg-brand-50/70 hover:bg-brand-50 border-b border-brand-100 flex-shrink-0 text-xs font-semibold text-brand-700",
@@ -1214,7 +1228,10 @@ export default function RouteDetailPage() {
             </button>
             <button
               type="button"
-              onClick={() => setIsMobilePanelCollapsed(true)}
+              onClick={() => {
+                setIsMobileMapHidden(false);
+                setIsMobilePanelCollapsed(true);
+              }}
               aria-label={language === "zh" ? "收起路线面板，全屏看地图" : "Collapse panel to see the map"}
               className="md:hidden flex-shrink-0 w-11 h-11 flex items-center justify-center text-brand-600"
             >
@@ -1725,7 +1742,37 @@ export default function RouteDetailPage() {
         </div>
 
         {/* Right Interactive Map */}
-        <div className="flex-1 relative overflow-hidden">
+        {/* min-h keeps the "Show map" bar while the panel grows over the map */}
+        <div className="flex-1 min-h-[44px] relative overflow-hidden">
+          {/* Phone: hide the map downward / bring it back. The map stays mounted underneath */}
+          {isMobileMapHidden ? (
+            <button
+              type="button"
+              data-nav-hide
+              onClick={() => setIsMobileMapHidden(false)}
+              aria-expanded={false}
+              className="md:hidden absolute inset-0 z-50 px-4 flex items-center justify-between bg-brand-50 hover:bg-brand-100 border-t border-brand-100 text-xs font-semibold text-brand-700"
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+                {language === "zh" ? "显示地图" : "Show map"}
+              </span>
+              <ChevronUp className="w-4 h-4 ml-2 flex-shrink-0" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-nav-hide
+              onClick={hideMobileMap}
+              aria-expanded={true}
+              aria-label={language === "zh" ? "向下收起地图" : "Hide map"}
+              className="md:hidden absolute top-2.5 left-1/2 -translate-x-1/2 z-50 h-10 pl-3 pr-3.5 rounded-full bg-white/95 shadow-lg border border-brand-100 text-gray-700 hover:text-brand-700 hover:bg-brand-50 flex items-center gap-1 text-xs font-medium transition-colors"
+            >
+              <ChevronDown className="w-4 h-4 text-brand-600" />
+              {language === "zh" ? "收起地图" : "Hide map"}
+            </button>
+          )}
+
           {canLoadMap && (
             <MapboxMap
               className="w-full h-full"
@@ -1888,6 +1935,7 @@ export default function RouteDetailPage() {
                 if (navTarget) {
                   // Trigger iOS compass permission directly inside user click gesture
                   requestCompassPermission();
+                  setIsMobileMapHidden(false);
                   setIsMobilePanelCollapsed(true);
                   setActiveNavDest(navTarget);
                   setSelectedSpot(null);
