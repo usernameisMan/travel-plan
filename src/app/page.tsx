@@ -435,7 +435,7 @@ export default function Home() {
                     aria-label={isZh ? "想去哪儿" : "Where do you want to go"}
                     value={quickPrompt}
                     onChange={(e) => setQuickPrompt(e.target.value)}
-                    placeholder={isZh ? "想去哪儿？比如「成都周末」" : "Where to? e.g. “Tokyo in 4 days”"}
+                    placeholder={isZh ? "比如：成都周末" : "e.g. Tokyo in 4 days"}
                     className="flex-1 bg-transparent text-base sm:text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none py-2.5 min-w-0"
                   />
                   <Button
@@ -484,8 +484,8 @@ export default function Home() {
       </section>
 
       {/* ── 2. For creators ── */}
-      <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto">
+      <section className="py-16 sm:py-24">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl mb-12">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
               {isZh ? "会玩的人，把路线卖给读者" : "Know a place well? Sell the route"}
@@ -557,8 +557,8 @@ export default function Home() {
       </section>
 
       {/* ── 3. What a route gives you: a sample page beside the list ── */}
-      <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-[#F8FAFC] border-y border-gray-100">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+      <section className="py-16 sm:py-24 bg-[#F8FAFC] border-y border-gray-100">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
           <div className="lg:col-span-5">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
               {isZh ? "从想去哪，到走到哪" : "From an idea to the door"}
@@ -608,8 +608,8 @@ export default function Home() {
       </section>
 
       {/* ── 4. Pricing: free to use, credits only for codes ── */}
-      <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto">
+      <section className="py-16 sm:py-24">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl mb-10">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
               {isZh ? "自己用免费，卖路线才用积分" : "Free to use. Credits only to sell"}
@@ -621,7 +621,7 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:items-start">
             <div className="rounded-3xl border border-gray-200 bg-white p-6 sm:p-8">
               <p className="text-sm font-bold text-gray-900">{isZh ? "自己规划和分享" : "Plan and share"}</p>
               <p className="text-3xl font-extrabold text-gray-900 mt-3">{isZh ? "免费" : "Free"}</p>
@@ -715,8 +715,8 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="border-t border-gray-100 bg-[#F8FAFC] py-10 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-gray-600">
+      <footer className="border-t border-gray-100 bg-[#F8FAFC] py-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-gray-600">
           <div className="flex items-center gap-2">
             <span className="font-extrabold text-base text-gray-900">
               Plan<span className="text-brand-600">Pin</span>Go

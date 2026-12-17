@@ -177,7 +177,7 @@ function formatDuration(seconds: number, lang: string): string {
 function formatDayTabLabel(day: MarketDay, idx: number, lang: string): string {
   const raw = (day.name || "").trim();
   if (!raw || /^\d+$/.test(raw)) {
-    return lang === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`;
+    return lang === "zh" ? `第 ${idx + 1} 天` : `Day ${idx + 1}`;
   }
   return raw;
 }

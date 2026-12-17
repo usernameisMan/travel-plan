@@ -876,7 +876,7 @@ const ViewPacketPage = () => {
                                 : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
                             )}
                           >
-                            <span>{language === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`}</span>
+                            <span>{language === "zh" ? `第 ${idx + 1} 天` : `Day ${idx + 1}`}</span>
                             <span
                               className={cn(
                                 "text-[11px] px-1.5 py-0.2 rounded-full",
@@ -918,10 +918,10 @@ const ViewPacketPage = () => {
                         </span>
                       ) : totalDistanceMeters > 0 ? (
                         <div className="flex items-center gap-1 text-[11px] flex-shrink-0">
-                          <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
+                          <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
                             {formatDistance(totalDistanceMeters, language)}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                          <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
                             {formatDuration(totalDurationSeconds, language)}
                           </span>
                         </div>
