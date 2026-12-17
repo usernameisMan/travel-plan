@@ -22,7 +22,7 @@ import {
   Heart,
   GitFork,
   Loader2,
-  ExternalLink,
+  UserRound,
   ArrowRight,
   Map,
   Coins,
@@ -178,98 +178,78 @@ export default function ProfilePage() {
     <div className="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto space-y-6">
         {/* User Profile Header Card */}
-        <div className="rounded-3xl bg-[#0c0e1c] text-white p-6 sm:p-8 relative overflow-hidden">
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                "radial-gradient(circle at 12% 20%, rgba(29,135,204,0.28), transparent 60%)",
-            }}
-          />
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <div className="flex items-center gap-4">
+        <div className="rounded-3xl bg-white border border-brand-100 p-6 sm:p-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="flex items-center gap-4 min-w-0">
               {user?.picture ? (
                 <img
                   src={user.picture}
-                  alt={user.name || "User"}
-                  className="w-16 h-16 rounded-2xl object-cover ring-2 ring-brand-400/50"
+                  alt=""
+                  className="w-16 h-16 rounded-2xl object-cover flex-shrink-0"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-brand-600 flex items-center justify-center text-2xl font-extrabold">
+                <div
+                  aria-hidden="true"
+                  className="w-16 h-16 rounded-2xl bg-brand-600 text-white flex items-center justify-center text-2xl font-extrabold flex-shrink-0"
+                >
                   {user?.name?.charAt(0).toUpperCase() || "U"}
                 </div>
               )}
               <div className="min-w-0">
-                <h1 className="text-xl sm:text-2xl font-extrabold truncate">{user?.name || "Traveler"}</h1>
-                {user?.email && <p className="text-xs sm:text-sm text-gray-300 truncate">{user.email}</p>}
+                <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 truncate">{user?.name || "Traveler"}</h1>
+                {user?.email && <p className="text-xs sm:text-sm text-gray-500 truncate">{user.email}</p>}
                 <MyUsername isZh={isZh} />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button asChild
-                  variant="outline"
-                  size="sm"
-                  className="rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-                >
+              <Button asChild variant="outline" size="sm" className="rounded-xl h-10">
                 <Link href="/packets">
-                  <Map className="w-4 h-4 mr-1.5" />
-                  {isZh ? "我的旅行计划" : "My Plans"} ({summary.myPlansCount})
+                  <Map className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                  {isZh ? "我的旅行计划" : "My plans"}
                 </Link>
               </Button>
-              <Button asChild
-                  variant="outline"
-                  size="sm"
-                  className="rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-                >
+              <Button asChild variant="outline" size="sm" className="rounded-xl h-10">
                 <Link href="/creator">
-                  <KeyRound className="w-4 h-4 mr-1.5" />
+                  <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
                   {isZh ? "分享码管理" : "Access codes"}
                 </Link>
               </Button>
-              <Button asChild size="sm" className="rounded-xl bg-brand-600 text-white border-0">
+              {user?.sub && (
+                <Button asChild variant="outline" size="sm" className="rounded-xl h-10">
+                  <Link href={getCreatorHref({ id: user.sub })}>
+                    <UserRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                    {isZh ? "我的创作者主页" : "My creator page"}
+                  </Link>
+                </Button>
+              )}
+              <Button asChild variant="outline" size="sm" className="rounded-xl h-10">
                 <Link href="/credits">
-                  <Coins className="w-4 h-4 mr-1.5" />
+                  <Coins className="w-4 h-4 mr-1.5" aria-hidden="true" />
                   {isZh ? "购买积分" : "Buy credits"}
                 </Link>
               </Button>
             </div>
           </div>
-
-          {/* 4 Quick Stats */}
-          <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-white/10">
-            {[
-              { label: isZh ? "订单与兑换" : "Orders & codes", value: summary.ordersCount, icon: Receipt, color: "text-brand-300" },
-              { label: isZh ? "已兑换路线" : "Redeemed", value: summary.purchasedCount, icon: BookmarkCheck, color: "text-emerald-300" },
-              { label: isZh ? "收藏路线" : "Favorites", value: summary.favoritesCount, icon: Heart, color: "text-pink-300" },
-              { label: isZh ? "路线副本" : "Copies", value: summary.clonesCount, icon: GitFork, color: "text-cyan-300" },
-            ].map((s) => {
-              const Icon = s.icon;
-              return (
-                <div key={s.label} className="rounded-2xl bg-white/[0.06] border border-white/10 p-3.5">
-                  <div className="flex items-center justify-between text-xs text-gray-300">
-                    <span>{s.label}</span>
-                    <Icon className={cn("w-4 h-4", s.color)} />
-                  </div>
-                  <div className="text-2xl font-extrabold mt-1">{s.value}</div>
-                </div>
-              );
-            })}
-          </div>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
+        <div
+          role="tablist"
+          aria-label={isZh ? "个人记录" : "Your records"}
+          className="grid grid-cols-3 gap-1 rounded-2xl bg-gray-100 p-1"
+        >
           {(
             [
-              { id: "orders", labelZh: `积分订单 & 兑换记录 (${orders.length})`, labelEn: `Credit Orders & Redemptions (${orders.length})`, icon: Receipt },
+              { id: "orders", labelZh: "订单", labelEn: "Orders", count: orders.length, icon: Receipt },
               {
                 id: "library",
-                labelZh: `已兑换 & 收藏 (${purchasedGuides.length + favoriteGuides.length})`,
-                labelEn: `Library (${purchasedGuides.length + favoriteGuides.length})`,
+                labelZh: "兑换和收藏",
+                labelEn: "Library",
+                count: purchasedGuides.length + favoriteGuides.length,
                 icon: BookmarkCheck,
               },
-              { id: "clones", labelZh: `路线副本 (${cloneLogs.length})`, labelEn: `Copies (${cloneLogs.length})`, icon: GitFork },
+              { id: "clones", labelZh: "副本", labelEn: "Copies", count: cloneLogs.length, icon: GitFork },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -278,17 +258,27 @@ export default function ProfilePage() {
               <button
                 key={tab.id}
                 type="button"
-                aria-pressed={active}
+                role="tab"
+                id={`profile-tab-${tab.id}`}
+                aria-selected={active}
+                aria-controls={`profile-panel-${tab.id}`}
+                tabIndex={active ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                  const ids = ["orders", "library", "clones"] as const;
+                  const next = ids[(ids.indexOf(tab.id) + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length];
+                  setActiveTab(next);
+                  document.getElementById(`profile-tab-${next}`)?.focus();
+                }}
                 className={cn(
-                  "px-4 py-2.5 rounded-2xl text-sm font-semibold flex items-center gap-2 whitespace-nowrap transition-all",
-                  active
-                    ? "bg-brand-600 text-white shadow-md"
-                    : "bg-white border border-gray-200 text-gray-600 hover:border-brand-200 hover:text-brand-700"
+                  "min-h-11 px-2 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors",
+                  active ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
                 )}
               >
-                <Icon className="w-4 h-4" />
-                {isZh ? tab.labelZh : tab.labelEn}
+                <Icon className="w-4 h-4 hidden sm:block" aria-hidden="true" />
+                <span className="truncate">{isZh ? tab.labelZh : tab.labelEn}</span>
+                <span className="text-xs text-gray-400 tabular-nums">{tab.count}</span>
               </button>
             );
           })}
@@ -296,7 +286,7 @@ export default function ProfilePage() {
 
         {/* Tab 1: Purchase Orders */}
         {activeTab === "orders" && (
-          <Card className="rounded-3xl border-gray-200/80 shadow-sm">
+          <Card role="tabpanel" id="profile-panel-orders" aria-labelledby="profile-tab-orders" className="rounded-3xl border-gray-200/80 shadow-sm">
             <CardContent className="p-5 sm:p-6">
               {orders.length === 0 ? (
                 <div className="text-center py-12 space-y-3">
@@ -334,7 +324,7 @@ export default function ProfilePage() {
                               className={cn(
                                 "inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full",
                                 isPaid
-                                  ? "bg-emerald-50 text-emerald-700"
+                                  ? "bg-gray-100 text-gray-700"
                                   : "bg-amber-50 text-amber-700"
                               )}
                             >
@@ -357,7 +347,9 @@ export default function ProfilePage() {
                             </span>
                             <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
                               {order.channel === "creem"
-                                ? "Creem"
+                                ? isZh
+                                  ? "在线支付"
+                                  : "Online"
                                 : order.channel === "redeem"
                                 ? isZh
                                   ? "分享码"
@@ -368,7 +360,10 @@ export default function ProfilePage() {
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
-                            <span className="font-mono">{order.orderNumber}</span>
+                            <span className="tabular-nums">
+                              {isZh ? "订单号 " : "Order "}
+                              {order.orderNumber}
+                            </span>
                             <span>{formatTime(order.createdAt)}</span>
                           </div>
                         </div>
@@ -383,7 +378,7 @@ export default function ProfilePage() {
                             <Button asChild size="sm" variant="outline" className="rounded-xl text-xs h-8">
                               <Link href={getCreatorHref(order.subscribedCreator)}>
                                 {isZh ? "创作者主页" : "Creator page"}
-                                <ExternalLink className="w-3 h-3 ml-1" />
+                                <ArrowRight className="w-3 h-3 ml-1" aria-hidden="true" />
                               </Link>
                             </Button>
                           )}
@@ -391,7 +386,7 @@ export default function ProfilePage() {
                             <Button asChild size="sm" variant="outline" className="rounded-xl text-xs h-8">
                               <Link href={`/travelPlans/${order.packetId}`}>
                                 {isZh ? "查看路线" : "Open"}
-                                <ExternalLink className="w-3 h-3 ml-1" />
+                                <ArrowRight className="w-3 h-3 ml-1" aria-hidden="true" />
                               </Link>
                             </Button>
                           )}
@@ -407,12 +402,12 @@ export default function ProfilePage() {
 
         {/* Tab 2: Unlocked & Favorited Guides */}
         {activeTab === "library" && (
-          <div className="space-y-6">
+          <div role="tabpanel" id="profile-panel-library" aria-labelledby="profile-tab-library" className="space-y-6">
             <MySubscriptions />
             <Card className="rounded-3xl border-gray-200/80 shadow-sm">
               <CardContent className="p-5 sm:p-6 space-y-4">
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                  <BookmarkCheck className="w-4 h-4 text-emerald-600" />
+                  <BookmarkCheck className="w-4 h-4 text-brand-600" aria-hidden="true" />
                   {isZh ? `已兑换路线 (${purchasedGuides.length})` : `Redeemed Routes (${purchasedGuides.length})`}
                 </h2>
                 {purchasedGuides.length === 0 ? (
@@ -448,7 +443,7 @@ export default function ProfilePage() {
             <Card className="rounded-3xl border-gray-200/80 shadow-sm">
               <CardContent className="p-5 sm:p-6 space-y-4">
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                  <Heart className="w-4 h-4 text-pink-500" />
+                  <Heart className="w-4 h-4 text-brand-600" aria-hidden="true" />
                   {isZh ? `收藏的路线 (${favoriteGuides.length})` : `Favorite Routes (${favoriteGuides.length})`}
                 </h2>
                 {favoriteGuides.length === 0 ? (
@@ -459,7 +454,7 @@ export default function ProfilePage() {
                       <Link
                         key={g.id}
                         href={`/travelPlans/${g.id}`}
-                        className="rounded-2xl border border-gray-100 hover:border-pink-300 bg-white p-4 flex items-center justify-between gap-3 transition hover:shadow-sm"
+                        className="rounded-2xl border border-gray-100 hover:border-brand-200 bg-white p-4 flex items-center justify-between gap-3 transition hover:shadow-sm"
                       >
                         <div className="min-w-0">
                           <div className="font-bold text-sm text-gray-900 truncate">{g.name}</div>
@@ -467,7 +462,7 @@ export default function ProfilePage() {
                             {formatTime(g.favoritedAt)}
                           </div>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-pink-500 flex-shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-gray-400 flex-shrink-0" aria-hidden="true" />
                       </Link>
                     ))}
                   </div>
@@ -479,7 +474,7 @@ export default function ProfilePage() {
 
         {/* Tab 3: Clone History */}
         {activeTab === "clones" && (
-          <Card className="rounded-3xl border-gray-200/80 shadow-sm">
+          <Card role="tabpanel" id="profile-panel-clones" aria-labelledby="profile-tab-clones" className="rounded-3xl border-gray-200/80 shadow-sm">
             <CardContent className="p-5 sm:p-6">
               {cloneLogs.length === 0 ? (
                 <div className="text-center py-12 space-y-3">
@@ -502,7 +497,7 @@ export default function ProfilePage() {
                           <span className="font-bold text-sm text-gray-900 truncate">
                             {log.clonedPacketName}
                           </span>
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 font-medium">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
                             {log.sourceType === "shared"
                               ? isZh
                                 ? "来自好友分享"

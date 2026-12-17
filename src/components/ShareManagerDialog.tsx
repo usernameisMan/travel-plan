@@ -213,10 +213,21 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
               return (
                 <button
                   key={option.mode}
+                  id={`share-mode-${option.mode}`}
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  tabIndex={active ? 0 : -1}
                   onClick={() => setMode(option.mode)}
+                  onKeyDown={(e) => {
+                    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+                    if (!step) return;
+                    e.preventDefault();
+                    const i = options.findIndex((o) => o.mode === option.mode);
+                    const next = options[(i + step + options.length) % options.length].mode;
+                    setMode(next);
+                    document.getElementById(`share-mode-${next}`)?.focus();
+                  }}
                   className={cn(
                     "w-full flex items-start gap-3 p-3 rounded-2xl border-2 text-left transition-colors",
                     active ? "border-brand-500 bg-brand-50/50" : "border-gray-100 hover:border-gray-200"
@@ -360,6 +371,24 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                   placeholder="https://..."
                   className="rounded-xl h-9 text-sm"
                 />
+                {/^https?:\/\/\S+$/.test(cover.trim()) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={cover.trim()}
+                    alt={isZh ? "封面预览" : "Cover preview"}
+                    className="mt-1 h-24 w-full rounded-xl object-cover bg-gray-100 border border-gray-200"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                    onLoad={(e) => {
+                      e.currentTarget.style.display = "";
+                    }}
+                  />
+                ) : (
+                  <p className="text-xs text-gray-500">
+                    {isZh ? "不填会用路线地图做封面。" : "Left empty, the route map is used as the cover."}
+                  </p>
+                )}
               </div>
             </>
           )}

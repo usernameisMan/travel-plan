@@ -62,7 +62,7 @@ const CONTENT: Record<GuidePage, GuideContent> = {
       },
       {
         zh: "点「分享管理」选分享方式：仅自己可见、链接分享、免费公开或凭码解锁",
-        en: "Tap “Share” to pick who can see it: only you, anyone with the link, public, or code-gated",
+        en: "Tap “Sharing” to pick who can see it: only you, anyone with the link, public, or code-gated",
       },
     ],
     money: {

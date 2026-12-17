@@ -61,7 +61,7 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
   if (editing) {
     return (
       <form onSubmit={save} className="mt-1.5 flex items-center gap-1.5">
-        <span className="text-sm text-gray-300">@</span>
+        <span className="text-sm text-gray-500">@</span>
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -69,13 +69,13 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
           autoFocus
           aria-label={isZh ? "新用户名" : "New username"}
           aria-invalid={!valid}
-          className="h-8 w-40 rounded-lg bg-white/10 border border-white/20 px-2 text-sm text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-400"
+          className="h-9 w-40 rounded-lg bg-white border border-gray-300 px-2 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-400"
         />
         <button
           type="submit"
           disabled={!valid || saving}
           aria-label={isZh ? "保存用户名" : "Save username"}
-          className="w-8 h-8 rounded-lg flex items-center justify-center bg-brand-600 disabled:opacity-40"
+          className="w-9 h-9 rounded-lg flex items-center justify-center bg-brand-600 text-white disabled:opacity-40"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
         </button>
@@ -83,7 +83,7 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
           type="button"
           onClick={() => setEditing(false)}
           aria-label={isZh ? "取消" : "Cancel"}
-          className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/10"
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100"
         >
           <X className="w-4 h-4" />
         </button>
@@ -92,15 +92,13 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
   }
 
   return (
-    <div className="mt-1.5 flex items-center gap-1 text-sm text-gray-200">
-      <span title={isZh ? "创作者可以用这个用户名直接授权给你" : "Creators can grant you access with this username"}>
-        @{username}
-      </span>
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-1 text-sm text-gray-700">
+      <span className="font-semibold">@{username}</span>
       <button
         type="button"
         onClick={copy}
         aria-label={isZh ? "复制用户名" : "Copy username"}
-        className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10"
+        className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
       >
         {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
       </button>
@@ -111,10 +109,15 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
           setEditing(true);
         }}
         aria-label={isZh ? "修改用户名" : "Edit username"}
-        className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10"
+        className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
       >
         <Pencil className="w-3.5 h-3.5" />
       </button>
+      <span className="basis-full text-xs text-gray-500">
+        {isZh
+          ? "把用户名发给创作者，对方可以直接授权路线给你，不用发码。"
+          : "Send this to a creator and they can grant you a route directly, no code needed."}
+      </span>
     </div>
   );
 }
