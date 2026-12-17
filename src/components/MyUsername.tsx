@@ -1,11 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { http, HttpError } from "@/lib/http";
+import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/components/ui/toaster";
-import { Check, Copy, Loader2, Pencil, X } from "lucide-react";
+import { Check, Copy, Loader2, Pencil, RotateCw, X } from "lucide-react";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_一-龥]{2,20}$/;
+// Quiet retries before showing the failure, so a cold server start does not hide the row
+const RETRY_DELAYS_MS = [800, 2000];
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The signed-in user's username, which creators type in to grant them access. Buttons keep 44px touch targets via tap-area. */
 export function MyUsername({ isZh }: { isZh: boolean }) {
@@ -14,15 +19,63 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const hasToken = useAuthStore((state) => Boolean(state.token));
 
-  useEffect(() => {
-    http
-      .get<{ data: { username: string } }>("/api/me/account")
-      .then((res) => setUsername(res.data.username))
-      .catch((err) => console.warn("Could not load username:", err));
+  const load = useCallback(async (isCancelled: () => boolean = () => false) => {
+    setLoadFailed(false);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await http.get<{ data: { username: string } }>("/api/me/account");
+        if (!isCancelled()) setUsername(res.data.username);
+        return;
+      } catch (err) {
+        // A 401 means the session is over; http already handles that, retrying will not help
+        const retryable = !(err instanceof HttpError && err.status === 401);
+        if (!retryable || attempt >= RETRY_DELAYS_MS.length) {
+          console.warn("Could not load username:", err);
+          if (!isCancelled()) setLoadFailed(true);
+          return;
+        }
+        await wait(RETRY_DELAYS_MS[attempt]);
+        if (isCancelled()) return;
+      }
+    }
   }, []);
 
-  if (!username) return null;
+  // Wait for TokenGuard to put the token in the store instead of firing a request that must fail
+  useEffect(() => {
+    if (!hasToken || username) return;
+    let cancelled = false;
+    load(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [hasToken, username, load]);
+
+  if (!username) {
+    if (loadFailed) {
+      return (
+        <div className="mt-1.5 flex items-center gap-1 text-sm text-gray-500">
+          <span>{isZh ? "用户名没加载出来。" : "Couldn't load your username."}</span>
+          <button
+            type="button"
+            onClick={() => load()}
+            className="tap-area inline-flex items-center gap-1 h-9 px-2 rounded-lg font-medium text-brand-700 hover:bg-brand-50"
+          >
+            <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+            {isZh ? "重试" : "Retry"}
+          </button>
+        </div>
+      );
+    }
+    // Hold the row's height so the header does not jump when the name arrives
+    return (
+      <div role="status" aria-label={isZh ? "正在加载用户名" : "Loading username"} className="mt-1.5 h-9 flex items-center">
+        <span className="h-4 w-28 rounded bg-gray-100 animate-pulse motion-reduce:animate-none" />
+      </div>
+    );
+  }
 
   const trimmed = draft.trim().replace(/^@/, "");
   const valid = USERNAME_PATTERN.test(trimmed);
