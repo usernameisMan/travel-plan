@@ -16,17 +16,13 @@ import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators"
 import { MySubscriptions } from "@/components/MySubscriptions";
 import { MyUsername } from "@/components/MyUsername";
 import {
-  User,
   Receipt,
   BookmarkCheck,
   Heart,
-  GitFork,
-  Loader2,
+  Route,
   UserRound,
   ArrowRight,
-  Map,
   Coins,
-  KeyRound,
   CheckCircle2,
   Clock,
   Pencil,
@@ -59,6 +55,16 @@ interface GuideItem {
   favoritedAt?: string;
 }
 
+/** The parts of the code studio dashboard shown as a creator summary */
+interface CreatorSummary {
+  balance: number;
+  summary: { totalGuides: number; totalViews: number; totalUnusedCodes: number };
+  subscription?: { unusedCodes?: number } | null;
+}
+
+// Older copies were saved with an English suffix
+const stripCopySuffix = (name: string) => name.replace(/\s*\(Copy\)\s*$/i, "");
+
 interface CloneLogItem {
   id: number;
   sourcePacketId: number;
@@ -81,6 +87,7 @@ export default function ProfilePage() {
   const [purchasedGuides, setPurchasedGuides] = useState<GuideItem[]>([]);
   const [favoriteGuides, setFavoriteGuides] = useState<GuideItem[]>([]);
   const [cloneLogs, setCloneLogs] = useState<CloneLogItem[]>([]);
+  const [creator, setCreator] = useState<CreatorSummary | null>(null);
 
   const fetchActivity = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -92,9 +99,15 @@ export default function ProfilePage() {
         token = await getAccessTokenSilently({ cacheMode: "on" });
         useAuthStore.getState().setToken(token);
       }
+      // Not awaited: the summary is extra, the records below must not wait for it
+      http
+        .get<{ data?: CreatorSummary }>("/api/creator/dashboard")
+        .then((dash) => setCreator(dash?.data || null))
+        .catch((err) => console.warn("Creator summary unavailable:", err));
       const res = (await http.get("/api/me/activity")) as any;
       if (res?.data) {
-        setOrders(res.data.orders || []);
+        // Redemptions are listed under the library tab; orders here are credit purchases only
+        setOrders(((res.data.orders || []) as OrderItem[]).filter((o) => o.channel !== "redeem"));
         setPurchasedGuides(res.data.purchasedGuides || []);
         setFavoriteGuides(res.data.favoriteGuides || []);
         setCloneLogs(res.data.cloneLogs || []);
@@ -128,8 +141,23 @@ export default function ProfilePage() {
 
   if (isLoading || (isAuthenticated && loading)) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
-        <Loader2 className="w-9 h-9 text-brand-600 animate-spin" />
+      <div className="min-h-screen py-8 px-4 sm:px-6 lg:px-8" role="status" aria-label={isZh ? "正在加载个人中心" : "Loading your profile"}>
+        <div className="max-w-5xl mx-auto space-y-6 animate-pulse">
+          <div className="rounded-3xl bg-white border border-brand-100 p-6 sm:p-8 flex items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl bg-gray-100 flex-shrink-0" />
+            <div className="flex-1 space-y-2.5">
+              <div className="h-6 w-40 rounded bg-gray-200" />
+              <div className="h-3.5 w-56 max-w-full rounded bg-gray-100" />
+              <div className="h-3.5 w-28 rounded bg-gray-100" />
+            </div>
+          </div>
+          <div className="h-12 rounded-2xl bg-gray-100" />
+          <div className="rounded-3xl bg-white border border-gray-200/80 p-5 sm:p-6 space-y-3">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-16 rounded-2xl bg-gray-50 border border-gray-100" />
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
@@ -137,22 +165,19 @@ export default function ProfilePage() {
   if (!isAuthenticated) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center px-4">
-        <Card className="max-w-md w-full rounded-3xl border-brand-100 shadow-lg">
+        <Card className="max-w-md w-full rounded-3xl border-brand-100 shadow-sm">
           <CardContent className="p-8 text-center space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto">
-              <User className="w-7 h-7" />
-            </div>
             <h1 className="text-xl font-bold text-gray-900">
               {isZh ? "登录查看个人中心" : "Sign in to view your Profile"}
             </h1>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-600">
               {isZh
-                ? "查看积分订单、兑换记录、收藏和路线副本。"
-                : "View credit orders, redeemed routes, favorites and copies."}
+                ? "查看积分订单、兑换和收藏的路线，以及你保存的路线。"
+                : "See your credit orders, redeemed and favorite routes, and routes you saved."}
             </p>
             <Button
               onClick={() => loginWithRedirect({ appState: { returnTo: "/profile" }, authorizationParams: { ui_locales: getAuth0UiLocale(language) } })}
-              className="w-full h-11 rounded-xl bg-brand-600 text-white border-0 font-semibold"
+              className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold"
             >
               {isZh ? "立即登录" : "Sign In"}
             </Button>
@@ -194,28 +219,17 @@ export default function ProfilePage() {
               </div>
             </div>
 
+            {/* My routes and Access codes are already in the main navigation */}
             <div className="flex flex-wrap items-center gap-2">
-              <Button asChild variant="outline" size="sm" className="rounded-xl h-10">
-                <Link href="/packets">
-                  <Map className="w-4 h-4 mr-1.5" aria-hidden="true" />
-                  {isZh ? "我的旅行计划" : "My plans"}
-                </Link>
-              </Button>
-              <Button asChild variant="outline" size="sm" className="rounded-xl h-10">
-                <Link href="/creator">
-                  <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
-                  {isZh ? "分享码管理" : "Access codes"}
-                </Link>
-              </Button>
               {user?.sub && (
-                <Button asChild variant="outline" size="sm" className="rounded-xl h-10">
+                <Button asChild variant="outline" size="sm" className="rounded-xl h-11">
                   <Link href={getCreatorHref({ id: user.sub })}>
                     <UserRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
                     {isZh ? "我的创作者主页" : "My creator page"}
                   </Link>
                 </Button>
               )}
-              <Button asChild variant="outline" size="sm" className="rounded-xl h-10">
+              <Button asChild variant="outline" size="sm" className="rounded-xl h-11">
                 <Link href="/credits">
                   <Coins className="w-4 h-4 mr-1.5" aria-hidden="true" />
                   {isZh ? "购买积分" : "Buy credits"}
@@ -223,6 +237,34 @@ export default function ProfilePage() {
               </Button>
             </div>
           </div>
+
+          {/* Creator summary: what a creator checks before making codes */}
+          {creator && (creator.summary.totalGuides > 0 || creator.balance > 0) && (
+            <dl className="mt-5 pt-4 border-t border-gray-100 flex flex-wrap items-baseline gap-x-6 gap-y-2 text-sm">
+              <div className="flex items-baseline gap-1.5">
+                <dt className="text-gray-600">{isZh ? "积分" : "Credits"}</dt>
+                <dd className="font-bold text-gray-900 tabular-nums">{creator.balance}</dd>
+              </div>
+              {creator.summary.totalGuides > 0 && (
+                <>
+                  <div className="flex items-baseline gap-1.5">
+                    <dt className="text-gray-600">{isZh ? "路线浏览" : "Route views"}</dt>
+                    <dd className="font-bold text-gray-900 tabular-nums">{creator.summary.totalViews}</dd>
+                  </div>
+                  <div className="flex items-baseline gap-1.5">
+                    <dt className="text-gray-600">{isZh ? "未用的分享码" : "Unused codes"}</dt>
+                    <dd className="font-bold text-gray-900 tabular-nums">
+                      {creator.summary.totalUnusedCodes + (creator.subscription?.unusedCodes || 0)}
+                    </dd>
+                  </div>
+                  <Link href="/creator" className="tap-area sm:ml-auto inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline">
+                    {isZh ? "管理分享码" : "Manage codes"}
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                </>
+              )}
+            </dl>
+          )}
         </div>
 
         {/* Navigation Tabs */}
@@ -233,7 +275,7 @@ export default function ProfilePage() {
         >
           {(
             [
-              { id: "orders", labelZh: "订单", labelEn: "Orders", count: orders.length, icon: Receipt },
+              { id: "orders", labelZh: "积分订单", labelEn: "Credit orders", count: orders.length, icon: Receipt },
               {
                 id: "library",
                 labelZh: "兑换和收藏",
@@ -241,7 +283,7 @@ export default function ProfilePage() {
                 count: purchasedGuides.length + favoriteGuides.length,
                 icon: BookmarkCheck,
               },
-              { id: "clones", labelZh: "副本", labelEn: "Copies", count: cloneLogs.length, icon: GitFork },
+              { id: "clones", labelZh: "我保存的路线", labelEn: "Saved routes", count: cloneLogs.length, icon: Route },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -270,7 +312,7 @@ export default function ProfilePage() {
               >
                 <Icon className="w-4 h-4 hidden sm:block" aria-hidden="true" />
                 <span className="truncate">{isZh ? tab.labelZh : tab.labelEn}</span>
-                <span className="text-xs text-gray-400 tabular-nums">{tab.count}</span>
+                <span className="text-xs text-gray-500 tabular-nums">{tab.count}</span>
               </button>
             );
           })}
@@ -283,12 +325,12 @@ export default function ProfilePage() {
               {orders.length === 0 ? (
                 <div className="text-center py-12 space-y-3">
                   <Receipt className="w-10 h-10 text-gray-300 mx-auto" />
-                  <p className="text-sm text-gray-500">
-                    {isZh ? "还没有积分订单或兑换记录" : "No credit orders or redemptions yet"}
+                  <p className="text-sm text-gray-600">
+                    {isZh ? "还没有积分订单。兑换的路线在「兑换和收藏」里。" : "No credit orders yet. Redeemed routes are under Library."}
                   </p>
-                  <Button asChild variant="outline" className="rounded-xl">
-                    <Link href="/travelPlans">
-                      {isZh ? "去看精选路线" : "Explore Routes"}
+                  <Button asChild variant="outline" className="rounded-xl h-11">
+                    <Link href="/credits">
+                      {isZh ? "去购买积分" : "Buy credits"}
                     </Link>
                   </Button>
                 </div>
@@ -325,30 +367,7 @@ export default function ProfilePage() {
                               ) : (
                                 <Clock className="w-3 h-3" />
                               )}
-                              {isPaid
-                                ? order.channel === "redeem"
-                                  ? isZh
-                                    ? "已兑换"
-                                    : "Redeemed"
-                                  : isZh
-                                  ? "已支付"
-                                  : "Paid"
-                                : isZh
-                                ? "待支付"
-                                : "Pending"}
-                            </span>
-                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
-                              {order.channel === "creem"
-                                ? isZh
-                                  ? "在线支付"
-                                  : "Online"
-                                : order.channel === "redeem"
-                                ? isZh
-                                  ? "分享码"
-                                  : "Redeem Code"
-                                : isZh
-                                ? "在线支付"
-                                : "Online"}
+                              {isPaid ? (isZh ? "已支付" : "Paid") : isZh ? "待支付" : "Pending"}
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
@@ -361,13 +380,11 @@ export default function ProfilePage() {
                         </div>
 
                         <div className="flex items-center gap-3 flex-shrink-0">
-                          {order.channel !== "redeem" && (
-                            <span className="text-base font-extrabold text-gray-900">
-                              {formatPrice({ cny: order.totalPrice, usd: order.totalPriceUsd }, isZh)}
-                            </span>
-                          )}
+                          <span className="text-base font-extrabold text-gray-900 tabular-nums">
+                            {formatPrice({ cny: order.totalPrice, usd: order.totalPriceUsd }, isZh)}
+                          </span>
                           {order.subscribedCreator && (
-                            <Button asChild size="sm" variant="outline" className="rounded-xl text-xs h-8">
+                            <Button asChild size="sm" variant="outline" className="tap-area rounded-xl text-xs h-9">
                               <Link href={getCreatorHref(order.subscribedCreator)}>
                                 {isZh ? "创作者主页" : "Creator page"}
                                 <ArrowRight className="w-3 h-3 ml-1" aria-hidden="true" />
@@ -375,7 +392,7 @@ export default function ProfilePage() {
                             </Button>
                           )}
                           {order.packetId && (
-                            <Button asChild size="sm" variant="outline" className="rounded-xl text-xs h-8">
+                            <Button asChild size="sm" variant="outline" className="tap-area rounded-xl text-xs h-9">
                               <Link href={`/travelPlans/${order.packetId}`}>
                                 {isZh ? "查看路线" : "Open"}
                                 <ArrowRight className="w-3 h-3 ml-1" aria-hidden="true" />
@@ -470,11 +487,11 @@ export default function ProfilePage() {
             <CardContent className="p-5 sm:p-6">
               {cloneLogs.length === 0 ? (
                 <div className="text-center py-12 space-y-3">
-                  <GitFork className="w-10 h-10 text-gray-300 mx-auto" />
-                  <p className="text-sm text-gray-500">
+                  <Route className="w-10 h-10 text-gray-300 mx-auto" aria-hidden="true" />
+                  <p className="text-sm text-gray-600">
                     {isZh
-                      ? "还没有路线副本。兑换永久卡，或保存免费路线、分享链接后，会显示在这里。"
-                      : "No copies yet. Redeem a permanent code or save a free route to see it here."}
+                      ? "还没有保存的路线。兑换永久卡或保存免费路线后，会出现在这里，也会出现在「我的路线」里。"
+                      : "No saved routes yet. Redeem a permanent code or save a free route and it shows up here and in My routes."}
                   </p>
                 </div>
               ) : (
@@ -487,7 +504,7 @@ export default function ProfilePage() {
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-sm text-gray-900 truncate">
-                            {log.clonedPacketName}
+                            {stripCopySuffix(log.clonedPacketName)}
                           </span>
                           <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
                             {log.sourceType === "shared"
@@ -512,14 +529,19 @@ export default function ProfilePage() {
                       </div>
 
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        <Button asChild size="sm" className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs h-8">
+                        <Button asChild size="sm" variant="outline" className="tap-area rounded-xl text-xs h-9">
+                          <Link href={`/packets/${log.clonedPacketId}/view`}>
+                            {isZh ? "查看" : "Open"}
+                          </Link>
+                        </Button>
+                        <Button asChild size="sm" variant="outline" className="tap-area rounded-xl text-xs h-9">
                           <Link href={`/createTravelPlan?packetId=${log.clonedPacketId}`}>
-                            <Pencil className="w-3 h-3 mr-1" />
-                            {isZh ? "编辑我的副本" : "Edit My Copy"}
+                            <Pencil className="w-3 h-3 mr-1" aria-hidden="true" />
+                            {isZh ? "编辑" : "Edit"}
                           </Link>
                         </Button>
                         {log.sourceType === "marketplace" && (
-                          <Button asChild size="sm" variant="outline" className="rounded-xl text-xs h-8">
+                          <Button asChild size="sm" variant="outline" className="tap-area rounded-xl text-xs h-9">
                             <Link href={`/travelPlans/${log.sourcePacketId}`}>
                               {isZh ? "看原路线" : "Original"}
                             </Link>
