@@ -60,6 +60,7 @@ src/components/
 ├── PlaceTypeIcon.tsx          # 地点类型的标记图标，用在类型选择器和列表；地图上用 lib/placeTypes.ts 的 createMarkerIconElement
 ├── RedeemCodeButton.tsx        # 兑换分享码（按钮 + 弹窗），用在我的旅行计划和精选路线
 ├── RedeemForm.tsx              # 所有输入分享码的地方共用的表单和码型说明（CodeTypeList）；不要再手写输码框
+├── PassTypePicker.tsx          # 选码型（1 日码 / 永久卡 / 阅读订阅码）的统一卡片单选，用在生码和直接授权；不要再手写码型选择
 ├── PageGuide.tsx               # 我的旅行计划 / 分享码管理 / 购买积分 顶部的首次进入小教程（三页关系 + 步骤），关闭后记在 localStorage
 ├── GrantAccessPanel.tsx        # 创作者页的授权用户：输入用户名授权、显示余卡、好友列表、最近授权
 ├── MyUsername.tsx              # 个人中心头部的「@用户名」，可复制、可修改
