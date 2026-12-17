@@ -55,6 +55,7 @@ src/components/
 ├── RouteCard.tsx              # 路线卡片，用在精选路线和创作者主页
 ├── MySubscriptions.tsx        # 我的阅读订阅，用在我的旅行计划和个人中心
 ├── SpotPhotos.tsx             # 地点照片（点击放大）和照片数量标记
+├── PlaceTypeIcon.tsx          # 地点类型的标记图标，用在类型选择器和列表；地图上用 lib/placeTypes.ts 的 createMarkerIconElement
 ├── RedeemCodeButton.tsx        # 兑换分享码（按钮 + 弹窗），用在我的旅行计划和精选路线
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
 └── ui/                         # shadcn/ui 组件库
@@ -89,6 +90,7 @@ src/components/
 
 - 用 `brand-50` 到 `brand-950`，色值在 `src/app/globals.css`；不要再写 `purple-*`
 - 地图图层等读不到 CSS 变量的地方用 `lib/dayColors.ts` 的 `BRAND_HEX`
+- 地点类型（13 种，key 存在数据库里，不能改名）的名称、颜色、图标和 AI 别名都在 `lib/placeTypes.ts`；术语见 `GLOSSARY.md`
 
 ---
 

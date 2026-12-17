@@ -83,13 +83,13 @@ const nextConfig = {
           { key: 'X-XSS-Protection', value: '1; mode=block' },
         ],
       },
-      // Map pins and images rarely change; without this every pin is revalidated on each visit
-      ...['/markers/:path*', '/images/:path*'].map((source) => ({
-        source,
+      // Images rarely change; without this each one is revalidated on every visit
+      {
+        source: '/images/:path*',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
         ],
-      })),
+      },
     ];
   },
 }

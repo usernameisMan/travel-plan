@@ -10,6 +10,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { getMarkerLabel } from "@/constant";
+import { markerCursor } from "@/lib/placeTypes";
 import { Plus, Layers, Search, X, Sparkles, HelpCircle, MapPin } from "lucide-react";
 
 const MAP_STYLES = [
@@ -395,7 +396,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
   const selectMenu = (fileName: string) => {
     if (readOnly) return; // Disable in read-only mode
     if (mapInstance) {
-      mapInstance.getCanvas().style.cursor = `url('/markers/resized/${fileName}.png') 25 51, crosshair`;
+      mapInstance.getCanvas().style.cursor = markerCursor(fileName);
       currentSelectMarkerType.current = fileName;
       setSelectedMarkerFile(fileName);
       setMarkerTypeSelected(true);

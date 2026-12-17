@@ -56,18 +56,6 @@ const openAsset = async (event) => {
   return response;
 };
 
-// Marker pictures keep their names, so refresh them in the background
-const openPicture = async (event) => {
-  const stored = await (await caches.open(ASSETS)).match(event.request);
-  const fresh = fetch(event.request).then((response) => {
-    if (response.ok) event.waitUntil(store(ASSETS, event.request, response.clone()));
-    return response;
-  });
-  if (!stored) return fresh;
-  event.waitUntil(fresh.catch(() => undefined));
-  return stored;
-};
-
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -75,5 +63,4 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (request.mode === "navigate") event.respondWith(openPage(event, url));
   else if (url.pathname.startsWith("/_next/static/")) event.respondWith(openAsset(event));
-  else if (url.pathname.startsWith("/markers/")) event.respondWith(openPicture(event));
 });

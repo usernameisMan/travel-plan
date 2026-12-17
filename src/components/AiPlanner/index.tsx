@@ -21,6 +21,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { DayTrack } from "@/components/traveTracks/Track";
+import { normalizePlaceType } from "@/lib/placeTypes";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -102,19 +103,6 @@ function buildInitialMessages(key: string, welcome: string): ChatMessage[] {
     : [{ role: "assistant", content: welcome }];
 }
 
-const PLACE_TYPE_TO_MARKER: Record<string, string> = {
-  scenic: "studio",
-  restaurant: "restaurant",
-  hotel: "town-hall",
-  shopping: "shopping",
-  transport: "airport",
-  nature: "forest",
-};
-
-function getMarkerType(type: string): string {
-  return PLACE_TYPE_TO_MARKER[type?.toLowerCase()] || "star";
-}
-
 // The server sends a heartbeat every 10 seconds, so a silent minute means the connection is gone
 const STREAM_STALL_MS = 60_000;
 
@@ -134,7 +122,7 @@ function routeToTracks(suggestion: RouteSuggestion): DayTrack[] {
     description: day.description || "",
     markers: day.places.map((place) => ({
       id: "",
-      type: getMarkerType(place.type),
+      type: normalizePlaceType(place.type),
       title: place.name,
       description: place.description || "",
       imgs: [],

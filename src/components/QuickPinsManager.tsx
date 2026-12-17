@@ -8,6 +8,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { parseMarkerDescription } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
+import PlaceTypeIcon from "@/components/PlaceTypeIcon";
 import CreateMarkerDialog from "@/components/dialogs/createMarkerDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -422,13 +423,8 @@ export const QuickPinsManager: React.FC<Props> = ({
                     className="rounded-2xl border border-gray-100 hover:border-brand-200 bg-white p-3.5 shadow-sm transition-all flex items-start gap-3"
                   >
                     {/* Marker Category Icon */}
-                    <div className="w-10 h-10 rounded-xl bg-brand-50/70 border border-brand-100 flex items-center justify-center flex-shrink-0 p-1.5">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={`/markers/resized/${pin.type || "studio"}.png`}
-                        alt={pin.type}
-                        className="w-full h-full object-contain"
-                      />
+                    <div className="w-10 h-10 rounded-xl bg-brand-50/70 border border-brand-100 flex items-center justify-center flex-shrink-0">
+                      <PlaceTypeIcon type={pin.type} size={30} />
                     </div>
 
                     {/* Content */}
@@ -436,7 +432,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                       <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="text-sm font-bold text-gray-900 truncate">{pin.title}</h4>
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
-                          {getMarkerLabel(pin.type || "studio", language)}
+                          {getMarkerLabel(pin.type, language)}
                         </span>
                       </div>
 
