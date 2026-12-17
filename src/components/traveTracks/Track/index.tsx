@@ -10,6 +10,7 @@ import { BRAND_HEX } from "@/lib/dayColors";
 import { cn } from "@/lib/utils";
 import { getMarkerLabel } from "../../../constant";
 import { Button } from "@/components/ui/button";
+import PlaceTypeIcon from "@/components/PlaceTypeIcon";
 import { Pencil, Trash2, ArrowRightLeft, Ticket, Clock, DoorOpen } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { parseMarkerDescription } from "@/lib/markerMeta";
@@ -144,7 +145,8 @@ const Track: React.FC<Props> = ({
               >
                 {title}
               </button>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5 mt-1">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 mt-1">
+                <PlaceTypeIcon type={type} size={16} />
                 {categoryLabel}
               </span>
             </CardTitle>
@@ -155,7 +157,7 @@ const Track: React.FC<Props> = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="w-10 h-11 -my-1.5 md:w-8 md:h-8 md:my-0 rounded-lg text-gray-500 hover:text-sky-600 hover:bg-sky-50 transition-colors"
+                  className="w-auto h-11 -my-1.5 px-2 md:h-8 md:my-0 rounded-lg text-xs font-medium text-gray-600 hover:text-brand-700 hover:bg-brand-50 transition-colors gap-1"
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowMoveMenu((v) => !v);
@@ -164,7 +166,8 @@ const Track: React.FC<Props> = ({
                   aria-label={language === "zh" ? "移动到其他天" : "Move to another day"}
                   aria-expanded={showMoveMenu}
                 >
-                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                  <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{language === "zh" ? "换天" : "Day"}</span>
                 </Button>
                 {showMoveMenu && (
                   <div
