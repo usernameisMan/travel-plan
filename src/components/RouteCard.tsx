@@ -159,8 +159,8 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
         {showCreator && route.creatorContact && (
           <p className="relative z-20 flex items-center gap-1.5 text-xs text-gray-700 mt-2 w-fit max-w-full">
             <MessageCircle className="w-3.5 h-3.5 flex-shrink-0 text-gray-500" aria-hidden="true" />
-            <span className="flex-shrink-0 text-gray-600">{isZh ? "联系方式：" : "Contact: "}</span>
-            <span className="truncate select-all font-medium text-gray-900" title={route.creatorContact}>
+            <span className="flex-shrink-0 text-gray-600">{isZh ? "联系方式：" : "Contact:"}</span>
+            <span className={cn("truncate select-all font-medium text-gray-900", isZh && "-ml-1.5")} title={route.creatorContact}>
               {route.creatorContact}
             </span>
           </p>

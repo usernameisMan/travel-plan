@@ -289,7 +289,7 @@ const PacketsPage = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   aria-label={language === "zh" ? "搜索路线" : "Search routes"}
-                  placeholder={language === "zh" ? "搜索路线名称或简介…" : "Search routes…"}
+                  placeholder={language === "zh" ? "搜索路线…" : "Search routes…"}
                   className="pl-9 pr-9 h-11 bg-white border-gray-300 rounded-xl"
                 />
                 {searchQuery && (
@@ -393,7 +393,7 @@ const PacketsPage = () => {
               >
                 {/* Static map cover. Its box has the image's own ratio (600x260), so the Mapbox logo and
                     attribution in the corners are never cropped */}
-                <Link href={getViewHref(packet)} className="block relative aspect-[30/13] w-full overflow-hidden bg-brand-950">
+                <Link href={getViewHref(packet)} className="block relative aspect-[30/13] w-full overflow-hidden bg-brand-50">
                   {mapCoverUrl && !failedCovers[packet.id] ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -407,7 +407,7 @@ const PacketsPage = () => {
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <MapPin className="h-8 w-8 text-brand-200" aria-hidden="true" />
+                      <MapPin className="h-8 w-8 text-brand-300" aria-hidden="true" />
                     </div>
                   )}
                   {/* Status badges */}
