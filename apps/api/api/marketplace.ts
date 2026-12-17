@@ -1,4 +1,4 @@
-import { Router, Request, Response, NextFunction } from "express";
+import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { AppDataSource } from "../lib/data-source";
 import { Packet } from "../lib/entities/Packet";
@@ -10,7 +10,8 @@ import { recordCloneLog } from "./creator";
 import { ensureCreatorTables } from "../lib/creator-tables";
 import { isCodeGatedPacket, resolveRouteAccess } from "../lib/access";
 import { findCreatorUserId, loadCreatorRefs, loadSubscriptions } from "../lib/creators";
-import { checkJwt, extractUser } from "./middleware/auth";
+import { optionalAuth } from "./middleware/auth";
+import { visibleContact } from "../lib/contact";
 import { In } from "typeorm";
 import { v4 as uuidV4 } from "uuid";
 
@@ -42,17 +43,6 @@ function sortDays<T extends { sortOrder?: number | null; dayNumber?: string | nu
     return (parseInt(a.dayNumber || "0", 10) || 0) - (parseInt(b.dayNumber || "0", 10) || 0);
   });
 }
-
-// Optional auth middleware for public detail route (attaches req.user if valid Bearer token is present)
-const optionalAuth = (req: Request, res: Response, next: NextFunction) => {
-  if (!req.headers.authorization?.startsWith("Bearer ")) {
-    return next();
-  }
-  checkJwt(req, res, (err?: any) => {
-    if (err) return next(); // Invalid/expired token still allowed for public browsing
-    extractUser(req, res, () => next());
-  });
-};
 
 // Helper to enrich a list of packets with stats, previewCoords, creator contact, reviews & redemption counts
 async function enrichMarketplacePackets(packets: Packet[], currentUserId?: string) {
@@ -212,8 +202,10 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
 
     const redeemedCount = Math.max(salesCountByPacket.get(pid) || 0, codeUsedMap.get(pid) || 0);
     const rev = reviewMap.get(pid) || { reviewCount: 0, avgRating: 0 };
-    const creatorContact =
-      packetContactMap.get(pid) || (packet.userId ? profileContactMap.get(packet.userId) : "") || "";
+    const creatorContact = visibleContact(
+      packetContactMap.get(pid) || (packet.userId ? profileContactMap.get(packet.userId) : "") || "",
+      currentUserId
+    );
 
     return {
       id: packet.id,
@@ -235,6 +227,7 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
       reviewCount: rev.reviewCount,
       avgRating: rev.avgRating,
       creatorContact,
+      contactRequiresLogin: !currentUserId,
       creator: creators.get(packet.userId) || null,
       accessExpiresAt: access.expiresAt?.toISOString() ?? null,
       isFavorited: userFavSet.has(pid),
@@ -329,7 +322,8 @@ publicRouter.get("/creators/:creatorId", optionalAuth, async (req: Request, res:
         id: req.params.creatorId,
         name: (profile?.name || "").trim(),
         bio: profile?.bio || "",
-        contactInfo: profile?.contactInfo || "",
+        contactInfo: visibleContact(profile?.contactInfo, currentUserId),
+        contactRequiresLogin: !currentUserId,
         isOwner: creatorUserId === currentUserId,
         subscriptionExpiresAt: subscriptions.get(creatorUserId)?.toISOString() ?? null,
         routes,
@@ -411,10 +405,10 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
       ]);
 
     const redeemedCount = Math.max(salesCount, Number(codeUsedRows?.[0]?.usedCodes || 0));
-    const creatorContact =
-      String(packetContactRows?.[0]?.contactInfo || "") ||
-      String(profileContactRows?.[0]?.contactInfo || "") ||
-      "";
+    const creatorContact = visibleContact(
+      String(packetContactRows?.[0]?.contactInfo || "") || String(profileContactRows?.[0]?.contactInfo || ""),
+      currentUserId
+    );
 
     const sortedDays = sortDays(rawDays);
     const dayIds = sortedDays.map((d) => d.id);
@@ -486,6 +480,7 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
         redeemedCount,
         salesCount: redeemedCount,
         creatorContact,
+        contactRequiresLogin: !currentUserId,
         creator: creators.get(packet.userId) || null,
         passType: access.passType,
         passExpired: access.expiredPassType !== null,
