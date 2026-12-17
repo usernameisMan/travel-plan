@@ -26,6 +26,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { LANGUAGE_PENDING_SCRIPT, useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { LEAVE_GUARD_SCRIPT } from "@/lib/leaveGuard";
+import { VIEWPORT_LOCK_SCRIPT } from "@/lib/viewportLock";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -234,6 +235,7 @@ export default function RootLayout({
         {/* Must run before the app router starts listening; see lib/leaveGuard */}
         <script dangerouslySetInnerHTML={{ __html: LEAVE_GUARD_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_PENDING_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: VIEWPORT_LOCK_SCRIPT }} />
         <title>PlanPinGo — AI 旅行地图攻略</title>
         <meta name="description" content="AI 智能旅行规划、精细地图攻略创作与实景导航" />
         <meta property="og:site_name" content="PlanPinGo" />
