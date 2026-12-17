@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T08:00:00Z",
+  "title": "Design System: PlanPinGo",
+  "extensions": {
+    "colorMeta": {
+      "road-sign-blue": { "role": "primary", "displayName": "路牌蓝 Road-Sign Blue", "canonical": "rgb(4 101 160)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#1D87CC", "#83CAFA", "#EFF8FF"] },
+      "road-sign-blue-deep": { "role": "primary", "displayName": "深路牌蓝 Road-Sign Blue Deep", "canonical": "rgb(2 82 133)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#1D87CC", "#83CAFA", "#EFF8FF"] },
+      "road-sign-blue-bright": { "role": "primary", "displayName": "亮路牌蓝 Road-Sign Blue Bright", "canonical": "rgb(29 135 204)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#1D87CC", "#83CAFA", "#EFF8FF"] },
+      "sky-wash": { "role": "primary", "displayName": "天空浅底 Sky Wash", "canonical": "rgb(239 248 255)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#49ACED", "#B8E1FD", "#EFF8FF"] },
+      "sky-tint": { "role": "primary", "displayName": "天空淡蓝 Sky Tint", "canonical": "rgb(219 240 255)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#49ACED", "#B8E1FD", "#DBF0FF"] },
+      "sky-edge": { "role": "primary", "displayName": "天空描边 Sky Edge", "canonical": "rgb(184 225 253)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#49ACED", "#B8E1FD", "#EFF8FF"] },
+      "harbor-night": { "role": "primary", "displayName": "港湾夜色 Harbor Night", "canonical": "rgb(6 29 51)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#49ACED", "#B8E1FD", "#EFF8FF"] },
+      "ink": { "role": "neutral", "displayName": "墨色 Ink", "canonical": "#111827", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#F9FAFB"] },
+      "ink-soft": { "role": "neutral", "displayName": "淡墨 Ink Soft", "canonical": "#4B5563", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#F9FAFB"] },
+      "ink-muted": { "role": "neutral", "displayName": "灰墨 Ink Muted", "canonical": "#6B7280", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#F9FAFB"] },
+      "hairline": { "role": "neutral", "displayName": "发丝线 Hairline", "canonical": "#E5E7EB", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#F9FAFB"] },
+      "mist": { "role": "neutral", "displayName": "薄雾 Mist", "canonical": "#F3F4F6", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#F3F4F6", "#F9FAFB"] },
+      "page": { "role": "neutral", "displayName": "页面底 Page", "canonical": "#F8FAFC", "tonalRamp": ["#0F172A", "#1E293B", "#334155", "#475569", "#64748B", "#94A3B8", "#E2E8F0", "#F8FAFC"] },
+      "paper": { "role": "neutral", "displayName": "纸 Paper", "canonical": "#FFFFFF", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#FFFFFF"] },
+      "landing-night": { "role": "neutral", "displayName": "落地页夜幕 Landing Night", "canonical": "#070812", "tonalRamp": ["#070812", "#11131F", "#1C1F2E", "#2B2F42", "#474C63", "#7A7F96", "#C4C7D4", "#F1F2F6"] },
+      "verified-green": { "role": "semantic", "displayName": "认证绿 Verified Green", "canonical": "#047857", "tonalRamp": ["#022C22", "#064E3B", "#065F46", "#047857", "#059669", "#34D399", "#A7F3D0", "#ECFDF5"] },
+      "notice-amber": { "role": "semantic", "displayName": "提示琥珀 Notice Amber", "canonical": "#B45309", "tonalRamp": ["#451A03", "#78350F", "#92400E", "#B45309", "#D97706", "#FBBF24", "#FDE68A", "#FFFBEB"] },
+      "notice-amber-wash": { "role": "semantic", "displayName": "琥珀浅底 Notice Amber Wash", "canonical": "#FFFBEB", "tonalRamp": ["#451A03", "#78350F", "#92400E", "#B45309", "#D97706", "#FBBF24", "#FDE68A", "#FFFBEB"] },
+      "alert-red": { "role": "semantic", "displayName": "警示红 Alert Red", "canonical": "#DC2626", "tonalRamp": ["#450A0A", "#7F1D1D", "#991B1B", "#DC2626", "#EF4444", "#F87171", "#FECACA", "#FEF2F2"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "落地页首屏和分区大标题；手机 2.25rem。" },
+      "headline": { "displayName": "Headline", "purpose": "页面标题、弹窗标题。" },
+      "title": { "displayName": "Title", "purpose": "路线卡片标题、列表项标题，单行截断。" },
+      "body": { "displayName": "Body", "purpose": "正文、描述。" },
+      "label": { "displayName": "Label", "purpose": "按钮、表单标签、元信息，全站最常用的字号。" },
+      "micro": { "displayName": "Micro", "purpose": "地图浮动按钮、封面徽章、站点计数。" }
+    },
+    "shadows": [
+      { "name": "paper-rest", "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)", "purpose": "卡片、列表项静止时。" },
+      { "name": "blue-lift", "value": "0 4px 6px -1px rgb(29 135 204 / 0.1), 0 2px 4px -2px rgb(29 135 204 / 0.1)", "purpose": "卡片悬停、轨迹项选中。" },
+      { "name": "map-float", "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)", "purpose": "地图上的胶囊按钮和工具栏。" },
+      { "name": "overlay", "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)", "purpose": "弹窗、下拉菜单、精选积分包。" },
+      { "name": "pin-drop", "value": "drop-shadow(0 2px 3px rgba(15, 23, 42, 0.28))", "purpose": "地点类型标记（filter）。" }
+    ],
+    "motion": [
+      { "name": "duration-standard", "value": "200ms", "purpose": "颜色、阴影过渡和弹窗开合的默认时长。" },
+      { "name": "duration-slow", "value": "300ms", "purpose": "较大的面板过渡。" },
+      { "name": "pin-hover", "value": "transform 160ms ease", "purpose": "地点标记悬停上浮 2px、放大到 1.06。" },
+      { "name": "press", "value": "scale(0.95)", "purpose": "按钮按下反馈（active:scale-95）。" },
+      { "name": "guide-pop", "value": "0.35s ease-out", "purpose": "首次进入小教程卡片弹出。" },
+      { "name": "reduced-motion", "value": "prefers-reduced-motion: reduce", "purpose": "装饰性循环动画停止，加载指示继续。" }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "2xl", "value": "1400px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "主操作：路牌蓝底白字，44px 高，12px 圆角。",
+      "html": "<button class=\"ds-btn-primary\">保存路线</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border: none; border-radius: 12px; background: #0465A0; color: #fff; font: 600 14px/1 Poppins, 'PingFang SC', system-ui, sans-serif; cursor: pointer; transition: background-color 200ms, transform 150ms; } .ds-btn-primary:hover { background: #025285; } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0465A0; } .ds-btn-primary:active { transform: scale(0.95); } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "次级操作：白底发丝线边框，悬停天空浅底。",
+      "html": "<button class=\"ds-btn-outline\">取消</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 1px solid #E5E7EB; border-radius: 6px; background: #fff; color: #111827; font: 500 14px/1 Poppins, 'PingFang SC', system-ui, sans-serif; cursor: pointer; transition: background-color 200ms, color 200ms; } .ds-btn-outline:hover { background: #EFF8FF; color: #025285; } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0465A0; } .ds-btn-outline:active { background: #DBF0FF; }"
+    },
+    {
+      "name": "Map Chip",
+      "kind": "chip",
+      "refersTo": "button-map-chip",
+      "description": "浮在地图上的胶囊按钮：白底、天空淡蓝边框、地图浮层阴影。",
+      "html": "<button class=\"ds-map-chip\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg>添加地点</button>",
+      "css": ".ds-map-chip { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px; border: 1px solid #DBF0FF; border-radius: 9999px; background: #fff; color: #374151; font: 500 11px/1 Poppins, 'PingFang SC', system-ui, sans-serif; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); cursor: pointer; transition: background-color 200ms, color 200ms, transform 150ms; } .ds-map-chip:hover { background: #EFF8FF; color: #025285; } .ds-map-chip:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0465A0; } .ds-map-chip:active { transform: scale(0.95); }"
+    },
+    {
+      "name": "Route Card",
+      "kind": "card",
+      "refersTo": "route-card",
+      "description": "一张路线就是一页手账：封面照片、站点计数、标题、描述、创作者。",
+      "html": "<article class=\"ds-route-card\"><div class=\"ds-route-card__cover\"><svg viewBox=\"0 0 24 24\" width=\"32\" height=\"32\" fill=\"none\" stroke=\"rgba(255,255,255,0.7)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg><span class=\"ds-route-card__count\">12 个站点</span><span class=\"ds-route-card__badge\">已解锁</span></div><div class=\"ds-route-card__body\"><h3 class=\"ds-route-card__title\">京都三日慢游</h3><p class=\"ds-route-card__desc\">从东山到岚山，避开人潮的清晨路线，附每站拍照机位。</p><a class=\"ds-route-card__creator\" href=\"#\">@小林的地图</a></div></article>",
+      "css": ".ds-route-card { width: 300px; overflow: hidden; border: 1px solid #DBF0FF; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); font-family: Poppins, 'PingFang SC', system-ui, sans-serif; transition: box-shadow 200ms, border-color 200ms; } .ds-route-card:hover { border-color: #83CAFA; box-shadow: 0 4px 6px -1px rgb(29 135 204 / 0.1), 0 2px 4px -2px rgb(29 135 204 / 0.1); } .ds-route-card:hover .ds-route-card__title { color: #0465A0; } .ds-route-card__cover { position: relative; height: 160px; background: #061D33; display: flex; align-items: center; justify-content: center; } .ds-route-card__count, .ds-route-card__badge { position: absolute; bottom: 10px; padding: 2px 8px; border-radius: 9999px; color: #fff; font-size: 11px; font-weight: 600; } .ds-route-card__count { left: 12px; background: rgb(0 0 0 / 0.6); } .ds-route-card__badge { right: 12px; background: #047857; } .ds-route-card__body { padding: 16px; } .ds-route-card__title { margin: 0; font-size: 16px; font-weight: 700; color: #111827; transition: color 200ms; } .ds-route-card__desc { margin: 4px 0 0; font-size: 12px; line-height: 1.6; color: #6B7280; } .ds-route-card__creator { display: inline-block; margin-top: 8px; font-size: 12px; color: #025285; text-decoration: none; } .ds-route-card__creator:hover { text-decoration: underline; } .ds-route-card__creator:focus-visible { outline: 2px solid #0465A0; outline-offset: 2px; border-radius: 4px; }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "白底发丝线边框，聚焦路牌蓝焦点环；手机上 16px 字号。",
+      "html": "<input class=\"ds-input\" placeholder=\"搜索地点\" />",
+      "css": ".ds-input { width: 280px; height: 40px; padding: 8px 12px; border: 1px solid #E5E7EB; border-radius: 6px; background: #fff; color: #111827; font: 400 14px/1.4 Poppins, 'PingFang SC', system-ui, sans-serif; transition: box-shadow 200ms; } .ds-input::placeholder { color: #6B7280; } .ds-input:hover { border-color: #B8E1FD; } .ds-input:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0465A0; } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Nav Link",
+      "kind": "nav",
+      "refersTo": "nav-link-active",
+      "description": "顶栏导航项：选中天空浅底加深路牌蓝，未选中淡墨色。",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-nav__logo\">PlanPinGo</span><a class=\"ds-nav__link is-active\" href=\"#\">精选路线</a><a class=\"ds-nav__link\" href=\"#\">我的计划</a><a class=\"ds-nav__link\" href=\"#\">积分</a></nav>",
+      "css": ".ds-nav { display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 16px; background: #fff; border-bottom: 1px solid #E5E7EB; font-family: Poppins, 'PingFang SC', system-ui, sans-serif; } .ds-nav__logo { margin-right: auto; font-size: 24px; font-weight: 700; letter-spacing: -0.025em; color: #025285; } .ds-nav__link { padding: 8px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; color: #4B5563; text-decoration: none; transition: background-color 200ms, color 200ms; } .ds-nav__link:hover { background: #F3F4F6; color: #111827; } .ds-nav__link.is-active { background: #EFF8FF; color: #025285; } .ds-nav__link:focus-visible { outline: none; box-shadow: 0 0 0 2px #0465A0; } .ds-nav__link:active { background: #DBF0FF; }"
+    },
+    {
+      "name": "Badges",
+      "kind": "chip",
+      "refersTo": "badge-verified",
+      "description": "胶囊徽章：已解锁、封面计数、分享方式。",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge--verified\">已解锁</span><span class=\"ds-badge ds-badge--dark\">8 个站点</span><span class=\"ds-badge ds-badge--share\">凭码解锁</span></div>",
+      "css": ".ds-badges { display: flex; gap: 8px; font-family: Poppins, 'PingFang SC', system-ui, sans-serif; } .ds-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; } .ds-badge--verified { background: #047857; color: #fff; } .ds-badge--dark { background: rgb(0 0 0 / 0.6); color: #fff; } .ds-badge--share { background: #EFF8FF; color: #025285; }"
+    },
+    {
+      "name": "Place Type Pin",
+      "kind": "custom",
+      "refersTo": "road-sign-blue",
+      "description": "地点类型标记：彩色水滴图钉、白色描边、Pin Drop 阴影，悬停上浮。",
+      "html": "<div class=\"ds-pins\"><svg class=\"ds-pin\" viewBox=\"0 0 32 40\" width=\"32\" height=\"40\"><path d=\"M16 2C8.8 2 3 7.6 3 14.6 3 24 16 38 16 38s13-14 13-23.4C29 7.6 23.2 2 16 2Z\" fill=\"#E4587F\" stroke=\"#fff\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><circle cx=\"16\" cy=\"14.5\" r=\"5\" fill=\"#fff\"/></svg><svg class=\"ds-pin\" viewBox=\"0 0 32 40\" width=\"32\" height=\"40\"><path d=\"M16 2C8.8 2 3 7.6 3 14.6 3 24 16 38 16 38s13-14 13-23.4C29 7.6 23.2 2 16 2Z\" fill=\"#2BA39A\" stroke=\"#fff\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><circle cx=\"16\" cy=\"14.5\" r=\"5\" fill=\"#fff\"/></svg><svg class=\"ds-pin\" viewBox=\"0 0 32 40\" width=\"32\" height=\"40\"><path d=\"M16 2C8.8 2 3 7.6 3 14.6 3 24 16 38 16 38s13-14 13-23.4C29 7.6 23.2 2 16 2Z\" fill=\"#E8890C\" stroke=\"#fff\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><circle cx=\"16\" cy=\"14.5\" r=\"5\" fill=\"#fff\"/></svg></div>",
+      "css": ".ds-pins { display: flex; gap: 16px; padding: 16px; background: #EFF8FF; border-radius: 12px; } .ds-pin { display: block; overflow: visible; filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.28)); transform-origin: 50% 100%; transition: transform 160ms ease; } .ds-pin:hover { transform: translateY(-2px) scale(1.06); } .ds-pin:focus-visible { outline: 2px solid #0465A0; outline-offset: 2px; } .ds-pin:active { transform: scale(0.98); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "创作者的地图手账（The Creator's Map Journal）",
+    "overview": "一条 PlanPinGo 路线是一位创作者亲自走过、整理过的作品：地图是纸面，彩色的地点标记像手账里的贴标，照片和站点说明是旁注，逐日的轨迹线把它们串成一本可以带上路的册子。界面的工作是把这本手账呈现好，自己退到后面：白纸般的底色、路牌蓝的少量强调、清楚的字，让路线、照片和地点颜色成为页面上最鲜明的东西。\n\n手账的温度来自内容，而不是装饰。照片、地点类型颜色、创作者的名字和文字，是唯一允许「热闹」的部分；按钮、导航、表单保持安静、统一、可预期，在户外强光、单手操作时也一眼能找到。卡片轻微抬起，像一页页叠在桌上的纸，而不是嵌在后台表格里的格子。\n\n明确拒绝四种样子：灰白卡片堆叠、处处一样的**通用 SaaS 后台**；大红促销、弹窗和倒计时的**促销型 OTA**；到处 emoji、渐变、贴纸和闪烁动画的**花哨贴纸风**；黑底霓虹、毛玻璃、发光边框的**赛博暗黑科技风**。",
+    "keyCharacteristics": [
+      "路线是主角：地图、照片和地点颜色最鲜明，界面元素克制。",
+      "路牌蓝是唯一的品牌强调色，只用在主操作、选中态和链接上。",
+      "白纸底色，卡片轻微抬起，悬停时带一点蓝色调的阴影。",
+      "字号小而密：手机上以 12–14px 为主，层级靠字重区分。",
+      "圆润但不幼稚：卡片和按钮 12–16px 圆角，标签和地图浮动按钮用胶囊形。"
+    ],
+    "rules": [
+      { "name": "The One Blue Rule", "body": "界面上只有路牌蓝一种品牌强调色；其他颜色要么是语义（绿、琥珀、红），要么属于地图内容（地点类型、日程颜色）。不再出现 `purple-*`。", "section": "colors" },
+      { "name": "The Ink Belongs to the Map Rule", "body": "最饱和、最多彩的颜色留给地图标记、日程轨迹和照片；界面控件不和它们抢颜色。", "section": "colors" },
+      { "name": "The Weight Not Size Rule", "body": "手机上同一屏里字号差别小，层级靠字重（400 / 500 / 600 / 700）拉开，而不是不断加大字号。", "section": "typography" },
+      { "name": "The Paper Stack Rule", "body": "阴影只表达「这张纸在上面」，不制造发光或悬浮的科技感；不用彩色光晕、不用超过 `shadow-xl` 的阴影做常规卡片。", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** 用 `brand-50` 到 `brand-950` 表达品牌色，主操作用路牌蓝（#0465A0）、悬停用深路牌蓝（#025285）。",
+      "**Do** 让卡片静止时带纸面阴影（`shadow-sm`），悬停时抬到蓝调阴影（`shadow-md shadow-brand-500/10`）。",
+      "**Do** 把最饱和的颜色留给地点类型标记、日程轨迹和照片。",
+      "**Do** 手机上用 `tap-area` 保证 44px 触控区，输入框保持 16px 字号。",
+      "**Do** 主按钮和卡片用 12–16px 圆角，标签和地图浮动按钮用胶囊形。",
+      "**Do** 装饰性动画遵守 `prefers-reduced-motion`；加载指示可以继续转。"
+    ],
+    "donts": [
+      "**Don't** 再写 `purple-*` 或引入第二种品牌强调色。",
+      "**Don't** 用 `font-black`（900）：Poppins 只加载到 800，900 会被浏览器合成或回落；最粗用 800。",
+      "**Don't** 做成灰白卡片层层堆叠、处处一样的通用 SaaS 后台样子。",
+      "**Don't** 用大红促销色、倒计时、促销弹窗（促销型 OTA 的样子）。",
+      "**Don't** 用 emoji 当图标、加装饰性渐变、贴纸或闪烁动画。",
+      "**Don't** 加黑底霓虹、毛玻璃、发光边框；落地页的夜幕区只是深色衬底，不加光晕。",
+      "**Don't** 用超过 `shadow-xl` 的阴影做常规卡片，也不用彩色光晕阴影。",
+      "**Don't** 在界面上显示 AI 模型名、厂商或 token 单价。"
+    ]
+  }
+}
