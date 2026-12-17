@@ -129,3 +129,30 @@ pnpm lint
 - Auth0 token 由 `TokenGuard` 注入，不要直接在组件里调 `getAccessTokenSilently` 而绕过 store
 - Mapbox 相关代码集中在 `src/components/mapbox/`
 - 后端 API 基础路径：`/api/packets`、`/api/shared`、`/user/profile`
+
+---
+
+## 开发工作流（每个改文件的任务都按此执行）
+
+任务只要会改本仓库的文件（代码、文档、CLAUDE.md 都算），就从第 1 步走到第 5 步；纯问答和只读调研不走。在本仓库里，commit、push 功能分支、建 PR 都已获授权，直接执行，不用先问。始终守住：PR 留给用户合并，push 只推功能分支，从不 force push。用户当次说「先别提交」「别建 PR」时，停在那一步。
+
+1. **建 worktree**（在改第一个文件之前）
+   - `git fetch origin`，从 `origin/main` 拉分支；分支名 `<type>/<kebab-描述>`，type 用 feat / fix / chore / docs / refactor，例如 `feat/creator-page-share`。
+   - worktree 放在两个仓库的公共父目录 `len-travel-plan/.worktrees/<仓库名>/<分支名>`，在主仓库目录执行：
+     `git worktree add --no-track -b <分支> ../.worktrees/<仓库名>/<分支> origin/main`
+   - 当前会话已在基于最新 `origin/main` 的 worktree 里时，直接复用。
+   - 同时改前后端：两个仓库各建一个 worktree，分支名相同。
+   - 之后所有编辑都在 worktree 里做。
+2. **按功能提交**：一个功能一个 commit。message 用英文 conventional 格式（`feat: ...`），结尾不加 Claude 署名行。不装依赖，也不在本地跑 lint/build，构建交给 Vercel Preview 把关。
+3. **merge 远端 main**：`git fetch origin && git merge origin/main`（用 merge）。有冲突时按两边意图合并，提交 merge commit，并记下每个冲突文件的处理方式，写进 PR 正文。只有两边意图互斥、留哪边都会丢掉一方功能时，才停下来问用户。
+4. **push 并建 PR**：`git push -u origin <分支>`，然后 `gh pr create --base main`。
+   - 标题用英文 conventional 格式；正文用中文，写改了什么、怎么在 Vercel Preview 上测、冲突怎么处理的（如有）。
+   - 跨仓库时，两个 PR 互相附链接并注明合并顺序（一般先合后端）。前端 Preview 的 `/api` 指向生产后端，依赖新接口的前端改动要等后端上线后才能测，在 PR 里写明。
+   - 用 `gh pr checks <PR> --watch` 等 Vercel 构建；失败就修复，重走第 3–4 步，直到构建通过。
+5. **清理**：在主仓库目录执行 `git worktree remove ../.worktrees/<仓库名>/<分支>` 和 `git branch -D <分支>`（只删本地分支，远端分支留给 PR）。
+
+完成标准：PR 已建好、Vercel 构建通过、worktree 和本地分支已删除，并把 PR 链接发给用户。
+
+- **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> ../.worktrees/<仓库名>/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–5 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 1 步开始。
+- **任务没做完**（被叫停，或在等用户回答）：保留 worktree，下次接着用；清理只在 PR 建好之后做。
+- `dev` 分支已停用（保留不删）；线上测试用每个 PR 的 Vercel Preview，`main` 部署到 Production。
