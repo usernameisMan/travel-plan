@@ -11,6 +11,7 @@ import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { PageGuide } from "@/components/PageGuide";
 import { BookOpen, CalendarClock, Infinity as InfinityIcon, KeyRound, Loader2, Sparkles, UserCheck } from "lucide-react";
 import { AI_QUOTA_CHANGED_EVENT, exchangeCreditsForAiPoints, fetchAiQuota, type AiQuota } from "@/lib/aiQuota";
 
@@ -197,6 +198,8 @@ export default function CreditsPage() {
             </Button>
           </Link>
         </header>
+
+        <PageGuide page="credits" />
 
         <section className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 grid gap-5 sm:grid-cols-2 sm:items-center">
           <div>
