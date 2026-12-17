@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http, HttpError } from "@/lib/http";
 import { getCreatorHref } from "@/lib/creators";
-import { getPassLabel, type PassType } from "@/lib/access";
+import { getAccessLabel, getCodeTypeName, getPassDescription, getShareMode, type PassType } from "@/lib/access";
+import { getRedeemEntryHref } from "@/lib/redeem";
+import { getStaticMapCoverUrl } from "@/lib/staticMap";
+import { markCodesHandedOut } from "@/lib/handedOutCodes";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
@@ -15,13 +18,34 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import GrantAccessPanel from "@/components/GrantAccessPanel";
+import GrantAccessPanel, { type GenerateCodesPreset } from "@/components/GrantAccessPanel";
 import { PageGuide } from "@/components/PageGuide";
-import { BookOpen, Check, Coins, Copy, Download, ExternalLink, KeyRound, Loader2, Plus, Save } from "lucide-react";
+import { PassTypePicker } from "@/components/PassTypePicker";
+import { ShareManagerDialog, type ShareManagerPacket, type ShareManagerUpdate } from "@/components/ShareManagerDialog";
+import {
+  AlertCircle,
+  BookOpen,
+  Check,
+  CircleCheck,
+  Copy,
+  Download,
+  ExternalLink,
+  KeyRound,
+  Link2,
+  Loader2,
+  MapPin,
+  Plus,
+  Save,
+  Share2,
+} from "lucide-react";
 
 interface StudioRoute {
   id: number;
   name: string;
+  description?: string;
+  shareType?: string;
+  /** The route's own contact; empty means the profile contact is shown */
+  creatorContact?: string;
   isPublic: boolean;
   isCodeGated: boolean;
   views: number;
@@ -43,6 +67,11 @@ interface SubscriptionStats {
   unusedCodes: number;
   usedCodes: number;
   activeSubscribers: number;
+}
+
+/** One of the user's own plans as /api/packets returns it: what the share dialog and the row map need */
+interface OwnPacket extends ShareManagerPacket {
+  previewCoords?: Array<[number, number]>;
 }
 
 /** What the code dialog is open for: one route, or the subscription to all of them */
@@ -76,8 +105,21 @@ interface UnlockCode {
   createdAt: string;
 }
 
+const getPassDescriptionForSubscription = (isZh: boolean) => getPassDescription("creator_month", isZh, "creator");
+
 const MAX_CODES_PER_BATCH = 200;
 const ROUTE_PASS_TYPES: PassType[] = ["1day", "permanent"];
+/** Small default batch: a permanent card costs 6 credits each, so 10 would quietly spend 60 */
+const DEFAULT_BATCH = 3;
+/** Spends this large ask for a second click */
+const BIG_SPEND = 20;
+
+// Names the editor gives a route nobody named, and names of saved copies; a listing should not go out with them
+const PLACEHOLDER_NAMES = new Set(["", "未命名路线", "未命名计划", "我的旅行计划", "untitled route", "untitled plan", "my travel plan"]);
+const isPlaceholderName = (name?: string) => {
+  const clean = (name || "").trim();
+  return PLACEHOLDER_NAMES.has(clean.toLowerCase()) || /(\(copy\)|（副本）|副本)$/i.test(clean);
+};
 
 // Quote every cell and neutralize leading formula characters so notes cannot run in Excel
 function toCsvCell(value: string): string {
@@ -109,8 +151,7 @@ export default function AccessCodesPage() {
   const [codes, setCodes] = useState<UnlockCode[]>([]);
   const [codesLoading, setCodesLoading] = useState(false);
   const [routePassType, setRoutePassType] = useState<PassType>("1day");
-  // Small default: a permanent card costs 6 credits each, so 10 would quietly spend 60
-  const [count, setCount] = useState("3");
+  const [count, setCount] = useState(String(DEFAULT_BATCH));
   const [gateAcknowledged, setGateAcknowledged] = useState(false);
   const [confirmSpend, setConfirmSpend] = useState(false);
   const [note, setNote] = useState("");
@@ -118,6 +159,9 @@ export default function AccessCodesPage() {
   const [copied, setCopied] = useState<string | null>(null);
   /** Bumped after codes are generated, so the grant panel reloads what is left */
   const [codesVersion, setCodesVersion] = useState(0);
+  /** The user's plans by id, for the share dialog and the route maps; empty until loaded */
+  const [ownPackets, setOwnPackets] = useState<Record<string, OwnPacket>>({});
+  const [sharingId, setSharingId] = useState<number | null>(null);
   const handledQueryRef = useRef(false);
 
   const ensureToken = useCallback(async () => {
@@ -139,6 +183,17 @@ export default function AccessCodesPage() {
     }
   }, [ensureToken]);
 
+  const fetchOwnPackets = useCallback(async () => {
+    try {
+      await ensureToken();
+      const res = await http.get<{ data?: OwnPacket[] }>("/api/packets");
+      setOwnPackets(Object.fromEntries((res.data || []).map((p) => [String(p.id), p])));
+    } catch (err) {
+      // Rows still work without maps; the share dialog falls back to what the dashboard knows
+      console.warn("Failed to load own plans for the code page:", err);
+    }
+  }, [ensureToken]);
+
   const loadCodes = useCallback(
     async (codeTarget: CodeTarget) => {
       setCodesLoading(true);
@@ -156,14 +211,26 @@ export default function AccessCodesPage() {
     [ensureToken, isZh]
   );
 
+  /** Defaults to as many codes as the balance pays for, at most DEFAULT_BATCH and never below 1 */
+  const affordableCount = useCallback(
+    (type: PassType, data: Dashboard | null = dashboard) => {
+      const unit = data?.codeCosts[type] || 1;
+      return String(Math.max(1, Math.min(DEFAULT_BATCH, Math.floor((data?.balance ?? 0) / unit))));
+    },
+    [dashboard]
+  );
+
   const openCodes = useCallback(
-    (codeTarget: CodeTarget) => {
+    (codeTarget: CodeTarget, preset?: GenerateCodesPreset, data?: Dashboard | null) => {
+      const type = codeTarget === "subscription" ? "creator_month" : preset?.passType ?? "1day";
+      if (codeTarget !== "subscription") setRoutePassType(type);
       setTarget(codeTarget);
       setCodes([]);
-      setNote("");
+      setNote(preset?.forGrant ? (isZh ? "授权专用" : "For a grant") : "");
+      setCount(preset?.forGrant ? "1" : affordableCount(type, data));
       loadCodes(codeTarget);
     },
-    [loadCodes]
+    [loadCodes, affordableCount, isZh]
   );
 
   useEffect(() => {
@@ -171,6 +238,7 @@ export default function AccessCodesPage() {
     handledQueryRef.current = true;
 
     const routeId = Number(new URLSearchParams(window.location.search).get("guide"));
+    fetchOwnPackets();
     fetchDashboard().then((data) => {
       if (!data) return;
       const loaded = {
@@ -181,21 +249,25 @@ export default function AccessCodesPage() {
       setProfile(loaded);
       setSavedProfile(loaded);
       const route = data.guides.find((g) => g.id === routeId);
-      if (route) openCodes(route);
+      if (route) openCodes(route, undefined, data);
     });
-  }, [isLoading, isAuthenticated, fetchDashboard, openCodes]);
+  }, [isLoading, isAuthenticated, fetchDashboard, fetchOwnPackets, openCodes]);
 
   const activeRoute = target === "subscription" ? null : target;
   const passType = target === "subscription" ? "creator_month" : routePassType;
-  const targetName = activeRoute?.name || getPassLabel("creator_month", isZh);
+  const dialogTitle = activeRoute
+    ? isZh
+      ? `为「${activeRoute.name}」生成分享码`
+      : `Generate codes for “${activeRoute.name}”`
+    : isZh
+    ? "生成阅读订阅码"
+    : "Generate subscription codes";
   const balance = dashboard?.balance ?? 0;
   const parsedCount = Number(count);
   const isCountValid =
     Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= MAX_CODES_PER_BATCH;
   const cost = dashboard && isCountValid ? parsedCount * dashboard.codeCosts[passType] : 0;
   const isShort = isCountValid && cost > balance;
-  /** Spends this large ask for a second click */
-  const BIG_SPEND = 20;
   const needsGateAck = Boolean(activeRoute && !activeRoute.isCodeGated);
   const profileDirty =
     profile.displayName !== savedProfile.displayName ||
@@ -209,6 +281,13 @@ export default function AccessCodesPage() {
   useEffect(() => {
     setGateAcknowledged(false);
   }, [target]);
+
+  const handleRoutePassTypeChange = (type: PassType) => {
+    setRoutePassType(type);
+    // Keep a count the user typed unless the new type makes it unaffordable
+    const unit = dashboard?.codeCosts[type] || 1;
+    if (!isCountValid || parsedCount * unit > balance) setCount(affordableCount(type));
+  };
 
   // Leaving with an unsaved profile asks first
   useEffect(() => {
@@ -256,9 +335,10 @@ export default function AccessCodesPage() {
     }
   };
 
-  const handleCopy = async (text: string, key: string) => {
+  const handleCopy = async (text: string, key: string, handedOut: string[]) => {
     try {
       await navigator.clipboard.writeText(text);
+      markCodesHandedOut(handedOut);
       setCopied(key);
       setTimeout(() => setCopied(null), 1500);
     } catch {
@@ -268,24 +348,31 @@ export default function AccessCodesPage() {
 
   const unusedCodes = codes.filter((c) => !c.usedBy);
   const fileBase = `planpingo-${activeRoute?.id ?? "subscription"}-codes`;
+  // Opens the redeem dialog with the code filled in; works signed out too
+  const redeemLink = (code: string) =>
+    typeof window === "undefined" ? getRedeemEntryHref(code) : `${window.location.origin}${getRedeemEntryHref(code)}`;
 
-  const handleExportTxt = () =>
+  const handleExportTxt = () => {
+    markCodesHandedOut(unusedCodes.map((c) => c.code));
     downloadFile(`${fileBase}.txt`, unusedCodes.map((c) => c.code).join("\n"), "text/plain");
+  };
 
   const handleExportCsv = () => {
     const header = isZh
-      ? ["分享码", "路线", "类型", "备注", "状态", "生成时间", "兑换时间"]
-      : ["Code", "Route", "Type", "Note", "Status", "Created", "Redeemed"];
+      ? ["分享码", "兑换链接", "路线", "类型", "备注", "状态", "生成时间", "兑换时间"]
+      : ["Code", "Redeem link", "Route", "Type", "Note", "Status", "Created", "Redeemed"];
     const rows = codes.map((c) => [
       c.code,
+      c.usedBy ? "" : redeemLink(c.code),
       activeRoute?.name || (isZh ? "全部公开路线" : "All public routes"),
-      getPassLabel(c.passType, isZh),
+      getCodeTypeName(c.passType, isZh),
       c.note || "",
       c.usedBy ? (isZh ? "已使用" : "Used") : isZh ? "未使用" : "Unused",
       c.createdAt,
       c.usedAt || "",
     ]);
     const csv = [header, ...rows].map((row) => row.map(toCsvCell).join(",")).join("\r\n");
+    markCodesHandedOut(unusedCodes.map((c) => c.code));
     // The BOM lets Excel detect UTF-8, otherwise Chinese text is garbled
     downloadFile(`${fileBase}.csv`, `﻿${csv}`, "text/csv");
   };
@@ -349,26 +436,142 @@ export default function AccessCodesPage() {
   const totalViews = guides.reduce((sum, route) => sum + (route.views || 0), 0);
   const hasPublicRoute = guides.some((route) => route.isPublic);
 
+  // The share dialog needs the full plan; until /api/packets answers, the dashboard fields stand in
+  const sharePacket = (route: StudioRoute): ShareManagerPacket => {
+    const own = ownPackets[String(route.id)];
+    return {
+      shareType: route.shareType,
+      description: route.description,
+      creatorContact: route.creatorContact,
+      ...own,
+      id: route.id,
+      name: own?.name || route.name,
+      isPublic: route.isPublic,
+    };
+  };
+  const sharingRoute = guides.find((g) => g.id === sharingId) || null;
+
+  const openShare = (route: StudioRoute) => {
+    // One dialog at a time: the code dialog closes so the share dialog is not stacked on it
+    setTarget(null);
+    setSharingId(route.id);
+  };
+
+  const handleShareSaved = (routeId: number, update: ShareManagerUpdate) => {
+    setOwnPackets((prev) => {
+      const key = String(routeId);
+      return prev[key] ? { ...prev, [key]: { ...prev[key], ...update } } : prev;
+    });
+    fetchDashboard();
+  };
+
+  // Things readers see on a listed route, checked before codes make the route public. Hints only:
+  // nothing here blocks generating codes or saves anything.
+  const listingChecks = activeRoute
+    ? (() => {
+        const own = ownPackets[String(activeRoute.id)];
+        const description = (own?.description ?? activeRoute.description ?? "").trim();
+        const contact = (activeRoute.creatorContact || savedProfile.contactInfo).trim();
+        return [
+          {
+            key: "name",
+            ok: !isPlaceholderName(activeRoute.name),
+            okText: isZh ? `名称：${activeRoute.name}` : `Name: ${activeRoute.name}`,
+            missingText: isZh ? "名称还是默认的，读者在精选路线里分不出它" : "The name is still a default one",
+            action: (
+              <Link href={`/createTravelPlan?packetId=${activeRoute.id}`} className="font-semibold text-brand-700 hover:underline">
+                {isZh ? "去编辑器改名" : "Rename in the editor"}
+              </Link>
+            ),
+          },
+          {
+            key: "description",
+            ok: Boolean(description),
+            okText: isZh ? "已写简介" : "Summary written",
+            missingText: isZh ? "还没有简介：没码的读者只能靠它决定买不买" : "No summary yet: it is all readers see before buying",
+            action: (
+              <button type="button" onClick={() => openShare(activeRoute)} className="font-semibold text-brand-700 hover:underline">
+                {isZh ? "在分享方式里填写" : "Add in sharing"}
+              </button>
+            ),
+          },
+          {
+            key: "cover",
+            ok: Boolean(own?.coverImgUrl?.trim()),
+            // Optional: the card falls back to a blurred city backdrop
+            optional: true,
+            okText: isZh ? "已设封面图" : "Cover image set",
+            missingText: isZh ? "没有封面图，卡片会用模糊的城市底图（选填）" : "No cover image; the card uses a blurred city map (optional)",
+            action: (
+              <button type="button" onClick={() => openShare(activeRoute)} className="font-semibold text-brand-700 hover:underline">
+                {isZh ? "添加封面" : "Add a cover"}
+              </button>
+            ),
+          },
+          {
+            key: "contact",
+            ok: Boolean(contact),
+            okText: isZh ? `联系方式：${contact}` : `Contact: ${contact}`,
+            missingText: isZh ? "没有联系方式，读者找不到你买码" : "No contact, so readers cannot reach you for a code",
+            action: (
+              <a href="#profile-heading" onClick={() => setTarget(null)} className="font-semibold text-brand-700 hover:underline">
+                {isZh ? "填写名片联系方式" : "Add one to your profile"}
+              </a>
+            ),
+          },
+        ];
+      })()
+    : [];
+
+  const sectionLinks = [
+    { href: "#routes-heading", label: isZh ? "路线和分享码" : "Routes and codes" },
+    { href: "#grants-heading", label: isZh ? "授权用户" : "Grant access" },
+    { href: "#subscription-heading", label: isZh ? "阅读订阅" : "Subscriptions" },
+    { href: "#profile-heading", label: isZh ? "创作者名片" : "Profile" },
+  ];
+
   return (
     <div className="w-full min-h-screen pb-16">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-extrabold text-gray-900">{isZh ? "分享码管理" : "Access codes"}</h1>
-            <p className="text-sm text-gray-600 mt-1.5">
-              {isZh
-                ? `${summary.codeGatedGuides} 条凭码路线 · ${totalViews} 次浏览 · ${summary.totalRedeemed} 人已兑换 · ${summary.totalUnusedCodes} 个码未使用`
-                : `${summary.codeGatedGuides} code-gated routes · ${totalViews} views · ${summary.totalRedeemed} redeemed · ${summary.totalUnusedCodes} unused codes`}
-            </p>
-          </div>
-          <Button asChild variant="outline" className="rounded-xl">
-            <Link href="/packets">
-              {isZh ? "管理我的行程" : "My plans"}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+        <header className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">{isZh ? "分享码管理" : "Access codes"}</h1>
+            <Link
+              href="/packets"
+              className="tap-area text-sm font-semibold text-brand-700 hover:underline underline-offset-2"
+            >
+              {isZh ? "在「我的旅行计划」里编辑路线" : "Edit routes in My plans"}
             </Link>
-          </Button>
+          </div>
+          <p className="text-sm text-gray-600 tabular-nums">
+            <span className="font-semibold text-gray-900">
+              {isZh ? `剩余 ${balance} 积分` : `${balance} ${balance === 1 ? "credit" : "credits"} left`}
+            </span>{" "}
+            <Link href="/credits" className="tap-area font-semibold text-brand-700 hover:underline underline-offset-2">
+              {isZh ? "购买积分" : "Buy credits"}
+            </Link>
+            <span className="text-gray-400" aria-hidden="true">
+              {" · "}
+            </span>
+            {isZh
+              ? `${summary.codeGatedGuides} 条凭码路线 · ${totalViews} 次浏览 · ${summary.totalRedeemed} 人已兑换 · ${summary.totalUnusedCodes} 个码未使用`
+              : `${summary.codeGatedGuides} code-gated routes · ${totalViews} views · ${summary.totalRedeemed} redeemed · ${summary.totalUnusedCodes} unused codes`}
+          </p>
+          <nav aria-label={isZh ? "本页内容" : "On this page"}>
+            <ul className="flex flex-wrap gap-1.5">
+              {sectionLinks.map((link) => (
+                <li key={link.href}>
+                  <a
+                    href={link.href}
+                    className="inline-flex h-11 sm:h-9 items-center rounded-full border border-brand-100 bg-white px-3 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </header>
-
-        <PageGuide page="creator" />
 
         {/* Readers buy codes through the contact; without one they have no way to reach you */}
         {guides.some((g) => g.isCodeGated && g.isPublic) && !savedProfile.contactInfo.trim() && (
@@ -376,13 +579,16 @@ export default function AccessCodesPage() {
             {isZh
               ? "你还没填联系方式，读者看到凭码路线后找不到你买码。"
               : "You have no contact yet, so readers of your code-gated routes cannot reach you for a code."}{" "}
-            <a href="#profile-heading" className="font-semibold underline underline-offset-2">
+            <a href="#profile-heading" className="tap-area font-semibold underline underline-offset-2">
               {isZh ? "去填写" : "Add one"}
             </a>
           </p>
         )}
 
-        <section aria-labelledby="routes-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6">
+        <section
+          aria-labelledby="routes-heading"
+          className="rounded-3xl bg-white border border-brand-100 shadow-sm p-5 sm:p-6 scroll-mt-20"
+        >
           <h2 id="routes-heading" className="text-lg font-bold text-gray-900">
             {isZh ? "我的路线和分享码" : "My routes and codes"}
           </h2>
@@ -399,66 +605,76 @@ export default function AccessCodesPage() {
             </div>
           ) : (
             <ul className="mt-3 divide-y divide-gray-100">
-              {guides.map((route) => (
-                <li key={route.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-bold text-gray-900 truncate">{route.name}</span>
-                      <span
-                        className={cn(
-                          "px-2 py-0.5 rounded-full text-[11px] font-semibold flex-shrink-0",
-                          route.isCodeGated
-                            ? "bg-brand-100 text-brand-800"
-                            : route.isPublic
-                            ? "bg-gray-100 text-gray-700"
-                            : "bg-gray-100 text-gray-600"
+              {guides.map((route) => {
+                const own = ownPackets[String(route.id)];
+                const mode = getShareMode(own ?? { ...route, shareType: route.isCodeGated ? "code_gated" : route.shareType });
+                const thumb = own?.coverImgUrl?.trim() || getStaticMapCoverUrl(own?.previewCoords, { padding: 24 });
+                return (
+                  <li key={route.id} className="py-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="w-20 h-14 sm:w-24 sm:h-16 rounded-xl overflow-hidden bg-brand-50 border border-brand-100 flex-shrink-0 flex items-center justify-center">
+                        {thumb ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={thumb} alt="" loading="lazy" className="w-full h-full object-cover" />
+                        ) : (
+                          <MapPin className="w-5 h-5 text-brand-300" aria-hidden="true" />
                         )}
-                      >
-                        {route.isCodeGated
-                          ? isZh
-                            ? "凭码解锁"
-                            : "Code-Gated"
-                          : route.isPublic
-                          ? isZh
-                            ? "免费公开"
-                            : "Public"
-                          : isZh
-                          ? "私密"
-                          : "Private"}
-                      </span>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-bold text-gray-900 truncate">{route.name}</span>
+                          <span
+                            className={cn(
+                              "px-2 py-0.5 rounded-full text-[11px] font-semibold flex-shrink-0",
+                              mode === "private" ? "bg-gray-100 text-gray-600" : "bg-brand-50 text-brand-700"
+                            )}
+                          >
+                            {getAccessLabel(mode, isZh)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-1">
+                          {isZh
+                            ? `${route.views} 次浏览 · ${route.redeemedCount} 人兑换 · 未使用：1 日码 ${route.unusedDayCodes}，永久卡 ${route.unusedPermCodes}`
+                            : `${route.views} views · ${route.redeemedCount} redeemed · Unused: ${route.unusedDayCodes} 1-day, ${route.unusedPermCodes} permanent`}
+                          {route.reviewCount > 0 && ` · ★ ${route.avgRating} (${route.reviewCount})`}
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-xs text-gray-500 mt-1">
-                      {isZh
-                        ? `${route.views} 次浏览 · ${route.redeemedCount} 人兑换 · 未使用：1 日码 ${route.unusedDayCodes}，永久卡 ${route.unusedPermCodes}`
-                        : `${route.views} views · ${route.redeemedCount} redeemed · Unused: ${route.unusedDayCodes} 1-day, ${route.unusedPermCodes} permanent`}
-                      {route.reviewCount > 0 && ` · ★ ${route.avgRating} (${route.reviewCount})`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openCodes(route)}
-                      className="h-10 rounded-xl border-brand-200 text-brand-700 hover:bg-brand-50"
-                    >
-                      <KeyRound className="w-4 h-4 mr-1.5" />
-                      {isZh ? "管理分享码" : "Manage codes"}
-                    </Button>
-                    {route.isPublic && (
-                      <Link
-                        href={`/travelPlans/${route.id}`}
-                        aria-label={isZh ? "打开路线页面" : "Open route page"}
-                        className="w-11 h-11 rounded-xl flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <Button
+                        variant="outline"
+                        onClick={() => openShare(route)}
+                        className="h-11 sm:h-10 rounded-xl"
                       >
-                        <ExternalLink className="w-4 h-4" />
-                      </Link>
-                    )}
-                  </div>
-                </li>
-              ))}
+                        <Share2 className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                        {isZh ? "分享方式" : "Sharing"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => openCodes(route)}
+                        className="h-11 sm:h-10 rounded-xl border-brand-200 text-brand-700 hover:bg-brand-50"
+                      >
+                        <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                        {isZh ? "管理分享码" : "Manage codes"}
+                      </Button>
+                      {route.isPublic && (
+                        <Link
+                          href={`/travelPlans/${route.id}`}
+                          aria-label={isZh ? `打开「${route.name}」的路线页面` : `Open the page of “${route.name}”`}
+                          className="w-11 h-11 rounded-xl flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
+                        >
+                          <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                        </Link>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
+
+        <PageGuide page="creator" />
 
         <GrantAccessPanel
           routes={guides.map((route) => ({ id: route.id, name: route.name }))}
@@ -466,37 +682,34 @@ export default function AccessCodesPage() {
           ensureToken={ensureToken}
           codesVersion={codesVersion}
           onGranted={() => fetchDashboard()}
-          onGenerateCodes={(grantTarget) => {
+          onGenerateCodes={(grantTarget, preset) => {
             if (grantTarget === "subscription") {
-              openCodes("subscription");
+              openCodes("subscription", preset);
               return;
             }
             const route = guides.find((g) => g.id === grantTarget.id);
-            if (route) openCodes(route);
+            if (route) openCodes(route, preset);
           }}
         />
 
         <section
           aria-labelledby="subscription-heading"
-          className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          className="rounded-2xl border border-gray-200 px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 scroll-mt-20"
         >
           <div className="min-w-0">
-            <h2 id="subscription-heading" className="text-lg font-bold text-gray-900 flex items-center gap-2">
-              <BookOpen className="w-5 h-5 text-brand-600" aria-hidden="true" />
-              {isZh ? "阅读订阅" : "Reader passes"}
+            <h2 id="subscription-heading" className="text-sm font-bold text-gray-900 flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-brand-600" aria-hidden="true" />
+              {isZh ? "阅读订阅" : "Subscriptions"}
             </h2>
-            <p className="text-sm text-gray-600 mt-1">
-              {isZh
-                ? "一个码解锁你的全部公开路线，有效期 30 天。"
-                : "One code opens all your public routes for 30 days."}
-            </p>
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs text-gray-600 mt-1">
+              {getPassDescriptionForSubscription(isZh)}
+              {" · "}
               {isZh
                 ? `${subscription.activeSubscribers} 人订阅中 · ${subscription.usedCodes} 个码已兑换 · ${subscription.unusedCodes} 个未使用`
                 : `${subscription.activeSubscribers} active · ${subscription.usedCodes} redeemed · ${subscription.unusedCodes} unused`}
             </p>
             {!canSellSubscription && (
-              <p className="text-xs text-amber-800 mt-1.5">
+              <p className="text-xs text-amber-800 mt-1">
                 {isZh
                   ? "需要先有一条公开的「凭码解锁」路线，才能生成阅读订阅码。"
                   : "Publish a code-gated route first to create subscription codes."}
@@ -504,40 +717,20 @@ export default function AccessCodesPage() {
             )}
           </div>
           <Button
+            variant="outline"
             onClick={() => openCodes("subscription")}
             disabled={!canSellSubscription && subscription.unusedCodes + subscription.usedCodes === 0}
-            className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white flex-shrink-0"
+            className="h-11 sm:h-10 rounded-xl border-brand-200 text-brand-700 hover:bg-brand-50 flex-shrink-0"
           >
             <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
-            {isZh ? "管理阅读订阅码" : "Manage codes"}
+            {isZh ? "管理阅读订阅码" : "Manage subscription codes"}
           </Button>
         </section>
 
         <section
-          aria-labelledby="credits-heading"
-          className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          aria-labelledby="profile-heading"
+          className="rounded-3xl bg-white border border-brand-100 shadow-sm p-5 sm:p-6 scroll-mt-20"
         >
-          <div>
-            <h2 id="credits-heading" className="text-sm font-semibold text-gray-700">
-              {isZh ? "剩余积分" : "Credits left"}
-            </h2>
-            <p className="text-2xl font-extrabold text-gray-900 mt-1 tabular-nums">{balance}</p>
-            <p className="text-sm text-gray-500 mt-1">
-              {isZh
-                ? `1 日码每个 ${codeCosts["1day"]} 积分，永久卡每个 ${codeCosts.permanent} 积分，阅读订阅码每个 ${codeCosts.creator_month} 积分`
-                : `Credits per code: ${codeCosts["1day"]} for 1-day, ${codeCosts.permanent} for permanent, ${codeCosts.creator_month} for subscription`}
-            </p>
-          </div>
-          <Button asChild variant="outline" className="w-full sm:w-auto rounded-xl">
-            <Link href="/credits">
-              <Coins className="w-4 h-4 mr-1.5" aria-hidden="true" />
-              {isZh ? "购买积分" : "Buy credits"}
-            </Link>
-          </Button>
-        </section>
-
-
-        <section aria-labelledby="profile-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="profile-heading" className="text-lg font-bold text-gray-900">
               {isZh ? "创作者名片" : "Creator profile"}
@@ -568,8 +761,8 @@ export default function AccessCodesPage() {
               />
               <p className="text-xs text-gray-500">
                 {isZh
-                  ? "显示在你的每条路线上，点开是你的主页。不填则显示为「旅行创作者」。"
-                  : "Shown on each of your routes and links to your page. Left empty, it reads “Travel creator”."}
+                  ? "显示在你的每条路线上，点开是你的主页。不填则显示为「旅行创作者」。在「分享方式」里改昵称，也会改到这里。"
+                  : "Shown on each of your routes and links to your page. Left empty, it reads “Travel creator”. Changing it in Sharing changes it here too."}
               </p>
             </div>
             <div className="space-y-1.5">
@@ -586,9 +779,28 @@ export default function AccessCodesPage() {
               />
               <p className="text-xs text-gray-500">
                 {isZh
-                  ? "显示在你的创作者主页和路线上，读者通过它联系你购买分享码 / 阅读订阅码；路线没有单独填写联系方式时也显示这一项。"
-                  : "Shown on your creator page and routes so readers can contact you to buy codes; also used when a route has no contact of its own."}
+                  ? "读者通过它联系你购买分享码。每条路线也可以在「分享方式」里单独填写；留空的路线都用这一项。"
+                  : "Readers use it to ask you for codes. A route can have its own contact in Sharing; routes left empty use this one."}
               </p>
+              {guides.some((g) => g.creatorContact?.trim()) && (
+                <p className="text-xs text-gray-500">
+                  {isZh ? "单独填了联系方式的路线：" : "Routes with their own contact: "}
+                  {guides
+                    .filter((g) => g.creatorContact?.trim())
+                    .map((g, i) => (
+                      <React.Fragment key={g.id}>
+                        {i > 0 && (isZh ? "、" : ", ")}
+                        <button
+                          type="button"
+                          onClick={() => openShare(g)}
+                          className="tap-area font-semibold text-brand-700 hover:underline"
+                        >
+                          {g.name}
+                        </button>
+                      </React.Fragment>
+                    ))}
+                </p>
+              )}
               <p className="text-xs text-amber-700">
                 {isZh
                   ? "会公开给所有登录用户（未登录访客看不到），请注意隐私，不要填写身份证号、家庭住址等敏感信息。"
@@ -610,7 +822,7 @@ export default function AccessCodesPage() {
                 type="submit"
                 disabled={savingProfile || !profileDirty}
                 variant={profileDirty ? "default" : "outline"}
-                className={cn("rounded-xl", profileDirty && "bg-brand-600 hover:bg-brand-700 text-white")}
+                className={cn("h-11 rounded-xl", profileDirty && "bg-brand-600 hover:bg-brand-700 text-white")}
               >
                 {savingProfile ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Save className="w-4 h-4 mr-1.5" />}
                 {isZh ? "保存名片" : "Save profile"}
@@ -625,52 +837,36 @@ export default function AccessCodesPage() {
         </section>
       </div>
 
+      <ShareManagerDialog
+        packet={sharingRoute ? sharePacket(sharingRoute) : null}
+        open={sharingRoute !== null}
+        onOpenChange={(open) => !open && setSharingId(null)}
+        onSaved={(update) => sharingRoute && handleShareSaved(sharingRoute.id, update)}
+      />
+
       <Dialog open={Boolean(target)} onOpenChange={(open) => !open && setTarget(null)}>
         <DialogContent className="sm:max-w-xl rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-base font-bold pr-6 break-words">{targetName}</DialogTitle>
+            <DialogTitle className="text-base font-bold pr-6 break-words">{dialogTitle}</DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleMint} className="space-y-4">
             {!activeRoute && (
               <p className="text-sm text-gray-600 leading-relaxed">
                 {isZh
-                  ? `每个码 ${codeCosts.creator_month} 积分。读者兑换后 30 天内可查看你的全部公开路线，包括期间新发布的，但不能保存副本；再兑换一个会在剩余时间上顺延 30 天。`
-                  : `${codeCosts.creator_month} credits per code. Readers can view all your public routes for 30 days, including new ones, but cannot save copies. Another code adds 30 days.`}
+                  ? `每个码 ${codeCosts.creator_month} 积分。${getPassDescriptionForSubscription(true)}；再兑换一个会在剩余时间上顺延 30 天。`
+                  : `${codeCosts.creator_month} credits per code. ${getPassDescriptionForSubscription(false)}. Another code adds 30 days.`}
               </p>
             )}
             {activeRoute && (
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={isZh ? "分享码类型" : "Code type"}>
-              {ROUTE_PASS_TYPES.map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  role="radio"
-                  aria-checked={passType === type}
-                  onClick={() => setRoutePassType(type)}
-                  className={cn(
-                    "rounded-2xl border-2 p-3 text-left transition-colors",
-                    passType === type ? "border-brand-500 bg-brand-50/50" : "border-gray-100 hover:border-gray-200"
-                  )}
-                >
-                  <span className="block text-sm font-bold text-gray-900">{getPassLabel(type, isZh)}</span>
-                  <span className="block text-xs text-gray-600 mt-1 leading-snug">
-                    {type === "1day"
-                      ? isZh
-                        ? "读者兑换后可看这条路线 24 小时"
-                        : "Readers can view this route for 24 hours"
-                      : isZh
-                      ? "读者一直可看，还能保存一份副本"
-                      : "Readers keep access and can save a copy"}
-                  </span>
-                  <span className="block text-xs text-gray-500 mt-1">
-                    {isZh
-                      ? `每个 ${codeCosts[type]} 积分`
-                      : `${codeCosts[type]} ${codeCosts[type] === 1 ? "credit" : "credits"} each`}
-                  </span>
-                </button>
-              ))}
-            </div>
+              <PassTypePicker
+                types={ROUTE_PASS_TYPES}
+                value={routePassType}
+                onChange={handleRoutePassTypeChange}
+                isZh={isZh}
+                label={isZh ? "分享码类型" : "Code type"}
+                costs={codeCosts}
+              />
             )}
 
             <div className="grid grid-cols-[110px_1fr] gap-3">
@@ -679,10 +875,12 @@ export default function AccessCodesPage() {
                 <Input
                   id="mint-count"
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={MAX_CODES_PER_BATCH}
                   value={count}
                   onChange={(e) => setCount(e.target.value)}
+                  aria-describedby="mint-cost"
                   className="rounded-xl"
                 />
               </div>
@@ -698,6 +896,36 @@ export default function AccessCodesPage() {
                 />
               </div>
             </div>
+
+            {needsGateAck && (
+              <div className="rounded-xl border border-gray-200 px-3 py-3 space-y-2">
+                <p className="text-sm font-semibold text-gray-900">{isZh ? "上架前检查" : "Before it is listed"}</p>
+                <p className="text-xs text-gray-600">
+                  {isZh
+                    ? "生成后这条路线会出现在精选路线里，没码的读者只能看到下面这些。"
+                    : "After this the route is listed in Routes, and readers without a code see only the items below."}
+                </p>
+                <ul className="space-y-1.5">
+                  {listingChecks.map((item) => (
+                    <li key={item.key} className="flex items-start gap-2 text-xs leading-relaxed">
+                      {item.ok ? (
+                        <CircleCheck className="w-4 h-4 mt-px flex-shrink-0 text-brand-600" aria-hidden="true" />
+                      ) : (
+                        <AlertCircle
+                          className={cn("w-4 h-4 mt-px flex-shrink-0", item.optional ? "text-gray-400" : "text-amber-600")}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className={cn("min-w-0 break-words", item.ok ? "text-gray-700" : item.optional ? "text-gray-600" : "text-amber-900")}>
+                        <span className="sr-only">{item.ok ? (isZh ? "已完成：" : "Done: ") : isZh ? "待补：" : "To do: "}</span>
+                        {item.ok ? item.okText : item.missingText}
+                        {!item.ok && <> · {item.action}</>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {needsGateAck && (
               <label className="flex items-start gap-2.5 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 cursor-pointer">
@@ -720,20 +948,24 @@ export default function AccessCodesPage() {
             )}
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className={cn("text-sm", isShort || !isCountValid ? "text-red-600" : "text-gray-600")} role="status">
+              <p
+                id="mint-cost"
+                className={cn("text-sm", !isCountValid ? "text-red-600" : isShort ? "text-amber-800" : "text-gray-600")}
+                role="status"
+              >
                 {!isCountValid
                   ? isZh
                     ? `数量需为 1 到 ${MAX_CODES_PER_BATCH}`
                     : `Enter 1 to ${MAX_CODES_PER_BATCH}`
                   : isShort
                   ? isZh
-                    ? `需要 ${cost} 积分，还差 ${cost - balance} `
-                    : `Needs ${cost} credits, ${cost - balance} short `
+                    ? `需要 ${cost} 积分，你有 ${balance}，还差 ${cost - balance}。`
+                    : `Needs ${cost} credits; you have ${balance}, ${cost - balance} short. `
                   : isZh
                   ? `将扣除 ${cost} 积分，剩余 ${balance - cost}`
                   : `Uses ${cost} credits, ${balance - cost} left`}
                 {isShort && (
-                  <Link href="/credits" className="font-semibold text-brand-700 hover:underline">
+                  <Link href="/credits" className="tap-area font-semibold text-brand-700 hover:underline">
                     {isZh ? "购买积分" : "Buy credits"}
                   </Link>
                 )}
@@ -747,7 +979,7 @@ export default function AccessCodesPage() {
                   (!activeRoute && !canSellSubscription) ||
                   (needsGateAck && !gateAcknowledged)
                 }
-                className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
+                className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
               >
                 {minting ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Plus className="w-4 h-4 mr-1.5" />}
                 {confirmSpend
@@ -772,8 +1004,14 @@ export default function AccessCodesPage() {
                   size="sm"
                   variant="outline"
                   disabled={unusedCodes.length === 0}
-                  onClick={() => handleCopy(unusedCodes.map((c) => c.code).join("\n"), "all")}
-                  className="rounded-xl"
+                  onClick={() =>
+                    handleCopy(
+                      unusedCodes.map((c) => c.code).join("\n"),
+                      "all",
+                      unusedCodes.map((c) => c.code)
+                    )
+                  }
+                  className="tap-area rounded-xl"
                 >
                   {copied === "all" ? <Check className="w-4 h-4 mr-1.5" /> : <Copy className="w-4 h-4 mr-1.5" />}
                   {isZh ? "复制未使用" : "Copy unused"}
@@ -783,9 +1021,27 @@ export default function AccessCodesPage() {
                   size="sm"
                   variant="outline"
                   disabled={unusedCodes.length === 0}
+                  onClick={() =>
+                    handleCopy(
+                      unusedCodes.map((c) => redeemLink(c.code)).join("\n"),
+                      "all-links",
+                      unusedCodes.map((c) => c.code)
+                    )
+                  }
+                  title={isZh ? "每个码一条兑换链接，读者点开即可兑换" : "One redeem link per code; readers open it to redeem"}
+                  className="tap-area rounded-xl"
+                >
+                  {copied === "all-links" ? <Check className="w-4 h-4 mr-1.5" /> : <Link2 className="w-4 h-4 mr-1.5" />}
+                  {isZh ? "复制兑换链接" : "Copy redeem links"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={unusedCodes.length === 0}
                   onClick={handleExportTxt}
                   title={isZh ? "仅未使用的码，每行一个" : "Unused codes only, one per line"}
-                  className="rounded-xl"
+                  className="tap-area rounded-xl"
                 >
                   <Download className="w-4 h-4 mr-1.5" />
                   TXT
@@ -796,8 +1052,8 @@ export default function AccessCodesPage() {
                   variant="outline"
                   disabled={codes.length === 0}
                   onClick={handleExportCsv}
-                  title={isZh ? "全部码及状态" : "All codes with status"}
-                  className="rounded-xl"
+                  title={isZh ? "全部码及状态，含兑换链接" : "All codes with status and redeem links"}
+                  className="tap-area rounded-xl"
                 >
                   <Download className="w-4 h-4 mr-1.5" />
                   CSV
@@ -822,7 +1078,7 @@ export default function AccessCodesPage() {
                         {c.code}
                       </code>
                       <p className="text-xs text-gray-500 truncate">
-                        {getPassLabel(c.passType, isZh)}
+                        {getCodeTypeName(c.passType, isZh)}
                         {c.note && ` · ${c.note}`}
                       </p>
                     </div>
@@ -836,14 +1092,30 @@ export default function AccessCodesPage() {
                         )}
                       </span>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(c.code, c.code)}
-                        aria-label={isZh ? `复制 ${c.code}` : `Copy ${c.code}`}
-                        className="w-11 h-11 rounded-xl flex items-center justify-center text-brand-700 hover:bg-brand-50 flex-shrink-0"
-                      >
-                        {copied === c.code ? <Check className="w-4 h-4 text-brand-600" /> : <Copy className="w-4 h-4" />}
-                      </button>
+                      <div className="flex items-center flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(c.code, c.code, [c.code])}
+                          aria-label={isZh ? `复制 ${c.code}` : `Copy ${c.code}`}
+                          title={isZh ? "复制分享码" : "Copy code"}
+                          className="w-11 h-11 rounded-xl flex items-center justify-center text-brand-700 hover:bg-brand-50"
+                        >
+                          {copied === c.code ? <Check className="w-4 h-4 text-brand-600" /> : <Copy className="w-4 h-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(redeemLink(c.code), `link-${c.code}`, [c.code])}
+                          aria-label={isZh ? `复制 ${c.code} 的兑换链接` : `Copy redeem link for ${c.code}`}
+                          title={isZh ? "复制兑换链接" : "Copy redeem link"}
+                          className="w-11 h-11 rounded-xl flex items-center justify-center text-brand-700 hover:bg-brand-50"
+                        >
+                          {copied === `link-${c.code}` ? (
+                            <Check className="w-4 h-4 text-brand-600" />
+                          ) : (
+                            <Link2 className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
                     )}
                   </li>
                 ))}

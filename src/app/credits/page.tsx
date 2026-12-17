@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http, HttpError } from "@/lib/http";
-import { getPassLabel, type PassType } from "@/lib/access";
+import { getCodeTypeName, getPassDescription, type PassType } from "@/lib/access";
 import { formatPrice, getPackCopy, type CreditPack, type CreditStore, type CreditTransaction } from "@/lib/credits";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
@@ -12,7 +12,7 @@ import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PageGuide } from "@/components/PageGuide";
-import { BookOpen, CalendarClock, Infinity as InfinityIcon, KeyRound, Loader2, Sparkles, UserCheck } from "lucide-react";
+import { BookOpen, CalendarClock, Infinity as InfinityIcon, KeyRound, Loader2, Sparkles } from "lucide-react";
 import { AI_QUOTA_CHANGED_EVENT, exchangeCreditsForAiPoints, fetchAiQuota, type AiQuota } from "@/lib/aiQuota";
 
 interface CreditAccount {
@@ -27,6 +27,8 @@ const PASS_ICONS: Record<PassType, React.ComponentType<{ className?: string }>> 
 };
 const PASS_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
 const AI_EXCHANGE_OPTIONS = [1, 5, 10];
+/** How long the "click again to confirm" state waits before it lets go */
+const CONFIRM_TIMEOUT_MS = 5000;
 
 export default function CreditsPage() {
   const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
@@ -43,6 +45,13 @@ export default function CreditsPage() {
   /** Exchange amount waiting for its confirming second click */
   const [pendingExchange, setPendingExchange] = useState<number | null>(null);
   const handledReturnRef = useRef(false);
+
+  // A confirm left armed would spend credits on a much later, unrelated click
+  useEffect(() => {
+    if (pendingExchange === null) return;
+    const timer = setTimeout(() => setPendingExchange(null), CONFIRM_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [pendingExchange]);
 
   const ensureToken = useCallback(async () => {
     if (useAuthStore.getState().token) return;
@@ -176,60 +185,72 @@ export default function CreditsPage() {
   const txLabel = (tx: CreditTransaction) => {
     if (tx.txType === "credit_pack_purchase") return isZh ? "购买积分" : "Credits purchased";
     if (tx.txType === "credit_unification") {
-      return isZh ? "永久卡额度折算为积分" : "Permanent-card balance converted";
+      return isZh ? "永久卡额度折算为积分" : "Permanent-code balance converted";
     }
     if (tx.txType === "ai_exchange") return isZh ? "兑换 AI 点数" : "AI points added";
     if (tx.txType === "batch_code_mint") {
-      const pass = getPassLabel(tx.passType as PassType, isZh);
+      const pass = getCodeTypeName(tx.passType as PassType, isZh);
       return isZh ? `生成分享码 · ${pass}` : `Codes generated · ${pass}`;
     }
     // Grants, refunds and admin top-ups have no label of their own yet
     return tx.delta > 0 ? (isZh ? "积分调整（增加）" : "Credit adjustment (added)") : isZh ? "积分调整（扣除）" : "Credit adjustment (used)";
   };
 
+  const minExchange = Math.min(...AI_EXCHANGE_OPTIONS);
+  const cannotAffordExchange = isAuthenticated && account !== null && account.balance < minExchange;
+  const balanceLoading = (isLoading || isAuthenticated) && !account && !accountFailed;
+
   return (
     <div className="w-full min-h-screen pb-16">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+        <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <div>
-            <h1 className="text-3xl font-extrabold text-gray-900">{isZh ? "购买积分" : "Buy credits"}</h1>
-            <p className="text-sm text-gray-600 mt-1.5">
-              {isZh
-                ? "积分可以生成分享码、直接授权给用户，也可以兑换 AI 规划点数。一次购买，永不过期。"
-                : "Use credits for access codes, direct grants and AI planning. Credits never expire."}
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">{isZh ? "购买积分" : "Buy credits"}</h1>
+            <p className="text-sm text-gray-600 mt-1">
+              {isZh ? "积分一次购买，永不过期。" : "Credits never expire."}
             </p>
           </div>
-          <Button asChild variant="outline" className="rounded-xl">
-            <Link href="/creator">
-              <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
-              {isZh ? "管理分享码" : "Manage access codes"}
-            </Link>
-          </Button>
+          <Link
+            href="/creator"
+            className="tap-area inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline underline-offset-2"
+          >
+            <KeyRound className="w-4 h-4" aria-hidden="true" />
+            {isZh ? "分享码管理" : "Access codes"}
+          </Link>
         </header>
 
-        <PageGuide page="credits" />
-
-        <section className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 grid gap-5 sm:grid-cols-2 sm:items-center">
+        <section
+          aria-labelledby="balance-heading"
+          className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 grid gap-5 grid-cols-2 items-start"
+        >
           <div>
-            <h2 className="text-sm font-semibold text-gray-700">{isZh ? "我的积分" : "Your credits"}</h2>
+            <h2 id="balance-heading" className="text-sm font-semibold text-gray-700">
+              {isZh ? "我的积分" : "Your credits"}
+            </h2>
             {!isLoading && !isAuthenticated ? (
-              <Button onClick={signIn} variant="outline" className="rounded-xl mt-2">
+              <Button onClick={signIn} variant="outline" className="rounded-xl mt-2 h-11">
                 {isZh ? "登录后查看" : "Sign in to view"}
               </Button>
             ) : accountFailed && !account ? (
-              <Button onClick={loadAccount} variant="outline" className="rounded-xl mt-2">
+              <Button onClick={loadAccount} variant="outline" className="rounded-xl mt-2 h-11">
                 {isZh ? "加载失败，重试" : "Could not load. Try again"}
               </Button>
+            ) : balanceLoading ? (
+              <span
+                role="status"
+                aria-label={isZh ? "正在加载积分" : "Loading credits"}
+                className="mt-2 block h-10 w-20 rounded-lg bg-gray-100 animate-pulse motion-reduce:animate-none"
+              />
             ) : (
               <p className="text-4xl font-extrabold text-gray-900 mt-1 tabular-nums" aria-live="polite">
-                {account ? account.balance : "–"}
+                {account?.balance ?? 0}
               </p>
             )}
           </div>
-          <div className="text-sm text-gray-600 sm:border-l sm:border-gray-100 sm:pl-6">
+          <div className="text-sm text-gray-600 border-l border-gray-100 pl-5 sm:pl-6">
+            <h2 className="font-semibold text-gray-700">{isZh ? "AI 点数" : "AI points"}</h2>
             {aiQuota ? (
               <>
-                <p className="font-semibold text-gray-700">{isZh ? "AI 点数" : "AI points"}</p>
                 <p className="text-2xl font-extrabold text-gray-900 tabular-nums mt-0.5">{aiQuota.points}</p>
                 <p className="text-xs text-gray-500 mt-1">
                   {isZh
@@ -237,131 +258,15 @@ export default function CreditsPage() {
                     : `${aiQuota.freeLeft}/${aiQuota.freeDaily} free AI chats left today`}
                 </p>
               </>
-            ) : null}
+            ) : isAuthenticated ? (
+              <span aria-hidden="true" className="mt-2 block h-8 w-16 rounded-lg bg-gray-100 animate-pulse motion-reduce:animate-none" />
+            ) : (
+              <p className="text-xs text-gray-500 mt-1">{isZh ? "登录后显示" : "Shown after signing in"}</p>
+            )}
           </div>
         </section>
 
-        <section aria-labelledby="uses-heading">
-          <h2 id="uses-heading" className="text-lg font-bold text-gray-900">
-            {isZh ? "积分可以用来" : "What credits are for"}
-          </h2>
-          <ul className="mt-4 grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {PASS_TYPES.map((type) => {
-              const Icon = PASS_ICONS[type];
-              return (
-                <li key={type} className="rounded-3xl bg-white border border-gray-200 p-4 sm:p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="font-bold text-gray-900 flex items-center gap-2">
-                      <Icon className="w-4 h-4 text-brand-600" aria-hidden="true" />
-                      {isZh
-                        ? `生成${/^\d/.test(getPassLabel(type, isZh)) ? " " : ""}${getPassLabel(type, isZh)}`
-                        : `${getPassLabel(type, isZh)} codes`}
-                    </p>
-                    {store && (
-                      <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
-                        {isZh
-                          ? `${store.codeCosts[type]} 积分 / 个`
-                          : `${store.codeCosts[type]} ${store.codeCosts[type] === 1 ? "credit" : "credits"} each`}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-gray-600 mt-1.5">
-                    {type === "1day"
-                      ? isZh
-                        ? "读者兑换后可查看这条路线 24 小时。"
-                        : "Readers can view the route for 24 hours."
-                      : type === "creator_month"
-                      ? isZh
-                        ? "读者 30 天内可查看你的全部公开路线。"
-                        : "Readers get all your public routes for 30 days."
-                      : isZh
-                      ? "路线永久保存到读者账号。"
-                      : "The route is saved to the reader's account for good."}
-                  </p>
-                </li>
-              );
-            })}
-            <li className="rounded-3xl bg-white border border-gray-200 p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-bold text-gray-900 flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-brand-600" aria-hidden="true" />
-                  {isZh ? "直接授权给用户" : "Grant access to a user"}
-                </p>
-                <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
-                  {isZh ? "每次用 1 个分享码" : "1 code each"}
-                </span>
-              </div>
-              <p className="text-sm text-gray-600 mt-1.5">
-                {isZh
-                  ? "输入对方用户名即可授权，不用加好友，也不用发码。消耗一个同类型的未使用分享码。"
-                  : "Enter a username to grant access, no friend request or code needed. Uses one unused code of that type."}
-              </p>
-              <Link href="/creator#grants-heading" className="inline-block text-sm font-semibold text-brand-700 hover:underline mt-2">
-                {isZh ? "去授权" : "Grant access"}
-              </Link>
-            </li>
-            <li className="rounded-3xl bg-white border border-brand-200 p-4 sm:p-5 sm:col-span-2">
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-bold text-gray-900 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-brand-600" aria-hidden="true" />
-                  {isZh ? "AI 行程规划" : "AI trip planning"}
-                </p>
-                <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
-                  {isZh
-                    ? `1 积分 = ${aiQuota?.pointsPerCredit ?? 1000} AI 点数`
-                    : `1 credit = ${aiQuota?.pointsPerCredit ?? 1000} AI points`}
-                </span>
-              </div>
-              <p className="text-sm text-gray-600 mt-1.5">
-                {isZh
-                  ? `每天 ${aiQuota?.freeDaily ?? 3} 次免费对话，当天有效、不累计。用完后按每次对话的实际用量扣 AI 点数，简单问答通常只要几个点。`
-                  : `${aiQuota?.freeDaily ?? 3} free chats every day; unused ones do not carry over. After that each chat uses AI points based on how much it does; a simple question usually takes a few points.`}
-              </p>
-              <div className="flex flex-wrap items-center gap-2 mt-3">
-                {AI_EXCHANGE_OPTIONS.map((credits) => (
-                  <Button
-                    key={credits}
-                    size="sm"
-                    variant="outline"
-                    disabled={
-                      exchanging !== null ||
-                      isLoading ||
-                      (isAuthenticated && account !== null && account.balance < credits)
-                    }
-                    onClick={() => handleExchange(credits)}
-                    className={cn(
-                      "rounded-xl",
-                      pendingExchange === credits
-                        ? "bg-brand-600 hover:bg-brand-700 text-white border-brand-600"
-                        : "border-brand-300 text-brand-700 hover:bg-brand-50"
-                    )}
-                  >
-                    {exchanging === credits && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}
-                    {pendingExchange === credits
-                      ? isZh
-                        ? `确认扣除 ${credits} 积分`
-                        : `Confirm: use ${credits} credit${credits > 1 ? "s" : ""}`
-                      : isZh
-                      ? `用 ${credits} 积分兑换 ${credits * (aiQuota?.pointsPerCredit ?? 1000)} 点`
-                      : `${credits} credit${credits > 1 ? "s" : ""} → ${credits * (aiQuota?.pointsPerCredit ?? 1000)} points`}
-                  </Button>
-                ))}
-              </div>
-              {pendingExchange !== null && (
-                <p className="text-xs text-gray-600 mt-2" role="status">
-                  {isZh
-                    ? "再点一次确认。兑换后积分不能退回，AI 点数也不会过期。"
-                    : "Click again to confirm. Credits cannot be returned after the exchange; AI points do not expire."}{" "}
-                  <button type="button" onClick={() => setPendingExchange(null)} className="font-semibold text-brand-700 hover:underline">
-                    {isZh ? "取消" : "Cancel"}
-                  </button>
-                </p>
-              )}
-            </li>
-          </ul>
-        </section>
-
-        <section aria-labelledby="packs-heading">
+        <section aria-labelledby="packs-heading" className="scroll-mt-20">
           <h2 id="packs-heading" className="text-lg font-bold text-gray-900">
             {isZh ? "选择积分包" : "Choose a pack"}
           </h2>
@@ -380,13 +285,14 @@ export default function CreditsPage() {
               <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {store.packs.map((pack) => {
                   const price = formatPrice({ cny: pack.priceCny, usd: pack.priceUsd }, isZh);
+                  const checkoutUsd = formatPrice({ cny: pack.priceCny, usd: pack.priceUsd }, false);
                   const copy = getPackCopy(pack, isZh);
                   return (
                     <div
                       key={pack.id}
                       className={cn(
                         "rounded-3xl bg-white border p-4 sm:p-5 flex flex-col",
-                        pack.featured ? "border-2 border-brand-500" : "border-gray-200"
+                        pack.featured ? "border-2 border-brand-500 shadow-lg" : "border-gray-200 shadow-sm"
                       )}
                     >
                       {copy && (
@@ -402,23 +308,25 @@ export default function CreditsPage() {
                           </p>
                         </div>
                       )}
-                      <p className="text-2xl font-extrabold text-gray-900">
+                      <p className="text-2xl font-extrabold text-gray-900 tabular-nums">
                         {pack.credits}
                         <span className="text-sm font-medium text-gray-500 ml-1.5">
                           {isZh ? "积分" : "credits"}
                         </span>
                       </p>
-                      <p className="text-lg font-bold text-brand-700 mt-1">{price}</p>
+                      <p className="text-lg font-bold text-brand-700 mt-1 tabular-nums">{price}</p>
+                      {/* Creem charges in USD; the CNY figure is only a reference */}
+                      {isZh && <p className="text-xs text-gray-600 tabular-nums">结账约 {checkoutUsd}</p>}
                       <p className="text-xs text-gray-500 mt-1 mb-4">
                         {isZh
                           ? `可生成 ${Math.floor(pack.credits / store.codeCosts["1day"])} 个 1 日码${
                               pack.credits >= store.codeCosts.permanent
-                                ? `或 ${Math.floor(pack.credits / store.codeCosts.permanent)} 张永久卡`
+                                ? `，或 ${Math.floor(pack.credits / store.codeCosts.permanent)} 张永久卡`
                                 : ""
                             }`
                           : `Makes ${Math.floor(pack.credits / store.codeCosts["1day"])} 1-day codes${
                               pack.credits >= store.codeCosts.permanent
-                                ? ` or ${Math.floor(pack.credits / store.codeCosts.permanent)} permanent cards`
+                                ? ` or ${Math.floor(pack.credits / store.codeCosts.permanent)} permanent codes`
                                 : ""
                             }`}
                       </p>
@@ -426,11 +334,13 @@ export default function CreditsPage() {
                         disabled={!store.creemEnabled || buyingPackId !== null || isLoading}
                         onClick={() => handleBuy(pack)}
                         aria-label={
-                          isZh ? `购买 ${pack.credits} 积分，${price}` : `Buy ${pack.credits} credits for ${price}`
+                          isZh
+                            ? `购买 ${pack.credits} 积分，${price}，结账约 ${checkoutUsd}`
+                            : `Buy ${pack.credits} credits for ${price}`
                         }
                         variant={pack.featured ? "default" : "outline"}
                         className={cn(
-                          "w-full mt-auto rounded-xl font-bold",
+                          "w-full h-11 mt-auto rounded-xl font-bold",
                           pack.featured
                             ? "bg-brand-600 hover:bg-brand-700 text-white"
                             : "border-brand-200 text-brand-700 hover:bg-brand-50"
@@ -445,7 +355,7 @@ export default function CreditsPage() {
               </div>
               <p className="mt-3 text-xs text-gray-500">
                 {isZh
-                  ? "上面的人民币价格是参考价：结账页以美元收款，按当时汇率折算，实付以结账页为准。支持支付宝和国际信用卡。"
+                  ? "结账页以美元收款，人民币价格按参考汇率折算，实付以结账页为准。支持支付宝和国际信用卡。"
                   : "Prices are charged in USD at checkout. Alipay and major cards accepted."}
               </p>
               {isZh && store.creemEnabled && (
@@ -467,6 +377,139 @@ export default function CreditsPage() {
               </p>
             </>
           )}
+        </section>
+
+        <PageGuide page="credits" />
+
+        <section aria-labelledby="uses-heading">
+          <h2 id="uses-heading" className="text-lg font-bold text-gray-900">
+            {isZh ? "积分可以用来" : "What credits are for"}
+          </h2>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2 lg:items-start">
+            <div className="rounded-3xl bg-white border border-gray-200 p-4 sm:p-5">
+              <h3 className="font-bold text-gray-900 flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                {isZh ? "生成分享码" : "Make access codes"}
+              </h3>
+              <ul className="mt-2 divide-y divide-gray-100">
+                {PASS_TYPES.map((type) => {
+                  const Icon = PASS_ICONS[type];
+                  const cost = store?.codeCosts[type];
+                  return (
+                    <li key={type} className="py-2.5 flex items-start gap-3">
+                      <Icon className="w-4 h-4 mt-0.5 text-brand-600 flex-shrink-0" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-baseline justify-between gap-3">
+                          <span className="text-sm font-semibold text-gray-900">{getCodeTypeName(type, isZh)}</span>
+                          {cost !== undefined && (
+                            <span className="text-sm font-bold text-brand-700 whitespace-nowrap tabular-nums">
+                              {isZh ? `${cost} 积分 / 个` : `${cost} ${cost === 1 ? "credit" : "credits"} each`}
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-xs text-gray-600 mt-0.5 leading-relaxed">
+                          {getPassDescription(type, isZh, "creator")}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-2 text-xs text-gray-600 leading-relaxed">
+                {isZh
+                  ? "生成的码可以发给读者，也可以在分享码管理里输入对方用户名直接授权，每次用掉一个同类型的码。"
+                  : "Send codes to readers, or grant access by username in Access codes; each grant uses one code of that type."}{" "}
+                <Link
+                  href="/creator#grants-heading"
+                  className="tap-area font-semibold text-brand-700 hover:underline underline-offset-2"
+                >
+                  {isZh ? "去授权" : "Grant access"}
+                </Link>
+              </p>
+            </div>
+
+            <div className="rounded-3xl bg-white border border-gray-200 p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-bold text-gray-900 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                  {isZh ? "AI 行程规划" : "AI trip planning"}
+                </h3>
+                <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
+                  {isZh
+                    ? `1 积分 = ${aiQuota?.pointsPerCredit ?? 1000} AI 点数`
+                    : `1 credit = ${aiQuota?.pointsPerCredit ?? 1000} AI points`}
+                </span>
+              </div>
+              <p className="text-sm text-gray-600 mt-1.5">
+                {isZh
+                  ? `每天 ${aiQuota?.freeDaily ?? 3} 次免费对话，当天有效、不累计。用完后按每次对话的实际用量扣 AI 点数，简单问答通常只要几个点。`
+                  : `${aiQuota?.freeDaily ?? 3} free chats every day; unused ones do not carry over. After that each chat uses AI points based on how much it does; a simple question usually takes a few points.`}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 mt-3">
+                {AI_EXCHANGE_OPTIONS.map((credits) => (
+                  <Button
+                    key={credits}
+                    variant="outline"
+                    disabled={
+                      exchanging !== null ||
+                      isLoading ||
+                      (isAuthenticated && account !== null && account.balance < credits)
+                    }
+                    onClick={() => handleExchange(credits)}
+                    // Moving away lets go of the armed confirm, like the timeout does
+                    onBlur={() => setPendingExchange((pending) => (pending === credits ? null : pending))}
+                    className={cn(
+                      "h-11 rounded-xl text-sm",
+                      pendingExchange === credits
+                        ? "bg-brand-600 hover:bg-brand-700 text-white border-brand-600"
+                        : "border-brand-300 text-brand-700 hover:bg-brand-50"
+                    )}
+                  >
+                    {exchanging === credits && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}
+                    {pendingExchange === credits
+                      ? isZh
+                        ? `确认扣除 ${credits} 积分`
+                        : `Confirm: use ${credits} credit${credits > 1 ? "s" : ""}`
+                      : isZh
+                      ? `用 ${credits} 积分兑换 ${credits * (aiQuota?.pointsPerCredit ?? 1000)} 点`
+                      : `${credits} credit${credits > 1 ? "s" : ""} → ${credits * (aiQuota?.pointsPerCredit ?? 1000)} points`}
+                  </Button>
+                ))}
+              </div>
+              {cannotAffordExchange ? (
+                <p className="text-xs text-amber-800 mt-2">
+                  {isZh ? "积分不足，至少需要 1 积分。" : "Not enough credits; you need at least 1."}{" "}
+                  <a href="#packs-heading" className="tap-area font-semibold text-brand-700 hover:underline underline-offset-2">
+                    {isZh ? "购买积分" : "Buy credits"}
+                  </a>
+                </p>
+              ) : (
+                account !== null &&
+                AI_EXCHANGE_OPTIONS.some((credits) => account.balance < credits) && (
+                  <p className="text-xs text-gray-500 mt-2">
+                    {isZh
+                      ? `你有 ${account.balance} 积分，超过余额的选项暂不可用。`
+                      : `You have ${account.balance} credits; larger options are unavailable.`}
+                  </p>
+                )
+              )}
+              {pendingExchange !== null && (
+                <p className="text-xs text-gray-600 mt-2" role="status">
+                  {isZh
+                    ? "5 秒内再点一次确认。兑换后积分不能退回，AI 点数也不会过期。"
+                    : "Click again within 5 seconds to confirm. Credits cannot be returned after the exchange; AI points do not expire."}{" "}
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setPendingExchange(null)}
+                    className="tap-area font-semibold text-brand-700 hover:underline"
+                  >
+                    {isZh ? "取消" : "Cancel"}
+                  </button>
+                </p>
+              )}
+            </div>
+          </div>
         </section>
 
         {account && (

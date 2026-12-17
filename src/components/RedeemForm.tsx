@@ -6,22 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLanguageStore } from "@/store/languageStore";
 import { cn } from "@/lib/utils";
+import { getCodeTypeName, getPassDescription, type PassType } from "@/lib/access";
 
-/** The three code types, in the words GLOSSARY.md uses; shown wherever a reader types a code */
+const CODE_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
+
+/** The three code types, worded by lib/access so every page says the same; shown wherever a reader types a code */
 export function CodeTypeList({ className }: { className?: string }) {
   const { language } = useLanguageStore();
   const isZh = language === "zh";
-  const rows = isZh
-    ? [
-        ["1 日码", "兑换后 24 小时内可查看这条路线"],
-        ["永久卡", "完整路线永久保存到你的账号"],
-        ["阅读订阅码", "30 天内可查看这位创作者的全部公开路线"],
-      ]
-    : [
-        ["1-day code", "Open this route for 24 hours"],
-        ["Permanent code", "Keep the full route in your account"],
-        ["Reader pass", "All of this creator's public routes for 30 days"],
-      ];
+  const rows = CODE_TYPES.map((type) => [getCodeTypeName(type, isZh), getPassDescription(type, isZh, "reader")]);
   return (
     <dl className={cn("space-y-1.5 text-sm", className)}>
       {rows.map(([term, desc]) => (

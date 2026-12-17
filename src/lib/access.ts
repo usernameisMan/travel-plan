@@ -43,10 +43,57 @@ export function getAccessLabel(mode: ShareMode, isZh: boolean): string {
   return isZh ? "私密" : "Private";
 }
 
+/** Short name of the access a pass gives, e.g. for a badge ("阅读订阅" access, not the code itself) */
 export function getPassLabel(passType: PassType, isZh: boolean): string {
   if (passType === "1day") return isZh ? "1 日码" : "1-Day";
   if (passType === "creator_month") return isZh ? "阅读订阅" : "Subscription";
   return isZh ? "永久卡" : "Permanent";
+}
+
+/** The code as a thing you make, sell or redeem, in the words GLOSSARY.md uses */
+export function getCodeTypeName(passType: PassType, isZh: boolean): string {
+  if (passType === "1day") return isZh ? "1 日码" : "1-day code";
+  if (passType === "creator_month") return isZh ? "阅读订阅码" : "Subscription code";
+  return isZh ? "永久卡" : "Permanent code";
+}
+
+/**
+ * What a code of each type opens, the one place this is worded. Mirrors resolveRouteAccess on the
+ * server: a permanent code saves a private copy to the reader's plans (author edits do not reach it);
+ * 1-day and subscription access is view only.
+ * - "reader": said to the person holding the code; the route is the one the code belongs to
+ * - "creator": said to the person making codes for their own route
+ */
+export function getPassDescription(
+  passType: PassType,
+  isZh: boolean,
+  audience: "reader" | "creator" = "reader"
+): string {
+  const forCreator = audience === "creator";
+  if (passType === "1day") {
+    if (forCreator) {
+      return isZh ? "读者兑换后 24 小时内可查看这条路线，只能查看" : "Readers can view this route for 24 hours, view only";
+    }
+    return isZh ? "兑换后 24 小时内可查看码对应的路线，只能查看" : "Opens the code's route for 24 hours, view only";
+  }
+  if (passType === "creator_month") {
+    if (forCreator) {
+      return isZh
+        ? "读者 30 天内可查看你的全部公开路线，包括期间新发布的，只能查看"
+        : "Readers can view all your public routes for 30 days, including new ones, view only";
+    }
+    return isZh
+      ? "30 天内可查看这位创作者的全部公开路线，只能查看"
+      : "All of the creator's public routes for 30 days, view only";
+  }
+  if (forCreator) {
+    return isZh
+      ? "读者一直可看，并在「我的旅行计划」里保存一份副本；你之后的修改不会同步给他"
+      : "Readers keep access and get a copy in My plans; your later edits do not reach it";
+  }
+  return isZh
+    ? "在「我的旅行计划」里永久保存一份路线副本，作者之后的修改不影响它"
+    : "Keeps a copy of the route in My plans for good, even if the creator edits it later";
 }
 
 export const isPassActive = (expiresAt?: string | null) =>
