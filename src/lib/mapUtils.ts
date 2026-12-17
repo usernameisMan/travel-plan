@@ -73,7 +73,7 @@ export function wgs84ToBd09(lng: number, lat: number): [number, number] {
 export const mapApps: MapApp[] = [
   {
     name: 'Apple Maps',
-    icon: '🍎',
+    icon: 'A',
     color: '#007AFF',
     isAvailable: () => isIOS(),
     getUrl: (location: MapLocation) => {
@@ -83,7 +83,7 @@ export const mapApps: MapApp[] = [
   },
   {
     name: 'Google Maps',
-    icon: '🗺️',
+    icon: 'G',
     color: '#4285F4',
     isAvailable: () => true,
     getUrl: (location: MapLocation) => {
@@ -99,7 +99,7 @@ export const mapApps: MapApp[] = [
   },
   {
     name: '高德地图',
-    icon: '🧭',
+    icon: '高',
     color: '#00C853',
     isAvailable: () => true,
     getUrl: (location: MapLocation) => {
@@ -116,7 +116,7 @@ export const mapApps: MapApp[] = [
   },
   {
     name: '百度地图',
-    icon: '🐻',
+    icon: '百',
     color: '#2196F3',
     isAvailable: () => true,
     getUrl: (location: MapLocation) => {
