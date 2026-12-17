@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronRight, Coins, HelpCircle, KeyRound, Map as MapIcon, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Coins, HelpCircle, KeyRound, Map as MapIcon, X } from "lucide-react";
 import { useLanguageStore } from "@/store/languageStore";
 import { cn } from "@/lib/utils";
 
@@ -11,10 +11,16 @@ export type GuidePage = "packets" | "creator" | "credits";
 
 type Copy = { zh: string; en: string };
 
+type GuideStep = Copy & {
+  /** A few words for the one-line checklist */
+  short?: Copy;
+};
+
 type GuideContent = {
   title: Copy;
-  intro: Copy;
-  steps: Copy[];
+  /** Left out where the page header already says the same thing */
+  intro?: Copy;
+  steps: GuideStep[];
   /** How money moves; stated plainly because it decides whether a creator bothers */
   money: Copy;
 };
@@ -25,7 +31,7 @@ const FLOW: { page: GuidePage; href: string; icon: ReactNode; name: Copy; role: 
     page: "packets",
     href: "/packets",
     icon: <MapIcon className="w-4 h-4" aria-hidden="true" />,
-    name: { zh: "我的旅行计划", en: "My plans" },
+    name: { zh: "我的路线", en: "My routes" },
     role: { zh: "做路线、设分享方式", en: "Make routes, set sharing" },
   },
   {
@@ -46,28 +52,31 @@ const FLOW: { page: GuidePage; href: string; icon: ReactNode; name: Copy; role: 
 
 const CONTENT: Record<GuidePage, GuideContent> = {
   packets: {
-    title: { zh: "我的旅行计划怎么用", en: "How My plans works" },
+    title: { zh: "我的路线怎么用", en: "How My routes works" },
     intro: {
-      zh: "三步：做一条路线，看看效果，再决定给谁看。",
-      en: "Three steps: make a route, check it, then choose who can see it.",
+      zh: "三步：做一条路线，选好分享方式，想卖码就生成分享码。",
+      en: "Three steps: make a route, choose who can see it, and create codes if you want to sell it.",
     },
     steps: [
       {
-        zh: "点「创建新计划」，在地图上搜地点或点 +，按天排好站点",
-        en: "Tap “Create New Plan”, search or tap + on the map, and arrange stops by day",
-      },
-      {
-        zh: "卡片上点「查看路线」看全貌，点铅笔图标继续编辑",
-        en: "On a card, tap “View route” to see it all, or the pencil icon to keep editing",
+        zh: "点「创建路线」，在地图上搜地点或点 +，按天排好站点。卡片上点「查看路线」看全貌，点铅笔图标继续编辑",
+        en: "Tap “New route”, search or tap + on the map, and arrange stops by day. On a card, tap “View route” to see it all, or the pencil to keep editing",
+        short: { zh: "做一条路线", en: "Make a route" },
       },
       {
         zh: "点「分享管理」选分享方式：仅自己可见、链接分享、免费公开或凭码解锁",
         en: "Tap “Sharing” to pick who can see it: only you, anyone with the link, public, or code-gated",
+        short: { zh: "选分享方式", en: "Choose sharing" },
+      },
+      {
+        zh: "想靠路线赚钱：设成「凭码解锁」，再到「分享码管理」用积分生成分享码，卖给读者",
+        en: "To earn from a route: make it code-gated, then spend credits on codes in “Access codes” and sell them to readers",
+        short: { zh: "设凭码解锁并生码", en: "Code-gate it, create codes" },
       },
     ],
     money: {
-      zh: "想靠路线赚钱：设成「凭码解锁」，再到「分享码管理」用积分生成分享码，读者向你买码。收款在站外进行，平台不抽成。",
-      en: "To earn from a route: make it code-gated, then spend credits on codes in “Access codes” and sell them to readers. Payment happens off the site and the platform takes no cut.",
+      zh: "分享码卖多少钱由你定，收款在站外进行，平台不抽成。",
+      en: "You set the price of your codes. Payment happens off the site and the platform takes no cut.",
     },
   },
   creator: {
@@ -78,8 +87,12 @@ const CONTENT: Record<GuidePage, GuideContent> = {
     },
     steps: [
       {
-        zh: "选一条路线，用积分生成 1 日码（1 积分）、永久卡（6 积分）或阅读订阅码（6 积分）。生成后，这条路线会设为凭码解锁",
-        en: "Pick a route and spend credits on 1-day codes (1), permanent codes (6) or reader passes (6). The route becomes code-gated",
+        zh: "路线码：选一条路线，生成 1 日码（1 积分）或永久卡（6 积分）。生成后，这条路线会设为凭码解锁",
+        en: "Route codes: pick a route and create 1-day codes (1 credit) or permanent codes (6). The route becomes code-gated",
+      },
+      {
+        zh: "阅读订阅码（6 积分）不用选路线：读者兑换后 30 天内能看你的全部公开路线",
+        en: "Reader passes (6 credits) are not tied to one route: for 30 days they open all your public routes",
       },
       {
         zh: "复制或导出分享码，发给向你买码的读者",
@@ -97,10 +110,7 @@ const CONTENT: Record<GuidePage, GuideContent> = {
   },
   credits: {
     title: { zh: "积分怎么用", en: "How credits work" },
-    intro: {
-      zh: "积分用来生成分享码、直接授权读者，也能换成 AI 点数。积分不会过期。",
-      en: "Credits pay for codes, direct grants and AI points. They never expire.",
-    },
+    // No intro: the page header already lists what credits are for
     steps: [
       { zh: "选一个积分包并付款", en: "Pick a credit pack and pay" },
       { zh: "积分通常几秒内到账，显示在「我的积分」里", en: "Credits usually arrive within seconds and show under “Your credits”" },
@@ -118,14 +128,24 @@ const CONTENT: Record<GuidePage, GuideContent> = {
 
 const storageKey = (page: GuidePage) => `planpingo:page-guide:${page}`;
 
+interface PageGuideProps {
+  page: GuidePage;
+  className?: string;
+  /** Which steps the user has already done, in step order; shown as ticks */
+  progress?: boolean[];
+  /** Start as a one-line checklist instead of the full walkthrough, e.g. once the user has made a route */
+  compact?: boolean;
+}
+
 /** First-visit walkthrough for pages people may open without seeing the home page; dismissal is kept per page */
-export function PageGuide({ page, className }: { page: GuidePage; className?: string }) {
+export function PageGuide({ page, className, progress, compact = false }: PageGuideProps) {
   const { language } = useLanguageStore();
   const isZh = language === "zh";
   const pick = (copy: Copy) => (isZh ? copy.zh : copy.en);
   // Start hidden so the card does not flash before localStorage is read
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     try {
@@ -138,6 +158,7 @@ export function PageGuide({ page, className }: { page: GuidePage; className?: st
 
   const close = () => {
     setOpen(false);
+    setExpanded(false);
     try {
       window.localStorage.setItem(storageKey(page), "1");
     } catch {}
@@ -145,6 +166,7 @@ export function PageGuide({ page, className }: { page: GuidePage; className?: st
 
   const reopen = () => {
     setOpen(true);
+    setExpanded(true);
     try {
       window.localStorage.removeItem(storageKey(page));
     } catch {}
@@ -169,35 +191,72 @@ export function PageGuide({ page, className }: { page: GuidePage; className?: st
   }
 
   const content = CONTENT[page];
+  const isDone = (i: number) => Boolean(progress?.[i]);
+  const doneCount = content.steps.filter((_, i) => isDone(i)).length;
+
+  // One line of progress, so a returning creator sees their routes first
+  if (compact && !expanded) {
+    return (
+      <section
+        aria-labelledby={`page-guide-${page}`}
+        className={cn(
+          "relative flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-brand-100 bg-white py-2 pl-4 pr-12 shadow-sm",
+          className
+        )}
+      >
+        <h2 id={`page-guide-${page}`} className="text-sm font-bold text-gray-900 tabular-nums">
+          {isZh
+            ? `完成 ${doneCount}/${content.steps.length}`
+            : `${doneCount} of ${content.steps.length} done`}
+        </h2>
+        <ol className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {content.steps.map((step, i) => (
+            <li
+              key={i}
+              className={cn("inline-flex items-center gap-1.5 text-sm", isDone(i) ? "text-gray-600" : "text-gray-900 font-medium")}
+            >
+              <StepMark index={i} done={isDone(i)} small />
+              {pick(step.short || step)}
+              {isDone(i) && <span className="sr-only">{isZh ? "（已完成）" : "(done)"}</span>}
+            </li>
+          ))}
+        </ol>
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          aria-expanded={false}
+          className="inline-flex min-h-[44px] items-center gap-1 rounded-xl px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50 transition-colors"
+        >
+          {isZh ? "查看说明" : "Show guide"}
+          <ChevronDown className="w-4 h-4" aria-hidden="true" />
+        </button>
+        <CloseButton onClick={close} isZh={isZh} />
+      </section>
+    );
+  }
 
   return (
     <section
       aria-labelledby={`page-guide-${page}`}
       className={cn("relative rounded-2xl border border-brand-100 bg-white p-4 sm:p-5 shadow-sm", className)}
     >
-      <button
-        type="button"
-        onClick={close}
-        aria-label={isZh ? "关闭说明" : "Close guide"}
-        className="absolute right-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-800 transition-colors"
-      >
-        <X className="w-4 h-4" aria-hidden="true" />
-      </button>
+      <CloseButton onClick={close} isZh={isZh} />
 
       <div className="pr-10">
         <h2 id={`page-guide-${page}`} className="text-base sm:text-lg font-bold text-gray-900">
           {pick(content.title)}
         </h2>
-        <p className="mt-1 text-sm text-gray-600 leading-relaxed">{pick(content.intro)}</p>
+        {content.intro && <p className="mt-1 text-sm text-gray-600 leading-relaxed">{pick(content.intro)}</p>}
       </div>
 
       <ol className="mt-4 space-y-2.5">
         {content.steps.map((step, i) => (
           <li key={i} className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 tabular-nums">
-              {i + 1}
-            </span>
-            <p className="text-sm text-gray-800 leading-relaxed">{pick(step)}</p>
+            <StepMark index={i} done={isDone(i)} />
+            <p className={cn("text-sm leading-relaxed", isDone(i) ? "text-gray-600" : "text-gray-800")}>
+              {pick(step)}
+              {isDone(i) && <span className="sr-only">{isZh ? "（已完成）" : "(done)"}</span>}
+            </p>
           </li>
         ))}
       </ol>
@@ -213,7 +272,8 @@ export function PageGuide({ page, className }: { page: GuidePage; className?: st
                 <span className={isHere ? "text-brand-700" : "text-gray-500"}>{item.icon}</span>
                 <span className="leading-tight">
                   <span className="block text-sm font-semibold">{pick(item.name)}</span>
-                  <span className="block text-xs text-gray-500">{pick(item.role)}</span>
+                  {/* gray-600: gray-500 on the brand-50 "you are here" tile is under 4.5:1 */}
+                  <span className="block text-xs text-gray-600">{pick(item.role)}</span>
                 </span>
               </>
             );
@@ -243,7 +303,17 @@ export function PageGuide({ page, className }: { page: GuidePage; className?: st
         </ol>
       </nav>
 
-      <div className="mt-4 flex justify-end">
+      <div className="mt-4 flex justify-end gap-2">
+        {compact && (
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            aria-expanded={true}
+            className="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors"
+          >
+            {isZh ? "收起" : "Collapse"}
+          </button>
+        )}
         <button
           type="button"
           onClick={close}
@@ -253,5 +323,33 @@ export function PageGuide({ page, className }: { page: GuidePage; className?: st
         </button>
       </div>
     </section>
+  );
+}
+
+function StepMark({ index, done, small = false }: { index: number; done: boolean; small?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums",
+        small ? "h-5 w-5" : "mt-0.5 h-6 w-6",
+        done ? "bg-brand-600 text-white" : "bg-brand-50 text-brand-700"
+      )}
+    >
+      {done ? <Check className={small ? "w-3 h-3" : "w-3.5 h-3.5"} strokeWidth={3} /> : index + 1}
+    </span>
+  );
+}
+
+function CloseButton({ onClick, isZh }: { onClick: () => void; isZh: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={isZh ? "关闭说明" : "Close guide"}
+      className="absolute right-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-800 transition-colors"
+    >
+      <X className="w-4 h-4" aria-hidden="true" />
+    </button>
   );
 }
