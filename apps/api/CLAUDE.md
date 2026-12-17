@@ -91,14 +91,14 @@ lib/
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
 
 认证路由（需 Bearer JWT）：
-  GET    /api/packets              # 当前用户的计划列表；redeemed 是凭码解锁、仍在有效期内的他人路线
+  GET    /api/packets              # 当前用户的计划列表；redeemed 是凭码解锁、仍在有效期内的他人路线（带 creator）；复制来的路线带 copiedFrom（原标题和创作者），副本标题与原路线相同、不加后缀
   POST   /api/packets              # 创建新计划
   GET    /api/packets/:id          # 计划详情
   PUT    /api/packets/:id          # 更新计划
   DELETE /api/packets/:id          # 删除计划
   POST   /api/packets/:id/share    # 启用分享（body: { shareType: 'free' }）
   DELETE /api/packets/:id/share    # 停止分享
-  PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）
+  PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）；可带 name 顺便改标题（分享弹窗给副本改名用）
   GET    /api/credits/me                 # 积分余额和记录
   POST   /api/credits/creem-checkout     # 购买积分包（body: { packId, locale: zh | en }），预填买家邮箱，结账页语言跟随 locale
   GET    /api/creator/dashboard          # 解锁码管理页数据

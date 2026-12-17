@@ -198,6 +198,10 @@ export class PacketResponseDto {
   shareViews?: number;
   previewCoords?: Array<[number, number]>;
   creatorContact?: string;
+  /** Set on a saved copy of someone else's route: its source title and creator (list) */
+  copiedFrom?: { name: string; creator: { id: string; name: string } | null } | null;
+  /** Creator of the route a saved copy came from (detail) */
+  originalCreator?: { id: string; name: string } | null;
 
   constructor(packet: any) {
     this.id = packet.id;
@@ -218,6 +222,9 @@ export class PacketResponseDto {
     this.shareViews = packet.shareViews;
     this.previewCoords = packet.previewCoords;
     this.creatorContact = packet.creatorContact;
+    // Only copied over when the route handler set them, so other responses stay unchanged
+    if (packet.copiedFrom !== undefined) this.copiedFrom = packet.copiedFrom;
+    if (packet.originalCreator !== undefined) this.originalCreator = packet.originalCreator;
   }
 }
 
