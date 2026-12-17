@@ -83,7 +83,12 @@ export default function CreatorPage() {
       <LoadError
         kind={error}
         onRetry={fetchCreator}
-        notFoundTitle={isZh ? "找不到这位创作者" : "Creator not found"}
+        notFoundTitle={isZh ? "这个创作者主页还没有对外显示" : "This creator page is not public yet"}
+        notFoundText={
+          isZh
+            ? "创作者至少公开一条路线后，主页才会对外显示；也可能是地址有误。如果这是你自己的主页，去「我的旅行计划」公开一条路线就行。"
+            : "A creator page shows once they make at least one route public, or the address may be wrong. If this is your page, make a route public in My plans."
+        }
       >
         <Link href="/travelPlans" className="text-sm font-semibold text-brand-700 hover:underline">
           {isZh ? "去看精选路线" : "Browse routes"}
@@ -192,16 +197,31 @@ export default function CreatorPage() {
             <h2 className="text-xl font-bold text-gray-800 mt-4">{isZh ? "还没有公开的路线" : "No public routes yet"}</h2>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {routes.map((route) => (
-              <RouteCard
-                key={route.id}
-                route={route}
-                onToggleFavorite={toggleFavorite}
-                onPreview={setPreviewRoute}
-                showCreator={false}
-              />
-            ))}
+          <div className="space-y-8">
+            {[
+              { key: "free", list: routes.filter((r) => !r.isCodeGated), title: isZh ? "免费路线" : "Free routes" },
+              { key: "gated", list: routes.filter((r) => r.isCodeGated), title: isZh ? "凭码解锁" : "Code-gated" },
+            ]
+              .filter((group) => group.list.length > 0)
+              .map((group) => (
+                <section key={group.key} aria-labelledby={`routes-${group.key}`}>
+                  <h2 id={`routes-${group.key}`} className="text-lg font-bold text-gray-900 mb-3">
+                    {group.title}
+                    <span className="ml-2 text-sm font-medium text-gray-500 tabular-nums">{group.list.length}</span>
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    {group.list.map((route) => (
+                      <RouteCard
+                        key={route.id}
+                        route={route}
+                        onToggleFavorite={toggleFavorite}
+                        onPreview={setPreviewRoute}
+                        showCreator={false}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
           </div>
         )}
       </div>

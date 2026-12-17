@@ -209,6 +209,22 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleString(isZh ? "zh-CN" : "en-US", { dateStyle: "short", timeStyle: "short" });
 
+  if (routes.length === 0) {
+    return (
+      <section aria-labelledby="grants-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 scroll-mt-20">
+        <h2 id="grants-heading" className="text-lg font-bold text-gray-900 flex items-center gap-2">
+          <UserCheck className="w-5 h-5 text-brand-600" aria-hidden="true" />
+          {isZh ? "授权用户" : "Grant access"}
+        </h2>
+        <p className="text-sm text-gray-600 mt-1">
+          {isZh
+            ? "有了路线和分享码之后，可以在这里输入对方用户名直接授权。"
+            : "Once you have a route and codes, you can grant access here by username."}
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section aria-labelledby="grants-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 scroll-mt-20">
       <h2 id="grants-heading" className="text-lg font-bold text-gray-900 flex items-center gap-2">
@@ -291,9 +307,9 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
                     type="button"
                     onClick={() => handleRemoveFriend(friend)}
                     aria-label={isZh ? `删除好友 ${friend.username}` : `Remove ${friend.username}`}
-                    className="pr-2 pl-0.5 py-1 text-gray-400 hover:text-red-600"
+                    className="w-9 h-9 -my-1 flex items-center justify-center text-gray-400 hover:text-red-600"
                   >
-                    <X className="w-3 h-3" />
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </span>
               ))}
@@ -385,7 +401,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
               <span className="font-bold">@{confirming.username}</span>
               {confirming.displayName && <span className="text-gray-500">（{confirming.displayName}）</span>}
               {isZh
-                ? `？将消耗 1 张${passLabel}${route ? `，路线「${route.name}」` : ""}，无法撤回。`
+                ? `？将消耗 1 个 ${passLabel}${route ? `，路线「${route.name}」` : ""}，无法撤回。`
                 : `? This uses 1 ${passLabel} code${route ? ` for "${route.name}"` : ""} and cannot be undone.`}
             </p>
             <div className="flex gap-2">
@@ -410,7 +426,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
             className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
           >
             {granting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
-            {isZh ? `授权（消耗 1 张${passLabel}）` : `Grant (uses 1 ${passLabel} code)`}
+            {isZh ? `授权（消耗 1 个 ${passLabel}）` : `Grant (uses 1 ${passLabel} code)`}
           </Button>
         )}
       </form>
