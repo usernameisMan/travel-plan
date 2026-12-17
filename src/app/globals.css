@@ -136,9 +136,6 @@ html, body {
       font-weight: 700;
     }
     
-    .font-black {
-      font-weight: 900;
-    }
   }
 
   @layer utilities {
@@ -278,65 +275,11 @@ html, body {
 }
 
 /* Page guide (components/PageGuide.tsx): card pops in, steps slide in one by one, arrows and coin nudge */
-@keyframes page-guide-pop {
-  0% { opacity: 0; transform: translateY(8px) scale(0.98); }
-  100% { opacity: 1; transform: none; }
-}
-
-@keyframes page-guide-step {
-  0% { opacity: 0; transform: translateY(10px); }
-  100% { opacity: 1; transform: none; }
-}
-
-@keyframes page-guide-bounce {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-
-@keyframes page-guide-arrow {
-  0%, 100% { translate: 0 0; opacity: 0.6; }
-  50% { translate: 4px 0; opacity: 1; }
-}
-
-@keyframes page-guide-coin {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-12deg); }
-  75% { transform: rotate(12deg); }
-}
-
-.page-guide-pop {
-  animation: page-guide-pop 0.35s ease-out both;
-}
-
-.page-guide-step {
-  animation: page-guide-step 0.4s ease-out both;
-}
-
-.page-guide-bounce {
-  display: inline-block;
-  animation: page-guide-bounce 1.6s ease-in-out infinite;
-}
-
-.page-guide-arrow {
-  display: inline-block;
-  animation: page-guide-arrow 1.2s ease-in-out infinite;
-}
-
-.page-guide-coin {
-  display: inline-block;
-  animation: page-guide-coin 1.8s ease-in-out infinite;
-}
-
 /* Honor the system setting: decorative loops stop, loading spinners keep turning */
 @media (prefers-reduced-motion: reduce) {
   .animate-marquee,
   .animate-route-dash,
   .animate-voice-bar,
-  .page-guide-pop,
-  .page-guide-step,
-  .page-guide-bounce,
-  .page-guide-arrow,
-  .page-guide-coin,
   .animate-ping,
   .animate-pulse {
     animation: none;

@@ -26,26 +26,23 @@ export interface CreditTransaction {
   createdAt: string;
 }
 
-const PACK_COPY: Record<string, { name: [string, string]; tag: [string, string] }> = {
-  credits_5: { name: ["轻量包", "Lite"], tag: ["适合单次尝鲜", "Great for a first try"] },
-  credits_20: { name: ["创作者包", "Creator"], tag: ["最受欢迎", "Most popular"] },
-  credits_60: { name: ["进阶包", "Pro"], tag: ["高性价比", "Great value"] },
-  credits_150: { name: ["工作室包", "Studio"], tag: ["批量特惠", "Bulk deal"] },
+const PACK_NAMES: Record<string, [string, string]> = {
+  credits_5: ["轻量包", "Lite"],
+  credits_20: ["创作者包", "Creator"],
+  credits_60: ["进阶包", "Pro"],
+  credits_150: ["工作室包", "Studio"],
 };
 
 /**
- * Name and tag of a pack. Packs after the cheapest-per-credit baseline add their saving,
- * worked out in the currency the visitor sees (CNY and USD prices are set separately).
+ * Name and tag of a pack. The tag states the price per credit in the visitor's currency
+ * (CNY and USD prices are set separately): a fact to compare, not a popularity claim.
  */
-export function getPackCopy(pack: CreditPack, packs: CreditPack[], isZh: boolean) {
-  const copy = PACK_COPY[pack.id];
-  if (!copy) return null;
-  const i = isZh ? 0 : 1;
-  const unitPrice = (p: CreditPack) => (isZh ? p.priceCny : p.priceUsd) / p.credits;
-  const baseline = Math.max(...packs.map(unitPrice));
-  const saving = Math.round((1 - unitPrice(pack) / baseline) * 100);
-  const tag = saving > 0 ? `${copy.tag[i]} · ${isZh ? "省" : "Save"} ${saving}%` : copy.tag[i];
-  return { name: copy.name[i], tag };
+export function getPackCopy(pack: CreditPack, isZh: boolean) {
+  const names = PACK_NAMES[pack.id];
+  if (!names) return null;
+  const unit = (isZh ? pack.priceCny : pack.priceUsd) / pack.credits;
+  const tag = isZh ? `每积分约 ¥${unit.toFixed(1)}` : `About $${unit.toFixed(2)} per credit`;
+  return { name: names[isZh ? 0 : 1], tag };
 }
 
 /** Each language shows its own currency only. */

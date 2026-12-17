@@ -12,6 +12,14 @@ _Avoid_: marker type, icon, fileName, category
 Another vocabulary's name for a Place Type, such as the AI planner's `scenic` / `nature` / `hotel`; always translated into a Place Type before it is shown or stored.
 _Avoid_: AI type
 
+**Share Code（分享码）**:
+A single-use code (e.g. `PPG-8K4M-9X2P`) a creator makes with credits and gives or sells to a reader; redeeming it opens a code-gated route. Its type is one of **1 日码** (one route, 24 hours, 1 credit), **永久卡** (a saved copy of the route, 6 credits) or **阅读订阅码** (all of one creator's public routes for 30 days, 6 credits).
+_Avoid_: 解锁码, 短码, 卡密, 钥匙, 兑换码, 订阅码 (say 阅读订阅码); English: unlock code, key
+
+**Code-Gated（凭码解锁）**:
+A sharing mode where a route is listed in 精选路线 but its stops are hidden until the reader redeems a Share Code. Generating a code for a route switches it to this mode.
+_Avoid_: 付费路线, 上锁, locked route (in UI copy)
+
 ### 协作流程
 
 **Requester（需求方）**:

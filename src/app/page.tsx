@@ -321,7 +321,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
               <Navigation className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] text-gray-400">
+              <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
                 <span>{language === "zh" ? "跟着导航走" : "Navigating"}</span>
                 <span>·</span>
                 <span className="text-emerald-400">{language === "zh" ? city.modeZh : city.modeEn}</span>
@@ -337,7 +337,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span
-                  className="text-[10px] font-bold text-white px-1.5 py-0.5 rounded-md"
+                  className="text-[11px] font-bold text-white px-1.5 py-0.5 rounded-md"
                   style={{ backgroundColor: city.accent }}
                 >
                   #{activeStopIdx + 1}
@@ -345,7 +345,7 @@ function HolographicMapShowcase({ language }: { language: "zh" | "en" }) {
                 <span className="text-xs font-bold text-white truncate">
                   {language === "zh" ? activeStop.labelZh : activeStop.labelEn}
                 </span>
-                <span className="text-[10px] text-amber-300 bg-amber-400/15 border border-amber-300/20 px-1.5 py-0.5 rounded-full flex-shrink-0">
+                <span className="text-[11px] text-amber-300 bg-amber-400/15 border border-amber-300/20 px-1.5 py-0.5 rounded-full flex-shrink-0">
                   {language === "zh" ? activeStop.tagZh : activeStop.tagEn}
                 </span>
               </div>
@@ -460,7 +460,7 @@ export default function Home() {
         { icon: Train, text: "地铁公交怎么换乘，一目了然" },
         { icon: Camera, text: "攻略截图一键变成地图" },
         { icon: Lock, text: "好路线可以设成付费才能看" },
-        { icon: KeyRound, text: "解锁码一次生成一批，拿去自己店里卖" },
+        { icon: KeyRound, text: "分享码一次生成一批，拿去自己店里卖" },
         { icon: Smartphone, text: "边走边标记好去处" },
       ]
     : [
@@ -469,7 +469,7 @@ export default function Home() {
         { icon: Train, text: "Clear metro and bus transfers" },
         { icon: Camera, text: "Turn guide screenshots into maps" },
         { icon: Lock, text: "Make your best routes paid-only" },
-        { icon: KeyRound, text: "Make unlock codes in bulk to sell in your own shop" },
+        { icon: KeyRound, text: "Make access codes in bulk to sell in your own shop" },
         { icon: Smartphone, text: "Pin great spots as you walk" },
       ];
 
@@ -480,15 +480,15 @@ export default function Home() {
           desc: "把你去过、玩得最好的地方画到地图上，配上照片、门票、交通和避坑提醒。AI 可以帮你起个草稿，你再慢慢改。",
         },
         {
-          title: "设成「凭码解锁」，生成解锁码",
-          desc: "把路线设成「凭码解锁」，别人没有码就看不到具体地点。在「分享码管理」用积分生成解锁码（如 PPG-8K4M-9X2P）：1 日码 1 积分，永久卡 6 积分，解锁你全部路线 30 天的订阅码 6 积分。",
+          title: "设成「凭码解锁」，生成分享码",
+          desc: "把路线设成「凭码解锁」，别人没有码就看不到具体地点。在「分享码管理」用积分生成分享码（如 PPG-8K4M-9X2P）：1 日码 1 积分，永久卡 6 积分，解锁你全部路线 30 天的阅读订阅码 6 积分。",
         },
         {
           title: "自己定价，在自己的店里卖",
-          desc: "把解锁码放到你的小红书店铺、闲鱼、微信或粉丝群里卖，价格你说了算，钱直接进你自己的口袋。PlanPinGo 不经手你的收款，也不抽成。",
+          desc: "把分享码放到你的小红书店铺、闲鱼、微信或粉丝群里卖，价格你说了算，钱直接进你自己的口袋。PlanPinGo 不经手你的收款，也不抽成。",
         },
         {
-          title: "读者输入解锁码，看到完整路线",
+          title: "读者输入分享码，看到完整路线",
           desc: "读者登录后点「兑换分享码」，输入你给的码，就能看到完整地图并跟着导航走。每个码只能用一次。",
         },
       ]
@@ -498,7 +498,7 @@ export default function Home() {
           desc: "Put the places you love on a map with photos, tickets, getting-there tips, and things to avoid. AI can draft it for you, then you polish it.",
         },
         {
-          title: "Lock it and make unlock codes",
+          title: "Lock it and make access codes",
           desc: "Set the route to unlock-by-code so nobody sees the exact spots without a code. Make codes (e.g. PPG-8K4M-9X2P) with credits in Access codes: a 1-day code is 1 credit, a permanent code is 6, and a 30-day pass to all your routes is 6.",
         },
         {
@@ -537,7 +537,7 @@ export default function Home() {
           sub: "读者兑换后 24 小时内能看完整路线、跟着导航走",
           highlight: false,
           features: [
-            "每个短码消耗 1 积分",
+            "每个分享码消耗 1 积分",
             "积分永不过期，各种码通用",
             "一次生成一批，方便放到店里自动发货",
             "每个码只能用一次，兑换后 24 小时有效",
@@ -547,13 +547,13 @@ export default function Home() {
         },
         {
           name: "永久解锁卡",
-          tag: "永久绑定 · 最受欢迎",
+          tag: "永久绑定",
           price: "6 积分",
           priceNote: "每个码，低至约 ¥18.4",
           sub: "读者兑换后，这条路线一直留在 TA 的账号里",
           highlight: true,
           features: [
-            "每个短码消耗 6 积分",
+            "每个分享码消耗 6 积分",
             "没有码的人看不到具体地点",
             "每个码只能用一次，路线永久归读者",
             "卖多少钱你定，平台不抽成",
@@ -597,7 +597,7 @@ export default function Home() {
         },
         {
           name: "Permanent Pass Code",
-          tag: "Forever Bound · Popular",
+          tag: "Saved for good",
           price: "6 credits",
           priceNote: "per code, from about $2.60",
           sub: "The route stays in the reader's account for good",
@@ -640,7 +640,7 @@ export default function Home() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Copy + Live Prompt Bar */}
             <div className="lg:col-span-6 space-y-6 sm:space-y-7">
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.12] text-balance">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.12] text-balance">
                 {isZh ? (
                   <>
                     说出想去哪，
@@ -661,7 +661,7 @@ export default function Home() {
               <p className="text-base sm:text-lg text-gray-300/90 leading-relaxed max-w-xl">
                 {isZh
                   ? "打一句话或贴一张攻略截图，AI 帮你把要去的地方标在地图上、排好每天怎么走，出门用手机跟着语音导航就行。你踩过的好路线，还能设成「凭码解锁」卖给读者，赚的钱全归你。"
-                  : "Type a sentence or paste a guide screenshot. AI puts the places on a map and plans each day, and your phone guides you there with voice navigation. Got a great route? Lock it and sell unlock codes to readers. You keep all the money."}
+                  : "Type a sentence or paste a guide screenshot. AI puts the places on a map and plans each day, and your phone guides you there with voice navigation. Got a great route? Lock it and sell access codes to readers. You keep all the money."}
               </p>
 
               {/* Quick-Start Prompt Bar */}
@@ -716,26 +716,26 @@ export default function Home() {
 
               {/* Secondary Actions: Direct Redeem Entry + Free Map Editor */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link href={getRedeemEntryHref()}>
-                  <Button
+                <Button asChild
                     size="lg"
                     variant="outline"
                     className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
+                  <Link href={getRedeemEntryHref()}>
                     <KeyRound className="w-4 h-4 mr-2 text-brand-300" />
                     {isZh ? "输入分享码解锁路线" : "Redeem Access Code"}
-                  </Button>
-                </Link>
-                <Link href="/createTravelPlan">
-                  <Button
+                  </Link>
+                </Button>
+                <Button asChild
                     size="lg"
                     variant="outline"
                     className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
+                  <Link href="/createTravelPlan">
                     <MapPin className="w-4 h-4 mr-2 text-brand-300" />
                     {isZh ? "自己动手画路线" : "Draw a route yourself"}
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
 
@@ -775,7 +775,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
             <div>
-              <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight text-balance">
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
                 {isZh
                   ? "会玩就能赚钱：把你的路线卖给读者"
                   : "Know great places? Sell your routes"}
@@ -855,7 +855,7 @@ export default function Home() {
         />
         <div className="relative z-10 max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-14">
-            <h2 className="text-3xl sm:text-5xl font-black tracking-tight text-balance">
+            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-balance">
               {isZh ? "从想去哪，到走到哪，都帮你搞定" : "From Idea to Doorstep"}
             </h2>
           </div>
@@ -960,11 +960,11 @@ export default function Home() {
                   <span className="text-xs font-bold text-white">
                     {isZh ? "宽窄巷子 · 实地踩点" : "Kuanzhai Alley"}
                   </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300">
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300">
                     {isZh ? "已标记" : "Pinned"}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5 text-[10px]">
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300">
                     <Ticket className="w-3 h-3" /> {isZh ? "免门票直入" : "Free Entry"}
                   </span>
@@ -986,8 +986,8 @@ export default function Home() {
                 </h3>
                 <p className="text-sm text-gray-400 leading-relaxed">
                   {isZh
-                    ? "把私藏路线设成「凭码解锁」，生成一批解锁码（如 PPG-8K4M-9X2P），放到你的小红书、闲鱼或微信里卖。读者输入码就能看到完整路线。价格你定，钱直接到你手里，平台不抽成。"
-                    : "Lock your best route, make a batch of unlock codes (e.g. PPG-8K4M-9X2P), and sell them wherever your audience is. Readers enter a code to see the full route. You set the price and keep the money; we take no cut."}
+                    ? "把私藏路线设成「凭码解锁」，生成一批分享码（如 PPG-8K4M-9X2P），放到你的小红书、闲鱼或微信里卖。读者输入码就能看到完整路线。价格你定，钱直接到你手里，平台不抽成。"
+                    : "Lock your best route, make a batch of access codes (e.g. PPG-8K4M-9X2P), and sell them wherever your audience is. Readers enter a code to see the full route. You set the price and keep the money; we take no cut."}
                 </p>
               </div>
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1037,13 +1037,13 @@ export default function Home() {
       <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-slate-50/70 border-t border-gray-100">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-12">
-            <h2 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight text-balance">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
               {isZh ? "自己用免费，想卖路线再买积分" : "Free to Use. Buy Credits Only to Sell"}
             </h2>
             <p className="text-sm sm:text-base text-gray-500 mt-2">
               {isZh
-                ? "积分只用来生成解锁码，买一次永久有效。你卖路线赚的钱，平台一分不抽。"
-                : "Credits are only for making unlock codes and never expire. Whatever you earn from your routes, we take none of it."}
+                ? "积分只用来生成分享码，买一次永久有效。你卖路线赚的钱，平台一分不抽。"
+                : "Credits are only for making access codes and never expire. Whatever you earn from your routes, we take none of it."}
             </p>
           </div>
 
@@ -1074,7 +1074,7 @@ export default function Home() {
                   </div>
 
                   <div className="flex items-baseline flex-wrap gap-2 mb-1">
-                    <span className="text-3xl sm:text-4xl font-black">{pack.price}</span>
+                    <span className="text-3xl sm:text-4xl font-extrabold">{pack.price}</span>
                     <span
                       className={cn(
                         "text-xs font-semibold",
@@ -1110,8 +1110,7 @@ export default function Home() {
                   </ul>
                 </div>
 
-                <Link href={pack.ctaHref}>
-                  <Button
+                <Button asChild
                     className={cn(
                       "w-full h-11 rounded-2xl font-bold text-xs sm:text-sm",
                       pack.highlight
@@ -1119,10 +1118,11 @@ export default function Home() {
                         : "bg-slate-900 hover:bg-slate-800 text-white border-0"
                     )}
                   >
+                  <Link href={pack.ctaHref}>
                     {pack.ctaText}
                     <ArrowRight className="w-4 h-4 ml-1.5" />
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             ))}
           </div>
@@ -1143,7 +1143,7 @@ export default function Home() {
               }}
             />
             <div className="relative z-10 max-w-2xl mx-auto space-y-5">
-              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-balance">
+              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-balance">
                 {isZh ? "现在就做你的第一条路线" : "Make Your First Route Today"}
               </h2>
               <p className="text-sm sm:text-base text-gray-300 leading-relaxed">
@@ -1152,25 +1152,25 @@ export default function Home() {
                   : "Use it to get around on your own trips, share it with friends, or sell your best routes to readers. It all starts here."}
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                <Link href="/createTravelPlan?ai=true" className="w-full sm:w-auto">
-                  <Button
+                <Button asChild
                     size="lg"
                     className="w-full sm:w-auto rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold px-8 h-12"
                   >
+                  <Link href="/createTravelPlan?ai=true">
                     <Sparkles className="w-4 h-4 mr-2" />
                     {isZh ? "免费试试 AI 排行程" : "Try the AI Planner Free"}
-                  </Button>
-                </Link>
-                <Link href={getRedeemEntryHref()} className="w-full sm:w-auto">
-                  <Button
+                  </Link>
+                </Button>
+                <Button asChild
                     size="lg"
                     variant="outline"
                     className="w-full sm:w-auto rounded-2xl border-white/20 bg-white/[0.06] text-white hover:bg-white/15 hover:text-white font-semibold px-8 h-12"
                   >
+                  <Link href={getRedeemEntryHref()}>
                     <KeyRound className="w-4 h-4 mr-2 text-amber-300" />
                     {isZh ? "凭分享码解锁路线" : "Redeem Access Code"}
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
           </div>
@@ -1183,7 +1183,7 @@ export default function Home() {
       <footer className="border-t border-gray-100 bg-slate-50/70 py-10 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-gray-500">
           <div className="flex items-center gap-2">
-            <span className="font-black text-base text-gray-900">
+            <span className="font-extrabold text-base text-gray-900">
               Plan<span className="text-brand-600">Pin</span>Go
             </span>
             <span className="text-gray-300">·</span>

@@ -28,6 +28,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PageGuide } from "@/components/PageGuide";
+import { getStaticMapCoverUrl } from "@/lib/staticMap";
+import { LoginLink } from "@/components/LoginLink";
 
 interface Packet {
   id: string;
@@ -59,21 +61,6 @@ const getViewHref = (packet: Packet) =>
   packet.isRedeemed ? `/travelPlans/${packet.id}` : `/packets/${packet.id}/view`;
 
 const getTime = (date?: string) => (date ? new Date(date).getTime() || 0 : 0);
-
-function getStaticMapCoverUrl(coords?: Array<[number, number]>): string | null {
-  const token = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
-  if (!token || !Array.isArray(coords) || coords.length === 0) return null;
-  const valid = coords.slice(0, 8);
-  const pins = valid
-    .map(([lng, lat], idx) => `pin-s-${idx + 1}+7C3AED(${lng.toFixed(5)},${lat.toFixed(5)})`)
-    .join(",");
-  const viewport =
-    valid.length === 1
-      ? `${valid[0][0].toFixed(5)},${valid[0][1].toFixed(5)},12,0`
-      : "auto";
-  const padding = valid.length > 1 ? "&padding=36" : "";
-  return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${pins}/${viewport}/600x260@2x?access_token=${token}${padding}`;
-}
 
 const PacketsPage = () => {
   const { isAuthenticated, isLoading, getAccessTokenSilently } = useAuth0();
@@ -249,11 +236,9 @@ const PacketsPage = () => {
           <Lock className="w-10 h-10 text-brand-600 mx-auto mb-5" />
           <h1 className="text-2xl font-bold text-gray-900 mb-2">{t.loginRequired}</h1>
           <p className="text-gray-600 mb-6">{t.loginRequiredMessage}</p>
-          <Link href="/login">
-            <Button className="bg-brand-600 hover:bg-brand-700 text-white px-8 h-11 rounded-xl font-semibold">
-              {t.goToLogin}
-            </Button>
-          </Link>
+          <LoginLink className="inline-flex items-center justify-center bg-brand-600 hover:bg-brand-700 text-white px-8 h-11 rounded-xl font-semibold transition-colors">
+            {t.goToLogin}
+          </LoginLink>
         </div>
       </div>
     );
@@ -302,12 +287,12 @@ const PacketsPage = () => {
                 <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
               </Button>
               <RedeemCodeButton onRedeemed={fetchPackets} />
-              <Link href="/createTravelPlan">
-                <Button className="bg-brand-600 hover:bg-brand-700 text-white px-5 h-11 rounded-xl font-semibold flex items-center gap-2 shrink-0">
+              <Button asChild className="bg-brand-600 hover:bg-brand-700 text-white px-5 h-11 rounded-xl font-semibold flex items-center gap-2 shrink-0">
+                <Link href="/createTravelPlan">
                   <Plus className="h-5 w-5" />
                   {t.createNewPlan}
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
         </div>
@@ -343,12 +328,12 @@ const PacketsPage = () => {
             <p className="text-sm text-gray-600 leading-relaxed mb-6 max-w-md mx-auto">
               {t.noPlansMessage}
             </p>
-            <Link href="/createTravelPlan">
-              <Button className="bg-brand-600 hover:bg-brand-700 text-white px-6 h-11 rounded-xl font-semibold">
+            <Button asChild className="bg-brand-600 hover:bg-brand-700 text-white px-6 h-11 rounded-xl font-semibold">
+              <Link href="/createTravelPlan">
                 <Plus className="h-4 w-4 mr-1.5" />
                 {t.createFirstPlan}
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         ) : visiblePackets.length === 0 ? (
           <div className="text-center px-4 py-16 bg-white rounded-3xl border border-brand-100">
@@ -363,7 +348,7 @@ const PacketsPage = () => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
             {visiblePackets.map((packet) => {
-                const mapCoverUrl = getStaticMapCoverUrl(packet.previewCoords);
+                const mapCoverUrl = getStaticMapCoverUrl(packet.previewCoords, { padding: 36 });
                 const shareMode = getShareMode(packet);
                 return (
               <Card
@@ -460,14 +445,14 @@ const PacketsPage = () => {
 
                   {/* Streamlined Action Bar: View + Sharing, then compact Edit/Delete */}
                   <div className="flex items-center gap-1.5 pt-2.5 border-t border-gray-100">
-                    <Link href={getViewHref(packet)} className="flex-1">
-                      <Button
+                    <Button asChild
                         size="sm"
-                        className="tap-area w-full h-9 px-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs"
+                        className="flex-1 tap-area w-full h-9 px-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs"
                       >
+                      <Link href={getViewHref(packet)}>
                         {language === "zh" ? "查看路线" : t.view}
-                      </Button>
-                    </Link>
+                      </Link>
+                    </Button>
                     {!packet.isRedeemed && (
                       <>
                         <Button
@@ -483,17 +468,17 @@ const PacketsPage = () => {
                         >
                           {language === "zh" ? "分享管理" : "Sharing"}
                         </Button>
-                        <Link href={`/createTravelPlan?packetId=${packet.id}`}>
-                          <Button
+                        <Button asChild
                             variant="outline"
                             size="icon"
                             className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200 transition-colors"
                             title={t.edit}
                             aria-label={t.edit}
                           >
+                          <Link href={`/createTravelPlan?packetId=${packet.id}`}>
                             <Edit3 className="h-4 w-4" />
-                          </Button>
-                        </Link>
+                          </Link>
+                        </Button>
                         <Button
                           variant="outline"
                           size="icon"

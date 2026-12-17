@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
-import Link from "next/link";
 import type mapboxgl from "mapbox-gl";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,6 +65,7 @@ import {
   Check,
   Loader2,
 } from "lucide-react";
+import { LoginLink } from "@/components/LoginLink";
 
 function safeGetStyle(map: mapboxgl.Map | null): ReturnType<mapboxgl.Map["getStyle"]> | null {
   if (!map) return null;
@@ -487,7 +487,7 @@ const SharedPacketPage = () => {
       badge.style.borderRadius = "9999px";
       badge.style.backgroundColor = color;
       badge.style.color = "#ffffff";
-      badge.style.fontSize = "10px";
+      badge.style.fontSize = "11px";
       badge.style.fontWeight = "700";
       badge.style.display = "flex";
       badge.style.alignItems = "center";
@@ -941,7 +941,7 @@ const SharedPacketPage = () => {
                           <span>{language === "zh" ? "总览" : "All"}</span>
                           <span
                             className={cn(
-                              "text-[10px] px-1.5 py-0.2 rounded-full",
+                              "text-[11px] px-1.5 py-0.2 rounded-full",
                               isOverview ? "bg-black/20 text-white" : "bg-white text-gray-500"
                             )}
                           >
@@ -971,7 +971,7 @@ const SharedPacketPage = () => {
                             <span>{language === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`}</span>
                             <span
                               className={cn(
-                                "text-[10px] px-1.5 py-0.2 rounded-full",
+                                "text-[11px] px-1.5 py-0.2 rounded-full",
                                 active ? "bg-black/20 text-white" : "bg-white text-gray-500"
                               )}
                             >
@@ -1148,7 +1148,7 @@ const SharedPacketPage = () => {
                                 )}
                               >
                                 <span
-                                  className="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0"
+                                  className="w-5 h-5 rounded-full text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0"
                                   style={{ backgroundColor: c }}
                                 >
                                   {mIdx + 1}
@@ -1157,7 +1157,7 @@ const SharedPacketPage = () => {
                                   {marker.title}
                                 </button>
                                 <PhotoCount count={parseMarkerDescription(marker.description).images?.length} />
-                                <span className="text-[10px] text-gray-500 flex-shrink-0">
+                                <span className="text-[11px] text-gray-500 flex-shrink-0">
                                   {getMarkerLabel(marker.type, language)}
                                 </span>
                               </div>
@@ -1206,7 +1206,7 @@ const SharedPacketPage = () => {
                                   <h3 className="text-sm font-semibold text-gray-900 truncate">
                                     <button type="button" className="max-w-full text-left truncate rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{marker.title}</button>
                                   </h3>
-                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium flex-shrink-0">
+                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium flex-shrink-0">
                                     {getMarkerLabel(marker.type, language)}
                                   </span>
                                 </div>
@@ -1516,11 +1516,9 @@ const SharedPacketPage = () => {
                 {!isAuthenticated ? t.maybeLater : t.cancel}
               </Button>
               {!isAuthenticated ? (
-                <Link href="/login">
-                  <Button className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white">
-                    {t.loginToSave}
-                  </Button>
-                </Link>
+                <LoginLink className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium transition-colors">
+                  {t.loginToSave}
+                </LoginLink>
               ) : (
                 <Button
                   onClick={handleConfirmImport}

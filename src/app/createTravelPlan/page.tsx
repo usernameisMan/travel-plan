@@ -40,6 +40,7 @@ import { createMarkerIconElement } from "@/lib/placeTypes";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
 import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, Share2, Pencil, Loader2, Lock } from "lucide-react";
+import { LoginLink } from "@/components/LoginLink";
 
 // Note icon for markers that carry guide details (markers are plain DOM, outside React)
 const GUIDE_ICON_SVG =
@@ -1442,11 +1443,9 @@ const TravelPlanWithSearchParams = () => {
           </div>
           <h1 className="text-2xl font-bold text-gray-900 mb-2">{t.loginRequired}</h1>
           <p className="text-gray-600 mb-6">{t.needToLogin}</p>
-          <Link href="/login" className="block w-full sm:w-auto">
-            <Button className="w-full sm:w-auto bg-brand-600 hover:bg-brand-700 text-white border-0 h-11 px-8 rounded-xl font-semibold">
-              {t.goToLogin}
-            </Button>
-          </Link>
+          <LoginLink className="inline-flex items-center justify-center w-full sm:w-auto bg-brand-600 hover:bg-brand-700 text-white h-11 px-8 rounded-xl font-semibold transition-colors">
+            {t.goToLogin}
+          </LoginLink>
         </div>
       </div>
     );

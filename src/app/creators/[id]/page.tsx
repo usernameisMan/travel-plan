@@ -112,7 +112,7 @@ export default function CreatorPage() {
           <div className="flex items-start gap-4 min-w-0">
             <div
               aria-hidden="true"
-              className="w-16 h-16 rounded-2xl bg-brand-600 text-white text-2xl font-black flex items-center justify-center flex-shrink-0"
+              className="w-16 h-16 rounded-2xl bg-brand-600 text-white text-2xl font-extrabold flex items-center justify-center flex-shrink-0"
             >
               {Array.from(name)[0]?.toUpperCase()}
             </div>
@@ -139,12 +139,12 @@ export default function CreatorPage() {
             </div>
           </div>
           {creator.isOwner ? (
-            <Link href="/creator" className="flex-shrink-0">
-              <Button variant="outline" className="h-11 rounded-xl">
+            <Button asChild variant="outline" className="flex-shrink-0 h-11 rounded-xl">
+              <Link href="/creator">
                 <Pencil className="w-4 h-4 mr-1.5" aria-hidden="true" />
                 {isZh ? "编辑名片与分享码" : "Edit profile and codes"}
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           ) : (
             gatedCount > 0 && <RedeemCodeButton onRedeemed={fetchCreator} />
           )}
@@ -175,10 +175,10 @@ export default function CreatorPage() {
                     : "A subscription code opens all of this creator's public routes for 30 days, including new ones. "}
                   {creator.contactInfo
                     ? isZh
-                      ? "订阅码请通过上方的联系方式向创作者购买。"
+                      ? "阅读订阅码请通过上方的联系方式向创作者购买。"
                       : "Use the contact above to get a code from the creator."
                     : isZh
-                    ? "订阅码请向创作者获取。"
+                    ? "阅读订阅码请向创作者获取。"
                     : "Ask the creator for a code."}
                 </>
               )}

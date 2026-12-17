@@ -320,11 +320,11 @@ export default function AccessCodesPage() {
                 : `${summary.codeGatedGuides} code-gated routes · ${summary.totalUnusedCodes} unused codes · ${summary.totalRedeemed} redeemed`}
             </p>
           </div>
-          <Link href="/packets">
-            <Button variant="outline" className="rounded-xl">
+          <Button asChild variant="outline" className="rounded-xl">
+            <Link href="/packets">
               {isZh ? "管理我的行程" : "My plans"}
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </header>
 
         <PageGuide page="creator" />
@@ -344,12 +344,12 @@ export default function AccessCodesPage() {
                 : `Credits per code: ${codeCosts["1day"]} for 1-day, ${codeCosts.permanent} for permanent, ${codeCosts.creator_month} for subscription`}
             </p>
           </div>
-          <Link href="/credits">
-            <Button className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold">
+          <Button asChild className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold">
+            <Link href="/credits">
               <Coins className="w-4 h-4 mr-1.5" aria-hidden="true" />
               {isZh ? "购买积分" : "Buy credits"}
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </section>
 
         <section
@@ -359,7 +359,7 @@ export default function AccessCodesPage() {
           <div className="min-w-0">
             <h2 id="subscription-heading" className="text-lg font-bold text-gray-900 flex items-center gap-2">
               <BookOpen className="w-5 h-5 text-brand-600" aria-hidden="true" />
-              {isZh ? "阅读订阅" : "Subscription codes"}
+              {isZh ? "阅读订阅" : "Reader passes"}
             </h2>
             <p className="text-sm text-gray-600 mt-1">
               {isZh
@@ -374,7 +374,7 @@ export default function AccessCodesPage() {
             {!canSellSubscription && (
               <p className="text-xs text-amber-800 mt-1.5">
                 {isZh
-                  ? "需要先有一条公开的「凭码解锁」路线，才能生成订阅码。"
+                  ? "需要先有一条公开的「凭码解锁」路线，才能生成阅读订阅码。"
                   : "Publish a code-gated route first to create subscription codes."}
               </p>
             )}
@@ -385,7 +385,7 @@ export default function AccessCodesPage() {
             className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white flex-shrink-0"
           >
             <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
-            {isZh ? "管理订阅码" : "Manage codes"}
+            {isZh ? "管理阅读订阅码" : "Manage codes"}
           </Button>
         </section>
 

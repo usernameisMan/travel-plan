@@ -191,12 +191,12 @@ export default function CreditsPage() {
                 : "Use credits for access codes, direct grants and AI planning. Credits never expire."}
             </p>
           </div>
-          <Link href="/creator">
-            <Button variant="outline" className="rounded-xl">
+          <Button asChild variant="outline" className="rounded-xl">
+            <Link href="/creator">
               <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
               {isZh ? "管理分享码" : "Manage access codes"}
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </header>
 
         <PageGuide page="credits" />
@@ -280,12 +280,12 @@ export default function CreditsPage() {
                   {isZh ? "直接授权给用户" : "Grant access to a user"}
                 </p>
                 <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
-                  {isZh ? "每次 1 张卡密" : "1 code each"}
+                  {isZh ? "每次用 1 个分享码" : "1 code each"}
                 </span>
               </div>
               <p className="text-sm text-gray-600 mt-1.5">
                 {isZh
-                  ? "输入对方用户名即可授权，不用加好友，也不用发码。消耗一张同类型的未使用卡密。"
+                  ? "输入对方用户名即可授权，不用加好友，也不用发码。消耗一个同类型的未使用分享码。"
                   : "Enter a username to grant access, no friend request or code needed. Uses one unused code of that type."}
               </p>
               <Link href="/creator#grants-heading" className="inline-block text-sm font-semibold text-brand-700 hover:underline mt-2">
@@ -353,7 +353,7 @@ export default function CreditsPage() {
               <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {store.packs.map((pack) => {
                   const price = formatPrice({ cny: pack.priceCny, usd: pack.priceUsd }, isZh);
-                  const copy = getPackCopy(pack, store.packs, isZh);
+                  const copy = getPackCopy(pack, isZh);
                   return (
                     <div
                       key={pack.id}

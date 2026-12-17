@@ -7,6 +7,7 @@ import { CreatorLink } from "@/components/CreatorLink";
 import { Card } from "@/components/ui/card";
 import type { CreatorRef } from "@/lib/creators";
 import { plural } from "@/lib/plural";
+import { getStaticMapCoverUrl } from "@/lib/staticMap";
 import { cn } from "@/lib/utils";
 import { useLanguageStore } from "@/store/languageStore";
 
@@ -35,31 +36,6 @@ export interface RouteCardData {
 /** Locked routes open a preview with the reviews instead of the route page */
 export const isRouteLocked = (route: RouteCardData) => route.isCodeGated && !route.isPurchased && !route.isOwner;
 
-function getStaticMapCoverUrl(
-  coords?: Array<[number, number]>,
-  isLocked = false,
-  coarseCenter?: [number, number] | null
-): string | null {
-  const token = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
-  if (!token) return null;
-  // Locked routes: NEVER draw any pins — only show a coarse city backdrop (heavily blurred)
-  if (isLocked) {
-    if (!coarseCenter) return null;
-    return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${coarseCenter[0].toFixed(1)},${coarseCenter[1].toFixed(1)},10,0/600x260@2x?access_token=${token}`;
-  }
-  if (!Array.isArray(coords) || coords.length === 0) return null;
-  const valid = coords.slice(0, 8);
-  const pins = valid
-    .map(([lng, lat], idx) => `pin-s-${idx + 1}+7C3AED(${lng.toFixed(5)},${lat.toFixed(5)})`)
-    .join(",");
-  const viewport =
-    valid.length === 1
-      ? `${valid[0][0].toFixed(5)},${valid[0][1].toFixed(5)},12,0`
-      : "auto";
-  const padding = valid.length > 1 ? "&padding=44" : "";
-  return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${pins}/${viewport}/600x260@2x?access_token=${token}${padding}`;
-}
-
 interface RouteCardProps {
   route: RouteCardData;
   onToggleFavorite: (route: RouteCardData) => void;
@@ -74,13 +50,13 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
   const [coverFailed, setCoverFailed] = useState(false);
   const isLocked = isRouteLocked(route);
   const coverUrl =
-    route.coverImgUrl?.trim() || getStaticMapCoverUrl(route.previewCoords, isLocked, route.coarseCenter);
+    route.coverImgUrl?.trim() || getStaticMapCoverUrl(route.previewCoords, { locked: isLocked, coarseCenter: route.coarseCenter });
 
   return (
     <Card
-      className="group relative h-full overflow-hidden bg-white rounded-2xl border border-brand-100 shadow-none hover:border-brand-300 hover:shadow-lg transition-shadow duration-200 flex flex-col"
+      className="group relative h-full overflow-hidden bg-white rounded-2xl border border-brand-100 shadow-sm hover:border-brand-200 hover:shadow-md hover:shadow-brand-500/10 transition-shadow duration-200 flex flex-col"
     >
-      <div className="relative h-40 w-full overflow-hidden bg-brand-950">
+      <div className="relative h-40 w-full overflow-hidden bg-brand-50">
         {coverUrl && !coverFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -88,19 +64,22 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
             alt=""
             className={cn(
               "w-full h-full object-cover transition-transform duration-300",
-              isLocked ? "blur-md scale-110 brightness-50" : "group-hover:scale-[1.03]"
+              isLocked ? "blur-[3px] scale-105 saturate-50" : "group-hover:scale-[1.03]"
             )}
             loading="lazy"
             onError={() => setCoverFailed(true)}
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <MapPin className="h-8 w-8 text-white/70" />
+            <MapPin className="h-8 w-8 text-brand-300" aria-hidden="true" />
           </div>
         )}
         {isLocked && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <Lock className="w-8 h-8 text-white/90" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-sm">
+              <Lock className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
+              {isZh ? "兑换分享码后显示站点" : "Stops show after redeeming"}
+            </span>
           </div>
         )}
 
@@ -121,7 +100,7 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
           aria-pressed={route.isFavorited}
         >
           <Heart
-            className={cn("w-4 h-4", route.isFavorited ? "fill-pink-500 text-pink-500" : "text-gray-500")}
+            className={cn("w-4 h-4", route.isFavorited ? "fill-brand-600 text-brand-600" : "text-gray-500")}
           />
         </button>
 
@@ -178,7 +157,7 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
                 <Eye className="w-3.5 h-3.5" />
                 {route.views}
               </span>
-              {route.isCodeGated && (
+              {route.isCodeGated && route.redeemedCount > 0 && (
                 <span className="inline-flex items-center gap-1">
                   <Ticket className="w-3.5 h-3.5" />
                   {isZh ? `${route.redeemedCount} 人兑换` : `${route.redeemedCount} redeemed`}

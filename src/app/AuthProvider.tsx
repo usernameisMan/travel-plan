@@ -2,11 +2,12 @@
 import { Auth0Provider, type AppState } from "@auth0/auth0-react";
 import TokenGuard from "@/components/TokenGuard";
 import { keepLoadingUntilReload } from "@/lib/appLoading";
+import { isSafeReturnTo } from "@/lib/loginHref";
 
 // Auth0 always returns to the site root; send the user back to the page that started the login
 function handleRedirectCallback(appState?: AppState) {
   const returnTo = appState?.returnTo;
-  if (typeof returnTo === "string" && /^\/(?![\/\\])/.test(returnTo)) {
+  if (isSafeReturnTo(returnTo)) {
     keepLoadingUntilReload();
     window.history.replaceState({}, document.title, returnTo);
     window.location.replace(returnTo);

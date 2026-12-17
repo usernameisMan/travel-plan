@@ -42,7 +42,7 @@ import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
 // Type only: a value import would bundle the editor's drag-and-drop panel into this page
 import type { RouteLegStat } from "@/components/traveTracks";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { CodeTypeList, RedeemForm } from "@/components/RedeemForm";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -901,11 +901,11 @@ export default function RouteDetailPage() {
         className="bg-white border-b border-gray-200 px-3 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3 flex-shrink-0 z-10"
       >
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
-          <Link href="/travelPlans">
-            <Button variant="ghost" size="icon" className="tap-area w-9 h-9 rounded-xl" aria-label={language === "zh" ? "返回精选路线" : "Back to routes"}>
+          <Button asChild variant="ghost" size="icon" className="tap-area w-9 h-9 rounded-xl" aria-label={language === "zh" ? "返回精选路线" : "Back to routes"}>
+            <Link href="/travelPlans">
               <ArrowLeft className="w-5 h-5" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="font-bold text-gray-900 text-sm sm:text-base leading-snug line-clamp-2 sm:line-clamp-1">{guide.name}</h1>
@@ -919,7 +919,7 @@ export default function RouteDetailPage() {
                 </span>
               )}
               {guide.isOwner && (
-                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[10px] font-semibold">
+                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-[11px] font-semibold">
                   {language === "zh" ? "我的攻略" : "Owner"}
                 </span>
               )}
@@ -984,12 +984,12 @@ export default function RouteDetailPage() {
             </Button>
           )}
           {guide.isOwner && (
-            <Link href={`/createTravelPlan?packetId=${guide.id}`} className="hidden sm:block">
-              <Button variant="outline" size="sm" className="h-9 px-2.5 rounded-xl text-xs flex items-center gap-1">
+            <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex h-9 px-2.5 rounded-xl text-xs items-center gap-1">
+              <Link href={`/createTravelPlan?packetId=${guide.id}`}>
                 <Pencil className="w-3.5 h-3.5" />
                 {language === "zh" ? "编辑" : "Edit"}
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           )}
 
           <Button
@@ -1195,7 +1195,7 @@ export default function RouteDetailPage() {
                 {language === "zh" ? "评价与作者" : "Reviews"} ({reviews.length})
               </span>
               {avgRating > 0 && (
-                <span className="inline-flex items-center text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full">
+                <span className="inline-flex items-center text-[11px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full">
                   <Star className="w-2.5 h-2.5 mr-0.5 fill-current" aria-hidden="true" />
                   {avgRating}
                 </span>
@@ -1321,7 +1321,7 @@ export default function RouteDetailPage() {
                       <p className="text-xs text-gray-600 leading-relaxed whitespace-pre-wrap">
                         {rev.comment}
                       </p>
-                      <p className="text-[10px] text-gray-500">
+                      <p className="text-[11px] text-gray-500">
                         {new Date(rev.createdAt).toLocaleDateString(language === "zh" ? "zh-CN" : "en-US")}
                       </p>
                     </div>
@@ -1566,7 +1566,7 @@ export default function RouteDetailPage() {
                             </button>
                           </h4>
                           <div className="flex items-center gap-1 flex-shrink-0">
-                            <span className="text-[10px] font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5">
+                            <span className="text-[11px] font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5">
                               {getMarkerLabel(m.type, language)}
                             </span>
                             <button
@@ -1592,17 +1592,17 @@ export default function RouteDetailPage() {
                         {(meta.ticket || meta.duration || meta.entrance) && (
                           <div className="flex flex-wrap gap-1 mt-1.5">
                             {meta.ticket && (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-pink-700 bg-pink-50 rounded px-1.5 py-0.5">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-pink-700 bg-pink-50 rounded px-1.5 py-0.5">
                                 <Ticket className="w-2.5 h-2.5" /> {meta.ticket}
                               </span>
                             )}
                             {meta.duration && (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">
                                 <Clock className="w-2.5 h-2.5" /> {meta.duration}
                               </span>
                             )}
                             {meta.entrance && (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-sky-700 bg-sky-50 rounded px-1.5 py-0.5">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-sky-700 bg-sky-50 rounded px-1.5 py-0.5">
                                 <DoorOpen className="w-2.5 h-2.5" /> {meta.entrance}
                               </span>
                             )}
@@ -1656,7 +1656,7 @@ export default function RouteDetailPage() {
                                 </>
                               ) : null}
                               {legStat.transitSteps && legStat.transitSteps.length > 0 && (
-                                <span className="text-[10px] text-brand-500 ml-0.5">
+                                <span className="text-[11px] text-brand-500 ml-0.5">
                                   {expandedTransitLegs[legKey]
                                     ? language === "zh"
                                       ? "收起"
@@ -1854,39 +1854,21 @@ export default function RouteDetailPage() {
               {language === "zh" ? "输入分享码解锁" : "Unlock with a code"}
             </DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleRedeemCode} className="space-y-3 pt-1">
-            <p className="text-sm text-gray-600 leading-relaxed">
-              {language === "zh"
-                ? "1 日码可查看 24 小时；永久卡会把完整路线保存到你的账号；阅读订阅码 30 天内可查看该创作者的全部公开路线。"
-                : "A 1-day code opens the route for 24 hours. A permanent code saves it to your account. A subscription code opens all of this creator's public routes for 30 days."}
-            </p>
-            <div className="flex gap-2">
-              <Input
-                value={redeemCodeInput}
-                onChange={(e) => {
-                  setRedeemCodeInput(e.target.value.toUpperCase());
-                  setRedeemError(null);
-                }}
-                aria-label={language === "zh" ? "分享码" : "Code"}
-                aria-invalid={Boolean(redeemError)}
-                placeholder="PPG-XXXX-XXXX"
-                autoComplete="off"
-                spellCheck={false}
-                className="flex-1 uppercase font-mono text-sm bg-white rounded-xl h-10"
-              />
-              <Button
-                type="submit"
-                disabled={redeeming || !redeemCodeInput.trim()}
-                className="h-10 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold px-4"
-              >
-                {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : language === "zh" ? "兑换" : "Redeem"}
-              </Button>
-            </div>
-            {redeemError && (
-              <p role="alert" className="text-sm text-red-600">
-                {redeemError}
-              </p>
-            )}
+          <div className="space-y-4 pt-1">
+            <RedeemForm
+              id="unlock-code"
+              value={redeemCodeInput}
+              onValueChange={(next) => {
+                setRedeemCodeInput(next);
+                setRedeemError(null);
+              }}
+              onSubmit={handleRedeemCode}
+              submitting={redeeming}
+              disabled={!redeemCodeInput.trim()}
+              error={redeemError}
+              signedIn={isAuthenticated}
+            />
+            <CodeTypeList />
             {creatorContact && (
               <p className="text-sm text-gray-600">
                 {language === "zh" ? "还没有码？联系创作者：" : "No code yet? Contact the creator: "}
@@ -1894,7 +1876,7 @@ export default function RouteDetailPage() {
               </p>
             )}
             {!creatorContact && <ContactLoginPrompt className="text-sm" />}
-          </form>
+          </div>
         </DialogContent>
       </Dialog>
 

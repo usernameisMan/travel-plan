@@ -511,7 +511,7 @@ const ViewPacketPage = () => {
       badge.style.borderRadius = "9999px";
       badge.style.backgroundColor = color;
       badge.style.color = "#ffffff";
-      badge.style.fontSize = "10px";
+      badge.style.fontSize = "11px";
       badge.style.fontWeight = "700";
       badge.style.display = "flex";
       badge.style.alignItems = "center";
@@ -797,17 +797,17 @@ const ViewPacketPage = () => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-            <Link href={`/createTravelPlan?packetId=${packet.id}`}>
-              <Button
+            <Button asChild
                 variant="outline"
                 size="sm"
                 aria-label={language === "zh" ? "编辑行程" : "Edit trip"}
                 className="tap-area h-9 px-2.5 rounded-xl text-gray-700"
               >
+              <Link href={`/createTravelPlan?packetId=${packet.id}`}>
                 <Pencil className="h-4 w-4 sm:mr-1.5" />
                 <span className="hidden sm:inline text-xs">{language === "zh" ? "编辑" : "Edit"}</span>
-              </Button>
-            </Link>
+              </Link>
+            </Button>
 
             <Button
               variant={packet.shareCode ? "outline" : "default"}
@@ -915,7 +915,7 @@ const ViewPacketPage = () => {
                           <span>{language === "zh" ? "总览" : "All"}</span>
                           <span
                             className={cn(
-                              "text-[10px] px-1.5 py-0.2 rounded-full",
+                              "text-[11px] px-1.5 py-0.2 rounded-full",
                               isOverview ? "bg-black/20 text-white" : "bg-white text-gray-500"
                             )}
                           >
@@ -945,7 +945,7 @@ const ViewPacketPage = () => {
                             <span>{language === "zh" ? `第${idx + 1}天` : `Day ${idx + 1}`}</span>
                             <span
                               className={cn(
-                                "text-[10px] px-1.5 py-0.2 rounded-full",
+                                "text-[11px] px-1.5 py-0.2 rounded-full",
                                 active ? "bg-black/20 text-white" : "bg-white text-gray-500"
                               )}
                             >
@@ -1083,7 +1083,7 @@ const ViewPacketPage = () => {
                                 )}
                               >
                                 <span
-                                  className="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0"
+                                  className="w-5 h-5 rounded-full text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0"
                                   style={{ backgroundColor: c }}
                                 >
                                   {mIdx + 1}
@@ -1092,7 +1092,7 @@ const ViewPacketPage = () => {
                                   {marker.title}
                                 </button>
                                 <PhotoCount count={parseMarkerDescription(marker.description).images?.length} />
-                                <span className="text-[10px] text-gray-500 flex-shrink-0">
+                                <span className="text-[11px] text-gray-500 flex-shrink-0">
                                   {getMarkerLabel(marker.type, language)}
                                 </span>
                                 <button
@@ -1162,7 +1162,7 @@ const ViewPacketPage = () => {
                                     <h3 className="text-sm font-semibold text-gray-900 truncate">
                                       <button type="button" className="max-w-full text-left truncate rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{marker.title}</button>
                                     </h3>
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium flex-shrink-0">
+                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium flex-shrink-0">
                                       {getMarkerLabel(marker.type, language)}
                                     </span>
                                   </div>

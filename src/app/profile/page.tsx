@@ -195,44 +195,44 @@ export default function ProfilePage() {
                   className="w-16 h-16 rounded-2xl object-cover ring-2 ring-brand-400/50"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-brand-600 flex items-center justify-center text-2xl font-black">
+                <div className="w-16 h-16 rounded-2xl bg-brand-600 flex items-center justify-center text-2xl font-extrabold">
                   {user?.name?.charAt(0).toUpperCase() || "U"}
                 </div>
               )}
               <div className="min-w-0">
-                <h1 className="text-xl sm:text-2xl font-black truncate">{user?.name || "Traveler"}</h1>
+                <h1 className="text-xl sm:text-2xl font-extrabold truncate">{user?.name || "Traveler"}</h1>
                 {user?.email && <p className="text-xs sm:text-sm text-gray-300 truncate">{user.email}</p>}
                 <MyUsername isZh={isZh} />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Link href="/packets">
-                <Button
+              <Button asChild
                   variant="outline"
                   size="sm"
                   className="rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
                 >
+                <Link href="/packets">
                   <Map className="w-4 h-4 mr-1.5" />
                   {isZh ? "我的旅行计划" : "My Plans"} ({summary.myPlansCount})
-                </Button>
-              </Link>
-              <Link href="/creator">
-                <Button
+                </Link>
+              </Button>
+              <Button asChild
                   variant="outline"
                   size="sm"
                   className="rounded-xl border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
                 >
+                <Link href="/creator">
                   <KeyRound className="w-4 h-4 mr-1.5" />
                   {isZh ? "分享码管理" : "Access codes"}
-                </Button>
-              </Link>
-              <Link href="/credits">
-                <Button size="sm" className="rounded-xl bg-brand-600 text-white border-0">
+                </Link>
+              </Button>
+              <Button asChild size="sm" className="rounded-xl bg-brand-600 text-white border-0">
+                <Link href="/credits">
                   <Coins className="w-4 h-4 mr-1.5" />
                   {isZh ? "购买积分" : "Buy credits"}
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
 
@@ -251,7 +251,7 @@ export default function ProfilePage() {
                     <span>{s.label}</span>
                     <Icon className={cn("w-4 h-4", s.color)} />
                   </div>
-                  <div className="text-2xl font-black mt-1">{s.value}</div>
+                  <div className="text-2xl font-extrabold mt-1">{s.value}</div>
                 </div>
               );
             })}
@@ -304,11 +304,11 @@ export default function ProfilePage() {
                   <p className="text-sm text-gray-500">
                     {isZh ? "还没有积分订单或兑换记录" : "No credit orders or redemptions yet"}
                   </p>
-                  <Link href="/travelPlans">
-                    <Button variant="outline" className="rounded-xl">
+                  <Button asChild variant="outline" className="rounded-xl">
+                    <Link href="/travelPlans">
                       {isZh ? "去看精选路线" : "Explore Routes"}
-                    </Button>
-                  </Link>
+                    </Link>
+                  </Button>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -355,7 +355,7 @@ export default function ProfilePage() {
                                 ? "待支付"
                                 : "Pending"}
                             </span>
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
+                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
                               {order.channel === "creem"
                                 ? "Creem"
                                 : order.channel === "redeem"
@@ -380,20 +380,20 @@ export default function ProfilePage() {
                             </span>
                           )}
                           {order.subscribedCreator && (
-                            <Link href={getCreatorHref(order.subscribedCreator)}>
-                              <Button size="sm" variant="outline" className="rounded-xl text-xs h-8">
+                            <Button asChild size="sm" variant="outline" className="rounded-xl text-xs h-8">
+                              <Link href={getCreatorHref(order.subscribedCreator)}>
                                 {isZh ? "创作者主页" : "Creator page"}
                                 <ExternalLink className="w-3 h-3 ml-1" />
-                              </Button>
-                            </Link>
+                              </Link>
+                            </Button>
                           )}
                           {order.packetId && (
-                            <Link href={`/travelPlans/${order.packetId}`}>
-                              <Button size="sm" variant="outline" className="rounded-xl text-xs h-8">
+                            <Button asChild size="sm" variant="outline" className="rounded-xl text-xs h-8">
+                              <Link href={`/travelPlans/${order.packetId}`}>
                                 {isZh ? "查看路线" : "Open"}
                                 <ExternalLink className="w-3 h-3 ml-1" />
-                              </Button>
-                            </Link>
+                              </Link>
+                            </Button>
                           )}
                         </div>
                       </div>
@@ -502,7 +502,7 @@ export default function ProfilePage() {
                           <span className="font-bold text-sm text-gray-900 truncate">
                             {log.clonedPacketName}
                           </span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 font-medium">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 font-medium">
                             {log.sourceType === "shared"
                               ? isZh
                                 ? "来自好友分享"
@@ -525,18 +525,18 @@ export default function ProfilePage() {
                       </div>
 
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        <Link href={`/createTravelPlan?packetId=${log.clonedPacketId}`}>
-                          <Button size="sm" className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs h-8">
+                        <Button asChild size="sm" className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs h-8">
+                          <Link href={`/createTravelPlan?packetId=${log.clonedPacketId}`}>
                             <Pencil className="w-3 h-3 mr-1" />
                             {isZh ? "编辑我的副本" : "Edit My Copy"}
-                          </Button>
-                        </Link>
-                        {log.sourceType === "marketplace" && (
-                          <Link href={`/travelPlans/${log.sourcePacketId}`}>
-                            <Button size="sm" variant="outline" className="rounded-xl text-xs h-8">
-                              {isZh ? "看原路线" : "Original"}
-                            </Button>
                           </Link>
+                        </Button>
+                        {log.sourceType === "marketplace" && (
+                          <Button asChild size="sm" variant="outline" className="rounded-xl text-xs h-8">
+                            <Link href={`/travelPlans/${log.sourcePacketId}`}>
+                              {isZh ? "看原路线" : "Original"}
+                            </Link>
+                          </Button>
                         )}
                       </div>
                     </div>
