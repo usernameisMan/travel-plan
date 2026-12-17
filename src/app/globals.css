@@ -61,6 +61,16 @@ html, body {
       --ring: 203 95% 32%;
 
       --radius: 0.5rem;
+
+      /*
+       * Motion tokens (Tailwind: ease-out-expo; JS: src/lib/motion.ts). Routine state changes take 200ms,
+       * layout and overlays 320ms; only the authored moment (a route being drawn) runs longer.
+       * Exits run faster than entrances.
+       */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+      --dur-quick: 200ms;
+      --dur-move: 320ms;
     }
 
     .dark {
@@ -213,13 +223,167 @@ html, body {
   animation: route-dash 6s linear infinite;
 }
 
-/* Page guide (components/PageGuide.tsx): card pops in, steps slide in one by one, arrows and coin nudge */
-/* Honor the system setting: decorative loops stop, loading spinners keep turning */
+/* Landing sample map: the route is drawn on, then the stops are pressed in after it (src/app/page.tsx) */
+@keyframes route-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-route-draw {
+  stroke-dasharray: 1;
+  animation: route-draw 900ms var(--ease-out) both;
+}
+
+/* The flowing dashes join once the line is down */
+.animate-route-draw-then-dash {
+  stroke-dasharray: 14 8;
+  animation: route-draw-fade 900ms linear both, route-dash 6s linear 900ms infinite;
+}
+
+@keyframes route-draw-fade {
+  0%,
+  80% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes stop-press {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-stop-press {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: stop-press 420ms var(--ease-out) both;
+}
+
+/*
+ * A list arriving as a list (route cards, stops of a day): each item rises in a beat after the one before.
+ * Only freshly inserted items animate, so filtering or loading more never replays the cards already there.
+ * The delay stops growing after the eighth item, so a long list still lands in well under half a second.
+ */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.stagger-in > * {
+  animation: rise-in 420ms var(--ease-out) backwards;
+}
+.stagger-in > :nth-child(2) { animation-delay: 40ms; }
+.stagger-in > :nth-child(3) { animation-delay: 80ms; }
+.stagger-in > :nth-child(4) { animation-delay: 120ms; }
+.stagger-in > :nth-child(5) { animation-delay: 160ms; }
+.stagger-in > :nth-child(6) { animation-delay: 200ms; }
+.stagger-in > :nth-child(7) { animation-delay: 240ms; }
+.stagger-in > :nth-child(8) { animation-delay: 280ms; }
+.stagger-in > :nth-child(n + 9) { animation-delay: 300ms; }
+
+/* Favourite turned on: the heart answers with one beat */
+@keyframes heart-beat {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-heart-beat {
+  animation: heart-beat var(--dur-move) var(--ease-out);
+}
+
+/* Toast leaving: quicker than it came in */
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.animate-toast-out {
+  animation: toast-out 150ms var(--ease-in) forwards;
+}
+
+/*
+ * Press feedback on every button: a slight give under the finger or cursor. Uses the `scale` property, which
+ * stacks with any transform a button already has (centring translates, Mapbox controls), and Tailwind's
+ * transition / transition-colors include `scale` (tailwind.config.ts), so it eases in and out.
+ * Tabs and toggles are left out: their sliding selection block already answers the press.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):not([role="tab"]):not([aria-pressed]):active {
+    scale: 0.97;
+  }
+  button.w-full:not(:disabled):not([role="tab"]):not([aria-pressed]):active {
+    scale: 0.99;
+  }
+}
+
+/*
+ * Honor the system setting: decorative loops stop, loading spinners keep turning, and movement gives way to
+ * a plain fade so arrivals and state changes stay legible.
+ */
 @media (prefers-reduced-motion: reduce) {
   .animate-route-dash,
   .animate-ping,
   .animate-pulse {
     animation: none;
+  }
+  .animate-route-draw,
+  .animate-route-draw-then-dash,
+  .animate-heart-beat {
+    animation: none;
+  }
+  .animate-route-draw-then-dash {
+    opacity: 0.9;
+  }
+  .animate-stop-press {
+    animation: fade-in-plain var(--dur-quick) ease-out both;
+    animation-delay: 0ms !important;
+  }
+  .stagger-in > * {
+    animation-name: fade-in-plain;
+    animation-duration: var(--dur-quick);
+    animation-delay: 0ms !important;
+  }
+  .animate-toast-out {
+    animation-name: fade-out-plain;
+  }
+}
+
+@keyframes fade-in-plain {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out-plain {
+  to {
+    opacity: 0;
   }
 }
 

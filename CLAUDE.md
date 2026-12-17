@@ -64,6 +64,7 @@ src/components/
 ├── PageGuide.tsx               # 我的路线 / 分享码管理 / 购买积分 顶部的首次进入小教程（三页关系 + 步骤），关闭后记在 localStorage
 ├── GrantAccessPanel.tsx        # 创作者页的授权用户：输入用户名授权、显示余卡、好友列表、最近授权
 ├── MyUsername.tsx              # 个人中心头部的「@用户名」，可复制、可修改
+├── FavoriteHeart.tsx           # 收藏心形，点亮时跳一下；所有收藏按钮都用它
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
 └── ui/                         # shadcn/ui 组件库
@@ -91,6 +92,14 @@ src/components/
 - 收到 401 会先续期登录并重试一次，仍失败才登出；加载失败统一用 `components/LoadError.tsx`
 - 看过的行程离线可看：数据用 `lib/offlineTrips.ts` 的 `loadWithOfflineCopy`，页面和脚本由 `public/sw.js` 缓存（只在生产环境注册）
 - 编辑器未保存的修改存在本机：`lib/tripDraft.ts`
+
+---
+
+## 动效
+
+- 规则见 `DESIGN.md` 的 Motion 一节；时长和缓动 token 在 `src/app/globals.css`，Tailwind 用 `ease-out-expo`
+- 标签选中块滑动用 `lib/motion.ts` 的 `useSlidingIndicator`，地图新图钉落下用 `dropPin`，卡片列表加 `stagger-in`；不要再各写一套
+- 每个动画都要有 `prefers-reduced-motion` 的处理
 
 ---
 
