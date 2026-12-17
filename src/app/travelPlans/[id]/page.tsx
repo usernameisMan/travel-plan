@@ -42,7 +42,7 @@ import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
 // Type only: a value import would bundle the editor's drag-and-drop panel into this page
 import type { RouteLegStat } from "@/components/traveTracks";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { CodeTypeList, RedeemForm } from "@/components/RedeemForm";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -1854,39 +1854,21 @@ export default function RouteDetailPage() {
               {language === "zh" ? "输入分享码解锁" : "Unlock with a code"}
             </DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleRedeemCode} className="space-y-3 pt-1">
-            <p className="text-sm text-gray-600 leading-relaxed">
-              {language === "zh"
-                ? "1 日码可查看 24 小时；永久卡会把完整路线保存到你的账号；阅读订阅码 30 天内可查看该创作者的全部公开路线。"
-                : "A 1-day code opens the route for 24 hours. A permanent code saves it to your account. A subscription code opens all of this creator's public routes for 30 days."}
-            </p>
-            <div className="flex gap-2">
-              <Input
-                value={redeemCodeInput}
-                onChange={(e) => {
-                  setRedeemCodeInput(e.target.value.toUpperCase());
-                  setRedeemError(null);
-                }}
-                aria-label={language === "zh" ? "分享码" : "Code"}
-                aria-invalid={Boolean(redeemError)}
-                placeholder="PPG-XXXX-XXXX"
-                autoComplete="off"
-                spellCheck={false}
-                className="flex-1 uppercase font-mono text-sm bg-white rounded-xl h-10"
-              />
-              <Button
-                type="submit"
-                disabled={redeeming || !redeemCodeInput.trim()}
-                className="h-10 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold px-4"
-              >
-                {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : language === "zh" ? "兑换" : "Redeem"}
-              </Button>
-            </div>
-            {redeemError && (
-              <p role="alert" className="text-sm text-red-600">
-                {redeemError}
-              </p>
-            )}
+          <div className="space-y-4 pt-1">
+            <RedeemForm
+              id="unlock-code"
+              value={redeemCodeInput}
+              onValueChange={(next) => {
+                setRedeemCodeInput(next);
+                setRedeemError(null);
+              }}
+              onSubmit={handleRedeemCode}
+              submitting={redeeming}
+              disabled={!redeemCodeInput.trim()}
+              error={redeemError}
+              signedIn={isAuthenticated}
+            />
+            <CodeTypeList />
             {creatorContact && (
               <p className="text-sm text-gray-600">
                 {language === "zh" ? "还没有码？联系创作者：" : "No code yet? Contact the creator: "}
@@ -1894,7 +1876,7 @@ export default function RouteDetailPage() {
               </p>
             )}
             {!creatorContact && <ContactLoginPrompt className="text-sm" />}
-          </form>
+          </div>
         </DialogContent>
       </Dialog>
 

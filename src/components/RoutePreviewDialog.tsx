@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
-import { KeyRound, Loader2, MessageCircle, Star } from "lucide-react";
+import { Loader2, MessageCircle, Star } from "lucide-react";
 import { http } from "@/lib/http";
 import { getRedeemedHref, getRedeemEntryHref, getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
 import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
@@ -14,8 +14,7 @@ import { plural } from "@/lib/plural";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { RedeemForm } from "@/components/RedeemForm";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export interface RoutePreview {
@@ -125,8 +124,8 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
           <div className="space-y-4">
             <p className="text-xs text-gray-500">
               {isZh
-                ? `${route.days} 天 · ${route.places} 站 · ${route.redeemedCount} 人已兑换`
-                : `${plural(route.days, "day")} · ${plural(route.places, "stop")} · ${route.redeemedCount} redeemed`}
+                ? `${route.days} 天 · ${route.places} 站${route.redeemedCount > 0 ? ` · ${route.redeemedCount} 人已兑换` : ""}`
+                : `${plural(route.days, "day")} · ${plural(route.places, "stop")}${route.redeemedCount > 0 ? ` · ${route.redeemedCount} redeemed` : ""}`}
             </p>
             <CreatorLink creator={route.creator} className="text-sm max-w-full" />
             {route.description && (
@@ -145,39 +144,20 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
             {!contact && <ContactLoginPrompt className="text-sm" />}
 
             {route.isLocked && (
-              <form onSubmit={handleRedeem} className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-2">
-                <label htmlFor="route-code" className="flex items-center gap-1.5 text-sm font-bold text-amber-900">
-                  <KeyRound className="w-4 h-4" />
-                  {isZh ? "输入分享码解锁" : "Unlock with a code"}
-                </label>
-                <div className="flex gap-2">
-                  <Input
-                    id="route-code"
-                    value={code}
-                    onChange={(e) => {
-                      setCode(e.target.value.toUpperCase());
-                      setError(null);
-                    }}
-                    placeholder="PPG-XXXX-XXXX"
-                    autoComplete="off"
-                    spellCheck={false}
-                    aria-invalid={Boolean(error)}
-                    className="flex-1 bg-white font-mono text-sm uppercase rounded-xl h-10"
-                  />
-                  <Button
-                    type="submit"
-                    disabled={redeeming || !code.trim()}
-                    className="h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
-                  >
-                    {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : isZh ? "兑换" : "Redeem"}
-                  </Button>
-                </div>
-                {error && (
-                  <p role="alert" className="text-sm text-red-600">
-                    {error}
-                  </p>
-                )}
-              </form>
+              <RedeemForm
+                id="route-code"
+                value={code}
+                onValueChange={(next) => {
+                  setCode(next);
+                  setError(null);
+                }}
+                onSubmit={handleRedeem}
+                submitting={redeeming}
+                disabled={!code.trim()}
+                error={error}
+                signedIn={isAuthenticated}
+                className="rounded-2xl border border-brand-100 bg-brand-50/60 p-3.5"
+              />
             )}
 
             <section>

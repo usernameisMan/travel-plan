@@ -3,14 +3,14 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
-import { CheckCircle2, KeyRound, Loader2, Navigation } from "lucide-react";
+import { CheckCircle2, KeyRound, Navigation } from "lucide-react";
 import { getRedeemedHref, getRedeemErrorMessage, redeemCode, type RedeemResult } from "@/lib/redeem";
 import { formatPassEnd } from "@/lib/access";
 import { getCreatorName } from "@/lib/creators";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { CodeTypeList, RedeemForm } from "@/components/RedeemForm";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // Set when the user presses Redeem while signed out, so the redemption finishes after login.
@@ -178,68 +178,26 @@ export function RedeemCodeButton({ onRedeemed }: RedeemCodeButtonProps) {
               </DialogHeader>
               <p className="text-sm text-gray-500 leading-relaxed">
                 {isZh
-                  ? "输入创作者给你的分享码，即可查看完整地图、站点和导航。每个码只能使用一次。"
-                  : "Enter the code from the creator to open the full map, stops and navigation. Each code works once."}
+                  ? "输入创作者给你的分享码，查看完整地图、站点和导航。"
+                  : "Enter the code from the creator to open the full map, stops and navigation."}
               </p>
 
-              <form onSubmit={handleSubmit} className="space-y-3">
-                <Input
-                  id="redeem-code"
-                  value={code}
-                  onChange={(e) => {
-                    setCode(e.target.value.toUpperCase());
-                    setError(null);
-                  }}
-                  placeholder="PPG-XXXX-XXXX"
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  aria-label={isZh ? "分享码" : "Code"}
-                  aria-invalid={Boolean(error)}
-                  aria-describedby={error ? "redeem-error" : undefined}
-                  className="h-12 rounded-xl font-mono text-base tracking-wider uppercase"
-                />
-                {error && (
-                  <p id="redeem-error" role="alert" className="text-sm text-red-600">
-                    {error}
-                  </p>
-                )}
-                <Button
-                  type="submit"
-                  disabled={submitting || isLoading}
-                  className="w-full h-11 rounded-xl bg-brand-600 text-white border-0 font-bold"
-                >
-                  {submitting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
-                  {isAuthenticated || isLoading
-                    ? isZh
-                      ? "立即兑换"
-                      : "Redeem"
-                    : isZh
-                    ? "登录并兑换"
-                    : "Sign in and redeem"}
-                </Button>
-              </form>
+              <RedeemForm
+                id="redeem-code"
+                layout="stacked"
+                value={code}
+                onValueChange={(next) => {
+                  setCode(next);
+                  setError(null);
+                }}
+                onSubmit={handleSubmit}
+                submitting={submitting}
+                disabled={isLoading}
+                error={error}
+                signedIn={isAuthenticated || isLoading}
+              />
 
-              <dl className="pt-4 border-t border-gray-100 space-y-2 text-sm">
-                <div className="flex justify-between gap-4">
-                  <dt className="font-semibold text-gray-800">{isZh ? "1 日码" : "1-day code"}</dt>
-                  <dd className="text-gray-500 text-right">
-                    {isZh ? "兑换后 24 小时内可查看" : "View for 24 hours after redeeming"}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="font-semibold text-gray-800">{isZh ? "永久卡" : "Permanent code"}</dt>
-                  <dd className="text-gray-500 text-right">
-                    {isZh ? "路线永久保存到你的账号" : "Saved to your account for good"}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="font-semibold text-gray-800">{isZh ? "阅读订阅" : "Subscription code"}</dt>
-                  <dd className="text-gray-500 text-right">
-                    {isZh ? "30 天内可查看该创作者全部路线" : "All routes of one creator for 30 days"}
-                  </dd>
-                </div>
-              </dl>
+              <CodeTypeList className="pt-4 border-t border-gray-100" />
             </>
           )}
         </DialogContent>
