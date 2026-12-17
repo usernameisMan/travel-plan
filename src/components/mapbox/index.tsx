@@ -44,6 +44,12 @@ interface Props {
   onSearchActiveChange?: (active: boolean) => void;
 }
 
+/** One wording for "location is blocked", shared by the editor's button and read-only maps */
+const locateDeniedMessage = (language: string) =>
+  language === "zh"
+    ? "没有定位权限。请在浏览器或手机设置里允许本网站使用位置。"
+    : "Location access is off. Allow this site to use your location in the browser or phone settings.";
+
 const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, autoGeolocate = true, ...props }) => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
@@ -204,7 +210,28 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
     geolocateControl.on("geolocate", () => setLocateState((prev) => (prev === "denied" ? "active" : prev)));
     geolocateControl.on("error", (err: { code?: number }) => {
       setLocateState(err?.code === 1 ? "denied" : "idle");
+      // Read-only maps keep Mapbox's own button, which only greys out: say why and how to turn it back on
+      if (readOnly && err?.code === 1) toast.error(locateDeniedMessage(languageRef.current));
     });
+    if (readOnly) {
+      // Mapbox disables its button with an English "Location not available" title when access was refused earlier
+      navigator.permissions
+        ?.query({ name: "geolocation" as PermissionName })
+        .then((status) => {
+          const label = () => {
+            const button = createdMap.getContainer().querySelector<HTMLButtonElement>(".mapboxgl-ctrl-geolocate");
+            if (!button) return;
+            const text = status.state === "denied" ? locateDeniedMessage(languageRef.current) : "";
+            if (text) {
+              button.title = text;
+              button.setAttribute("aria-label", text);
+            }
+          };
+          label();
+          status.onchange = label;
+        })
+        .catch(() => {});
+    }
     createdMap.addControl(new mapboxgl.ScaleControl());
 
     createdMap.on("load", () => {
@@ -541,11 +568,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
 
   const handleLocate = () => {
     if (locateState === "denied") {
-      toast.error(
-        language === "zh"
-          ? "没有定位权限。请在浏览器或手机设置里允许本网站使用位置。"
-          : "Location access is off. Allow this site to use your location in the browser or phone settings."
-      );
+      toast.error(locateDeniedMessage(language));
       return;
     }
     if (!geolocateRef.current?.trigger()) {

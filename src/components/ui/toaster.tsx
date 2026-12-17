@@ -2,7 +2,9 @@
 
 import React from "react";
 import { create } from "zustand";
+import { usePathname } from "next/navigation";
 import { useLanguageStore } from "@/store/languageStore";
+import { cn } from "@/lib/utils";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 
 export type ToastType = "success" | "error" | "info";
@@ -49,13 +51,18 @@ export const toast = {
 export const Toaster: React.FC = () => {
   const { toasts, removeToast } = useToastStore();
   const { language } = useLanguageStore();
+  // The phone editor stacks a slim nav and a map toolbar at the top: drop toasts below both so they never cover search
+  const inEditor = usePathname()?.startsWith("/createTravelPlan") ?? false;
 
   return (
     <div
       // Always in the page: screen readers only announce changes inside a live region they already know
       role="status"
       aria-live="polite"
-      className="fixed top-20 right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none">
+      className={cn(
+        "fixed right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none",
+        inEditor ? "top-[7.5rem] md:top-20" : "top-20"
+      )}>
       {toasts.map((item) => {
         const styles =
           item.type === "success"

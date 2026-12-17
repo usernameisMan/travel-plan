@@ -57,7 +57,7 @@ const mobileLinkClass = (active?: boolean) =>
     active ? "text-brand-700 bg-brand-50" : "text-gray-700 hover:text-gray-900 hover:bg-gray-100"
   );
 
-/** The logo; signed-in visitors treat My Travel Plans as their home */
+/** The logo; signed-in visitors treat My routes as their home */
 function LogoLink({ isAuthenticated, compact = false }: { isAuthenticated: boolean; compact?: boolean }) {
   return (
     <Link href={isAuthenticated ? "/packets" : "/"} className={cn("inline-flex items-center min-h-11 rounded-md", focusRing)}>

@@ -4,6 +4,10 @@ A travel planner where people pin places on a map, arrange them into day-by-day 
 
 ## Language
 
+**Route（路线）**:
+A creator's work (`Packet` in code): named, day-by-day stops on a map, kept in 我的路线 (`/packets`) and shared as private, link-only, free public or code-gated. Readers see the same route in 精选路线 or through a share link; a permanent code saves the reader a private copy of it.
+_Avoid_: 旅行计划, 计划, 行程 (for the whole route), 攻略包; English: travel plan, plan, trip
+
 **Place Type（地点类型）**:
 The category a pinned place belongs to, chosen from a fixed list of thirteen (e.g. 热门景点, 美食餐厅, 酒店住宿); it decides how the place's marker looks on the map.
 _Avoid_: marker type, icon, fileName, category

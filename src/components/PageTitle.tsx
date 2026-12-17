@@ -7,7 +7,7 @@ import { useLanguageStore } from "@/store/languageStore";
 const TITLES: Record<string, { zh: string; en: string }> = {
   "/": { zh: "AI 旅行地图攻略", en: "AI travel maps" },
   "/login": { zh: "登录", en: "Sign in" },
-  "/packets": { zh: "我的旅行计划", en: "My plans" },
+  "/packets": { zh: "我的路线", en: "My routes" },
   "/createTravelPlan": { zh: "编辑行程", en: "Edit trip" },
   "/travelPlans": { zh: "精选路线", en: "Routes" },
   "/credits": { zh: "购买积分", en: "Buy credits" },

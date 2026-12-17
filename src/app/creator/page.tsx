@@ -540,7 +540,7 @@ export default function AccessCodesPage() {
               href="/packets"
               className="tap-area text-sm font-semibold text-brand-700 hover:underline underline-offset-2"
             >
-              {isZh ? "在「我的旅行计划」里编辑路线" : "Edit routes in My plans"}
+              {isZh ? "在「我的路线」里编辑路线" : "Edit routes in My routes"}
             </Link>
           </div>
           <p className="text-sm text-gray-600 tabular-nums">
