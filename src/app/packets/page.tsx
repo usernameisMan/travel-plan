@@ -587,7 +587,7 @@ const PacketsPage = () => {
       />
 
       {/* Delete Confirmation Dialog */}
-      <Dialog open={!!deletingPacket} onOpenChange={() => { setDeletingPacket(null); setDeleteError(null); }}>
+      <Dialog open={!!deletingPacket} onOpenChange={() => { if (deleteLoading) return; setDeletingPacket(null); setDeleteError(null); }}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>{t.confirmDeleteTitle}</DialogTitle>
@@ -596,7 +596,7 @@ const PacketsPage = () => {
             <p className="text-sm text-gray-700">
               {language === "zh" ? "将删除「" : "This deletes “"}
               <span className="font-semibold break-words">{deletingPacket?.title || t.untitledPlan}</span>
-              {language === "zh" ? "」。" : "”."} {t.confirmDeleteWarning}
+              {language === "zh" ? "」。" : "”. "}{t.confirmDeleteWarning}
             </p>
             {/* What readers lose: the decision is about them, not only about this list */}
             {deletingMode !== "private" && (

@@ -21,6 +21,7 @@ import { API_BASE_URL, HttpError, refreshSession } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
+import { dayCount } from "@/components/route-viewer/format";
 import { DayTrack } from "@/components/traveTracks/Track";
 import {
   AI_QUOTA_CHANGED_EVENT,
@@ -161,6 +162,7 @@ const RouteSuggestionCard: React.FC<{
   t: ReturnType<typeof useTranslation>;
 }> = ({ suggestion, onApply, onDismiss, t }) => {
   const [expanded, setExpanded] = useState(false);
+  const { language } = useLanguageStore();
 
   return (
     <div className="mt-3 rounded-xl border border-brand-200 bg-brand-50 overflow-hidden">
@@ -172,7 +174,7 @@ const RouteSuggestionCard: React.FC<{
         <div className="flex items-center gap-2">
           <MapPin className="h-4 w-4 text-brand-500 flex-shrink-0" />
           <span className="font-semibold text-brand-800 text-sm">
-            {t.aiPlannerRouteSuggestion} · {suggestion.days.length} {t.aiPlannerDay}
+            {t.aiPlannerRouteSuggestion} · {dayCount(suggestion.days.length, language === "zh")}
           </span>
         </div>
         {expanded ? (
@@ -1126,7 +1128,7 @@ const AiPlanner: React.FC<Props> = ({
 
       {/* Confirm Apply Dialog */}
       <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
-        <DialogContent className="sm:max-w-[400px] mx-4">
+        <DialogContent className="sm:max-w-[400px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {t.aiPlannerConfirmTitle}
@@ -1184,7 +1186,7 @@ const AiPlanner: React.FC<Props> = ({
 
       {/* Confirm AI points exchange: spends credits, so the amount and the balance afterwards come first */}
       <Dialog open={exchangeToConfirm !== null} onOpenChange={(open) => !open && setExchangeToConfirm(null)}>
-        <DialogContent className="sm:max-w-[400px] mx-4">
+        <DialogContent className="sm:max-w-[400px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {language === "zh"
@@ -1231,7 +1233,7 @@ const AiPlanner: React.FC<Props> = ({
 
       {/* Confirm Clear Chat Dialog */}
       <Dialog open={showClearConfirm} onOpenChange={setShowClearConfirm}>
-        <DialogContent className="sm:max-w-[400px] mx-4">
+        <DialogContent className="sm:max-w-[400px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Trash2 className="h-5 w-5 text-red-500" />
@@ -1253,7 +1255,7 @@ const AiPlanner: React.FC<Props> = ({
             </Button>
             <Button
               onClick={handleClearChat}
-              className="flex-1 bg-red-500 hover:bg-red-600 text-white border-0"
+              className="flex-1 bg-red-600 hover:bg-red-700 text-white border-0"
             >
               {language === "zh" ? "清空" : "Clear"}
             </Button>
