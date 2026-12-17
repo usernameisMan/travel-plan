@@ -427,7 +427,7 @@ const TravelPlanWithSearchParams = () => {
     const initializeTracks = async () => {
       try {
         setHasInitializedMap(false);
-        const defaultDayText = language === "zh" ? "第1天" : "Day 1";
+        const defaultDayText = language === "zh" ? "第 1 天" : "Day 1";
 
         if (packetId) {
           const response = await getMarkers();
@@ -1045,7 +1045,7 @@ const TravelPlanWithSearchParams = () => {
     if (newTracks.length === 0) {
       newTracks.push({
         day: "Day 1",
-        dayText: language === "zh" ? "第1天" : "Day 1",
+        dayText: language === "zh" ? "第 1 天" : "Day 1",
         description: "",
         markers: [],
       });
@@ -1089,7 +1089,7 @@ const TravelPlanWithSearchParams = () => {
 
     toast.success(
       language === "zh"
-        ? `已将「${pin.title}」加入第${validDayIndex + 1}天`
+        ? `已将「${pin.title}」加入第 ${validDayIndex + 1} 天`
         : `Added "${pin.title}" to Day ${validDayIndex + 1}`
     );
   };
@@ -1138,7 +1138,7 @@ const TravelPlanWithSearchParams = () => {
     if (newTracks.length === 0) {
       newTracks.push({
         day: "Day 1",
-        dayText: language === "zh" ? "第1天" : "Day 1",
+        dayText: language === "zh" ? "第 1 天" : "Day 1",
         description: "",
         markers: [],
       });
@@ -1403,7 +1403,7 @@ const TravelPlanWithSearchParams = () => {
       const renumbered = newTracks.map((d, i) => ({
         ...d,
         day: `Day ${offset + i + 1}`,
-        dayText: d.dayText || (language === "zh" ? `第${offset + i + 1}天` : `Day ${offset + i + 1}`),
+        dayText: d.dayText || (language === "zh" ? `第 ${offset + i + 1} 天` : `Day ${offset + i + 1}`),
       }));
       finalTracks = [...existingNonEmpty, ...renumbered];
     } else {
@@ -1966,7 +1966,7 @@ const TravelPlanWithSearchParams = () => {
         variant="picker"
         open={showQuickPinsPicker}
         onOpenChange={setShowQuickPinsPicker}
-        targetDayLabel={language === "zh" ? `第${currentDayIndex + 1}天` : `Day ${currentDayIndex + 1}`}
+        targetDayLabel={language === "zh" ? `第 ${currentDayIndex + 1} 天` : `Day ${currentDayIndex + 1}`}
         onPickMarker={handlePickQuickMarker}
       />
 

@@ -306,7 +306,7 @@ export default function ProfilePage() {
                   document.getElementById(`profile-tab-${next}`)?.focus();
                 }}
                 className={cn(
-                  "min-h-11 px-2 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors",
+                  "min-h-11 px-1.5 sm:px-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors",
                   active ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
                 )}
               >

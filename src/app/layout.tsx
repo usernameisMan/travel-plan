@@ -298,6 +298,9 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://api.mapbox.com" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#0465a0" />
+        {/* Only a light theme exists (see color-scheme in globals.css); Dark Reader would recolor the
+            controls but not the map tiles, leaving a half-dark page */}
+        <meta name="darkreader-lock" />
         {/* Light only: no dark theme exists, so browsers must not invert the page (forced dark modes) */}
         <meta name="color-scheme" content="only light" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
