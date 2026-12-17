@@ -7,6 +7,7 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { KeyRound, Loader2, MessageCircle, Star } from "lucide-react";
 import { http } from "@/lib/http";
 import { getRedeemedHref, getRedeemEntryHref, getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
+import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
 import { CreatorLink } from "@/components/CreatorLink";
 import type { CreatorRef } from "@/lib/creators";
 import { plural } from "@/lib/plural";
@@ -71,7 +72,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
     setCode("");
     setError(null);
     http
-      .get<{ data: RouteExtras }>(`/api/marketplace/${routeId}/extras`, { requiresAuth: false })
+      .get<{ data: RouteExtras }>(`/api/marketplace/${routeId}/extras`, { requiresAuth: false, optionalAuth: true })
       .then((res) => !cancelled && setExtras(res.data))
       .catch((err) => {
         console.error("Failed to load route reviews:", err);
@@ -141,6 +142,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
                 </span>
               </div>
             )}
+            {!contact && <ContactLoginPrompt className="text-sm" />}
 
             {route.isLocked && (
               <form onSubmit={handleRedeem} className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-2">

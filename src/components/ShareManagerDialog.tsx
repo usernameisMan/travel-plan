@@ -317,7 +317,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
             <>
               <div className="space-y-1.5">
                 <Label htmlFor="access-contact" className="text-xs font-bold text-gray-700">
-                  {isZh ? "联系方式（公开显示在路线卡片上）" : "Contact (shown publicly on the route card)"}
+                  {isZh ? "联系方式（所有登录用户可见）" : "Contact (visible to all signed-in users)"}
                 </Label>
                 <Input
                   id="access-contact"
@@ -327,6 +327,11 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                   placeholder={isZh ? "例如：微信 planpingo / 小红书号" : "e.g. WeChat, Instagram or email"}
                   className="rounded-xl h-9 text-sm"
                 />
+                <p className="text-[11px] text-amber-700">
+                  {isZh
+                    ? "显示在路线卡片和详情上，供读者联系你购买码；会公开给所有登录用户，请注意隐私，不要填写身份证号、家庭住址等敏感信息。"
+                    : "Shown on the route so readers can contact you for a code. Visible to every signed-in user, so don't enter ID numbers, home addresses or other sensitive details."}
+                </p>
               </div>
 
               <div className="space-y-1.5">

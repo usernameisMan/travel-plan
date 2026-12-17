@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
 import { BookOpen, KeyRound, Loader2, MapPin, MessageCircle, Pencil } from "lucide-react";
+import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { RedeemCodeButton } from "@/components/RedeemCodeButton";
 import { RouteCard, isRouteLocked, type RouteCardData } from "@/components/RouteCard";
@@ -23,6 +24,7 @@ interface CreatorPageData {
   id: string;
   name: string;
   bio: string;
+  /** Empty for visitors who are not signed in */
   contactInfo: string;
   isOwner: boolean;
   /** End of the reader's own subscription, also when it has passed */
@@ -133,6 +135,7 @@ export default function CreatorPage() {
                   <span className="select-all break-all">{creator.contactInfo}</span>
                 </p>
               )}
+              {!creator.contactInfo && !creator.isOwner && <ContactLoginPrompt className="text-sm mt-3" />}
             </div>
           </div>
           {creator.isOwner ? (
@@ -168,8 +171,15 @@ export default function CreatorPage() {
                     <strong>{isZh ? "你的阅读订阅已到期。" : "Your subscription has ended. "}</strong>
                   )}
                   {isZh
-                    ? "兑换阅读订阅码后，30 天内可查看这位创作者的全部公开路线，包括期间新发布的。订阅码请向创作者获取。"
-                    : "A subscription code opens all of this creator's public routes for 30 days, including new ones. Ask the creator for a code."}
+                    ? "兑换阅读订阅码后，30 天内可查看这位创作者的全部公开路线，包括期间新发布的。"
+                    : "A subscription code opens all of this creator's public routes for 30 days, including new ones. "}
+                  {creator.contactInfo
+                    ? isZh
+                      ? "订阅码请通过上方的联系方式向创作者购买。"
+                      : "Use the contact above to get a code from the creator."
+                    : isZh
+                    ? "订阅码请向创作者获取。"
+                    : "Ask the creator for a code."}
                 </>
               )}
             </p>
