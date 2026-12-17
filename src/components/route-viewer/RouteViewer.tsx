@@ -10,6 +10,7 @@ import { useMapStore } from "@/app/store/mapStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { requestCompassPermission } from "@/lib/compass";
 import { DAY_COLORS } from "@/lib/dayColors";
+import { indicatorClass, useSlidingIndicator } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { DayTabs } from "./DayTabs";
 import { NavChooserDialog, type NavTarget } from "./NavChooserDialog";
@@ -73,6 +74,8 @@ export function RouteViewer({
   const [activeNav, setActiveNav] = useState<NavDestination | null>(null);
   const [sheet, setSheet] = useState<SheetSize>("half");
   const [tab, setTab] = useState<string>("route");
+  // The underline glides between the panel tabs
+  const { containerRef: tabRowRef, indicatorRef: tabLineRef } = useSlidingIndicator(tab, { underline: true });
 
   useEffect(() => {
     preloadMap();
@@ -95,7 +98,7 @@ export function RouteViewer({
       try {
         map.resize();
       } catch {}
-    }, 280);
+    }, 320);
     return () => clearTimeout(timer);
   }, [sheet, map]);
 
@@ -269,7 +272,7 @@ export function RouteViewer({
           aria-label={isZh ? "路线详情" : "Route details"}
           className={cn(
             "bg-white border-t md:border-t-0 md:border-r border-gray-200 flex flex-col min-h-0 overflow-hidden z-10",
-            "transition-[height] duration-300 ease-out md:transition-none",
+            "transition-[height] duration-300 ease-out-expo motion-reduce:transition-none md:transition-none",
             "md:h-full md:w-[400px] lg:w-[420px] md:flex-shrink-0",
             sheet === "map" ? "h-[52px]" : sheet === "half" ? "h-[50%]" : "h-[calc(100%-72px)]"
           )}
@@ -342,7 +345,13 @@ export function RouteViewer({
 
           <div className={cn("flex-1 min-h-0 flex-col", spot ? "hidden md:flex" : "flex")}>
             {tabs && (
-              <div role="tablist" aria-label={isZh ? "面板" : "Panel"} className="flex border-b border-gray-200 px-3 flex-shrink-0">
+              <div
+                ref={tabRowRef}
+                role="tablist"
+                aria-label={isZh ? "面板" : "Panel"}
+                className="relative flex border-b border-gray-200 px-3 flex-shrink-0"
+              >
+                <span ref={tabLineRef} aria-hidden="true" className={cn(indicatorClass, "z-[1] rounded-full bg-brand-600")} />
                 {tabs.map((t) => (
                   <button
                     key={t.id}
@@ -350,11 +359,12 @@ export function RouteViewer({
                     role="tab"
                     id={`${layerPrefix}-tab-${t.id}`}
                     aria-selected={tab === t.id}
+                    data-indicator-active={tab === t.id}
                     aria-controls={`${layerPrefix}-panel-${t.id}`}
                     onClick={() => setTab(t.id)}
                     className={cn(
                       "flex-1 h-11 text-xs font-semibold border-b-2 transition-colors inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600",
-                      tab === t.id ? "border-brand-600 text-brand-700" : "border-transparent text-gray-600 hover:text-gray-900"
+                      tab === t.id ? "border-transparent text-brand-700" : "border-transparent text-gray-600 hover:text-gray-900"
                     )}
                   >
                     {t.label}

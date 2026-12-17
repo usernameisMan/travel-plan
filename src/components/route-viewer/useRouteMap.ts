@@ -7,6 +7,7 @@ import { fetchMapboxRoute, fetchTransitRoute, warmMapboxLegs } from "@/component
 import { createMarkerIconElement } from "@/lib/placeTypes";
 import { getMarkerLabel } from "@/constant";
 import { DAY_COLORS } from "@/lib/dayColors";
+import { dropPin, prefersReducedMotion } from "@/lib/motion";
 import { OVERVIEW, type TravelProfile, type ViewerDay, type ViewerLeg, type ViewerStop } from "./types";
 
 const PIN = 40;
@@ -28,6 +29,9 @@ interface Rect {
   w: number;
   h: number;
 }
+
+/** The pen speeds up leaving a stop and slows arriving at the next one */
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
@@ -65,6 +69,10 @@ interface Options {
  * Draws one route on the shared Mapbox map: numbered place-type pins, day-coloured legs and leg stats.
  * Pin labels never overlap each other or other pins: a label that would collide is hidden (the pin
  * keeps its accessible name and shows the label on hover or focus), and labels near the edge slide in.
+ *
+ * Opening a route, switching days or changing the travel mode draws the scene the way the creator laid it
+ * out: pins drop in stop by stop, then each leg is inked onto the map in order. Redrawing the same scene
+ * (a new map style, a reload of the map) shows it at once.
  */
 export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSelectStop, isZh, prefix }: Options) {
   const [mapLoaded, setMapLoaded] = useState(false);
@@ -74,6 +82,8 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
   const [overseasNote, setOverseasNote] = useState(false);
 
   const pinsRef = useRef<PinEntry[]>([]);
+  /** The last scene that was drawn with motion; the same scene again is drawn still */
+  const sceneRef = useRef<{ days: ViewerDay[]; selectedDay: number; profile: TravelProfile } | null>(null);
   const activeKeyRef = useRef(activeKey);
   activeKeyRef.current = activeKey;
   const onSelectRef = useRef(onSelectStop);
@@ -212,6 +222,23 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
     const controller = new AbortController();
     const aborted = () => cancelled || controller.signal.aborted;
 
+    const prevScene = sceneRef.current;
+    const sameScene =
+      prevScene && prevScene.days === days && prevScene.selectedDay === selectedDay && prevScene.profile === profile;
+    sceneRef.current = { days, selectedDay, profile };
+    const motion = !sameScene && !prefersReducedMotion();
+    const frames = new Set<number>();
+    let pinOrder = 0;
+    /** When the previous leg finishes drawing (performance.now()), so legs that arrive together still draw in turn */
+    let penFreeAt = 0;
+    const legCount = isOverview
+      ? days.filter((d) => d.stops.length >= 2).length
+      : Math.max(0, (days[selectedDay]?.stops.length || 0) - 1);
+    // About a second and a half for the whole day, however many legs it has
+    const legDuration = isOverview
+      ? Math.min(700, Math.max(300, 1500 / Math.max(1, legCount)))
+      : Math.min(520, Math.max(220, 1500 / Math.max(1, legCount)));
+
     const addPin = (stop: ViewerStop, dIdx: number, sIdx: number, color: string) => {
       const zh = isZhRef.current;
       const el = document.createElement("div");
@@ -274,19 +301,71 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
       });
 
       const marker = new lib.Marker({ element: el, anchor: "bottom" }).setLngLat([stop.lng, stop.lat]).addTo(map);
+      if (motion) {
+        // Stop by stop; the delay stops growing after a dozen pins so a long day never keeps you waiting
+        const delay = Math.min(pinOrder++, 12) * (isOverview ? 30 : 45);
+        dropPin(iconWrap, delay);
+        // The label only fades: its transform belongs to the collision layout
+        label.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: delay + 160, fill: "backwards" });
+      }
       pinsRef.current.push({ key: `${dIdx}-${sIdx}`, lngLat: [stop.lng, stop.lat], marker, el, label, width: 0 });
+    };
+
+    /**
+     * Ink a solid leg from its start to its end by trimming less and less of it (needs lineMetrics on the
+     * source). A dashed walking reference only fades in. The arrows show once the line is down.
+     */
+    const revealLeg = (srcId: string, dashed: boolean) => {
+      const lineIds = [`${srcId}-casing`, `${srcId}-line`];
+      const arrowId = `${srcId}-arrow`;
+      const start = Math.max(performance.now(), penFreeAt);
+      penFreeAt = start + legDuration;
+      const finish = () => {
+        try {
+          if (dashed) lineIds.forEach((id, i) => map.setPaintProperty(id, "line-opacity", i === 0 ? 0.75 : 0.92));
+          map.setPaintProperty(arrowId, "text-opacity", 1);
+        } catch {}
+      };
+      if (dashed) {
+        const id = window.setTimeout(finish, Math.max(0, start - performance.now()));
+        frames.add(-id);
+        return;
+      }
+      const step = (now: number) => {
+        if (aborted() || !map.getLayer(lineIds[1])) return;
+        const t = Math.min(1, Math.max(0, (now - start) / legDuration));
+        const head = easeInOut(t);
+        try {
+          lineIds.forEach((id) => map.setPaintProperty(id, "line-trim-offset", [head, 1]));
+        } catch {
+          return;
+        }
+        if (t < 1) frames.add(requestAnimationFrame(step));
+        else finish();
+      };
+      frames.add(requestAnimationFrame(step));
     };
 
     const drawLeg = (srcId: string, geometry: any, color: string, dashed: boolean) => {
       if (!geometry || !safeGetStyle(map) || map.getSource(srcId)) return;
+      // Hidden at first when it is about to be drawn on
+      const hidden = motion
+        ? dashed
+          ? { "line-opacity": 0, "line-opacity-transition": { duration: 320, delay: 0 } }
+          : { "line-trim-offset": [0, 1] }
+        : {};
       try {
-        map.addSource(srcId, { type: "geojson", data: { type: "Feature", properties: {}, geometry } });
+        map.addSource(srcId, {
+          type: "geojson",
+          data: { type: "Feature", properties: {}, geometry },
+          ...(motion ? { lineMetrics: true } : {}),
+        });
         map.addLayer({
           id: `${srcId}-casing`,
           type: "line",
           source: srcId,
           layout: { "line-join": "round", "line-cap": "round" },
-          paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.75 },
+          paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.75, ...hidden } as any,
         });
         map.addLayer({
           id: `${srcId}-line`,
@@ -298,7 +377,8 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
             "line-width": 4.5,
             "line-opacity": 0.92,
             ...(dashed ? { "line-dasharray": [2, 1.5] } : {}),
-          },
+            ...hidden,
+          } as any,
         });
         map.addLayer({
           id: `${srcId}-arrow`,
@@ -311,8 +391,14 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
             "symbol-spacing": 110,
             "text-keep-upright": false,
           },
-          paint: { "text-color": "#ffffff", "text-halo-color": color, "text-halo-width": 1.5 },
+          paint: {
+            "text-color": "#ffffff",
+            "text-halo-color": color,
+            "text-halo-width": 1.5,
+            ...(motion ? { "text-opacity": 0, "text-opacity-transition": { duration: 200, delay: 0 } } : {}),
+          } as any,
         });
+        if (motion) revealLeg(srcId, dashed);
       } catch {}
     };
 
@@ -430,6 +516,8 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
     return () => {
       cancelled = true;
       controller.abort();
+      // Positive ids are animation frames, negative ones timeouts
+      frames.forEach((id) => (id > 0 ? cancelAnimationFrame(id) : window.clearTimeout(-id)));
     };
   }, [map, mapLoaded, styleVersion, days, selectedDay, isOverview, profile, prefix, clearOverlay, layoutLabels]);
 
