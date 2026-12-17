@@ -577,7 +577,9 @@ const TravelPlanWithSearchParams = () => {
   const drawRouteSketch = useCallback(() => {
     if (!mapInstance) return;
     try {
-      if (!mapInstance.isStyleLoaded()) return;
+      // No isStyleLoaded() guard: it stays false while a just-added route source is still loading,
+      // which is exactly when the routing run ends, so the sketch was never cleared. If the style
+      // itself is not ready, addSource throws below and onLoadMap draws the sketch later.
       const day = tracks[currentDayIndex];
       const coords: [number, number][] = (day?.markers || [])
         .map((m: any) => [parseFloat(m?.location?.lng), parseFloat(m?.location?.lat)] as [number, number])
