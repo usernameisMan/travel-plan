@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
@@ -9,23 +9,18 @@ import { http } from "@/lib/http";
 import { isHomeRequested } from "@/lib/appLoading";
 import { getRedeemEntryHref } from "@/lib/redeem";
 import { BRAND_HEX } from "@/lib/dayColors";
-import { formatPrice, type CreditStore } from "@/lib/credits";
+import { formatPrice, type CreditPack, type CreditStore } from "@/lib/credits";
+import type { PassType } from "@/lib/access";
+import { PASS_TYPES, PASS_TYPE_ICONS } from "@/lib/passTypeIcons";
+import { startLogin } from "@/lib/startLogin";
+import { useToggleFavorite } from "@/lib/useToggleFavorite";
+import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { Button } from "@/components/ui/button";
-import {
-  ArrowRight,
-  BookOpen,
-  Camera,
-  Check,
-  Compass,
-  Eye,
-  KeyRound,
-  MapPin,
-  Navigation,
-  Send,
-  Sparkles,
-  UserCheck,
-} from "lucide-react";
+import { RouteCard, isRouteLocked, type RouteCardData } from "@/components/RouteCard";
+import { RoutePreviewDialog } from "@/components/RoutePreviewDialog";
+import { Wordmark } from "@/components/Wordmark";
+import { ArrowRight, Camera, Check, Compass, Eye, KeyRound, Navigation, Sparkles, UserCheck } from "lucide-react";
 
 // ─── Hero demo: one route on a sketched map ───────────────────────────────────
 interface DemoCity {
@@ -104,11 +99,15 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
   const [stopIdx, setStopIdx] = useState(0);
   // Once the visitor picks a stop, the demo stops moving on its own
   const [userPicked, setUserPicked] = useState(false);
+  // Hold still while the pointer or keyboard focus is on the demo, so nothing moves under it
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const paused = hovered || focused;
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || userPicked || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!root || userPicked || paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let timer: ReturnType<typeof setInterval> | undefined;
     const observer = new IntersectionObserver(([entry]) => {
       clearInterval(timer);
@@ -119,7 +118,7 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
       observer.disconnect();
       clearInterval(timer);
     };
-  }, [cityIdx, userPicked]);
+  }, [cityIdx, userPicked, paused]);
 
   const city = DEMO_CITIES[cityIdx];
   const stop = city.stops[stopIdx] || city.stops[0];
@@ -129,7 +128,16 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
   };
 
   return (
-    <div ref={rootRef} className="w-full max-w-[540px] mx-auto rounded-3xl bg-white text-gray-900 overflow-hidden shadow-lg">
+    <div
+      ref={rootRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+      }}
+      className="w-full max-w-[540px] mx-auto rounded-3xl bg-white text-gray-900 overflow-hidden shadow-lg"
+    >
       {/* City switcher */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-gray-100">
         <div className="flex items-center gap-1" role="group" aria-label={isZh ? "示例城市" : "Sample cities"}>
@@ -143,7 +151,8 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
                 setStopIdx(0);
               }}
               className={cn(
-                "h-9 px-3 rounded-xl text-sm font-semibold transition-colors",
+                "h-11 sm:h-9 px-3 rounded-xl text-sm font-semibold transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
                 idx === cityIdx ? "bg-brand-50 text-brand-700" : "text-gray-500 hover:text-gray-900 hover:bg-gray-50"
               )}
             >
@@ -185,7 +194,7 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
                 tabIndex={0}
                 aria-label={isZh ? `第 ${i + 1} 站：${label}` : `Stop ${i + 1}: ${label}`}
                 aria-pressed={selected}
-                className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
+                className="group cursor-pointer outline-none"
                 onClick={() => pick(i)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -194,7 +203,18 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
                   }
                 }}
               >
-                <circle cx={s.x} cy={s.y} r="18" fill="transparent" />
+                {/* Hit area: 54 units is about 44px on a 390px-wide phone */}
+                <circle cx={s.x} cy={s.y} r="27" fill="transparent" />
+                {/* Keyboard focus ring, 2px road-sign blue */}
+                <circle
+                  cx={s.x}
+                  cy={s.y}
+                  r="17"
+                  fill="none"
+                  stroke={BRAND_HEX}
+                  strokeWidth="2"
+                  className="opacity-0 group-focus-visible:opacity-100"
+                />
                 <circle
                   cx={s.x}
                   cy={s.y}
@@ -213,12 +233,14 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
                 >
                   {i + 1}
                 </text>
+                {/* Larger on phones, where the map is drawn at about 80% scale */}
                 <text
                   x={s.x}
-                  y={s.y - 18}
+                  y={s.y - 19}
                   textAnchor="middle"
                   fill="#111827"
                   fontSize="11"
+                  className="text-[14px] sm:text-[11px]"
                   fontWeight={selected ? 700 : 500}
                   stroke="#F3F6F9"
                   strokeWidth="4"
@@ -256,14 +278,41 @@ function RouteDemo({ isZh }: { isZh: boolean }) {
 }
 
 // ─── Homepage ─────────────────────────────────────────────────────────────────
+
+/** Price of one code in the visitor's currency, as a range over the credit packs */
+function codePriceRange(cost: number, packs: CreditPack[], isZh: boolean): string | null {
+  if (packs.length === 0) return null;
+  const units = packs.map((p) => (isZh ? p.priceCny : p.priceUsd) / p.credits);
+  const lo = Math.min(...units) * cost;
+  const hi = Math.max(...units) * cost;
+  const fmt = (v: number) => (isZh ? (v < 10 ? v.toFixed(1) : String(Math.round(v))) : v.toFixed(2));
+  if (fmt(lo) === fmt(hi)) return isZh ? `约 ¥${fmt(lo)}` : `About $${fmt(lo)}`;
+  return isZh ? `约 ¥${fmt(lo)}–${fmt(hi)}` : `About $${fmt(lo)}–${fmt(hi)}`;
+}
+
+// 2px road-sign blue focus rings; the dark hero needs its own offset colour
+const FOCUS_RING = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
+const FOCUS_RING_ON_NIGHT = `${FOCUS_RING} focus-visible:ring-offset-[#070812]`;
+
+const START_ROUTE_PATH = "/createTravelPlan?ai=true";
+
+const getStartRouteHref = (prompt?: string) => {
+  const q = prompt?.trim();
+  return q ? `${START_ROUTE_PATH}&prompt=${encodeURIComponent(q)}` : START_ROUTE_PATH;
+};
+
 export default function Home() {
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading } = useAuth0();
+  const { isAuthenticated, isLoading: authLoading, loginWithRedirect, getAccessTokenSilently } = useAuth0();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
   const [quickPrompt, setQuickPrompt] = useState("");
   const [store, setStore] = useState<CreditStore | null>(null);
+  const [storeFailed, setStoreFailed] = useState(false);
+  const [routes, setRoutes] = useState<RouteCardData[] | null>(null);
+  const [previewRoute, setPreviewRoute] = useState<RouteCardData | null>(null);
+  const signedOut = !authLoading && !isAuthenticated;
 
   // Logged-in users default to My Travel Plans (/packets) unless explicitly visiting /?home=1
   useEffect(() => {
@@ -279,16 +328,77 @@ export default function Home() {
     http
       .get<{ data: CreditStore }>("/api/credits/packs", { requiresAuth: false })
       .then((res) => !cancelled && setStore(res.data))
-      .catch((err) => console.error("Failed to load credit packs:", err));
+      .catch((err) => {
+        console.error("Failed to load credit packs:", err);
+        if (!cancelled) setStoreFailed(true);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const handleQuickStart = (promptText?: string) => {
-    const q = (promptText ?? quickPrompt).trim();
-    router.push(q ? `/createTravelPlan?ai=true&prompt=${encodeURIComponent(q)}` : "/createTravelPlan?ai=true");
+  // A few real, free public routes from Routes (the same public list, free ones only)
+  useEffect(() => {
+    if (authLoading) return;
+    let cancelled = false;
+    const load = async () => {
+      if (isAuthenticated && !useAuthStore.getState().token) {
+        try {
+          useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+        } catch {
+          // fine: the list is public
+        }
+      }
+      try {
+        const res = await http.get<{ data?: RouteCardData[] }>("/api/marketplace?price=free&sort=popular", {
+          requiresAuth: false,
+          optionalAuth: true,
+        });
+        const free = (Array.isArray(res?.data) ? res.data : []).filter((r) => !r.isCodeGated).slice(0, 3);
+        if (!cancelled) setRoutes(free);
+      } catch (err) {
+        console.error("Failed to load featured routes:", err);
+        if (!cancelled) setRoutes([]);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, isAuthenticated, getAccessTokenSilently]);
+
+  const handleToggleFavorite = useToggleFavorite(
+    useCallback((routeId: number, next: { isFavorited: boolean; favoritesCount: number }) => {
+      setRoutes((list) => list && list.map((r) => (r.id === routeId ? { ...r, ...next } : r)));
+    }, [])
+  );
+
+  // Signed-out visitors go straight to sign-in and come back to the editor with what they typed
+  const startRoute = (prompt?: string) => {
+    const target = getStartRouteHref(prompt);
+    if (signedOut) {
+      startLogin(loginWithRedirect, { returnTo: target, language });
+      return;
+    }
+    router.push(target);
   };
+
+  /** The one primary action of the page; a real link, so it also opens in a new tab */
+  const startRouteButton = (className?: string) => (
+    <Button asChild size="lg" className={cn("h-12 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-6", className)}>
+      <Link
+        href={START_ROUTE_PATH}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          startRoute();
+        }}
+      >
+        {isZh ? "开始做路线" : "Start a route"}
+        <ArrowRight className="w-4 h-4 ml-1.5" aria-hidden="true" />
+      </Link>
+    </Button>
+  );
 
   const presetChips = isZh
     ? [
@@ -301,8 +411,6 @@ export default function Home() {
         { label: "LA road trip", prompt: "Plan a 5-day Los Angeles road trip" },
         { label: "Paris art & cafés", prompt: "Plan a 3-day Paris art & cafe trip" },
       ];
-
-  const costs = store?.codeCosts ?? { "1day": 1, permanent: 6, creator_month: 6 };
 
   const creatorSteps = isZh
     ? [
@@ -342,26 +450,20 @@ export default function Home() {
         },
       ];
 
-  const codeTypes = [
-    {
-      icon: KeyRound,
+  const codeTypeCopy: Record<PassType, { name: string; desc: string }> = {
+    "1day": {
       name: isZh ? "1 日码" : "1-day code",
-      cost: costs["1day"],
       desc: isZh ? "读者兑换后 24 小时内可看这条路线" : "Readers can view the route for 24 hours",
     },
-    {
-      icon: Check,
+    permanent: {
       name: isZh ? "永久卡" : "Permanent card",
-      cost: costs.permanent,
       desc: isZh ? "读者一直可看，还能保存一份副本" : "Readers keep access and can save a copy",
     },
-    {
-      icon: BookOpen,
+    creator_month: {
       name: isZh ? "阅读订阅码" : "Subscription code",
-      cost: costs.creator_month,
       desc: isZh ? "30 天内可看你的全部公开路线，只能看不能保存" : "All your public routes for 30 days, view only",
     },
-  ];
+  };
 
   const features = [
     {
@@ -394,6 +496,12 @@ export default function Home() {
     },
   ];
 
+  const textLinkOnNight = cn(
+    "font-semibold text-white underline underline-offset-4 hover:text-brand-200 rounded-sm",
+    FOCUS_RING_ON_NIGHT
+  );
+  const footerLink = cn("hover:text-brand-700 rounded-sm", FOCUS_RING);
+
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-white font-poppins">
       {/* ── 1. Hero: plain night backdrop, the route demo carries the colour ── */}
@@ -401,49 +509,49 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-16 sm:pb-20 lg:pt-20 lg:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-6 space-y-6">
-              <h1 className={cn("text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.12]", !isZh && "text-balance")}>
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.12] text-balance">
                 {isZh ? (
                   <>
                     把你走过的路线，
-                    <span className="block mt-1.5 text-brand-300">做成能跟着走的地图</span>
+                    <span className="block mt-1.5">做成能跟着走的地图</span>
                   </>
                 ) : (
                   <>
                     Turn the trips you know
-                    <span className="block mt-1.5 text-brand-300">into maps people follow</span>
+                    <span className="block mt-1.5">into maps people follow</span>
                   </>
                 )}
               </h1>
 
               <p className="text-base sm:text-lg text-gray-300 leading-relaxed max-w-xl">
                 {isZh
-                  ? "说一句想去哪，AI 把地点标上地图、排好每天怎么走。自己出门跟着导航，拿手的路线还能凭码卖给读者。"
-                  : "Say where you want to go and AI pins the places and plans each day. Follow it on your phone, and sell access to your best routes."}
+                  ? "说一句你要做哪条路线，AI 先把地点标上地图、排好每天怎么走，你再补上照片和心得。出门跟着导航走，拿手的路线还能凭码卖给读者。"
+                  : "Name the route you want to make. AI pins the places and orders each day, then you add photos and tips. Follow it on your phone, and sell access to your best routes."}
               </p>
 
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  handleQuickStart();
+                  startRoute(quickPrompt);
                 }}
                 className="max-w-xl"
               >
-                <div className="flex items-center gap-2 bg-white rounded-2xl p-1.5 pl-4 focus-within:ring-2 focus-within:ring-brand-400">
+                <div className="flex items-center gap-2 bg-white rounded-2xl p-1.5 pl-4 focus-within:ring-2 focus-within:ring-brand-600 focus-within:ring-offset-2 focus-within:ring-offset-[#070812]">
                   <Sparkles className="w-4 h-4 text-brand-600 flex-shrink-0" aria-hidden="true" />
                   <input
                     type="text"
-                    aria-label={isZh ? "想去哪儿" : "Where do you want to go"}
+                    aria-label={isZh ? "你要做哪条路线" : "Which route do you want to make"}
                     value={quickPrompt}
                     onChange={(e) => setQuickPrompt(e.target.value)}
-                    placeholder={isZh ? "比如：成都周末" : "e.g. Tokyo in 4 days"}
+                    placeholder={isZh ? "比如：成都 3 日美食" : "e.g. 3 food days in Chengdu"}
                     className="flex-1 bg-transparent text-base sm:text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none py-2.5 min-w-0"
                   />
                   <Button
                     type="submit"
                     className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 h-11 flex items-center gap-1.5 flex-shrink-0"
                   >
-                    {isZh ? "开始规划" : "Plan it"}
-                    <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                    {isZh ? "开始做路线" : "Start a route"}
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               </form>
@@ -453,28 +561,36 @@ export default function Home() {
                   <button
                     key={chip.label}
                     type="button"
-                    onClick={() => handleQuickStart(chip.prompt)}
-                    className="h-10 px-3.5 rounded-full text-sm font-medium border border-white/20 text-gray-200 hover:bg-white/10 transition-colors"
+                    onClick={() => startRoute(chip.prompt)}
+                    className={cn(
+                      "h-11 px-4 rounded-full text-sm font-medium border border-white/20 text-gray-200 hover:bg-white/10 transition-colors",
+                      FOCUS_RING_ON_NIGHT
+                    )}
                   >
                     {chip.label}
                   </button>
                 ))}
               </div>
 
-              <p className="text-sm text-gray-400">
-                {isZh ? "每天 3 次免费 AI 对话。" : "3 free AI chats a day."}{" "}
-                {isZh ? "手里有分享码？" : "Have a code?"}{" "}
-                <Link href={getRedeemEntryHref()} className="font-semibold text-white underline underline-offset-4 hover:text-brand-200">
-                  {isZh ? "去兑换" : "Redeem it"}
-                </Link>
-              </p>
+              <div className="space-y-1.5 text-sm text-gray-400">
+                <p>
+                  {isZh ? "每天 3 次免费 AI 对话。" : "3 free AI chats a day."}
+                  {signedOut && (isZh ? "开始前需要先登录，你输入的内容会保留。" : " You'll sign in first; what you typed is kept.")}
+                </p>
+                <p>
+                  {isZh ? "手里有分享码？" : "Have a code?"}{" "}
+                  <Link href={getRedeemEntryHref()} className={textLinkOnNight}>
+                    {isZh ? "去兑换" : "Redeem it"}
+                  </Link>
+                </p>
+              </div>
             </div>
 
             <div className="lg:col-span-6 space-y-3">
               <RouteDemo isZh={isZh} />
               <p className="text-center text-sm text-gray-400">
                 {isZh ? "这是示意。" : "This is a sketch."}{" "}
-                <Link href="/travelPlans" className="font-semibold text-white underline underline-offset-4 hover:text-brand-200">
+                <Link href="/travelPlans" className={textLinkOnNight}>
                   {isZh ? "去精选路线看真实路线" : "See real routes"}
                 </Link>
               </p>
@@ -483,11 +599,54 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── 2. For creators ── */}
-      <section className="py-16 sm:py-24">
+      {/* ── 2. Real routes: a few free public routes, hidden when there are none ── */}
+      {routes === null ? (
+        <section className="py-16 sm:py-20" aria-busy="true" aria-label={isZh ? "正在加载精选路线" : "Loading routes"}>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="h-9 w-64 max-w-full rounded-lg bg-gray-100" />
+            <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className={cn("h-72 rounded-2xl bg-gray-100 animate-pulse", i > 0 && "hidden sm:block", i > 1 && "sm:hidden lg:block")} />
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : (
+        routes.length > 0 && (
+          <section className="py-16 sm:py-20">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-8">
+                <div className="max-w-2xl">
+                  <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
+                    {isZh ? "精选路线里的真实路线" : "Real routes from Routes"}
+                  </h2>
+                  <p className="text-gray-600 text-base mt-3 leading-relaxed">
+                    {isZh ? "创作者免费公开的路线，点开就能看完整地图和每一站。" : "Free routes creators made public. Open one to see the full map and every stop."}
+                  </p>
+                </div>
+                <Link
+                  href="/travelPlans"
+                  className={cn("inline-flex items-center min-h-11 text-sm font-semibold text-brand-700 hover:underline underline-offset-4 rounded-sm flex-shrink-0", FOCUS_RING)}
+                >
+                  {isZh ? "看全部精选路线" : "See all routes"}
+                  <ArrowRight className="w-4 h-4 ml-1" aria-hidden="true" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {routes.map((route) => (
+                  <RouteCard key={route.id} route={route} onToggleFavorite={handleToggleFavorite} onPreview={setPreviewRoute} />
+                ))}
+              </div>
+            </div>
+          </section>
+        )
+      )}
+
+      {/* ── 3. For creators ── */}
+      <section className="py-16 sm:py-24 border-t border-gray-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl mb-12">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
               {isZh ? "会玩的人，把路线卖给读者" : "Know a place well? Sell the route"}
             </h2>
             <p className="text-gray-600 text-base mt-3 leading-relaxed">
@@ -528,14 +687,10 @@ export default function Home() {
           </ol>
 
           <div className="mt-12 flex flex-col sm:flex-row sm:items-center gap-3">
-            <Button asChild size="lg" className="h-12 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-6">
-              <Link href="/createTravelPlan">
-                {isZh ? "做第一条路线" : "Make your first route"}
-                <ArrowRight className="w-4 h-4 ml-1.5" aria-hidden="true" />
-              </Link>
-            </Button>
+            {startRouteButton()}
+            {/* Stays on this page: the code management page itself needs an account */}
             <Button asChild size="lg" variant="outline" className="h-12 rounded-xl font-semibold px-6">
-              <Link href="/creator">{isZh ? "看看分享码怎么管理" : "See how codes work"}</Link>
+              <a href="#pricing">{isZh ? "看看码怎么收费" : "See what codes cost"}</a>
             </Button>
           </div>
 
@@ -556,19 +711,19 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── 3. What a route gives you: a sample page beside the list ── */}
+      {/* ── 4. What a route gives you: a sample page beside the list ── */}
       <section className="py-16 sm:py-24 bg-[#F8FAFC] border-y border-gray-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-          <div className="lg:col-span-5">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+          {/* Sticky on wide screens, so the sample stays beside the longer list instead of leaving a gap */}
+          <div className="lg:col-span-5 lg:sticky lg:top-8">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
               {isZh ? "从想去哪，到走到哪" : "From an idea to the door"}
             </h2>
-            {/* A sample stop list, the way a reader sees one day of a route */}
+            {/* A sample stop list, the way a reader sees one day of a route; plain text, nothing to press */}
             <div className="mt-8 rounded-2xl bg-white border border-brand-100 shadow-sm overflow-hidden" aria-hidden="true">
-              <div className="flex items-center gap-1.5 px-4 py-3 border-b border-gray-100 text-xs font-semibold">
-                <span className="px-2.5 py-1 rounded-full bg-brand-600 text-white">{isZh ? "第 1 天 · 3 站" : "Day 1 · 3 stops"}</span>
-                <span className="px-2.5 py-1 rounded-full text-gray-500">{isZh ? "第 2 天" : "Day 2"}</span>
-              </div>
+              <p className="px-4 py-3 border-b border-gray-100 text-xs font-semibold text-gray-700">
+                {isZh ? "示例 · 第 1 天 · 3 站" : "Sample · Day 1 · 3 stops"}
+              </p>
               <ol className="divide-y divide-gray-100">
                 {[
                   { zh: "大熊猫基地", en: "Panda Base", noteZh: "07:30 开园，早去人少", noteEn: "Opens 07:30, go early" },
@@ -583,7 +738,6 @@ export default function Home() {
                       <p className="text-sm font-bold text-gray-900">{isZh ? s.zh : s.en}</p>
                       <p className="text-xs text-gray-500 mt-0.5">{isZh ? s.noteZh : s.noteEn}</p>
                     </div>
-                    <MapPin className="w-4 h-4 text-brand-600 ml-auto mt-1 flex-shrink-0" />
                   </li>
                 ))}
               </ol>
@@ -607,28 +761,29 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── 4. Pricing: free to use, credits only for codes ── */}
-      <section className="py-16 sm:py-24">
+      {/* ── 5. Pricing: free to use, credits only for codes ── */}
+      <section id="pricing" className="py-16 sm:py-24 scroll-mt-4">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl mb-10">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
               {isZh ? "自己用免费，卖路线才用积分" : "Free to use. Credits only to sell"}
             </h2>
             <p className="text-base text-gray-600 mt-3 leading-relaxed">
               {isZh
-                ? "规划、导航、免费分享都不花钱。积分用来生成分享码，买一次不会过期；你卖码赚的钱，平台不抽成。"
-                : "Planning, navigation and free sharing cost nothing. Credits make access codes and never expire; what you earn from codes is all yours."}
+                ? "规划、导航和免费分享不收费；AI 对话每天 3 次免费，再多用 AI 点数。积分用来生成分享码，买一次不会过期；你卖码赚的钱，平台不抽成。"
+                : "Planning, navigation and free sharing are free; you get 3 free AI chats a day, then AI points. Credits make access codes and never expire; what you earn from codes is all yours."}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:items-start">
+          {/* Equal heights: the free card no longer leaves a gap beside the longer code card */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="rounded-3xl border border-gray-200 bg-white p-6 sm:p-8">
               <p className="text-sm font-bold text-gray-900">{isZh ? "自己规划和分享" : "Plan and share"}</p>
               <p className="text-3xl font-extrabold text-gray-900 mt-3">{isZh ? "免费" : "Free"}</p>
               <ul className="mt-6 space-y-3 text-sm text-gray-600">
                 {(isZh
-                  ? ["每天 3 次免费 AI 对话，用完可用 AI 点数", "手机上跟着导航走", "路线可以只自己看、链接分享或免费公开"]
-                  : ["3 free AI chats a day, then AI points", "Follow navigation on your phone", "Keep routes private, share a link or make them public"]
+                  ? ["每天 3 次免费 AI 对话，再多用 AI 点数（1 积分 = 1000 点）", "手机上跟着导航走", "路线可以只自己看、链接分享或免费公开"]
+                  : ["3 free AI chats a day, then AI points (1 credit = 1,000 points)", "Follow navigation on your phone", "Keep routes private, share a link or make them public"]
                 ).map((item) => (
                   <li key={item} className="flex items-start gap-2.5">
                     <Check className="w-4 h-4 text-brand-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
@@ -641,35 +796,55 @@ export default function Home() {
             <div className="lg:col-span-2 rounded-3xl border border-brand-200 bg-white p-6 sm:p-8">
               <p className="text-sm font-bold text-gray-900">{isZh ? "卖路线：每个码花多少积分" : "Selling: credits per code"}</p>
               <ul className="mt-4 divide-y divide-gray-100">
-                {codeTypes.map((c) => {
-                  const Icon = c.icon;
+                {PASS_TYPES.map((type) => {
+                  const Icon = PASS_TYPE_ICONS[type];
+                  const copy = codeTypeCopy[type];
+                  const cost = store?.codeCosts[type];
+                  const price = store && cost != null ? codePriceRange(cost, store.packs, isZh) : null;
                   return (
-                    <li key={c.name} className="py-3 flex items-start gap-3">
+                    <li key={type} className="py-3 flex items-start gap-3">
                       <Icon className="w-4 h-4 text-brand-600 flex-shrink-0 mt-1" aria-hidden="true" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-gray-900">{c.name}</p>
-                        <p className="text-xs text-gray-500 mt-0.5">{c.desc}</p>
+                        <p className="text-sm font-bold text-gray-900">{copy.name}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{copy.desc}</p>
                       </div>
-                      <p className="text-sm font-bold text-gray-900 tabular-nums whitespace-nowrap">
-                        {isZh ? `${c.cost} 积分` : `${c.cost} ${c.cost === 1 ? "credit" : "credits"}`}
-                      </p>
+                      {cost != null ? (
+                        <div className="text-right flex-shrink-0">
+                          <p className="text-sm font-bold text-gray-900 tabular-nums whitespace-nowrap">
+                            {isZh ? `${cost} 积分` : `${cost} ${cost === 1 ? "credit" : "credits"}`}
+                          </p>
+                          {price && <p className="text-xs text-gray-500 tabular-nums whitespace-nowrap mt-0.5">{price}</p>}
+                        </div>
+                      ) : (
+                        !storeFailed && (
+                          <div className="flex-shrink-0 space-y-1.5 pt-1" aria-hidden="true">
+                            <div className="h-3.5 w-14 ml-auto rounded bg-gray-100 animate-pulse" />
+                            <div className="h-3 w-20 rounded bg-gray-100 animate-pulse" />
+                          </div>
+                        )
+                      )}
                     </li>
                   );
                 })}
               </ul>
 
+              {storeFailed && (
+                <p className="mt-3 text-xs text-gray-600" role="status">
+                  {isZh ? "价格暂时没加载出来，可以在「购买积分」页查看。" : "Prices did not load. See them on the Credits page."}
+                </p>
+              )}
+
               {store && store.packs.length > 0 && (
                 <div className="mt-5 pt-5 border-t border-gray-100">
-                  <p className="text-xs font-semibold text-gray-700">{isZh ? "积分包" : "Credit packs"}</p>
-                  <ul className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <p className="text-xs text-gray-500">
+                    {isZh ? "上面的约价按积分包单价折算，包越大每积分越便宜。" : "Prices above are worked out from the credit packs; bigger packs cost less per credit."}
+                  </p>
+                  <p className="mt-2 text-xs font-semibold text-gray-700">{isZh ? "积分包" : "Credit packs"}</p>
+                  <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700 tabular-nums">
                     {store.packs.map((pack) => (
-                      <li key={pack.id} className="rounded-xl bg-gray-50 px-3 py-2.5">
-                        <p className="text-sm font-bold text-gray-900 tabular-nums">
-                          {isZh ? `${pack.credits} 积分` : `${pack.credits} credits`}
-                        </p>
-                        <p className="text-xs text-gray-600 tabular-nums mt-0.5">
-                          {formatPrice({ cny: pack.priceCny, usd: pack.priceUsd }, isZh)}
-                        </p>
+                      <li key={pack.id}>
+                        <span className="font-semibold text-gray-900">{isZh ? `${pack.credits} 积分` : `${pack.credits} credits`}</span>{" "}
+                        <span className="text-gray-500">{formatPrice({ cny: pack.priceCny, usd: pack.priceUsd }, isZh)}</span>
                       </li>
                     ))}
                   </ul>
@@ -687,10 +862,10 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── 5. Closing call ── */}
+      {/* ── 6. Closing call: same words and target as the hero ── */}
       <section className="pb-16 sm:pb-24 px-4 sm:px-6 lg:px-8">
         <div className="max-w-5xl mx-auto rounded-3xl bg-brand-50 border border-brand-100 p-8 sm:p-12 text-center">
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight text-balance">
             {isZh ? "现在就做你的第一条路线" : "Make your first route today"}
           </h2>
           <p className="text-base text-gray-600 mt-3 max-w-xl mx-auto leading-relaxed">
@@ -699,12 +874,7 @@ export default function Home() {
               : "Get around on your own trips, share with friends, or sell your best routes. It all starts here."}
           </p>
           <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <Button asChild size="lg" className="w-full sm:w-auto h-12 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold px-8">
-              <Link href="/createTravelPlan?ai=true">
-                <Sparkles className="w-4 h-4 mr-2" aria-hidden="true" />
-                {isZh ? "用 AI 开始规划" : "Start with AI"}
-              </Link>
-            </Button>
+            {startRouteButton("w-full sm:w-auto px-8")}
             <Button asChild size="lg" variant="outline" className="w-full sm:w-auto h-12 rounded-xl bg-white font-semibold px-8">
               <Link href="/travelPlans">
                 <Eye className="w-4 h-4 mr-2" aria-hidden="true" />
@@ -718,31 +888,34 @@ export default function Home() {
       <footer className="border-t border-gray-100 bg-[#F8FAFC] py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-gray-600">
           <div className="flex items-center gap-2">
-            <span className="font-extrabold text-base text-gray-900">
-              Plan<span className="text-brand-600">Pin</span>Go
-            </span>
+            <Wordmark className="text-base" />
             <span className="text-gray-300" aria-hidden="true">·</span>
             <span>{isZh ? "把旅行路线画在地图上" : "Your trips, on a map"}</span>
           </div>
           <nav aria-label={isZh ? "页脚" : "Footer"} className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-medium">
-            <Link href="/travelPlans" className="hover:text-brand-700">
+            <Link href="/travelPlans" className={footerLink}>
               {isZh ? "精选路线" : "Routes"}
             </Link>
-            <Link href={getRedeemEntryHref()} className="hover:text-brand-700">
+            <Link href={getRedeemEntryHref()} className={footerLink}>
               {isZh ? "兑换分享码" : "Redeem a code"}
             </Link>
-            <Link href="/creator" className="hover:text-brand-700">
+            <Link href="/creator" className={footerLink}>
               {isZh ? "分享码管理" : "Access codes"}
             </Link>
-            <Link href="/credits" className="hover:text-brand-700">
+            <Link href="/credits" className={footerLink}>
               {isZh ? "购买积分" : "Buy credits"}
             </Link>
-            <a href="mailto:l2025y@foxmail.com" className="hover:text-brand-700">
+            <a href="mailto:l2025y@foxmail.com" className={footerLink}>
               {isZh ? "联系我们" : "Contact"}
             </a>
           </nav>
         </div>
       </footer>
+
+      <RoutePreviewDialog
+        route={previewRoute && { ...previewRoute, isLocked: isRouteLocked(previewRoute) }}
+        onClose={() => setPreviewRoute(null)}
+      />
     </div>
   );
 }
