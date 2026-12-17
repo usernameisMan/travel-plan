@@ -80,7 +80,7 @@ lib/
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
 
 认证路由（需 Bearer JWT）：
-  GET    /api/packets              # 当前用户的计划列表
+  GET    /api/packets              # 当前用户的计划列表；redeemed 是凭码解锁、仍在有效期内的他人路线
   POST   /api/packets              # 创建新计划
   GET    /api/packets/:id          # 计划详情
   PUT    /api/packets/:id          # 更新计划
