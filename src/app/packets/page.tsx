@@ -12,13 +12,12 @@ import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/Lo
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
-import { Plus, MapPin, Calendar, Eye, Edit3, Trash2, Share2, Copy, Check, Sparkles, Search, X, KeyRound, Globe, ShieldCheck, ListChecks, Loader2, Lock, Map as MapIcon, SearchX } from "lucide-react";
-import { toast } from "@/components/ui/toaster";
+import { Plus, MapPin, Calendar, Clock, Edit3, Trash2, Search, X, KeyRound, Globe, Link2, ListChecks, Lock, Map as MapIcon, SearchX, Ticket } from "lucide-react";
 import { QuickPinsManager } from "@/components/QuickPinsManager";
-import { AccessSettingsDialog } from "@/components/AccessSettingsDialog";
-import { getAccessLabel, getAccessMode } from "@/lib/access";
+import { RedeemCodeButton } from "@/components/RedeemCodeButton";
+import { ShareManagerDialog } from "@/components/ShareManagerDialog";
+import { getAccessLabel, getShareMode } from "@/lib/access";
 import { plural } from "@/lib/plural";
-import { canUseShareSheet, copyText, shareLink } from "@/lib/shareLink";
 import {
   Dialog,
   DialogContent,
@@ -27,7 +26,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 interface Packet {
   id: string;
@@ -50,7 +48,15 @@ interface Packet {
   days?: number;
   places?: number;
   previewCoords?: Array<[number, number]>;
+  /** Someone else's route, unlocked with a code: view only */
+  isRedeemed?: boolean;
+  accessExpiresAt?: string | null;
 }
+
+const getViewHref = (packet: Packet) =>
+  packet.isRedeemed ? `/travelPlans/${packet.id}` : `/packets/${packet.id}/view`;
+
+const getTime = (date?: string) => (date ? new Date(date).getTime() || 0 : 0);
 
 function getStaticMapCoverUrl(coords?: Array<[number, number]>): string | null {
   const token = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
@@ -80,16 +86,7 @@ const PacketsPage = () => {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  // Share states
-  const [sharingPacket, setSharingPacket] = useState<Packet | null>(null);
-  const [shareError, setShareError] = useState<string | null>(null);
-  const [showShareConfirmDialog, setShowShareConfirmDialog] = useState(false);
-  const [showShareLinkDialog, setShowShareLinkDialog] = useState(false);
-  const [shareUrl, setShareUrl] = useState<string>("");
-  const [shareLoading, setShareLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const [accessPacket, setAccessPacket] = useState<Packet | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
   const [showQuickPinsModal, setShowQuickPinsModal] = useState(false);
 
   const fetchPackets = useCallback(async () => {
@@ -129,13 +126,12 @@ const PacketsPage = () => {
       });
       
       if (response && response.data) {
-        const data = response.data.map((item: any) => {
-          return {
-            ...item,
-            title: item.name,
-          }
-        });
-        setPackets(data);
+        const owned: Packet[] = response.data.map((item: any) => ({ ...item, title: item.name }));
+        const redeemed: Packet[] = (response.redeemed || [])
+          // The copy kept for offline use can outlive a 1-day code
+          .filter((item: any) => !item.accessExpiresAt || getTime(item.accessExpiresAt) > Date.now())
+          .map((item: any) => ({ ...item, title: item.name, createdAt: item.redeemedAt, isRedeemed: true }));
+        setPackets([...owned, ...redeemed].sort((a, b) => getTime(b.createdAt) - getTime(a.createdAt)));
       } else {
         setPackets([]);
       }
@@ -167,6 +163,14 @@ const PacketsPage = () => {
       }
     );
   };
+
+  const formatExpiry = (dateString: string) =>
+    new Date(dateString).toLocaleString(language === "zh" ? "zh-CN" : "en-US", {
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
 
   const getDaysCount = (packet: Packet) => {
     // Priority: use backend calculated value if available
@@ -228,132 +232,6 @@ const PacketsPage = () => {
       setDeleteLoading(false);
     }
   };
-
-  // Share functionality
-  const handleShare = useCallback((packet: Packet) => {
-    // Code-gated routes have no free share link: share the public page where the code is entered
-    if (getAccessMode(packet) === "code_gated") {
-      shareLink({ title: packet.title, url: `${window.location.origin}/travelPlans/${packet.id}` }).then((result) => {
-        if (result === "copied") {
-          toast.success(
-            language === "zh" ? "已复制路线链接，对方需输入分享码解锁" : "Route link copied. A code is needed to unlock it"
-          );
-        } else if (result === "failed") {
-          toast.error(language === "zh" ? "复制失败" : "Copy failed");
-        }
-      });
-      return;
-    }
-
-    setSharingPacket(packet);
-
-    // If already sharing, show the link dialog directly
-    if (packet.shareCode) {
-      const baseUrl = window.location.origin;
-      setShareUrl(`${baseUrl}/shared/${packet.shareCode}`);
-      setShowShareLinkDialog(true);
-      return;
-    }
-
-    // Show confirmation dialog for new sharing
-    setShowShareConfirmDialog(true);
-  }, [language]);
-
-  const handleConfirmShare = useCallback(async () => {
-    if (!sharingPacket) return;
-
-    try {
-      setShareLoading(true);
-      setShareError(null);
-
-      let token = useAuthStore.getState().token;
-      if (!token) {
-        try {
-          token = await getAccessTokenSilently({ cacheMode: 'on' });
-          useAuthStore.getState().setToken(token);
-        } catch (tokenError) {
-          console.error("Failed to get access token:", tokenError);
-          setShareError(t.authenticationFailed);
-          return;
-        }
-      }
-
-      const response = await http.post(`/api/packets/${sharingPacket.id}/share`, {
-        shareType: 'free'
-      }) as any;
-
-      if (response && response.data) {
-        const shareCode = response.data.shareCode;
-        const shareUrl = `${window.location.origin}/shared/${shareCode}`;
-        setShareUrl(shareUrl);
-        setPackets(prev => prev.map(p =>
-          p.id === sharingPacket.id
-            ? { ...p, shareCode, shareType: 'free', shareViews: 0 }
-            : p
-        ));
-        setSharingPacket(prev => prev ? {
-          ...prev,
-          shareCode,
-          shareType: 'free',
-          shareViews: 0
-        } : null);
-        setShowShareConfirmDialog(false);
-        setShowShareLinkDialog(true);
-      }
-    } catch (error) {
-      console.error('Error enabling sharing:', error);
-      setShareError(t.error);
-    } finally {
-      setShareLoading(false);
-    }
-  }, [sharingPacket, getAccessTokenSilently, t]);
-
-  const handleCopyLink = useCallback(async () => {
-    if (!shareUrl) return;
-    if (await copyText(shareUrl)) {
-      setCopied(true);
-      toast.success(language === "zh" ? "分享链接已复制！" : "Share link copied!");
-      setTimeout(() => setCopied(false), 2000);
-    } else {
-      toast.error(language === "zh" ? "复制失败，请手动选中链接复制" : "Copy failed, please copy manually");
-    }
-  }, [shareUrl, language]);
-
-  const handleDisableShare = useCallback(async () => {
-    if (!sharingPacket?.shareCode) return;
-
-    try {
-      setShareLoading(true);
-      setShareError(null);
-
-      let token = useAuthStore.getState().token;
-      if (!token) {
-        try {
-          token = await getAccessTokenSilently({ cacheMode: 'on' });
-          useAuthStore.getState().setToken(token);
-        } catch (tokenError) {
-          console.error("Failed to get access token:", tokenError);
-          setShareError(t.authenticationFailed);
-          return;
-        }
-      }
-
-      await http.delete(`/api/packets/${sharingPacket.id}/share`);
-      setPackets(prev => prev.map(p =>
-        p.id === sharingPacket.id
-          ? { ...p, shareCode: undefined, shareType: 'private' }
-          : p
-      ));
-      setShowShareLinkDialog(false);
-      setShareUrl('');
-      setSharingPacket(null);
-    } catch (error) {
-      console.error('Error disabling sharing:', error);
-      setShareError(t.error);
-    } finally {
-      setShareLoading(false);
-    }
-  }, [sharingPacket, getAccessTokenSilently, t]);
 
   const searchTerm = searchQuery.trim().toLowerCase();
   const visiblePackets = searchTerm
@@ -421,6 +299,7 @@ const PacketsPage = () => {
                 <ListChecks className="h-4 w-4" />
                 <span>{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
               </Button>
+              <RedeemCodeButton onRedeemed={fetchPackets} />
               <Link href="/createTravelPlan">
                 <Button className="bg-brand-600 hover:bg-brand-700 text-white px-5 h-11 rounded-xl font-semibold flex items-center gap-2 shrink-0">
                   <Plus className="h-5 w-5" />
@@ -479,13 +358,14 @@ const PacketsPage = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
             {visiblePackets.map((packet) => {
                 const mapCoverUrl = getStaticMapCoverUrl(packet.previewCoords);
+                const shareMode = getShareMode(packet);
                 return (
               <Card
                 key={packet.id}
                 className="group relative overflow-hidden bg-white shadow-none hover:shadow-lg transition-shadow duration-200 border border-brand-100 hover:border-brand-300 rounded-2xl flex flex-col"
               >
                 {/* Mapbox Static Map Cover Thumbnail */}
-                <Link href={`/packets/${packet.id}/view`} className="block relative h-36 w-full overflow-hidden bg-brand-100">
+                <Link href={getViewHref(packet)} className="block relative h-36 w-full overflow-hidden bg-brand-100">
                   {mapCoverUrl && !failedCovers[packet.id] ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -505,27 +385,33 @@ const PacketsPage = () => {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
                   {/* Status badges */}
                   <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
-                    {packet.isPublic && (
-                      <div
-                        className={cn(
-                          "px-2.5 py-1 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1",
-                          getAccessMode(packet) === "code_gated" ? "bg-brand-700" : "bg-emerald-700"
-                        )}
-                      >
-                        {getAccessMode(packet) === "code_gated" ? (
-                          <KeyRound className="h-3 w-3" />
-                        ) : (
-                          <Globe className="h-3 w-3" />
-                        )}
-                        {getAccessLabel(getAccessMode(packet), language === "zh")}
+                    {packet.isRedeemed ? (
+                      <div className="px-2.5 py-1 bg-brand-700 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1">
+                        {packet.accessExpiresAt ? <Clock className="h-3 w-3" /> : <Ticket className="h-3 w-3" />}
+                        {packet.accessExpiresAt
+                          ? `${language === "zh" ? "有效至" : "Until"} ${formatExpiry(packet.accessExpiresAt)}`
+                          : language === "zh"
+                          ? "已兑换"
+                          : "Redeemed"}
                       </div>
-                    )}
-                    {/* Published routes already carry the same label; the share button shows the link is on */}
-                    {packet.shareCode && !packet.isPublic && getAccessMode(packet) !== "code_gated" && (
-                      <div className="px-2.5 py-1 bg-brand-600 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1">
-                        <Sparkles className="h-3 w-3" />
-                        {t.publicBadge}
-                      </div>
+                    ) : (
+                      shareMode !== "private" && (
+                        <div
+                          className={cn(
+                            "px-2.5 py-1 text-white text-[11px] font-bold rounded-full shadow flex items-center gap-1",
+                            shareMode === "free" ? "bg-emerald-700" : "bg-brand-700"
+                          )}
+                        >
+                          {shareMode === "code_gated" ? (
+                            <KeyRound className="h-3 w-3" />
+                          ) : shareMode === "link" ? (
+                            <Link2 className="h-3 w-3" />
+                          ) : (
+                            <Globe className="h-3 w-3" />
+                          )}
+                          {getAccessLabel(shareMode, language === "zh")}
+                        </div>
+                      )
                     )}
                   </div>
                   {/* Compact stats overlay on cover */}
@@ -544,7 +430,7 @@ const PacketsPage = () => {
                 <CardHeader className="pb-2 pt-3.5 relative z-10">
                   <CardTitle className="text-base font-bold text-gray-900 overflow-hidden">
                     <Link
-                      href={`/packets/${packet.id}/view`}
+                      href={getViewHref(packet)}
                       className="line-clamp-1 group-hover:text-brand-600 transition-colors duration-200"
                     >
                       {packet.title || t.untitledPlan}
@@ -561,72 +447,59 @@ const PacketsPage = () => {
                   {packet.createdAt && (
                     <div className="text-xs text-gray-500 flex items-center gap-1">
                       <Calendar className="w-3 h-3" />
-                      {t.createdOn} {formatDate(packet.createdAt)}
+                      {packet.isRedeemed ? (language === "zh" ? "兑换于" : "Redeemed on") : t.createdOn}{" "}
+                      {formatDate(packet.createdAt)}
                     </div>
                   )}
 
-                  {/* Streamlined Action Bar: Primary View & Navigate + Compact Edit/Access/Share/Delete */}
+                  {/* Streamlined Action Bar: View + Sharing, then compact Edit/Delete */}
                   <div className="flex items-center gap-1.5 pt-2.5 border-t border-gray-100">
-                    <Link href={`/packets/${packet.id}/view`} className="flex-1">
+                    <Link href={getViewHref(packet)} className="flex-1">
                       <Button
                         size="sm"
-                        className="tap-area w-full h-9 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs"
+                        className="tap-area w-full h-9 px-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs"
                       >
-                        <Eye className="h-3.5 w-3.5 mr-1.5" />
                         {language === "zh" ? "查看路线" : t.view}
                       </Button>
                     </Link>
-                    <Link href={`/createTravelPlan?packetId=${packet.id}`}>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200 transition-colors"
-                        title={t.edit}
-                        aria-label={t.edit}
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </Button>
-                    </Link>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => setAccessPacket(packet)}
-                      className={cn(
-                        "tap-area w-9 h-9 rounded-xl transition-colors",
-                        packet.isPublic
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
-                          : "border-gray-200 text-gray-600 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200"
-                      )}
-                      title={language === "zh" ? "访问权限设置" : "Access settings"}
-                      aria-label={language === "zh" ? "访问权限设置" : "Access settings"}
-                    >
-                      <ShieldCheck className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => handleShare(packet)}
-                      className={cn(
-                        "tap-area w-9 h-9 rounded-xl transition-colors",
-                        packet.shareCode
-                          ? "border-brand-300 bg-brand-50 text-brand-600 hover:bg-brand-100"
-                          : "border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200"
-                      )}
-                      title={packet.shareCode ? t.shared : t.shareAction}
-                      aria-label={packet.shareCode ? t.shared : t.shareAction}
-                    >
-                      <Share2 className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => setDeletingPacket(packet)}
-                      className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
-                      title={t.delete}
-                      aria-label={t.delete}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    {!packet.isRedeemed && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSharingId(packet.id)}
+                          className={cn(
+                            "tap-area flex-1 h-9 px-2 rounded-xl font-semibold text-xs transition-colors",
+                            shareMode === "private"
+                              ? "border-gray-200 text-gray-700 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200"
+                              : "border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100"
+                          )}
+                        >
+                          {language === "zh" ? "分享管理" : "Sharing"}
+                        </Button>
+                        <Link href={`/createTravelPlan?packetId=${packet.id}`}>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200 transition-colors"
+                            title={t.edit}
+                            aria-label={t.edit}
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </Button>
+                        </Link>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => setDeletingPacket(packet)}
+                          className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
+                          title={t.delete}
+                          aria-label={t.delete}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -636,12 +509,12 @@ const PacketsPage = () => {
         )}
       </div>
 
-      <AccessSettingsDialog
-        packet={accessPacket}
-        open={accessPacket !== null}
-        onOpenChange={(open) => !open && setAccessPacket(null)}
+      <ShareManagerDialog
+        packet={packets.find((p) => p.id === sharingId) || null}
+        open={sharingId !== null}
+        onOpenChange={(open) => !open && setSharingId(null)}
         onSaved={(update) =>
-          setPackets((prev) => prev.map((p) => (p.id === accessPacket?.id ? { ...p, ...update } : p)))
+          setPackets((prev) => prev.map((p) => (p.id === sharingId ? { ...p, ...update } : p)))
         }
       />
 
@@ -684,177 +557,6 @@ const PacketsPage = () => {
               ) : (
                 t.confirmDeleteBtn
               )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Share Confirmation Dialog */}
-      <Dialog open={showShareConfirmDialog} onOpenChange={(open) => { setShowShareConfirmDialog(open); if (!open) setShareError(null); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl">
-              <Share2 className="h-5 w-5 text-brand-600" />
-              {t.sharePlanTitle}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <p className="text-sm text-gray-700">{t.shareDialogIntro}</p>
-
-            <div className="p-4 rounded-xl border border-brand-200 bg-brand-50">
-              <p className="font-semibold text-gray-900">{t.freeSharing}</p>
-              <p className="text-sm text-gray-600 mt-1">{t.freeSharingDesc}</p>
-            </div>
-
-            {shareError && (
-              <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{shareError}</p>
-            )}
-          </div>
-          <DialogFooter className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={() => { setShowShareConfirmDialog(false); setShareError(null); }}
-              disabled={shareLoading}
-              className="hover:bg-gray-100"
-            >
-              {t.cancel}
-            </Button>
-            <Button
-              onClick={handleConfirmShare}
-              disabled={shareLoading}
-              className="bg-brand-600 hover:bg-brand-700 text-white border-0 shadow-lg"
-            >
-              {shareLoading ? (
-                <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                  {t.creating}
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  {t.createShareLink}
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Share Link Dialog */}
-      <Dialog open={showShareLinkDialog} onOpenChange={(open) => { setShowShareLinkDialog(open); if (!open) setShareError(null); }}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl">
-              <Check className="h-5 w-5 text-emerald-600" />
-              {t.shareLinkCreated}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="rounded-xl p-4 bg-gray-50 border border-gray-200">
-              <Label htmlFor="share-link" className="text-sm font-semibold text-gray-700 mb-2 block">
-                {t.yourShareLink}
-              </Label>
-              <div className="flex gap-2">
-                <Input
-                  id="share-link"
-                  value={shareUrl}
-                  readOnly
-                  className="flex-1 bg-white border-gray-300 font-mono text-sm"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleCopyLink}
-                  className={cn(
-                    "transition-all duration-300",
-                    copied
-                      ? "bg-emerald-700 hover:bg-emerald-800"
-                      : "bg-brand-600 hover:bg-brand-700"
-                  )}
-                >
-                  {copied ? (
-                    <>
-                      <Check className="h-4 w-4 mr-1" />
-                      {t.copied}
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-4 w-4 mr-1" />
-                      {t.copy}
-                    </>
-                  )}
-                </Button>
-              </div>
-              {canUseShareSheet() && (
-                <Button
-                  type="button"
-                  onClick={() => shareLink({ title: sharingPacket?.title, url: shareUrl })}
-                  className="w-full h-11 mt-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white"
-                >
-                  <Share2 className="h-4 w-4 mr-1.5" />
-                  {language === "zh" ? "发送给朋友" : "Send to a friend"}
-                </Button>
-              )}
-              <p className="text-xs text-gray-500 mt-2 flex items-center gap-1">
-                <Eye className="h-3 w-3" />
-                {t.anyoneCanView}
-              </p>
-            </div>
-
-            {sharingPacket?.shareViews !== undefined && sharingPacket.shareViews > 0 && (
-              <div className="bg-brand-50 rounded-xl p-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Eye className="h-5 w-5 text-brand-600" />
-                    <span className="text-sm font-medium text-gray-700">{t.totalViews}</span>
-                  </div>
-                  <span className="text-2xl font-bold text-brand-700 tabular-nums">
-                    {sharingPacket.shareViews}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-3 gap-3 pt-2">
-              <div className="bg-white rounded-lg p-3 text-center border border-brand-100">
-                <Share2 className="h-5 w-5 text-brand-500 mx-auto mb-1" />
-                <div className="text-xs text-gray-600">{t.shareable}</div>
-              </div>
-              <div className="bg-white rounded-lg p-3 text-center border border-pink-100">
-                <Eye className="h-5 w-5 text-pink-500 mx-auto mb-1" />
-                <div className="text-xs text-gray-600">{t.viewOnly}</div>
-              </div>
-              <div className="bg-white rounded-lg p-3 text-center border border-blue-100">
-                <Sparkles className="h-5 w-5 text-blue-500 mx-auto mb-1" />
-                <div className="text-xs text-gray-600">{t.freeLabel}</div>
-              </div>
-            </div>
-
-            {shareError && (
-              <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{shareError}</p>
-            )}
-          </div>
-          <DialogFooter className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={handleDisableShare}
-              disabled={shareLoading}
-              className="hover:bg-red-50 hover:text-red-600 hover:border-red-300"
-            >
-              {shareLoading ? (
-                <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-600 mr-2"></div>
-                  {t.stopping}
-                </>
-              ) : (
-                t.stopSharing
-              )}
-            </Button>
-            <Button
-              onClick={() => { setShowShareLinkDialog(false); setSharingPacket(null); setShareError(null); }}
-              className="bg-brand-600 hover:bg-brand-700 text-white border-0"
-            >
-              {t.done}
             </Button>
           </DialogFooter>
         </DialogContent>

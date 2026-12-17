@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
 import { KeyRound, Loader2, MessageCircle, Star } from "lucide-react";
 import { http } from "@/lib/http";
-import { getRedeemedHref, getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
+import { getRedeemedHref, getRedeemEntryHref, getRedeemErrorMessage, redeemCode } from "@/lib/redeem";
 import { plural } from "@/lib/plural";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
@@ -85,7 +85,7 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
     if (!route || !trimmed) return;
     if (!isAuthenticated) {
       loginWithRedirect({
-        appState: { returnTo: `/redeem?code=${encodeURIComponent(trimmed)}` },
+        appState: { returnTo: getRedeemEntryHref(trimmed) },
         authorizationParams: { ui_locales: getAuth0UiLocale(language) },
       });
       return;

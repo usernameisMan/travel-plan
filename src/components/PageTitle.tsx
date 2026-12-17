@@ -10,9 +10,8 @@ const TITLES: Record<string, { zh: string; en: string }> = {
   "/packets": { zh: "我的旅行计划", en: "My plans" },
   "/createTravelPlan": { zh: "编辑行程", en: "Edit trip" },
   "/travelPlans": { zh: "精选路线", en: "Routes" },
-  "/redeem": { zh: "兑换码解锁", en: "Redeem a code" },
   "/credits": { zh: "购买积分", en: "Buy credits" },
-  "/creator": { zh: "解锁码管理", en: "Access codes" },
+  "/creator": { zh: "分享码管理", en: "Access codes" },
   "/profile": { zh: "个人中心", en: "Profile" },
 };
 

@@ -125,7 +125,7 @@ export default function AccessCodesPage() {
         setCodes(res.data || []);
       } catch (err) {
         console.error("Failed to load codes:", err);
-        toast.error(isZh ? "加载解锁码失败" : "Failed to load codes");
+        toast.error(isZh ? "加载分享码失败" : "Failed to load codes");
       } finally {
         setCodesLoading(false);
       }
@@ -178,7 +178,7 @@ export default function AccessCodesPage() {
         count: parsedCount,
         note: note.trim(),
       });
-      toast.success(isZh ? `已生成 ${res.data.length} 个解锁码` : `Generated ${res.data.length} codes`);
+      toast.success(isZh ? `已生成 ${res.data.length} 个分享码` : `Generated ${res.data.length} codes`);
       setNote("");
       setActiveRoute({ ...activeRoute, isCodeGated: true, isPublic: true });
       await Promise.all([loadCodes(activeRoute.id), fetchDashboard()]);
@@ -213,7 +213,7 @@ export default function AccessCodesPage() {
 
   const handleExportCsv = () => {
     const header = isZh
-      ? ["解锁码", "路线", "类型", "备注", "状态", "生成时间", "兑换时间"]
+      ? ["分享码", "路线", "类型", "备注", "状态", "生成时间", "兑换时间"]
       : ["Code", "Route", "Type", "Note", "Status", "Created", "Redeemed"];
     const rows = codes.map((c) => [
       c.code,
@@ -248,7 +248,7 @@ export default function AccessCodesPage() {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center gap-4 px-4 text-center">
         <h1 className="text-2xl font-bold text-gray-900">
-          {isZh ? "登录后管理解锁码" : "Sign in to manage access codes"}
+          {isZh ? "登录后管理分享码" : "Sign in to manage access codes"}
         </h1>
         <Button
           onClick={() =>
@@ -289,7 +289,7 @@ export default function AccessCodesPage() {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold text-gray-900">{isZh ? "解锁码管理" : "Access codes"}</h1>
+            <h1 className="text-3xl font-extrabold text-gray-900">{isZh ? "分享码管理" : "Access codes"}</h1>
             <p className="text-sm text-gray-600 mt-1.5">
               {isZh
                 ? `${summary.codeGatedGuides} 条凭码路线 · ${summary.totalUnusedCodes} 个码未使用 · ${summary.totalRedeemed} 人已兑换`
@@ -328,7 +328,7 @@ export default function AccessCodesPage() {
 
         <section aria-labelledby="routes-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6">
           <h2 id="routes-heading" className="text-lg font-bold text-gray-900">
-            {isZh ? "为路线生成解锁码" : "Generate codes for a route"}
+            {isZh ? "为路线生成分享码" : "Generate codes for a route"}
           </h2>
           {guides.length === 0 ? (
             <p className="text-sm text-gray-500 mt-3">
@@ -381,7 +381,7 @@ export default function AccessCodesPage() {
                       className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white"
                     >
                       <KeyRound className="w-4 h-4 mr-1.5" />
-                      {isZh ? "管理解锁码" : "Manage codes"}
+                      {isZh ? "管理分享码" : "Manage codes"}
                     </Button>
                     {route.isPublic && (
                       <Link
@@ -450,7 +450,7 @@ export default function AccessCodesPage() {
           </DialogHeader>
 
           <form onSubmit={handleMint} className="space-y-4">
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={isZh ? "解锁码类型" : "Code type"}>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={isZh ? "分享码类型" : "Code type"}>
               {PASS_TYPES.map((type) => (
                 <button
                   key={type}
@@ -532,7 +532,7 @@ export default function AccessCodesPage() {
                 className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
               >
                 {minting ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Plus className="w-4 h-4 mr-1.5" />}
-                {isZh ? "生成解锁码" : "Generate codes"}
+                {isZh ? "生成分享码" : "Generate codes"}
               </Button>
             </div>
           </form>
@@ -587,7 +587,7 @@ export default function AccessCodesPage() {
               </div>
             ) : codes.length === 0 ? (
               <p className="text-center py-6 text-sm text-gray-500">
-                {isZh ? "还没有生成过解锁码" : "No codes generated yet"}
+                {isZh ? "还没有生成过分享码" : "No codes generated yet"}
               </p>
             ) : (
               <ul className="divide-y divide-gray-100 max-h-72 overflow-y-auto">

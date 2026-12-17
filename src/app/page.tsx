@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
 import { cn } from "@/lib/utils";
+import { getRedeemEntryHref } from "@/lib/redeem";
 import { useLanguageStore } from "@/store/languageStore";
 import { Button } from "@/components/ui/button";
 import {
@@ -435,12 +436,7 @@ export default function Home() {
 
   const handleGoRedeem = (e: React.FormEvent) => {
     e.preventDefault();
-    const code = redeemInput.trim().toUpperCase();
-    if (code) {
-      router.push(`/redeem?code=${encodeURIComponent(code)}`);
-    } else {
-      router.push("/redeem");
-    }
+    router.push(getRedeemEntryHref(redeemInput.trim().toUpperCase()));
   };
 
   const presetChips = isZh
@@ -485,7 +481,7 @@ export default function Home() {
         },
         {
           title: "购买积分与批量导出",
-          desc: "购买积分后，在「解锁码管理」选择码的类型和数量，系统按类型扣减积分（1 日码 1 积分，永久卡 6 积分），瞬间生成高熵防伪短码（如 PPG-8K4M-9X2P），支持单条复制或导出 TXT/CSV。",
+          desc: "购买积分后，在「分享码管理」选择码的类型和数量，系统按类型扣减积分（1 日码 1 积分，永久卡 6 积分），瞬间生成高熵防伪短码（如 PPG-8K4M-9X2P），支持单条复制或导出 TXT/CSV。",
         },
         {
           title: "创作者全渠道自主交付",
@@ -493,7 +489,7 @@ export default function Home() {
         },
         {
           title: "读者回站核销与账号绑定",
-          desc: "读者拿到解锁码后访问 planpingo.site/redeem，登录账号并输入短码 → 该码立即永久作废 → 完整交互地图永久绑定至该账号下，随时开启 3D 导航。",
+          desc: "读者登录后在「我的旅行计划」或「精选路线」点「兑换分享码」，输入短码 → 该码立即永久作废 → 完整交互地图永久绑定至该账号下，随时开启 3D 导航。",
         },
       ]
     : [
@@ -510,8 +506,8 @@ export default function Home() {
           desc: "Load exported codes into your own Gumroad, Patreon, newsletter, or social storefront for automated delivery. PlanPinGo is a software tool and never handles payments between you and your audience.",
         },
         {
-          title: "One-Time Redemption at /redeem",
-          desc: "Recipients visit planpingo.site/redeem, sign in, and enter their code → the code is permanently burned → the interactive map is permanently bound to their account.",
+          title: "One-Time Redemption",
+          desc: "Recipients sign in, press Redeem a code in My plans or Routes, and enter their code → the code is permanently burned → the interactive map is permanently bound to their account.",
         },
       ];
 
@@ -720,14 +716,14 @@ export default function Home() {
 
               {/* Secondary Actions: Direct Redeem Entry + Free Map Editor */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link href="/redeem">
+                <Link href={getRedeemEntryHref()}>
                   <Button
                     size="lg"
                     variant="outline"
                     className="rounded-2xl border-white/20 bg-white/[0.04] text-white hover:bg-white/10 hover:text-white font-semibold px-6 h-12"
                   >
                     <KeyRound className="w-4 h-4 mr-2 text-brand-300" />
-                    {isZh ? "输入兑换码解锁路线" : "Redeem Access Code"}
+                    {isZh ? "输入分享码解锁路线" : "Redeem Access Code"}
                   </Button>
                 </Link>
                 <Link href="/createTravelPlan">
@@ -786,12 +782,12 @@ export default function Home() {
               </h2>
               <p className="text-gray-500 text-sm sm:text-base mt-2 max-w-2xl leading-relaxed">
                 {isZh
-                  ? "PlanPinGo 是纯粹的交互式旅行地图 SaaS 创作与权限管理工具：创作者消耗积分批量导出高熵短码，读者在 /redeem 凭码一键核销并永久绑定至个人账号。"
-                  : "PlanPinGo is a pure SaaS map authoring and access-code platform: creators use credits to batch-export one-time short codes, and readers redeem them at /redeem for permanent account access."}
+                  ? "PlanPinGo 是纯粹的交互式旅行地图 SaaS 创作与权限管理工具：创作者消耗积分批量导出高熵短码，读者在站内凭码一键核销并永久绑定至个人账号。"
+                  : "PlanPinGo is a pure SaaS map authoring and access-code platform: creators use credits to batch-export one-time short codes, and readers redeem them on the site for permanent account access."}
               </p>
             </div>
 
-            {/* Quick Redeem Box pointing straight to /redeem */}
+            {/* Quick Redeem Box that opens the redeem dialog with the code filled in */}
             <form
               onSubmit={handleGoRedeem}
               className="w-full lg:w-auto flex items-center gap-2 bg-white p-2 rounded-2xl border border-gray-300 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-200"
@@ -799,10 +795,10 @@ export default function Home() {
               <KeyRound className="w-4 h-4 text-brand-600 ml-2 flex-shrink-0" />
               <input
                 type="text"
-                aria-label={isZh ? "解锁码" : "Access code"}
+                aria-label={isZh ? "分享码" : "Access code"}
                 value={redeemInput}
                 onChange={(e) => setRedeemInput(e.target.value.toUpperCase())}
-                placeholder={isZh ? "输入解锁码，如 PPG-8K4M-9X2P" : "Enter code e.g. PPG-8K4M-9X2P"}
+                placeholder={isZh ? "输入分享码，如 PPG-8K4M-9X2P" : "Enter code e.g. PPG-8K4M-9X2P"}
                 className="flex-1 lg:w-60 text-xs sm:text-sm font-mono uppercase tracking-wider text-gray-900 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-gray-500 focus:outline-none min-w-0 px-1 py-1.5"
               />
               <Button
@@ -1011,7 +1007,7 @@ export default function Home() {
                   {
                     icon: Download,
                     label: isZh ? "一码一核销 · 永久绑定" : "Single-Use · Forever Bound",
-                    sub: "planpingo.site/redeem",
+                    sub: isZh ? "兑换后进入我的旅行计划" : "Added to My plans",
                     accent: "text-emerald-300",
                   },
                 ].map((m) => {
@@ -1165,14 +1161,14 @@ export default function Home() {
                     {isZh ? "立即体验 AI 规划" : "Try AI Planner Free"}
                   </Button>
                 </Link>
-                <Link href="/redeem" className="w-full sm:w-auto">
+                <Link href={getRedeemEntryHref()} className="w-full sm:w-auto">
                   <Button
                     size="lg"
                     variant="outline"
                     className="w-full sm:w-auto rounded-2xl border-white/20 bg-white/[0.06] text-white hover:bg-white/15 hover:text-white font-semibold px-8 h-12"
                   >
                     <KeyRound className="w-4 h-4 mr-2 text-amber-300" />
-                    {isZh ? "凭兑换码解锁路线" : "Redeem Access Code"}
+                    {isZh ? "凭分享码解锁路线" : "Redeem Access Code"}
                   </Button>
                 </Link>
               </div>
@@ -1201,14 +1197,14 @@ export default function Home() {
             <Link href="/createTravelPlan?ai=true" className="hover:text-brand-600 transition-colors">
               {isZh ? "AI 地图规划" : "AI Map Planner"}
             </Link>
-            <Link href="/redeem" className="hover:text-brand-600 transition-colors">
-              {isZh ? "兑换码解锁" : "Redeem Code"}
+            <Link href={getRedeemEntryHref()} className="hover:text-brand-600 transition-colors">
+              {isZh ? "兑换分享码" : "Redeem Code"}
             </Link>
             <Link href="/credits" className="hover:text-brand-600 transition-colors">
               {isZh ? "购买积分" : "Buy Credits"}
             </Link>
             <Link href="/creator" className="hover:text-brand-600 transition-colors">
-              {isZh ? "解锁码管理" : "Access Codes"}
+              {isZh ? "分享码管理" : "Access Codes"}
             </Link>
             <a
               href="mailto:l2025y@foxmail.com"

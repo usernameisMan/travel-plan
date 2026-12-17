@@ -97,16 +97,6 @@ function NavigationBar() {
                 </Link>
               </NavigationMenuItem>
               <NavigationMenuItem>
-                <Link href="/redeem" legacyBehavior passHref>
-                  <NavigationMenuLink
-                    className={desktopLinkClass(passName?.startsWith("/redeem"))}
-                    aria-current={passName?.startsWith("/redeem") ? "page" : undefined}
-                  >
-                    {language === "zh" ? "兑换码" : "Redeem"}
-                  </NavigationMenuLink>
-                </Link>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
                 <Link href="/credits" legacyBehavior passHref>
                   <NavigationMenuLink
                     className={desktopLinkClass(passName?.startsWith("/credits"))}
@@ -116,6 +106,18 @@ function NavigationBar() {
                   </NavigationMenuLink>
                 </Link>
               </NavigationMenuItem>
+              {isAuthenticated && (
+                <NavigationMenuItem>
+                  <Link href="/creator" legacyBehavior passHref>
+                    <NavigationMenuLink
+                      className={desktopLinkClass(passName?.startsWith("/creator"))}
+                      aria-current={passName?.startsWith("/creator") ? "page" : undefined}
+                    >
+                      {language === "zh" ? "分享码管理" : "Access codes"}
+                    </NavigationMenuLink>
+                  </Link>
+                </NavigationMenuItem>
+              )}
               {isAuthenticated && (
                 <NavigationMenuItem>
                   <Link href="/packets" legacyBehavior passHref>
@@ -192,14 +194,6 @@ function NavigationBar() {
               {language === "zh" ? "精选路线" : "Routes"}
             </Link>
             <Link
-              href="/redeem"
-              className={mobileLinkClass(passName?.startsWith("/redeem"))}
-              aria-current={passName?.startsWith("/redeem") ? "page" : undefined}
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {language === "zh" ? "兑换码解锁" : "Redeem Code"}
-            </Link>
-            <Link
               href="/credits"
               className={mobileLinkClass(passName?.startsWith("/credits"))}
               aria-current={passName?.startsWith("/credits") ? "page" : undefined}
@@ -207,6 +201,16 @@ function NavigationBar() {
             >
               {language === "zh" ? "购买积分" : "Buy credits"}
             </Link>
+            {isAuthenticated && (
+              <Link
+                href="/creator"
+                className={mobileLinkClass(passName?.startsWith("/creator"))}
+                aria-current={passName?.startsWith("/creator") ? "page" : undefined}
+                onClick={() => setIsMobileMenuOpen(false)}
+              >
+                {language === "zh" ? "分享码管理" : "Access codes"}
+              </Link>
+            )}
             {isAuthenticated && (
               <Link
                 href="/packets"

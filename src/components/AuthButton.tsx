@@ -128,7 +128,7 @@ export default function AuthButton() {
               className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700 transition-colors"
             >
               <KeyRound className="w-4 h-4 text-gray-500" />
-              {language === "zh" ? "解锁码管理" : "Access codes"}
+              {language === "zh" ? "分享码管理" : "Access codes"}
             </Link>
             <Link
               href="/createTravelPlan"
