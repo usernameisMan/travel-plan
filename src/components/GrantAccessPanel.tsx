@@ -401,7 +401,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
               <span className="font-bold">@{confirming.username}</span>
               {confirming.displayName && <span className="text-gray-500">（{confirming.displayName}）</span>}
               {isZh
-                ? `？将消耗 1 张${passLabel}${route ? `，路线「${route.name}」` : ""}，无法撤回。`
+                ? `？将消耗 1 个 ${passLabel}${route ? `，路线「${route.name}」` : ""}，无法撤回。`
                 : `? This uses 1 ${passLabel} code${route ? ` for "${route.name}"` : ""} and cannot be undone.`}
             </p>
             <div className="flex gap-2">
@@ -426,7 +426,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
             className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
           >
             {granting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
-            {isZh ? `授权（消耗 1 张${passLabel}）` : `Grant (uses 1 ${passLabel} code)`}
+            {isZh ? `授权（消耗 1 个 ${passLabel}）` : `Grant (uses 1 ${passLabel} code)`}
           </Button>
         )}
       </form>

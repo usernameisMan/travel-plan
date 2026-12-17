@@ -40,6 +40,8 @@ export default function CreditsPage() {
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
   const [aiQuota, setAiQuota] = useState<AiQuota | null>(null);
   const [exchanging, setExchanging] = useState<number | null>(null);
+  /** Exchange amount waiting for its confirming second click */
+  const [pendingExchange, setPendingExchange] = useState<number | null>(null);
   const handledReturnRef = useRef(false);
 
   const ensureToken = useCallback(async () => {
@@ -103,6 +105,11 @@ export default function CreditsPage() {
       signIn();
       return;
     }
+    if (pendingExchange !== credits) {
+      setPendingExchange(credits);
+      return;
+    }
+    setPendingExchange(null);
     setExchanging(credits);
     try {
       await ensureToken();
@@ -176,7 +183,8 @@ export default function CreditsPage() {
       const pass = getPassLabel(tx.passType as PassType, isZh);
       return isZh ? `生成分享码 · ${pass}` : `Codes generated · ${pass}`;
     }
-    return tx.txType;
+    // Grants, refunds and admin top-ups have no label of their own yet
+    return tx.delta > 0 ? (isZh ? "积分调整（增加）" : "Credit adjustment (added)") : isZh ? "积分调整（扣除）" : "Credit adjustment (used)";
   };
 
   return (
@@ -229,9 +237,7 @@ export default function CreditsPage() {
                     : `${aiQuota.freeLeft}/${aiQuota.freeDaily} free AI chats left today`}
                 </p>
               </>
-            ) : (
-              <p>{isZh ? "积分一次购买，永不过期。" : "Credits never expire."}</p>
-            )}
+            ) : null}
           </div>
         </section>
 
@@ -247,7 +253,7 @@ export default function CreditsPage() {
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-bold text-gray-900 flex items-center gap-2">
                       <Icon className="w-4 h-4 text-brand-600" aria-hidden="true" />
-                      {isZh ? `生成${getPassLabel(type, isZh)}` : `${getPassLabel(type, isZh)} codes`}
+                      {isZh ? `生成 ${getPassLabel(type, isZh)}` : `${getPassLabel(type, isZh)} codes`}
                     </p>
                     {store && (
                       <span className="text-sm font-bold text-brand-700 whitespace-nowrap">
@@ -321,15 +327,34 @@ export default function CreditsPage() {
                       (isAuthenticated && account !== null && account.balance < credits)
                     }
                     onClick={() => handleExchange(credits)}
-                    className="rounded-xl border-brand-300 text-brand-700 hover:bg-brand-50"
+                    className={cn(
+                      "rounded-xl",
+                      pendingExchange === credits
+                        ? "bg-brand-600 hover:bg-brand-700 text-white border-brand-600"
+                        : "border-brand-300 text-brand-700 hover:bg-brand-50"
+                    )}
                   >
                     {exchanging === credits && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}
-                    {isZh
+                    {pendingExchange === credits
+                      ? isZh
+                        ? `确认扣除 ${credits} 积分`
+                        : `Confirm: use ${credits} credit${credits > 1 ? "s" : ""}`
+                      : isZh
                       ? `用 ${credits} 积分兑换 ${credits * (aiQuota?.pointsPerCredit ?? 1000)} 点`
                       : `${credits} credit${credits > 1 ? "s" : ""} → ${credits * (aiQuota?.pointsPerCredit ?? 1000)} points`}
                   </Button>
                 ))}
               </div>
+              {pendingExchange !== null && (
+                <p className="text-xs text-gray-600 mt-2" role="status">
+                  {isZh
+                    ? "再点一次确认。兑换后积分不能退回，AI 点数也不会过期。"
+                    : "Click again to confirm. Credits cannot be returned after the exchange; AI points do not expire."}{" "}
+                  <button type="button" onClick={() => setPendingExchange(null)} className="font-semibold text-brand-700 hover:underline">
+                    {isZh ? "取消" : "Cancel"}
+                  </button>
+                </p>
+              )}
             </li>
           </ul>
         </section>
@@ -359,7 +384,7 @@ export default function CreditsPage() {
                       key={pack.id}
                       className={cn(
                         "rounded-3xl bg-white border p-4 sm:p-5 flex flex-col",
-                        pack.featured ? "border-2 border-brand-500 shadow-lg shadow-brand-100" : "border-gray-200"
+                        pack.featured ? "border-2 border-brand-500" : "border-gray-200"
                       )}
                     >
                       {copy && (
@@ -381,14 +406,25 @@ export default function CreditsPage() {
                           {isZh ? "积分" : "credits"}
                         </span>
                       </p>
-                      <p className="text-lg font-bold text-brand-700 mt-1 mb-4">{price}</p>
+                      <p className="text-lg font-bold text-brand-700 mt-1">{price}</p>
+                      <p className="text-xs text-gray-500 mt-1 mb-4">
+                        {isZh
+                          ? `够生成 ${Math.floor(pack.credits / store.codeCosts["1day"])} 个 1 日码，或 ${Math.floor(pack.credits / store.codeCosts.permanent)} 张永久卡`
+                          : `Enough for ${Math.floor(pack.credits / store.codeCosts["1day"])} 1-day codes or ${Math.floor(pack.credits / store.codeCosts.permanent)} permanent cards`}
+                      </p>
                       <Button
                         disabled={!store.creemEnabled || buyingPackId !== null || isLoading}
                         onClick={() => handleBuy(pack)}
                         aria-label={
                           isZh ? `购买 ${pack.credits} 积分，${price}` : `Buy ${pack.credits} credits for ${price}`
                         }
-                        className="w-full mt-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
+                        variant={pack.featured ? "default" : "outline"}
+                        className={cn(
+                          "w-full mt-auto rounded-xl font-bold",
+                          pack.featured
+                            ? "bg-brand-600 hover:bg-brand-700 text-white"
+                            : "border-brand-200 text-brand-700 hover:bg-brand-50"
+                        )}
                       >
                         {buyingPackId === pack.id && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
                         {isZh ? "购买" : "Buy"}
@@ -399,12 +435,12 @@ export default function CreditsPage() {
               </div>
               <p className="mt-3 text-xs text-gray-500">
                 {isZh
-                  ? "结算时将按实时汇率折算，支持支付宝与国际信用卡"
+                  ? "上面的人民币价格是参考价：结账页以美元收款，按当时汇率折算，实付以结账页为准。支持支付宝和国际信用卡。"
                   : "Prices are charged in USD at checkout. Alipay and major cards accepted."}
               </p>
               {isZh && store.creemEnabled && (
                 <p className="mt-1.5 text-xs text-gray-600">
-                  支持支付宝 / 信用卡：跳转后确认信息并点击 Continue to payment，下一步即可选择 Alipay 扫码付款。
+                  跳转后核对信息，点「Continue to payment」（继续付款），下一步可以选 Alipay 扫码付款。
                 </p>
               )}
               <p className="mt-3 text-xs text-gray-500">
@@ -432,7 +468,15 @@ export default function CreditsPage() {
               {isZh ? "积分记录" : "Credit history"}
             </h2>
             {account.transactions.length === 0 ? (
-              <p className="text-sm text-gray-500 mt-3">{isZh ? "还没有记录" : "No activity yet"}</p>
+              <p className="text-sm text-gray-500 mt-3">
+                {account.balance > 0
+                  ? isZh
+                    ? "你现在的积分来自早期赠送或额度折算，那时还没有逐笔记录。之后的购买和使用都会记在这里。"
+                    : "Your current credits came from an early gift or a balance conversion, before entries were recorded. Purchases and uses show here from now on."
+                  : isZh
+                  ? "还没有记录"
+                  : "No activity yet"}
+              </p>
             ) : (
               <ul className="mt-2 divide-y divide-gray-100 max-h-96 overflow-y-auto">
                 {account.transactions.map((tx) => (
@@ -444,7 +488,7 @@ export default function CreditsPage() {
                       </p>
                     </div>
                     <span
-                      className={cn("font-bold flex-shrink-0", tx.delta > 0 ? "text-emerald-700" : "text-gray-700")}
+                      className={cn("font-bold flex-shrink-0 tabular-nums", tx.delta > 0 ? "text-brand-700" : "text-gray-700")}
                     >
                       {tx.delta > 0 ? `+${tx.delta}` : tx.delta}
                     </span>
