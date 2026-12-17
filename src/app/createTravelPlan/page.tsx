@@ -35,7 +35,7 @@ import { SpotDetailCard, SpotDetailData } from "@/components/SpotDetailCard";
 import { QuickPinsManager, type QuickMarkerItem } from "@/components/QuickPinsManager";
 import type { NavDestination } from "@/components/InAppNavigator";
 import { requestCompassPermission } from "@/lib/compass";
-import { parseMarkerDescription, hasRichGuideMeta } from "@/lib/markerMeta";
+import { parseMarkerDescription, hasRichGuideMeta, keepGuideMeta } from "@/lib/markerMeta";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
 import { Crosshair, ChevronUp, ChevronDown, ListChecks, Save, Share2, Pencil, Loader2, Lock } from "lucide-react";
@@ -1252,7 +1252,16 @@ const TravelPlanWithSearchParams = () => {
       }));
       finalTracks = [...existingNonEmpty, ...renumbered];
     } else {
-      finalTracks = newTracks;
+      const originals = new Map(
+        tracks.flatMap((day) => day.markers || []).map((marker) => [marker.title.trim(), marker.description])
+      );
+      finalTracks = newTracks.map((day) => ({
+        ...day,
+        markers: day.markers.map((marker) => ({
+          ...marker,
+          description: keepGuideMeta(marker.description, originals.get(marker.title.trim())),
+        })),
+      }));
     }
 
     setTracks(finalTracks);

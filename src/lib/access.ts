@@ -1,7 +1,8 @@
 export type AccessMode = "private" | "free" | "code_gated";
 /** Everything the share dialog offers: "link" is an unlisted plan that anyone with its link can open */
 export type ShareMode = AccessMode | "link";
-export type PassType = "1day" | "permanent";
+/** "creator_month" opens all public routes of one creator for 30 days; the others open a single route */
+export type PassType = "1day" | "permanent" | "creator_month";
 
 interface AccessFields {
   isPublic?: boolean;
@@ -44,5 +45,18 @@ export function getAccessLabel(mode: ShareMode, isZh: boolean): string {
 
 export function getPassLabel(passType: PassType, isZh: boolean): string {
   if (passType === "1day") return isZh ? "1 日码" : "1-Day";
+  if (passType === "creator_month") return isZh ? "阅读订阅" : "Subscription";
   return isZh ? "永久卡" : "Permanent";
 }
+
+export const isPassActive = (expiresAt?: string | null) =>
+  Boolean(expiresAt) && new Date(expiresAt!).getTime() > Date.now();
+
+export const formatPassEnd = (expiresAt: string, isZh: boolean) =>
+  new Date(expiresAt).toLocaleString(isZh ? "zh-CN" : "en-US", {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });

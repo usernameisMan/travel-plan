@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http, HttpError } from "@/lib/http";
+import { getCreatorHref } from "@/lib/creators";
 import { getPassLabel, type PassType } from "@/lib/access";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
@@ -14,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { Check, Coins, Copy, Download, ExternalLink, KeyRound, Loader2, Plus, Save } from "lucide-react";
+import { BookOpen, Check, Coins, Copy, Download, ExternalLink, KeyRound, Loader2, Plus, Save } from "lucide-react";
 
 interface StudioRoute {
   id: number;
@@ -36,7 +37,21 @@ interface CreatorProfile {
   contactInfo?: string;
 }
 
+interface SubscriptionStats {
+  unusedCodes: number;
+  usedCodes: number;
+  activeSubscribers: number;
+}
+
+/** What the code dialog is open for: one route, or the subscription to all of them */
+type CodeTarget = StudioRoute | "subscription";
+
+const getCodesPath = (target: CodeTarget) =>
+  target === "subscription" ? "/api/creator/subscription-codes" : `/api/creator/guides/${target.id}/codes`;
+
 interface Dashboard {
+  creatorId: string;
+  subscription: SubscriptionStats;
   profile: CreatorProfile | null;
   balance: number;
   /** Credits used by one code of each type */
@@ -60,7 +75,7 @@ interface UnlockCode {
 }
 
 const MAX_CODES_PER_BATCH = 200;
-const PASS_TYPES: PassType[] = ["1day", "permanent"];
+const ROUTE_PASS_TYPES: PassType[] = ["1day", "permanent"];
 
 // Quote every cell and neutralize leading formula characters so notes cannot run in Excel
 function toCsvCell(value: string): string {
@@ -87,10 +102,10 @@ export default function AccessCodesPage() {
   const [profile, setProfile] = useState({ displayName: "", bio: "", contactInfo: "" });
   const [savingProfile, setSavingProfile] = useState(false);
 
-  const [activeRoute, setActiveRoute] = useState<StudioRoute | null>(null);
+  const [target, setTarget] = useState<CodeTarget | null>(null);
   const [codes, setCodes] = useState<UnlockCode[]>([]);
   const [codesLoading, setCodesLoading] = useState(false);
-  const [passType, setPassType] = useState<PassType>("1day");
+  const [routePassType, setRoutePassType] = useState<PassType>("1day");
   const [count, setCount] = useState("10");
   const [note, setNote] = useState("");
   const [minting, setMinting] = useState(false);
@@ -117,11 +132,11 @@ export default function AccessCodesPage() {
   }, [ensureToken]);
 
   const loadCodes = useCallback(
-    async (routeId: number) => {
+    async (codeTarget: CodeTarget) => {
       setCodesLoading(true);
       try {
         await ensureToken();
-        const res = await http.get<{ data: UnlockCode[] }>(`/api/creator/guides/${routeId}/codes`);
+        const res = await http.get<{ data: UnlockCode[] }>(getCodesPath(codeTarget));
         setCodes(res.data || []);
       } catch (err) {
         console.error("Failed to load codes:", err);
@@ -133,12 +148,12 @@ export default function AccessCodesPage() {
     [ensureToken, isZh]
   );
 
-  const openRoute = useCallback(
-    (route: StudioRoute) => {
-      setActiveRoute(route);
+  const openCodes = useCallback(
+    (codeTarget: CodeTarget) => {
+      setTarget(codeTarget);
       setCodes([]);
       setNote("");
-      loadCodes(route.id);
+      loadCodes(codeTarget);
     },
     [loadCodes]
   );
@@ -156,10 +171,13 @@ export default function AccessCodesPage() {
         contactInfo: data.profile?.contactInfo || "",
       });
       const route = data.guides.find((g) => g.id === routeId);
-      if (route) openRoute(route);
+      if (route) openCodes(route);
     });
-  }, [isLoading, isAuthenticated, fetchDashboard, openRoute]);
+  }, [isLoading, isAuthenticated, fetchDashboard, openCodes]);
 
+  const activeRoute = target === "subscription" ? null : target;
+  const passType = target === "subscription" ? "creator_month" : routePassType;
+  const targetName = activeRoute?.name || getPassLabel("creator_month", isZh);
   const balance = dashboard?.balance ?? 0;
   const parsedCount = Number(count);
   const isCountValid =
@@ -169,19 +187,19 @@ export default function AccessCodesPage() {
 
   const handleMint = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeRoute || !isCountValid || isShort) return;
+    if (!target || !isCountValid || isShort) return;
     setMinting(true);
     try {
       await ensureToken();
-      const res = await http.post<{ data: UnlockCode[] }>(`/api/creator/guides/${activeRoute.id}/codes`, {
+      const res = await http.post<{ data: UnlockCode[] }>(getCodesPath(target), {
         passType,
         count: parsedCount,
         note: note.trim(),
       });
       toast.success(isZh ? `已生成 ${res.data.length} 个分享码` : `Generated ${res.data.length} codes`);
       setNote("");
-      setActiveRoute({ ...activeRoute, isCodeGated: true, isPublic: true });
-      await Promise.all([loadCodes(activeRoute.id), fetchDashboard()]);
+      if (activeRoute) setTarget({ ...activeRoute, isCodeGated: true, isPublic: true });
+      await Promise.all([loadCodes(target), fetchDashboard()]);
     } catch (err) {
       console.error("Failed to generate codes:", err);
       if (err instanceof HttpError && err.status === 402) {
@@ -206,7 +224,7 @@ export default function AccessCodesPage() {
   };
 
   const unusedCodes = codes.filter((c) => !c.usedBy);
-  const fileBase = `planpingo-${activeRoute?.id}-codes`;
+  const fileBase = `planpingo-${activeRoute?.id ?? "subscription"}-codes`;
 
   const handleExportTxt = () =>
     downloadFile(`${fileBase}.txt`, unusedCodes.map((c) => c.code).join("\n"), "text/plain");
@@ -217,7 +235,7 @@ export default function AccessCodesPage() {
       : ["Code", "Route", "Type", "Note", "Status", "Created", "Redeemed"];
     const rows = codes.map((c) => [
       c.code,
-      activeRoute?.name || "",
+      activeRoute?.name || (isZh ? "全部公开路线" : "All public routes"),
       getPassLabel(c.passType, isZh),
       c.note || "",
       c.usedBy ? (isZh ? "已使用" : "Used") : isZh ? "未使用" : "Unused",
@@ -282,7 +300,8 @@ export default function AccessCodesPage() {
     );
   }
 
-  const { codeCosts, guides, summary } = dashboard;
+  const { codeCosts, creatorId, guides, subscription, summary } = dashboard;
+  const canSellSubscription = guides.some((route) => route.isCodeGated && route.isPublic);
 
   return (
     <div className="w-full min-h-screen pb-16">
@@ -314,8 +333,8 @@ export default function AccessCodesPage() {
             <p className="text-3xl font-extrabold text-gray-900 mt-1 tabular-nums">{balance}</p>
             <p className="text-sm text-gray-500 mt-1">
               {isZh
-                ? `1 日码每个 ${codeCosts["1day"]} 积分，永久卡每个 ${codeCosts.permanent} 积分`
-                : `Credits per code: ${codeCosts["1day"]} for 1-day, ${codeCosts.permanent} for permanent`}
+                ? `1 日码每个 ${codeCosts["1day"]} 积分，永久卡每个 ${codeCosts.permanent} 积分，阅读订阅码每个 ${codeCosts.creator_month} 积分`
+                : `Credits per code: ${codeCosts["1day"]} for 1-day, ${codeCosts.permanent} for permanent, ${codeCosts.creator_month} for subscription`}
             </p>
           </div>
           <Link href="/credits">
@@ -324,6 +343,43 @@ export default function AccessCodesPage() {
               {isZh ? "购买积分" : "Buy credits"}
             </Button>
           </Link>
+        </section>
+
+        <section
+          aria-labelledby="subscription-heading"
+          className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="min-w-0">
+            <h2 id="subscription-heading" className="text-lg font-bold text-gray-900 flex items-center gap-2">
+              <BookOpen className="w-5 h-5 text-brand-600" aria-hidden="true" />
+              {isZh ? "阅读订阅" : "Subscription codes"}
+            </h2>
+            <p className="text-sm text-gray-600 mt-1">
+              {isZh
+                ? "一个码解锁你的全部公开路线，有效期 30 天。"
+                : "One code opens all your public routes for 30 days."}
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {isZh
+                ? `${subscription.activeSubscribers} 人订阅中 · ${subscription.usedCodes} 个码已兑换 · ${subscription.unusedCodes} 个未使用`
+                : `${subscription.activeSubscribers} active · ${subscription.usedCodes} redeemed · ${subscription.unusedCodes} unused`}
+            </p>
+            {!canSellSubscription && (
+              <p className="text-xs text-amber-800 mt-1.5">
+                {isZh
+                  ? "需要先有一条公开的「凭码解锁」路线，才能生成订阅码。"
+                  : "Publish a code-gated route first to create subscription codes."}
+              </p>
+            )}
+          </div>
+          <Button
+            onClick={() => openCodes("subscription")}
+            disabled={!canSellSubscription && subscription.unusedCodes + subscription.usedCodes === 0}
+            className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white flex-shrink-0"
+          >
+            <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
+            {isZh ? "管理订阅码" : "Manage codes"}
+          </Button>
         </section>
 
         <section aria-labelledby="routes-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6">
@@ -377,7 +433,7 @@ export default function AccessCodesPage() {
                   <div className="flex items-center gap-2 flex-shrink-0">
                     <Button
                       size="sm"
-                      onClick={() => openRoute(route)}
+                      onClick={() => openCodes(route)}
                       className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white"
                     >
                       <KeyRound className="w-4 h-4 mr-1.5" />
@@ -400,18 +456,33 @@ export default function AccessCodesPage() {
         </section>
 
         <section aria-labelledby="profile-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6">
-          <h2 id="profile-heading" className="text-lg font-bold text-gray-900">
-            {isZh ? "创作者名片" : "Creator profile"}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="profile-heading" className="text-lg font-bold text-gray-900">
+              {isZh ? "创作者名片" : "Creator profile"}
+            </h2>
+            <Link
+              href={getCreatorHref({ id: creatorId })}
+              className="tap-area inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline"
+            >
+              {isZh ? "查看我的主页" : "View my page"}
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
+          </div>
           <form onSubmit={handleSaveProfile} className="mt-4 space-y-4 max-w-2xl">
             <div className="space-y-1.5">
               <Label htmlFor="profile-name">{isZh ? "昵称" : "Display name"}</Label>
               <Input
                 id="profile-name"
                 value={profile.displayName}
+                maxLength={80}
                 onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
                 className="rounded-xl"
               />
+              <p className="text-xs text-gray-500">
+                {isZh
+                  ? "显示在你的每条路线上，点开是你的主页。不填则显示为「旅行创作者」。"
+                  : "Shown on each of your routes and links to your page. Left empty, it reads “Travel creator”."}
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="profile-contact">{isZh ? "默认联系方式（公开）" : "Default contact (public)"}</Label>
@@ -443,21 +514,29 @@ export default function AccessCodesPage() {
         </section>
       </div>
 
-      <Dialog open={Boolean(activeRoute)} onOpenChange={(open) => !open && setActiveRoute(null)}>
+      <Dialog open={Boolean(target)} onOpenChange={(open) => !open && setTarget(null)}>
         <DialogContent className="sm:max-w-xl rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-base font-bold pr-6 break-words">{activeRoute?.name}</DialogTitle>
+            <DialogTitle className="text-base font-bold pr-6 break-words">{targetName}</DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleMint} className="space-y-4">
+            {!activeRoute && (
+              <p className="text-sm text-gray-600 leading-relaxed">
+                {isZh
+                  ? `每个码 ${codeCosts.creator_month} 积分。读者兑换后 30 天内可查看你的全部公开路线，包括期间新发布的，但不能保存副本；再兑换一个会在剩余时间上顺延 30 天。`
+                  : `${codeCosts.creator_month} credits per code. Readers can view all your public routes for 30 days, including new ones, but cannot save copies. Another code adds 30 days.`}
+              </p>
+            )}
+            {activeRoute && (
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={isZh ? "分享码类型" : "Code type"}>
-              {PASS_TYPES.map((type) => (
+              {ROUTE_PASS_TYPES.map((type) => (
                 <button
                   key={type}
                   type="button"
                   role="radio"
                   aria-checked={passType === type}
-                  onClick={() => setPassType(type)}
+                  onClick={() => setRoutePassType(type)}
                   className={cn(
                     "rounded-2xl border-2 p-3 text-left transition-colors",
                     passType === type ? "border-brand-500 bg-brand-50/50" : "border-gray-100 hover:border-gray-200"
@@ -472,6 +551,7 @@ export default function AccessCodesPage() {
                 </button>
               ))}
             </div>
+            )}
 
             <div className="grid grid-cols-[110px_1fr] gap-3">
               <div className="space-y-1.5">
@@ -528,7 +608,7 @@ export default function AccessCodesPage() {
               </p>
               <Button
                 type="submit"
-                disabled={minting || !isCountValid || isShort}
+                disabled={minting || !isCountValid || isShort || (!activeRoute && !canSellSubscription)}
                 className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
               >
                 {minting ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Plus className="w-4 h-4 mr-1.5" />}

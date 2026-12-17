@@ -14,6 +14,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { Plus, MapPin, Calendar, Clock, Edit3, Trash2, Search, X, KeyRound, Globe, Link2, ListChecks, Lock, Map as MapIcon, SearchX, Ticket } from "lucide-react";
 import { QuickPinsManager } from "@/components/QuickPinsManager";
+import { MySubscriptions } from "@/components/MySubscriptions";
 import { RedeemCodeButton } from "@/components/RedeemCodeButton";
 import { ShareManagerDialog } from "@/components/ShareManagerDialog";
 import { getAccessLabel, getShareMode } from "@/lib/access";
@@ -309,6 +310,8 @@ const PacketsPage = () => {
             </div>
           </div>
         </div>
+
+        <MySubscriptions reloadKey={packets} activeOnly className="mb-6" />
 
         {/* Content */}
         {loading ? (

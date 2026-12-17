@@ -34,6 +34,7 @@ src/app/
 ├── createTravelPlan/page.tsx   # 地图编辑器（?packetId=xxx 则为编辑已有计划）
 ├── travelPlans/page.tsx        # 精选路线（免费 + 凭码解锁，可看评价）
 ├── travelPlans/[id]/page.tsx   # 路线详情（未解锁时隐藏地图和站点）
+├── creators/[id]/page.tsx      # 创作者公开主页：名片 + 全部公开路线（免费的排前面），无需登录
 ├── redeem/page.tsx             # 旧兑换地址，跳转到 /travelPlans 并打开兑换弹窗（创作者已把它发给读者，不能删）
 ├── creator/page.tsx            # 分享码管理（买额度、生码、导出）
 ├── profile/page.tsx            # 额度订单 & 兑换记录
@@ -50,6 +51,10 @@ src/components/
 ├── mapbox/toolsMenu/           # 地图工具栏（添加标记等）
 ├── traveTracks/                # 行程轨迹列表（支持 DnD 拖拽排序）
 ├── dialogs/createMarkerDialog/ # 创建地图标记弹窗
+├── CreatorLink.tsx            # 创作者名字，点开是创作者主页；所有显示作者的地方都用它
+├── RouteCard.tsx              # 路线卡片，用在精选路线和创作者主页
+├── MySubscriptions.tsx        # 我的阅读订阅，用在我的旅行计划和个人中心
+├── SpotPhotos.tsx             # 地点照片（点击放大）和照片数量标记
 ├── RedeemCodeButton.tsx        # 兑换分享码（按钮 + 弹窗），用在我的旅行计划和精选路线
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
 └── ui/                         # shadcn/ui 组件库
@@ -101,7 +106,8 @@ src/components/
 - `shareType: 'free'` — 已上线，任何人可通过链接查看
 - `shareType: 'code_gated'` — 凭码解锁；没有免费分享链接，旧链接会跳到 `/travelPlans/:id`
 - 分享方式和分享链接统一在 `components/ShareManagerDialog.tsx`（仅自己可见 / 链接分享 / 免费公开 / 凭码解锁），判断用 `lib/access.ts` 的 `getShareMode`；不要只看 `shareCode`，改成私密后它仍在但链接已失效
-- 平台只售卖生码额度（1 日码 ¥5、永久卡 ¥29.9），路线本身没有价格，不做分成、提现和收款码
+- 阅读订阅（`creator_month`）：一个码解锁某位创作者的全部公开路线 30 天，只能查看、不能保存副本；重复兑换顺延
+- 平台只售卖积分（约 ¥5 / 积分；1 日码 1、永久卡 6、阅读订阅码 6），路线本身没有价格，不做分成、提现和收款码
 - 已分享的计划卡片显示分享方式徽章，浏览次数在分享管理里
 
 ---

@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import { parseMarkerDescription, sanitizeHttpUrl } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
+import { SpotPhotoGallery } from "@/components/SpotPhotos";
+import { CARD_WIDTH, placeCard, type CardPosition } from "@/lib/cardPosition";
 import { BRAND_HEX } from "@/lib/dayColors";
 import { cn } from "@/lib/utils";
 import {
@@ -57,57 +59,27 @@ export const SpotDetailCard: React.FC<Props> = ({
   onNavigate,
 }) => {
   const { language } = useLanguageStore();
-  const [anchorPos, setAnchorPos] = useState<{
-    left: number;
-    top: number;
-    caretOffset: number;
-    placeBelow: boolean;
-  } | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [anchorPos, setAnchorPos] = useState<CardPosition | null>(null);
 
   // Project marker coordinates to screen position inside map container (desktop md+ only)
   useEffect(() => {
-    if (
-      variant !== "floating" ||
-      !spot ||
-      !mapInstance ||
-      (typeof window !== "undefined" && window.innerWidth < 768)
-    ) {
+    if (variant !== "floating" || !spot || !mapInstance) {
       setAnchorPos(null);
       return;
     }
 
     const updatePosition = () => {
       try {
-        if (typeof window !== "undefined" && window.innerWidth < 768) {
+        const container = mapInstance.getContainer();
+        const card = cardRef.current;
+        if (window.innerWidth < 768 || !container || !card) {
           setAnchorPos(null);
           return;
         }
-        const container = mapInstance.getContainer();
-        if (!container) return;
-        const rect = container.getBoundingClientRect();
-        const pt = mapInstance.project([spot.lng, spot.lat]);
-
-        const cardWidth = 356;
-        const halfW = cardWidth / 2;
-        const margin = 12;
-
-        // Clamp horizontal center so card never clips off left/right of map
-        const clampedCenterX = Math.min(
-          Math.max(pt.x, halfW + margin),
-          Math.max(halfW + margin, rect.width - halfW - margin)
-        );
-        const caretOffset = pt.x - clampedCenterX;
-
-        // If marker is too close to the top of the map, place popover below the marker instead
-        const placeBelow = pt.y < 290;
-        const top = placeBelow ? pt.y + 34 : pt.y - 62;
-
-        setAnchorPos({
-          left: clampedCenterX,
-          top,
-          caretOffset: Math.max(-halfW + 24, Math.min(halfW - 24, caretOffset)),
-          placeBelow,
-        });
+        const { width, height } = container.getBoundingClientRect();
+        const pin = mapInstance.project([spot.lng, spot.lat]);
+        setAnchorPos(placeCard({ x: pin.x, y: pin.y }, { width, height }, card.offsetHeight));
       } catch {
         setAnchorPos(null);
       }
@@ -117,10 +89,14 @@ export const SpotDetailCard: React.FC<Props> = ({
     // "move" also fires for every zoom frame
     mapInstance.on("move", updatePosition);
     mapInstance.on("resize", updatePosition);
+    // The height depends on the stop's photos and text
+    const observer = new ResizeObserver(updatePosition);
+    if (cardRef.current) observer.observe(cardRef.current);
 
     return () => {
       mapInstance.off("move", updatePosition);
       mapInstance.off("resize", updatePosition);
+      observer.disconnect();
     };
   }, [variant, spot, mapInstance]);
 
@@ -142,7 +118,7 @@ export const SpotDetailCard: React.FC<Props> = ({
   };
 
   const compositeBody = (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col flex-1 min-h-0">
       {/* Sheet back bar (mobile integrated mode) */}
       {variant === "sheet" && (
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100 bg-gray-50/70 flex-shrink-0">
@@ -161,22 +137,8 @@ export const SpotDetailCard: React.FC<Props> = ({
 
       {/* Multi-photo horizontal gallery OR stylish category banner */}
       {photos.length > 0 ? (
-        <div className="relative flex gap-1.5 overflow-x-auto bg-gray-100 p-1.5 flex-shrink-0 snap-x">
-          {photos.map((src, idx) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={idx}
-              src={src}
-              alt={`${spot.title}-${idx + 1}`}
-              className={cn(
-                "h-28 object-cover rounded-xl snap-center flex-shrink-0",
-                photos.length === 1 ? "w-full" : "w-56"
-              )}
-              onError={(e) => {
-                (e.currentTarget as HTMLElement).style.display = "none";
-              }}
-            />
-          ))}
+        <div className="relative flex-shrink-0">
+          <SpotPhotoGallery photos={photos} title={spot.title} />
           {variant === "floating" && (
             <button
               onClick={onClose}
@@ -229,7 +191,7 @@ export const SpotDetailCard: React.FC<Props> = ({
       )}
 
       {/* Scrollable Composite Content */}
-      <div className={cn("p-3.5 space-y-3 overflow-y-auto", variant === "floating" ? "max-h-[340px]" : "flex-1")}>
+      <div className={cn("p-3.5 space-y-3 overflow-y-auto min-h-0", variant === "floating" ? "max-h-[340px]" : "flex-1")}>
         {/* Title & tags when photos were rendered above */}
         {photos.length > 0 && (
           <div>
@@ -404,6 +366,7 @@ export const SpotDetailCard: React.FC<Props> = ({
   // Desktop marker-anchored floating popover (and mobile bottom fallback if hideOnMobile is false)
   return (
     <div
+      ref={cardRef}
       className={cn(
         "z-40",
         hideOnMobile ? "hidden md:block" : "block",
@@ -416,23 +379,25 @@ export const SpotDetailCard: React.FC<Props> = ({
           ? {
               left: `${anchorPos.left}px`,
               top: `${anchorPos.top}px`,
-              width: "356px",
-              transform: anchorPos.placeBelow ? "translate(-50%, 0)" : "translate(-50%, -100%)",
+              width: `${CARD_WIDTH}px`,
             }
           : undefined
       }
     >
-      <div className="relative bg-white rounded-2xl shadow-xl border border-brand-200/80 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div
+        className="relative flex flex-col bg-white rounded-2xl shadow-xl border border-brand-200/80 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        style={anchorPos ? { maxHeight: `${anchorPos.maxHeight}px` } : undefined}
+      >
         {compositeBody}
       </div>
 
       {/* Pointer arrow anchored straight toward the map marker */}
-      {anchorPos && (
+      {anchorPos && anchorPos.side !== "beside" && (
         <div
           className="hidden md:block absolute w-3.5 h-3.5 bg-white border-brand-200/80 rotate-45 shadow-sm"
           style={{
             left: `calc(50% + ${anchorPos.caretOffset}px - 7px)`,
-            ...(anchorPos.placeBelow
+            ...(anchorPos.side === "below"
               ? { top: "-7px", borderTopWidth: "1px", borderLeftWidth: "1px" }
               : { bottom: "-7px", borderBottomWidth: "1px", borderRightWidth: "1px" }),
           }}

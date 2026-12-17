@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { CheckCircle2, KeyRound, Loader2, Navigation } from "lucide-react";
 import { getRedeemedHref, getRedeemErrorMessage, redeemCode, type RedeemResult } from "@/lib/redeem";
+import { formatPassEnd } from "@/lib/access";
+import { getCreatorName } from "@/lib/creators";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
 import { Button } from "@/components/ui/button";
@@ -106,9 +108,8 @@ export function RedeemCodeButton({ onRedeemed }: RedeemCodeButtonProps) {
     submit(trimmed);
   };
 
-  const expiry = result?.accessExpiresAt
-    ? new Date(result.accessExpiresAt).toLocaleString(isZh ? "zh-CN" : "en-US")
-    : "";
+  const isSubscription = result?.passType === "creator_month";
+  const expiry = result?.accessExpiresAt ? formatPassEnd(result.accessExpiresAt, isZh) : "";
 
   return (
     <>
@@ -130,9 +131,15 @@ export function RedeemCodeButton({ onRedeemed }: RedeemCodeButtonProps) {
               <DialogTitle className="text-2xl font-extrabold text-gray-900 mt-4">
                 {isZh ? "兑换成功" : "Code redeemed"}
               </DialogTitle>
-              <p className="text-base font-semibold text-gray-800 mt-2 break-words">{result.guideName}</p>
+              <p className="text-base font-semibold text-gray-800 mt-2 break-words">
+                {isSubscription ? getCreatorName(result.creator, isZh) : result.guideName}
+              </p>
               <p className="text-sm text-gray-500 mt-2 leading-relaxed">
-                {result.passType === "permanent"
+                {isSubscription
+                  ? isZh
+                    ? `阅读订阅已生效，可查看这位创作者的全部公开路线，有效期至 ${expiry}`
+                    : `Your subscription is active. Open all of this creator's public routes until ${expiry}`
+                  : result.passType === "permanent"
                   ? isZh
                     ? "完整路线已永久保存到「我的旅行计划」，作者之后的修改不会影响它。"
                     : "The full route is saved to My plans for good, even if the creator changes the original."
@@ -140,10 +147,17 @@ export function RedeemCodeButton({ onRedeemed }: RedeemCodeButtonProps) {
                   ? `已加入「我的旅行计划」，访问有效期至 ${expiry}`
                   : `Added to My plans. You have access until ${expiry}`}
               </p>
-              <Link href={getRedeemedHref(result)} className="block mt-6">
+              {/* Closes the dialog too: on the creator's own page the link leads nowhere new */}
+              <Link href={getRedeemedHref(result)} onClick={() => setOpen(false)} className="block mt-6">
                 <Button className="w-full h-11 rounded-xl bg-brand-600 text-white border-0 font-bold">
                   <Navigation className="w-4 h-4 mr-2" />
-                  {isZh ? "查看地图并开始导航" : "Open map & navigate"}
+                  {isSubscription
+                    ? isZh
+                      ? "查看全部路线"
+                      : "See all routes"
+                    : isZh
+                    ? "查看地图并开始导航"
+                    : "Open map & navigate"}
                 </Button>
               </Link>
               <button
@@ -217,6 +231,12 @@ export function RedeemCodeButton({ onRedeemed }: RedeemCodeButtonProps) {
                   <dt className="font-semibold text-gray-800">{isZh ? "永久卡" : "Permanent code"}</dt>
                   <dd className="text-gray-500 text-right">
                     {isZh ? "路线永久保存到你的账号" : "Saved to your account for good"}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="font-semibold text-gray-800">{isZh ? "阅读订阅" : "Subscription code"}</dt>
+                  <dd className="text-gray-500 text-right">
+                    {isZh ? "30 天内可查看该创作者全部路线" : "All routes of one creator for 30 days"}
                   </dd>
                 </div>
               </dl>

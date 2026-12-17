@@ -7,12 +7,11 @@ import { http } from "@/lib/http";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
-import { toast } from "@/components/ui/toaster";
+import { RouteCard, isRouteLocked, type RouteCardData } from "@/components/RouteCard";
 import { RoutePreviewDialog } from "@/components/RoutePreviewDialog";
 import { RedeemCodeButton } from "@/components/RedeemCodeButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -20,72 +19,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useToggleFavorite } from "@/lib/useToggleFavorite";
 import { cn } from "@/lib/utils";
-import { plural } from "@/lib/plural";
-import {
-  CheckCircle2,
-  Compass,
-  Eye,
-  Heart,
-  Lock,
-  MapPin,
-  MessageCircle,
-  Plus,
-  Search,
-  Star,
-  Ticket,
-  X,
-} from "lucide-react";
-
-interface RouteCard {
-  id: number;
-  name: string;
-  description: string;
-  coverImgUrl?: string | null;
-  isCodeGated: boolean;
-  days: number;
-  places: number;
-  previewCoords?: Array<[number, number]>;
-  coarseCenter?: [number, number] | null;
-  views: number;
-  favoritesCount: number;
-  redeemedCount: number;
-  reviewCount: number;
-  avgRating: number;
-  creatorContact?: string;
-  isFavorited: boolean;
-  isPurchased: boolean;
-  isOwner: boolean;
-}
+import { Compass, Heart, MapPin, Plus, Search, Ticket, X } from "lucide-react";
 
 type Tab = "discover" | "favorites" | "redeemed";
 type AccessFilter = "all" | "free" | "code_gated";
 type SortBy = "newest" | "popular" | "most_redeemed";
-
-function getStaticMapCoverUrl(
-  coords?: Array<[number, number]>,
-  isLocked = false,
-  coarseCenter?: [number, number] | null
-): string | null {
-  const token = process?.env?.NEXT_PUBLIC_MAPBOX_TOKEN;
-  if (!token) return null;
-  // Locked routes: NEVER draw any pins — only show a coarse city backdrop (heavily blurred)
-  if (isLocked) {
-    if (!coarseCenter) return null;
-    return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${coarseCenter[0].toFixed(1)},${coarseCenter[1].toFixed(1)},10,0/600x260@2x?access_token=${token}`;
-  }
-  if (!Array.isArray(coords) || coords.length === 0) return null;
-  const valid = coords.slice(0, 8);
-  const pins = valid
-    .map(([lng, lat], idx) => `pin-s-${idx + 1}+7C3AED(${lng.toFixed(5)},${lat.toFixed(5)})`)
-    .join(",");
-  const viewport =
-    valid.length === 1
-      ? `${valid[0][0].toFixed(5)},${valid[0][1].toFixed(5)},12,0`
-      : "auto";
-  const padding = valid.length > 1 ? "&padding=44" : "";
-  return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/${pins}/${viewport}/600x260@2x?access_token=${token}${padding}`;
-}
 
 export default function RoutesPage() {
   const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
@@ -93,16 +33,15 @@ export default function RoutesPage() {
   const isZh = language === "zh";
 
   const [activeTab, setActiveTab] = useState<Tab>("discover");
-  const [routes, setRoutes] = useState<RouteCard[]>([]);
-  const [favorites, setFavorites] = useState<RouteCard[]>([]);
-  const [redeemed, setRedeemed] = useState<RouteCard[]>([]);
+  const [routes, setRoutes] = useState<RouteCardData[]>([]);
+  const [favorites, setFavorites] = useState<RouteCardData[]>([]);
+  const [redeemed, setRedeemed] = useState<RouteCardData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<LoadErrorKind | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");
   const [sortBy, setSortBy] = useState<SortBy>("newest");
-  const [failedCovers, setFailedCovers] = useState<Record<number, boolean>>({});
-  const [previewRoute, setPreviewRoute] = useState<RouteCard | null>(null);
+  const [previewRoute, setPreviewRoute] = useState<RouteCardData | null>(null);
 
   const ensureOptionalToken = useCallback(async () => {
     if (!isAuthenticated || useAuthStore.getState().token) return;
@@ -127,7 +66,7 @@ export default function RoutesPage() {
       if (searchQuery.trim()) params.set("q", searchQuery.trim());
       if (accessFilter !== "all") params.set("price", accessFilter);
       if (sortBy !== "newest") params.set("sort", sortBy);
-      const res = await http.get<{ data?: RouteCard[] }>(`/api/marketplace?${params.toString()}`, {
+      const res = await http.get<{ data?: RouteCardData[] }>(`/api/marketplace?${params.toString()}`, {
         requiresAuth: false,
         optionalAuth: true,
       });
@@ -149,7 +88,7 @@ export default function RoutesPage() {
     setError(null);
     try {
       await ensureOptionalToken();
-      const res = await http.get<{ data?: { favorites?: RouteCard[]; purchases?: RouteCard[] } }>(
+      const res = await http.get<{ data?: { favorites?: RouteCardData[]; purchases?: RouteCardData[] } }>(
         "/api/marketplace/my/library"
       );
       setFavorites(res?.data?.favorites || []);
@@ -177,31 +116,16 @@ export default function RoutesPage() {
     fetchLibrary();
   }, [authLoading, activeTab, fetchRoutes, fetchLibrary]);
 
-  const handleToggleFavorite = async (route: RouteCard) => {
-    if (!isAuthenticated) {
-      toast.info(isZh ? "请先登录后收藏路线" : "Please log in to save routes");
-      return;
-    }
-    try {
-      await ensureOptionalToken();
-      const endpoint = `/api/marketplace/${route.id}/favorite`;
-      const res = route.isFavorited
-        ? await http.delete<{ data?: Partial<RouteCard> }>(endpoint)
-        : await http.post<{ data?: Partial<RouteCard> }>(endpoint);
-      const isFavorited = Boolean(res?.data?.isFavorited);
-      const favoritesCount = res?.data?.favoritesCount ?? route.favoritesCount;
-      const updateList = (list: RouteCard[]) =>
-        list.map((r) => (r.id === route.id ? { ...r, isFavorited, favoritesCount } : r));
+  const handleFavoriteChange = useCallback(
+    (routeId: number, next: { isFavorited: boolean; favoritesCount: number }) => {
+      const updateList = (list: RouteCardData[]) => list.map((r) => (r.id === routeId ? { ...r, ...next } : r));
       setRoutes(updateList);
-      setFavorites((prev) => (isFavorited ? updateList(prev) : prev.filter((r) => r.id !== route.id)));
+      setFavorites((prev) => (next.isFavorited ? updateList(prev) : prev.filter((r) => r.id !== routeId)));
       setRedeemed(updateList);
-      toast.success(
-        isFavorited ? (isZh ? "已加入收藏" : "Added to favorites") : isZh ? "已取消收藏" : "Removed from favorites"
-      );
-    } catch {
-      toast.error(isZh ? "操作失败" : "Action failed");
-    }
-  };
+    },
+    []
+  );
+  const handleToggleFavorite = useToggleFavorite(handleFavoriteChange);
 
   const displayedList = activeTab === "discover" ? routes : activeTab === "favorites" ? favorites : redeemed;
   const tabs: Array<{ id: Tab; label: string; icon: typeof Compass }> = [
@@ -287,7 +211,7 @@ export default function RoutesPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     aria-label={isZh ? "搜索路线" : "Search routes"}
-                    placeholder={isZh ? "搜索城市或关键词" : "Search city or keyword"}
+                    placeholder={isZh ? "搜索城市、关键词或创作者" : "City, keyword or creator"}
                     className="pl-9 pr-8 bg-white border-gray-300 rounded-xl h-11 md:h-10"
                   />
                   {searchQuery && (
@@ -371,141 +295,14 @@ export default function RoutesPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {displayedList.map((route) => {
-              const isLocked = route.isCodeGated && !route.isPurchased && !route.isOwner;
-              const coverUrl =
-                route.coverImgUrl?.trim() ||
-                getStaticMapCoverUrl(route.previewCoords, isLocked, route.coarseCenter);
-
-              return (
-                <Card
-                  key={route.id}
-                  className="group relative h-full overflow-hidden bg-white rounded-2xl border border-brand-100 shadow-none hover:border-brand-300 hover:shadow-lg transition-shadow duration-200 flex flex-col"
-                >
-                  <div className="relative h-40 w-full overflow-hidden bg-brand-950">
-                    {coverUrl && !failedCovers[route.id] ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={coverUrl}
-                        alt=""
-                        className={cn(
-                          "w-full h-full object-cover transition-transform duration-300",
-                          isLocked ? "blur-md scale-110 brightness-50" : "group-hover:scale-[1.03]"
-                        )}
-                        loading="lazy"
-                        onError={() => setFailedCovers((prev) => ({ ...prev, [route.id]: true }))}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <MapPin className="h-8 w-8 text-white/70" />
-                      </div>
-                    )}
-                    {isLocked && (
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <Lock className="w-8 h-8 text-white/90" />
-                      </div>
-                    )}
-
-                    <span
-                      className={cn(
-                        "absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-white text-xs font-bold",
-                        route.isCodeGated ? "bg-brand-700" : "bg-emerald-700"
-                      )}
-                    >
-                      {route.isCodeGated ? (isZh ? "凭码解锁" : "Code-Gated") : isZh ? "免费" : "Free"}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFavorite(route)}
-                      className="absolute top-2 right-2 z-20 w-11 h-11 md:w-9 md:h-9 rounded-full bg-white/90 hover:bg-white shadow flex items-center justify-center transition active:scale-90"
-                      aria-label={isZh ? "收藏" : "Favorite"}
-                      aria-pressed={route.isFavorited}
-                    >
-                      <Heart
-                        className={cn("w-4 h-4", route.isFavorited ? "fill-pink-500 text-pink-500" : "text-gray-500")}
-                      />
-                    </button>
-
-                    <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-[11px] font-semibold">
-                      <span className="px-2 py-0.5 rounded-full bg-black/60">
-                        {isZh ? `${route.days} 天 · ${route.places} 站` : `${route.days}d · ${plural(route.places, "stop")}`}
-                      </span>
-                      {(route.isOwner || (route.isCodeGated && route.isPurchased)) && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-700">
-                          <CheckCircle2 className="w-3 h-3" />
-                          {route.isOwner ? (isZh ? "我的" : "Mine") : isZh ? "已解锁" : "Unlocked"}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="p-4 flex flex-col flex-1">
-                    <h2 className="text-base font-bold text-gray-900 line-clamp-1">
-                      {isLocked ? (
-                        // The ::after overlay makes the whole card clickable while inner buttons stay usable
-                        <button
-                          type="button"
-                          onClick={() => setPreviewRoute(route)}
-                          className="text-left group-hover:text-brand-600 after:absolute after:inset-0 after:z-10"
-                        >
-                          {route.name}
-                        </button>
-                      ) : (
-                        <Link
-                          href={`/travelPlans/${route.id}`}
-                          className="group-hover:text-brand-600 after:absolute after:inset-0 after:z-10"
-                        >
-                          {route.name}
-                        </Link>
-                      )}
-                    </h2>
-                    {route.description && (
-                      <p className="text-xs text-gray-500 line-clamp-2 mt-1 leading-relaxed">{route.description}</p>
-                    )}
-                    {route.creatorContact && (
-                      <p className="relative z-20 flex items-center gap-1.5 text-xs text-brand-800 mt-2.5 w-fit max-w-full">
-                        <MessageCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span className="truncate select-all" title={route.creatorContact}>
-                          {route.creatorContact}
-                        </span>
-                      </p>
-                    )}
-
-                    <div className="mt-auto pt-3">
-                      <div className="flex items-center justify-between text-xs text-gray-500 pt-2.5 border-t border-gray-100">
-                        <div className="flex items-center gap-3">
-                          <span className="inline-flex items-center gap-1" title={isZh ? "浏览" : "Views"}>
-                            <Eye className="w-3.5 h-3.5" />
-                            {route.views}
-                          </span>
-                          {route.isCodeGated && (
-                            <span className="inline-flex items-center gap-1">
-                              <Ticket className="w-3.5 h-3.5" />
-                              {isZh ? `${route.redeemedCount} 人兑换` : `${route.redeemedCount} redeemed`}
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setPreviewRoute(route)}
-                          className="tap-area relative z-20 inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"
-                        >
-                          <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
-                          {route.reviewCount > 0
-                            ? isZh
-                              ? `${route.avgRating.toFixed(1)} · ${route.reviewCount} 条评价`
-                              : `${route.avgRating.toFixed(1)} (${route.reviewCount})`
-                            : isZh
-                            ? "查看评价"
-                            : "Reviews"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
+            {displayedList.map((route) => (
+              <RouteCard
+                key={route.id}
+                route={route}
+                onToggleFavorite={handleToggleFavorite}
+                onPreview={setPreviewRoute}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -514,7 +311,7 @@ export default function RoutesPage() {
         route={
           previewRoute && {
             ...previewRoute,
-            isLocked: previewRoute.isCodeGated && !previewRoute.isPurchased && !previewRoute.isOwner,
+            isLocked: isRouteLocked(previewRoute),
           }
         }
         onClose={() => setPreviewRoute(null)}
