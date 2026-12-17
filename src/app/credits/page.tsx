@@ -353,7 +353,7 @@ export default function CreditsPage() {
               <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {store.packs.map((pack) => {
                   const price = formatPrice({ cny: pack.priceCny, usd: pack.priceUsd }, isZh);
-                  const copy = getPackCopy(pack, store.packs, isZh);
+                  const copy = getPackCopy(pack, isZh);
                   return (
                     <div
                       key={pack.id}

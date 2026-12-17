@@ -547,7 +547,7 @@ export default function Home() {
         },
         {
           name: "永久解锁卡",
-          tag: "永久绑定 · 最受欢迎",
+          tag: "永久绑定",
           price: "6 积分",
           priceNote: "每个码，低至约 ¥18.4",
           sub: "读者兑换后，这条路线一直留在 TA 的账号里",
@@ -597,7 +597,7 @@ export default function Home() {
         },
         {
           name: "Permanent Pass Code",
-          tag: "Forever Bound · Popular",
+          tag: "Saved for good",
           price: "6 credits",
           priceNote: "per code, from about $2.60",
           sub: "The route stays in the reader's account for good",
