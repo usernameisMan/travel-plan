@@ -17,7 +17,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { markers } from "@/constant";
 import { parseMarkerDescription, serializeMarkerDescription } from "@/lib/markerMeta";
-import PlaceTypeIcon from "@/components/PlaceTypeIcon";
+import PlaceTypeIcon, { PlaceTypeName } from "@/components/PlaceTypeIcon";
 import { cn } from "@/lib/utils";
 import { PhotoField, parsePhotoUrls } from "./PhotoField";
 import { Ticket, DoorOpen, Clock, Lightbulb, Link2, Tag } from "lucide-react";
@@ -187,7 +187,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
               {(isEdit || props.initialType) && (
                 <div className="space-y-1.5">
                   <Label>{language === "zh" ? "标记图标分类" : "Category Icon"}</Label>
-                  <div className="grid grid-cols-5 gap-1.5 max-h-32 overflow-y-auto p-1">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 max-h-40 overflow-y-auto p-1">
                     {markers.map((m) => (
                       <button
                         type="button"
@@ -202,8 +202,8 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                         )}
                       >
                         <PlaceTypeIcon type={m.fileName} size={26} />
-                        <span className="truncate w-full text-center mt-0.5 text-gray-600">
-                          {language === "zh" ? m.zhName : m.name}
+                        <span className="w-full text-center mt-0.5 text-gray-600 leading-tight line-clamp-2 break-words">
+                          <PlaceTypeName name={language === "zh" ? m.zhName : m.name} />
                         </span>
                       </button>
                     ))}
