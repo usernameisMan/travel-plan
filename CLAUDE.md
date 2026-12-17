@@ -153,7 +153,7 @@ pnpm lint
    - Ticket 统一放在前端仓库 `usernameisMan/travel-plan` 的 Issues 里，一个 Ticket 对应一个可独立验收的改动，同时改前后端也只有一个 Ticket。术语见前端仓库的 `GLOSSARY.md`，原因见前端仓库的 `docs/adr/0001-tickets-in-frontend-issues.md`。
    - 用户给了编号（如「做 travel-plan#12」）：`gh issue view <N> -R usernameisMan/travel-plan --comments`，读需求和全部评论。如果它已带 `进行中`，说明自动检测的运行或别的 session 可能正在做：先停下告诉用户，用户确认接手后再继续。
    - 用户没给编号：用 `gh issue create -R usernameisMan/travel-plan --label 进行中` 建一个（建的同时打上 `进行中`，免得被自动检测抢走），正文按「需求」模板的字段写，附上用户原话，开头注明「由实施方代为记录」。
-   - 已有的 Ticket 打上 `进行中`：`gh issue edit <N> -R usernameisMan/travel-plan --add-label 进行中 --remove-label 待确认`。
+   - 已有的 Ticket 打上 `进行中`：`gh issue edit <N> -R usernameisMan/travel-plan --add-label 进行中 --remove-label 待确认 --remove-label 待验收`（从 `待确认` 或 `待验收` 回来都适用）。
    - 在 Ticket 下发 `## 📋 计划` 评论：理解的需求、实施方案、涉及哪些仓库和文件、疑问。
    - 有疑问（需求有歧义、涉及产品取舍）时，把疑问列在计划里，label 换成 `待确认`（`--add-label 待确认 --remove-label 进行中`），然后停下，告诉用户在等需求方回复；需求方回复后从本步重新读 Ticket。没有疑问就直接往下做。
 1. **建 worktree**（在改第一个文件之前）
