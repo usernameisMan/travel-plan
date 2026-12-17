@@ -6,15 +6,6 @@ import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
 import type mapboxgl from "mapbox-gl";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { http } from "@/lib/http";
 import { loadWithOfflineCopy } from "@/lib/offlineTrips";
@@ -22,7 +13,6 @@ import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/Lo
 import { useMapStore } from "@/app/store/mapStore";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
-import { toast } from "@/components/ui/toaster";
 import { parseMarkerDescription } from "@/lib/markerMeta";
 import { createMarkerIconElement, normalizePlaceType } from "@/lib/placeTypes";
 import { getMarkerLabel } from "@/constant";
@@ -45,7 +35,8 @@ import type { NavDestination } from "@/components/InAppNavigator";
 import { requestCompassPermission } from "@/lib/compass";
 import { DAY_COLORS } from "@/lib/dayColors";
 import { plural } from "@/lib/plural";
-import { canUseShareSheet, copyText, shareLink } from "@/lib/shareLink";
+import { ShareManagerDialog } from "@/components/ShareManagerDialog";
+import { getAccessLabel, getShareMode } from "@/lib/access";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { getAvailableMapApps, openInMapApp, type MapApp } from "@/lib/mapUtils";
 import {
@@ -61,12 +52,8 @@ import {
   Clock,
   Ticket,
   Compass,
-  Check,
-  Copy,
-  Eye,
   Pencil,
   Loader2,
-  Trash2,
   Lock,
 } from "lucide-react";
 
@@ -106,6 +93,10 @@ interface PacketDetail {
   shareCode?: string | null;
   shareType?: string;
   shareViews?: number;
+  isPublic?: boolean;
+  cost?: string | null;
+  coverImgUrl?: string | null;
+  creatorContact?: string;
   /** Set on saved copies: whose route this was */
   originalCreator?: CreatorRef | null;
   itineraryDays?: any[];
@@ -175,12 +166,8 @@ const ViewPacketPage = () => {
   const [navChooserSpot, setNavChooserSpot] = useState<SpotDetailData | null>(null);
   const [availableMapApps, setAvailableMapApps] = useState<MapApp[]>([]);
 
-  // Share dialogs
-  const [showShareConfirmDialog, setShowShareConfirmDialog] = useState(false);
-  const [showShareLinkDialog, setShowShareLinkDialog] = useState(false);
-  const [shareUrl, setShareUrl] = useState("");
-  const [shareLoading, setShareLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
+  // One share dialog for every place a plan is shared from
+  const [shareOpen, setShareOpen] = useState(false);
 
   const markersRef = useRef<mapboxgl.Marker[]>([]);
   const routeAbortRef = useRef<AbortController | null>(null);
@@ -317,69 +304,6 @@ const ViewPacketPage = () => {
     () => routeLegs.reduce((sum, l) => sum + (l.durationSeconds || 0), 0),
     [routeLegs]
   );
-
-  // Share handlers
-  const handleShareClick = () => {
-    if (!packet) return;
-    if (packet.shareCode) {
-      setShareUrl(`${window.location.origin}/shared/${packet.shareCode}`);
-      setShowShareLinkDialog(true);
-    } else {
-      setShowShareConfirmDialog(true);
-    }
-  };
-
-  const handleConfirmShare = async () => {
-    if (!packet) return;
-    try {
-      setShareLoading(true);
-      await ensureToken();
-      const response = (await http.post(`/api/packets/${packetId}/share`, {
-        shareType: "free",
-      })) as any;
-      if (response?.data?.shareCode) {
-        const code = response.data.shareCode;
-        setShareUrl(`${window.location.origin}/shared/${code}`);
-        setPacket((prev) =>
-          prev ? { ...prev, shareCode: code, shareType: "free", shareViews: prev.shareViews || 0 } : null
-        );
-        setShowShareConfirmDialog(false);
-        setShowShareLinkDialog(true);
-      }
-    } catch {
-      toast.error(language === "zh" ? "创建分享链接失败" : "Failed to create share link");
-    } finally {
-      setShareLoading(false);
-    }
-  };
-
-  const handleCopyShareUrl = async () => {
-    if (!shareUrl) return;
-    if (await copyText(shareUrl)) {
-      setCopied(true);
-      toast.success(language === "zh" ? "分享链接已复制！" : "Share link copied!");
-      setTimeout(() => setCopied(false), 2000);
-    } else {
-      toast.error(language === "zh" ? "复制失败，请手动复制" : "Copy failed");
-    }
-  };
-
-  const handleDisableShare = async () => {
-    if (!packet?.shareCode) return;
-    try {
-      setShareLoading(true);
-      await ensureToken();
-      await http.delete(`/api/packets/${packetId}/share`);
-      setPacket((prev) => (prev ? { ...prev, shareCode: null, shareType: "private" } : null));
-      setShareUrl("");
-      setShowShareLinkDialog(false);
-      toast.success(language === "zh" ? "已停止分享" : "Sharing disabled");
-    } catch {
-      toast.error(language === "zh" ? "停止分享失败" : "Failed to disable sharing");
-    } finally {
-      setShareLoading(false);
-    }
-  };
 
   // Fit bounds helper
   const fitMapToDay = useCallback(() => {
@@ -761,12 +685,21 @@ const ViewPacketPage = () => {
       <LoadError
         kind={error || "notFound"}
         notFoundTitle={language === "zh" ? "找不到这个行程" : "Trip not found"}
-        notFoundText={language === "zh" ? "它可能已被删除，或者属于另一个账号。" : "It may have been deleted, or it belongs to another account."}
+        notFoundText={
+          language === "zh"
+            ? "它可能已被删除，或者属于另一个账号。如果这是别人分享给你的路线，可以在精选路线里打开。"
+            : "It may have been deleted, or it belongs to another account. If someone shared this route with you, open it in Routes."
+        }
         onRetry={fetchPacket}
       >
-        <Button variant="outline" className="h-11 rounded-xl" onClick={() => router.push("/packets")}>
-          {t.myTravelPlans}
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button variant="outline" className="h-11 rounded-xl" onClick={() => router.push("/packets")}>
+            {t.myTravelPlans}
+          </Button>
+          <Button asChild variant="outline" className="h-11 rounded-xl">
+            <Link href={`/travelPlans/${packetId}`}>{language === "zh" ? "在精选路线中打开" : "Open in Routes"}</Link>
+          </Button>
+        </div>
       </LoadError>
     );
   }
@@ -810,21 +743,22 @@ const ViewPacketPage = () => {
             </Button>
 
             <Button
-              variant={packet.shareCode ? "outline" : "default"}
+              variant="outline"
               size="sm"
-              onClick={handleShareClick}
-              disabled={shareLoading}
+              onClick={() => setShareOpen(true)}
               className={cn(
                 "tap-area h-9 px-3 rounded-xl font-medium",
-                packet.shareCode
-                  ? "border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100"
-                  : "bg-brand-600 text-white border-0"
+                getShareMode(packet) !== "private" && "border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100"
               )}
-              aria-label={language === "zh" ? "分享行程" : "Share trip"}
-              >
+              aria-label={language === "zh" ? "分享管理" : "Sharing"}
+            >
               <Share2 className="h-4 w-4 sm:mr-1.5" />
               <span className="hidden sm:inline text-xs">
-                {packet.shareCode ? t.shared : t.shareAction}
+                {getShareMode(packet) === "private"
+                  ? language === "zh"
+                    ? "分享管理"
+                    : "Sharing"
+                  : getAccessLabel(getShareMode(packet), language === "zh")}
               </span>
             </Button>
           </div>
@@ -1410,89 +1344,12 @@ const ViewPacketPage = () => {
         </div>
       )}
 
-      {/* Share Confirm Dialog */}
-      <Dialog open={showShareConfirmDialog} onOpenChange={setShowShareConfirmDialog}>
-        <DialogContent className="sm:max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Share2 className="h-5 w-5 text-brand-600" />
-              {t.shareTravelPlan}
-            </DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-gray-600">{t.shareDialogDesc}</p>
-          <DialogFooter className="flex gap-2">
-            <Button variant="outline" onClick={() => setShowShareConfirmDialog(false)} disabled={shareLoading}>
-              {t.cancel}
-            </Button>
-            <Button
-              onClick={handleConfirmShare}
-              disabled={shareLoading}
-              className="bg-brand-600 text-white border-0"
-            >
-              {shareLoading ? t.creating : t.createShareLink}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Share Link Dialog */}
-      <Dialog open={showShareLinkDialog} onOpenChange={setShowShareLinkDialog}>
-        <DialogContent className="sm:max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Share2 className="h-5 w-5 text-brand-600" />
-              {t.shareLinkCreated}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="view-share-link">{t.shareLink}</Label>
-              <div className="flex gap-2">
-                <Input id="view-share-link" value={shareUrl} readOnly className="flex-1 text-xs font-mono" />
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleCopyShareUrl}
-                  aria-label={language === "zh" ? "复制链接" : "Copy link"}
-                  className="h-10 bg-brand-600 text-white"
-                >
-                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                </Button>
-              </div>
-              {canUseShareSheet() && (
-                <Button
-                  type="button"
-                  onClick={() => shareLink({ title: packet.name, url: shareUrl })}
-                  className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white"
-                >
-                  <Share2 className="w-4 h-4 mr-1.5" />
-                  {language === "zh" ? "发送给朋友" : "Send to a friend"}
-                </Button>
-              )}
-            </div>
-            {packet.shareViews !== undefined && packet.shareViews > 0 && (
-              <div className="flex items-center gap-2 text-xs text-gray-500">
-                <Eye className="w-4 h-4 text-brand-500" />
-                <span>
-                  {packet.shareViews} {t.views}
-                </span>
-              </div>
-            )}
-          </div>
-          <DialogFooter className="flex justify-between gap-2">
-            <Button
-              variant="outline"
-              onClick={handleDisableShare}
-              disabled={shareLoading}
-              className="text-red-600 border-red-200 hover:bg-red-50"
-            >
-              <Trash2 className="w-3.5 h-3.5 mr-1" />
-              {shareLoading ? t.stopping : t.stopSharing}
-            </Button>
-            <Button onClick={() => setShowShareLinkDialog(false)}>{t.close}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ShareManagerDialog
+        packet={packet}
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        onSaved={(update) => setPacket((prev) => (prev ? { ...prev, ...update } : prev))}
+      />
     </div>
   );
 };
