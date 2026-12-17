@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { AppDataSource } from "../lib/data-source";
 import { isCodeGatedPacket } from "../lib/access";
+import { loadCreatorRefs } from "../lib/creators";
 import { Packet } from "../lib/entities/Packet";
 import { ItineraryDay } from "../lib/entities/ItineraryDay";
 import { Marker } from "../lib/entities/Marker";
@@ -110,10 +111,12 @@ router.get("/:shareCode", async (req: Request, res: Response) => {
         console.warn("Failed to log share access:", logErr);
       }
 
+      const creator = (await loadCreatorRefs([packet.userId])).get(packet.userId) || null;
       return res.json(
         new SharedContentResponseDto(
           packet,
-          "Shared content retrieved successfully"
+          "Shared content retrieved successfully",
+          creator
         )
       );
     }

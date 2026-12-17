@@ -8,7 +8,8 @@ import { PacketFavorites } from "../lib/entities/PacketFavorites";
 import { PacketPurchase } from "../lib/entities/PacketPurchase";
 import { recordCloneLog } from "./creator";
 import { ensureCreatorTables } from "../lib/creator-tables";
-import { isCodeGatedPacket, isPurchaseActive } from "../lib/access";
+import { isCodeGatedPacket, resolveRouteAccess } from "../lib/access";
+import { findCreatorUserId, loadCreatorRefs, loadSubscriptions } from "../lib/creators";
 import { checkJwt, extractUser } from "./middleware/auth";
 import { In } from "typeorm";
 import { v4 as uuidV4 } from "uuid";
@@ -66,8 +67,17 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
   const favRepo = AppDataSource.getRepository(PacketFavorites);
   const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
 
-  const [allDays, allFavorites, allPurchases, contactRows, profileContacts, reviewStats, codeRedeemStats] =
-    await Promise.all([
+  const [
+    allDays,
+    allFavorites,
+    allPurchases,
+    contactRows,
+    profileContacts,
+    reviewStats,
+    codeRedeemStats,
+    creators,
+    subscriptions,
+  ] = await Promise.all([
       dayRepo.find({ where: { packetId: In(packetIds) } }),
       favRepo.find({ where: { packetId: In(packetIds) } }),
       purchaseRepo.find({ where: { itemId: In(packetIds), itemType: "packet" } }),
@@ -99,6 +109,8 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
             [packetNumIds]
           ).catch(() => [])
         : Promise.resolve([]),
+      loadCreatorRefs(creatorIds),
+      loadSubscriptions(currentUserId),
     ]);
 
   const dayIds = allDays.map((d) => d.id);
@@ -134,16 +146,12 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
   });
 
   const salesCountByPacket = new Map<string, number>();
-  const userPurchasedSet = new Set<string>();
-  const userExpiryByPacket = new Map<string, string | null>();
+  const userPurchases = new Map<string, PacketPurchase>();
   allPurchases.forEach((p) => {
     if (p.revoked) return;
     const key = String(p.itemId);
     salesCountByPacket.set(key, (salesCountByPacket.get(key) || 0) + 1);
-    if (currentUserId && p.userId === currentUserId && isPurchaseActive(p)) {
-      userPurchasedSet.add(key);
-      userExpiryByPacket.set(key, p.accessExpiresAt ? new Date(p.accessExpiresAt).toISOString() : null);
-    }
+    if (currentUserId && p.userId === currentUserId) userPurchases.set(key, p);
   });
 
   const packetContactMap = new Map<string, string>();
@@ -173,8 +181,12 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
     const pid = String(packet.id);
     const sortedDays = sortDays(daysByPacket.get(pid) || []);
     const isCodeGated = isCodeGatedPacket(packet);
-    const isOwner = Boolean(currentUserId && packet.userId === currentUserId);
-    const isUnlocked = isOwner || !isCodeGated || userPurchasedSet.has(pid);
+    const access = resolveRouteAccess(
+      packet,
+      currentUserId,
+      userPurchases.get(pid),
+      subscriptions.get(packet.userId)
+    );
 
     // Strict anti-leak protection: unredeemed Code-Gated guides NEVER expose exact stop coordinates
     const previewCoords: Array<[number, number]> = [];
@@ -191,7 +203,7 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
           if (!coarseCenter) {
             coarseCenter = [Number(lng.toFixed(1)), Number(lat.toFixed(1))];
           }
-          if (isUnlocked && previewCoords.length < 8) {
+          if (access.unlocked && previewCoords.length < 8) {
             previewCoords.push([lng, lat]);
           }
         }
@@ -223,10 +235,11 @@ async function enrichMarketplacePackets(packets: Packet[], currentUserId?: strin
       reviewCount: rev.reviewCount,
       avgRating: rev.avgRating,
       creatorContact,
-      accessExpiresAt: userExpiryByPacket.get(pid) || null,
+      creator: creators.get(packet.userId) || null,
+      accessExpiresAt: access.expiresAt?.toISOString() ?? null,
       isFavorited: userFavSet.has(pid),
-      isPurchased: isUnlocked,
-      isOwner,
+      isPurchased: access.unlocked,
+      isOwner: access.isOwner,
       createdAt: packet.createdAt,
       updatedAt: packet.updatedAt,
     };
@@ -252,7 +265,8 @@ publicRouter.get("/", optionalAuth, async (req: Request, res: Response) => {
       enriched = enriched.filter(
         (p) =>
           (p.name || "").toLowerCase().includes(q) ||
-          (p.description || "").toLowerCase().includes(q)
+          (p.description || "").toLowerCase().includes(q) ||
+          (p.creator?.name || "").toLowerCase().includes(q)
       );
     }
 
@@ -285,6 +299,48 @@ publicRouter.get("/", optionalAuth, async (req: Request, res: Response) => {
   }
 });
 
+// ─── GET /api/marketplace/creators/:creatorId — A creator and all their public routes ─
+publicRouter.get("/creators/:creatorId", optionalAuth, async (req: Request, res: Response) => {
+  try {
+    const creatorUserId = await findCreatorUserId(req.params.creatorId);
+    if (!creatorUserId) {
+      return res.status(404).json({ success: false, message: "Creator not found" });
+    }
+    const currentUserId = req.user?.sub;
+
+    const [packets, profileRows, subscriptions] = await Promise.all([
+      AppDataSource.getRepository(Packet).find({
+        where: { userId: creatorUserId, isPublic: true },
+        order: { updatedAt: "DESC" },
+      }),
+      AppDataSource.query(
+        `SELECT display_name AS "name", bio, contact_info AS "contactInfo"
+         FROM creator_profiles WHERE user_id = $1 LIMIT 1`,
+        [creatorUserId]
+      ),
+      loadSubscriptions(currentUserId),
+    ]);
+    const routes = await enrichMarketplacePackets(packets, currentUserId);
+    const profile = profileRows[0];
+
+    res.json({
+      success: true,
+      data: {
+        id: req.params.creatorId,
+        name: (profile?.name || "").trim(),
+        bio: profile?.bio || "",
+        contactInfo: profile?.contactInfo || "",
+        isOwner: creatorUserId === currentUserId,
+        subscriptionExpiresAt: subscriptions.get(creatorUserId)?.toISOString() ?? null,
+        routes,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching creator page:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
 // ─── GET /api/marketplace/:id — Guide detail with paywall teaser protection ───
 publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
   try {
@@ -297,21 +353,32 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
     const packet = await packetRepo.findOne({ where: { id: packetId } });
 
     const currentUserId = req.user?.sub;
-    const purchaseRow =
-      packet && currentUserId
-        ? await AppDataSource.getRepository(PacketPurchase).findOne({
+    if (!packet) {
+      return res.status(404).json({ success: false, message: "Guide not found" });
+    }
+    const [purchaseRow, subscriptions, creators] = await Promise.all([
+      currentUserId
+        ? AppDataSource.getRepository(PacketPurchase).findOne({
             where: { itemId: packet.id.toString(), itemType: "packet", userId: currentUserId },
           })
-        : null;
-    const hasValidPass = isPurchaseActive(purchaseRow);
+        : Promise.resolve(null),
+      loadSubscriptions(currentUserId),
+      loadCreatorRefs([packet.userId]),
+    ]);
+    const access = resolveRouteAccess(
+      packet,
+      currentUserId,
+      purchaseRow,
+      subscriptions.get(packet.userId)
+    );
+    const { isOwner, unlocked } = access;
 
     // Redeemed routes stay reachable for pass holders even after the creator unlists them
-    if (!packet || (!packet.isPublic && packet.userId !== currentUserId && !hasValidPass)) {
+    if (!packet.isPublic && !unlocked) {
       return res.status(404).json({ success: false, message: "Guide not found" });
     }
 
     const isCodeGated = isCodeGatedPacket(packet);
-    const isOwner = Boolean(currentUserId && packet.userId === currentUserId);
 
     const dayRepo = AppDataSource.getRepository(ItineraryDay);
     const markerRepo = AppDataSource.getRepository(Marker);
@@ -343,10 +410,6 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
           : Promise.resolve([]),
       ]);
 
-    const passExpired = Boolean(
-      purchaseRow && !purchaseRow.revoked && purchaseRow.accessExpiresAt && !hasValidPass
-    );
-    const unlocked = isOwner || !isCodeGated || hasValidPass;
     const redeemedCount = Math.max(salesCount, Number(codeUsedRows?.[0]?.usedCodes || 0));
     const creatorContact =
       String(packetContactRows?.[0]?.contactInfo || "") ||
@@ -423,13 +486,16 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
         redeemedCount,
         salesCount: redeemedCount,
         creatorContact,
-        passExpired,
-        accessExpiresAt: purchaseRow?.accessExpiresAt ? new Date(purchaseRow.accessExpiresAt).toISOString() : null,
+        creator: creators.get(packet.userId) || null,
+        passType: access.passType,
+        passExpired: access.expiredPassType !== null,
+        expiredPassType: access.expiredPassType,
+        // Only while a time-limited pass is what opens the route, so clients can lock it again on time
+        accessExpiresAt: access.expiresAt?.toISOString() ?? null,
         isFavorited: Boolean(userFav),
         isOwner,
         unlocked,
-        // 1-day passes are view-only: a clone would outlive the pass
-        canClone: isOwner || !isCodeGated || (hasValidPass && !purchaseRow?.accessExpiresAt),
+        canClone: access.canClone,
         totalStops,
         lockedStops,
         createdAt: packet.createdAt,
@@ -445,7 +511,7 @@ publicRouter.get("/:id", optionalAuth, async (req: Request, res: Response) => {
 
 // ─── AUTHENTICATED MARKETPLACE ROUTES ─────────────────────────────────────────
 
-// GET /api/marketplace/my/library — User's favorited and purchased guides
+// GET /api/marketplace/my/library — User's favorited and unlocked guides, including those of subscribed creators
 authRouter.get("/my/library", async (req: Request, res: Response) => {
   try {
     const userId = req.user?.sub;
@@ -455,9 +521,10 @@ authRouter.get("/my/library", async (req: Request, res: Response) => {
     const purchaseRepo = AppDataSource.getRepository(PacketPurchase);
     const packetRepo = AppDataSource.getRepository(Packet);
 
-    const [favs, purchases] = await Promise.all([
+    const [favs, purchases, subscriptions] = await Promise.all([
       favRepo.find({ where: { userId }, order: { createdAt: "DESC" } }),
       purchaseRepo.find({ where: { userId, itemType: "packet" }, order: { acquiredAt: "DESC" } }),
+      loadSubscriptions(userId),
     ]);
 
     const favIds = favs.map((f) => parseInt(f.packetId, 10)).filter((n) => !Number.isNaN(n));
@@ -465,15 +532,27 @@ authRouter.get("/my/library", async (req: Request, res: Response) => {
       .filter((p) => !p.revoked)
       .map((p) => parseInt(p.itemId, 10))
       .filter((n) => !Number.isNaN(n));
+    const subscribedCreators = Array.from(subscriptions)
+      .filter(([, expiresAt]) => expiresAt.getTime() > Date.now())
+      .map(([creatorId]) => creatorId);
 
-    const [favPackets, purchasedPackets] = await Promise.all([
+    const [favPackets, purchasedPackets, subscribedPackets] = await Promise.all([
       favIds.length > 0 ? packetRepo.find({ where: { id: In(favIds), isPublic: true } }) : Promise.resolve([]),
       purchaseIds.length > 0 ? packetRepo.find({ where: { id: In(purchaseIds) } }) : Promise.resolve([]),
+      subscribedCreators.length > 0
+        ? packetRepo.find({
+            where: { userId: In(subscribedCreators), isPublic: true },
+            order: { updatedAt: "DESC" },
+          })
+        : Promise.resolve([]),
     ]);
+    const unlockedPackets = new Map(
+      [...purchasedPackets, ...subscribedPackets.filter(isCodeGatedPacket)].map((p) => [p.id, p])
+    );
 
     const [enrichedFavs, enrichedPurchases] = await Promise.all([
       enrichMarketplacePackets(favPackets, userId),
-      enrichMarketplacePackets(purchasedPackets, userId),
+      enrichMarketplacePackets(Array.from(unlockedPackets.values()), userId),
     ]);
 
     res.json({
@@ -485,6 +564,27 @@ authRouter.get("/my/library", async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Error fetching user marketplace library:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+// GET /api/marketplace/my/subscriptions — Creators this user subscribed to, ended ones included
+authRouter.get("/my/subscriptions", async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const subscriptions = await loadSubscriptions(userId);
+    const creators = await loadCreatorRefs(Array.from(subscriptions.keys()));
+    res.json({
+      success: true,
+      data: Array.from(subscriptions, ([creatorId, expiresAt]) => ({
+        creator: creators.get(creatorId),
+        expiresAt: expiresAt.toISOString(),
+      })),
+    });
+  } catch (error) {
+    console.error("Error fetching subscriptions:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
@@ -588,24 +688,29 @@ authRouter.post("/:id/clone", async (req: Request, res: Response) => {
     const sourcePacket = await packetRepo.findOne({ where: { id: packetId } });
     if (!sourcePacket) return res.status(404).json({ success: false, message: "Guide not found" });
 
-    const isOwner = sourcePacket.userId === userId;
-    const isOpenRoute = Boolean(sourcePacket.isPublic) && !isCodeGatedPacket(sourcePacket);
-    if (!isOwner && !isOpenRoute) {
-      const purchase = await AppDataSource.getRepository(PacketPurchase).findOne({
+    const [purchase, subscriptions] = await Promise.all([
+      AppDataSource.getRepository(PacketPurchase).findOne({
         where: { userId, itemId: packetId.toString(), itemType: "packet" },
+      }),
+      loadSubscriptions(userId),
+    ]);
+    const access = resolveRouteAccess(
+      sourcePacket,
+      userId,
+      purchase,
+      subscriptions.get(sourcePacket.userId)
+    );
+    if (!access.unlocked) {
+      return sourcePacket.isPublic
+        ? res.status(403).json({ success: false, message: "请先凭分享码解锁该路线" })
+        : res.status(404).json({ success: false, message: "Guide not found" });
+    }
+    if (!access.canClone) {
+      return res.status(403).json({
+        success: false,
+        code: "PERMANENT_PASS_REQUIRED",
+        message: "1 日码和阅读订阅仅支持限时查看，使用永久卡后才能保存副本",
       });
-      if (!isPurchaseActive(purchase)) {
-        return sourcePacket.isPublic
-          ? res.status(403).json({ success: false, message: "请先凭分享码解锁该路线" })
-          : res.status(404).json({ success: false, message: "Guide not found" });
-      }
-      if (purchase!.accessExpiresAt) {
-        return res.status(403).json({
-          success: false,
-          code: "PERMANENT_PASS_REQUIRED",
-          message: "1日分享码仅支持限时查看，使用永久解锁卡后才能保存副本",
-        });
-      }
     }
 
     const dayRepo = AppDataSource.getRepository(ItineraryDay);

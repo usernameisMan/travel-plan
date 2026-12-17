@@ -3,7 +3,8 @@ import type { Router as ExpressRouter } from "express";
 import * as crypto from "crypto";
 import { AppDataSource } from "../lib/data-source";
 import { ensureCreatorTables } from "../lib/creator-tables";
-import { isCodeGatedPacket, isPurchaseActive } from "../lib/access";
+import { isCodeGatedPacket, isPurchaseActive, type PassType } from "../lib/access";
+import { getCreatorPublicId, loadCreatorRefs, loadSubscriptions } from "../lib/creators";
 import { Packet } from "../lib/entities/Packet";
 import { ItineraryDay } from "../lib/entities/ItineraryDay";
 import { Marker } from "../lib/entities/Marker";
@@ -16,10 +17,9 @@ import { v4 as uuidV4 } from "uuid";
 const publicRouter: ExpressRouter = Router();
 const authRouter: ExpressRouter = Router();
 
-export type PassType = "1day" | "permanent";
-
 // There is one kind of credit. Code types only differ in how many credits one code uses.
-const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent: 6 };
+// At ¥5 per credit a 30-day subscription costs the creator ¥30.
+const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent: 6, creator_month: 6 };
 
 interface CreditPackDef {
   id: string;
@@ -211,7 +211,7 @@ publicRouter.get("/marketplace/:id/extras", async (req: Request, res: Response) 
 
     const [reviews, profileRows, packetContactRows] = await Promise.all([
       AppDataSource.query(
-        `SELECT id, packet_id AS "packetId", user_id AS "userId", user_name AS "userName", rating, comment, created_at AS "createdAt"
+        `SELECT id, packet_id AS "packetId", user_name AS "userName", rating, comment, created_at AS "createdAt"
          FROM guide_reviews
          WHERE packet_id = $1
          ORDER BY created_at DESC
@@ -241,11 +241,7 @@ publicRouter.get("/marketplace/:id/extras", async (req: Request, res: Response) 
           )
         : 0;
 
-    const baseProfile = profileRows[0] || {
-      displayName: "Travel Creator",
-      bio: "",
-      contactInfo: "",
-    };
+    const baseProfile = profileRows[0] || {};
     const packetContact = packetContactRows?.[0]?.contactInfo || "";
 
     res.json({
@@ -255,7 +251,8 @@ publicRouter.get("/marketplace/:id/extras", async (req: Request, res: Response) 
         reviewCount,
         avgRating,
         creatorProfile: {
-          displayName: baseProfile.displayName || "Travel Creator",
+          id: packet.userId ? getCreatorPublicId(packet.userId) : null,
+          displayName: (baseProfile.displayName || "").trim(),
           bio: baseProfile.bio || "",
           contactInfo: packetContact || baseProfile.contactInfo || "",
         },
@@ -590,18 +587,107 @@ class RedeemError extends Error {
 }
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const SUBSCRIPTION_HOURS = 30 * 24;
+
+async function hasCodeGatedRoute(manager: EntityManager, creatorId: string): Promise<boolean> {
+  const packets = await manager.getRepository(Packet).find({ where: { userId: creatorId, isPublic: true } });
+  return packets.some(isCodeGatedPacket);
+}
+
+const createRedeemOrder = (
+  manager: EntityManager,
+  order: Pick<Orders, "buyerId" | "sellerId" | "itemId" | "itemType">
+) => {
+  const orderRepo = manager.getRepository(Orders);
+  return orderRepo.save(
+    orderRepo.create({
+      ...order,
+      orderNumber: `RDM-${Date.now()}-${crypto.randomInt(100, 999)}`,
+      quantity: 1,
+      totalPrice: "0.00",
+      status: "paid",
+    })
+  );
+};
+
+interface RedeemOutcome {
+  passType: PassType;
+  /** null when a subscription was redeemed away from a route page */
+  packet: Packet | null;
+  creatorId: string;
+  accessExpiresAt: Date | null;
+  boundPacket: Packet | null;
+}
+
+async function redeemSubscription(
+  manager: EntityManager,
+  userId: string,
+  codeRow: { id: number; creatorId: string },
+  expectedPacketId?: number | null
+): Promise<RedeemOutcome> {
+  const { creatorId } = codeRow;
+  const packet = expectedPacketId
+    ? await manager.getRepository(Packet).findOne({ where: { id: expectedPacketId } })
+    : null;
+  // Entered on another creator's route: the reader would get nothing for that route
+  if (expectedPacketId && packet?.userId !== creatorId) {
+    throw new RedeemError(400, "INVALID_CODE", "兑换码无效或已被使用，请核对后重试");
+  }
+  if (creatorId === userId) {
+    throw new RedeemError(409, "OWN_ROUTE", "这是你自己的阅读订阅码，该兑换码未被消耗");
+  }
+  if (!(await hasCodeGatedRoute(manager, creatorId))) {
+    throw new RedeemError(409, "CREATOR_EMPTY", "该创作者目前没有需要解锁的路线，该兑换码未被消耗");
+  }
+
+  await manager.query(`UPDATE guide_redeem_codes SET used_by = $1, used_at = NOW() WHERE id = $2`, [
+    userId,
+    codeRow.id,
+  ]);
+  // One statement, so two codes redeemed at once both count. Hours instead of days: not affected by DST
+  const [subscription] = await manager.query(
+    `INSERT INTO creator_subscriptions AS s (user_id, creator_id, started_at, expires_at)
+     VALUES ($1, $2, NOW(), NOW() + make_interval(hours => $3::int))
+     ON CONFLICT (user_id, creator_id) DO UPDATE SET
+       started_at = CASE WHEN s.expires_at > NOW() THEN s.started_at ELSE NOW() END,
+       expires_at = GREATEST(s.expires_at, NOW()) + make_interval(hours => $3::int)
+     RETURNING expires_at AS "expiresAt"`,
+    [userId, creatorId, SUBSCRIPTION_HOURS]
+  );
+  await createRedeemOrder(manager, {
+    buyerId: userId,
+    sellerId: creatorId,
+    itemId: getCreatorPublicId(creatorId),
+    itemType: "creator_subscription",
+  });
+
+  return {
+    passType: "creator_month",
+    packet,
+    creatorId,
+    accessExpiresAt: new Date(subscription.expiresAt),
+    boundPacket: null,
+  };
+}
 
 // Burn the code, grant access and bind the buyer's copy atomically:
 // any failure rolls everything back, so a code is never lost without access being granted.
-async function redeemCode(userId: string, code: string, expectedPacketId?: number | null) {
+async function redeemCode(
+  userId: string,
+  code: string,
+  expectedPacketId?: number | null
+): Promise<RedeemOutcome> {
   return AppDataSource.transaction(async (manager) => {
     const [codeRow] = await manager.query(
-      `SELECT id, packet_id AS "packetId", pass_type AS "passType", used_by AS "usedBy"
+      `SELECT id, packet_id AS "packetId", creator_id AS "creatorId", pass_type AS "passType", used_by AS "usedBy"
        FROM guide_redeem_codes
        WHERE code = $1
        FOR UPDATE`,
       [code]
     );
+    if (codeRow?.passType === "creator_month" && !codeRow.usedBy) {
+      return redeemSubscription(manager, userId, codeRow, expectedPacketId);
+    }
     const packetId = Number(codeRow?.packetId);
     if (!codeRow || codeRow.usedBy || (expectedPacketId && packetId !== expectedPacketId)) {
       throw new RedeemError(400, "INVALID_CODE", "兑换码无效或已被使用，请核对后重试");
@@ -628,11 +714,6 @@ async function redeemCode(userId: string, code: string, expectedPacketId?: numbe
       throw new RedeemError(409, "ALREADY_UNLOCKED", "你已永久解锁该路线，该兑换码未被消耗");
     }
 
-    await manager.query(`UPDATE guide_redeem_codes SET used_by = $1, used_at = NOW() WHERE id = $2`, [
-      userId,
-      codeRow.id,
-    ]);
-
     // A second 1-day code extends the remaining time instead of overwriting it
     let accessExpiresAt: Date | null = null;
     if (passType === "1day") {
@@ -641,21 +722,28 @@ async function redeemCode(userId: string, code: string, expectedPacketId?: numbe
           ? new Date(existing!.accessExpiresAt).getTime()
           : Date.now();
       accessExpiresAt = new Date(start + ONE_DAY_MS);
+
+      // The day would pass unnoticed inside a longer subscription
+      const [subscription] = await manager.query(
+        `SELECT 1 FROM creator_subscriptions WHERE user_id = $1 AND creator_id = $2 AND expires_at >= $3`,
+        [userId, packet.userId, accessExpiresAt]
+      );
+      if (packet.isPublic && subscription) {
+        throw new RedeemError(409, "ALREADY_SUBSCRIBED", "你的阅读订阅已包含该路线，该兑换码未被消耗");
+      }
     }
 
-    const orderRepo = manager.getRepository(Orders);
-    const order = await orderRepo.save(
-      orderRepo.create({
-        orderNumber: `RDM-${Date.now()}-${crypto.randomInt(100, 999)}`,
-        buyerId: userId,
-        sellerId: packet.userId,
-        itemId: packetId.toString(),
-        itemType: "packet",
-        quantity: 1,
-        totalPrice: "0.00",
-        status: "paid",
-      })
-    );
+    await manager.query(`UPDATE guide_redeem_codes SET used_by = $1, used_at = NOW() WHERE id = $2`, [
+      userId,
+      codeRow.id,
+    ]);
+
+    const order = await createRedeemOrder(manager, {
+      buyerId: userId,
+      sellerId: packet.userId,
+      itemId: packetId.toString(),
+      itemType: "packet",
+    });
 
     const purchase =
       existing || purchaseRepo.create({ userId, itemId: packetId.toString(), itemType: "packet" });
@@ -668,7 +756,7 @@ async function redeemCode(userId: string, code: string, expectedPacketId?: numbe
     const boundPacket =
       passType === "permanent" ? await bindPermanentCopyToBuyer(manager, packet, userId) : null;
 
-    return { packet, packetId, passType, accessExpiresAt, boundPacket };
+    return { packet, creatorId: packet.userId, passType, accessExpiresAt, boundPacket };
   });
 }
 
@@ -684,16 +772,17 @@ async function handleRedeemCode(req: Request, res: Response, expectedPacketId?: 
       return res.status(400).json({ success: false, message: "请输入有效的兑换码" });
     }
 
-    const { packet, packetId, passType, accessExpiresAt, boundPacket } = await redeemCode(
+    const { packet, creatorId, passType, accessExpiresAt, boundPacket } = await redeemCode(
       userId,
       rawCode,
       expectedPacketId
     );
+    const creator = (await loadCreatorRefs([creatorId])).get(creatorId) || null;
 
-    if (boundPacket) {
+    if (packet && boundPacket) {
       await recordCloneLog({
         userId,
-        sourcePacketId: packetId,
+        sourcePacketId: packet.id,
         sourcePacketName: packet.name || "",
         clonedPacketId: boundPacket.id,
         clonedPacketName: boundPacket.name || "",
@@ -705,16 +794,19 @@ async function handleRedeemCode(req: Request, res: Response, expectedPacketId?: 
       success: true,
       data: {
         unlocked: true,
-        packetId,
+        packetId: packet?.id ?? null,
         boundPacketId: boundPacket?.id ?? null,
-        guideName: packet.name,
+        guideName: passType === "creator_month" ? creator?.name || "" : packet?.name || "",
+        creator,
         passType,
         accessExpiresAt: accessExpiresAt ? accessExpiresAt.toISOString() : null,
       },
       message:
-        passType === "1day"
-          ? `兑换成功！已开启「${packet.name}」24 小时访问权限`
-          : `兑换成功！已永久绑定「${packet.name}」至你的账号`,
+        passType === "creator_month"
+          ? "兑换成功！30 天内可查看该创作者的全部公开路线"
+          : passType === "1day"
+          ? `兑换成功！已开启「${packet?.name}」24 小时访问权限`
+          : `兑换成功！已永久绑定「${packet?.name}」至你的账号`,
     });
   } catch (error) {
     if (error instanceof RedeemError) {
@@ -770,8 +862,10 @@ authRouter.post("/marketplace/:id/reviews", async (req: Request, res: Response) 
     if (!packet || (!packet.isPublic && !purchase)) {
       return res.status(404).json({ success: false, message: "Route not found" });
     }
-    // Expired 1-day passes may still review: the traveler did use the route
-    if (isCodeGatedPacket(packet) && (!purchase || purchase.revoked)) {
+    // Expired passes may still review: the traveler did use the route
+    const hadPass =
+      (purchase && !purchase.revoked) || (await loadSubscriptions(userId)).has(packet.userId);
+    if (isCodeGatedPacket(packet) && !hadPass) {
       return res
         .status(403)
         .json({ success: false, code: "REDEEM_REQUIRED", message: "兑换该路线后才能发表评价" });
@@ -828,8 +922,16 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
     const packetIds = myPackets.map((p) => p.id.toString());
     const packetNumIds = myPackets.map((p) => p.id);
 
-    const [credits, profileRows, favs, purchases, reviewStats, codeStats, packetContacts] =
-      await Promise.all([
+    const [
+      credits,
+      profileRows,
+      favs,
+      purchases,
+      reviewStats,
+      codeStats,
+      packetContacts,
+      [subscriptionStats],
+    ] = await Promise.all([
         ensureUserCreditAccount(userId),
         AppDataSource.query(
           `SELECT display_name AS "displayName", bio, contact_info AS "contactInfo"
@@ -866,6 +968,15 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
               [packetNumIds]
             )
           : Promise.resolve([]),
+        AppDataSource.query(
+          `SELECT COUNT(*) FILTER (WHERE used_by IS NULL)::int AS "unusedCodes",
+                  COUNT(*) FILTER (WHERE used_by IS NOT NULL)::int AS "usedCodes",
+                  (SELECT COUNT(*)::int FROM creator_subscriptions
+                   WHERE creator_id = $1 AND expires_at > NOW()) AS "activeSubscribers"
+           FROM guide_redeem_codes
+           WHERE creator_id = $1 AND pass_type = 'creator_month'`,
+          [userId]
+        ),
       ]);
 
     const favMap = new Map<string, number>();
@@ -966,7 +1077,9 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
     res.json({
       success: true,
       data: {
+        creatorId: getCreatorPublicId(userId),
         profile,
+        subscription: subscriptionStats,
         balance: credits.balance,
         codeCosts: CODE_CREDIT_COST,
         summary: {
@@ -984,6 +1097,24 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Error fetching code studio dashboard:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+authRouter.get("/creator/profile", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const [profile] = await AppDataSource.query(
+      `SELECT display_name AS "displayName", bio, contact_info AS "contactInfo"
+       FROM creator_profiles WHERE user_id = $1 LIMIT 1`,
+      [userId]
+    );
+    res.json({ success: true, data: profile || { displayName: "", bio: "", contactInfo: "" } });
+  } catch (error) {
+    console.error("Error fetching creator profile:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
@@ -1019,6 +1150,111 @@ authRouter.put("/creator/profile", async (req: Request, res: Response) => {
   }
 });
 
+const PASS_NAMES: Record<PassType, string> = {
+  "1day": "1 日码",
+  permanent: "永久卡",
+  creator_month: "阅读订阅码",
+};
+
+class InsufficientCreditsError extends Error {
+  constructor(public required: number, public available: number) {
+    super(`积分不足（需 ${required} 积分，当前剩余 ${available} 积分），请先购买积分`);
+  }
+}
+
+// Spend the credits and create the codes in one transaction, so neither happens without the other
+async function mintCodes(params: {
+  userId: string;
+  passType: PassType;
+  /** null for subscription codes, which belong to the creator */
+  packet: Packet | null;
+  count: number;
+  note: string;
+}) {
+  const { userId, passType, packet, count, note } = params;
+  const cost = count * CODE_CREDIT_COST[passType];
+  await ensureUserCreditAccount(userId);
+
+  const codes = await AppDataSource.transaction(async (manager) => {
+    const [account] = await manager.query(
+      `SELECT day_credits AS "balance" FROM user_code_credits WHERE user_id = $1 FOR UPDATE`,
+      [userId]
+    );
+    const balance = Number(account?.balance || 0);
+    if (balance < cost) throw new InsufficientCreditsError(cost, balance);
+
+    await manager.query(
+      `UPDATE user_code_credits SET day_credits = day_credits - $1, updated_at = NOW() WHERE user_id = $2`,
+      [cost, userId]
+    );
+
+    // Insert in one statement per round; collisions are skipped and topped up in the next round
+    const created: any[] = [];
+    for (let round = 0; created.length < count && round < 5; round += 1) {
+      const batch = new Set<string>();
+      while (batch.size < count - created.length) batch.add(generateRedeemCode());
+      const rows = await manager.query(
+        `INSERT INTO guide_redeem_codes (code, packet_id, creator_id, pass_type, note)
+         SELECT minted.code, $2::int, $3::text, $4::text, $5::text
+         FROM unnest($1::text[]) AS minted(code)
+         ON CONFLICT (code) DO NOTHING
+         RETURNING id, code, pass_type AS "passType", note, created_at AS "createdAt"`,
+        [Array.from(batch), packet?.id ?? null, userId, passType, note || null]
+      );
+      created.push(...rows);
+    }
+    if (created.length !== count) {
+      throw new Error(`Only generated ${created.length}/${count} unique codes`);
+    }
+
+    await manager.query(
+      `INSERT INTO credit_transactions (user_id, pass_type, delta, tx_type, packet_id, note)
+       VALUES ($1, $2, $3, 'batch_code_mint', $4, $5)`,
+      [
+        userId,
+        passType,
+        -cost,
+        packet?.id ?? null,
+        `${packet ? (packet.name || "").slice(0, 40) : PASS_NAMES[passType]} ×${created.length}`,
+      ]
+    );
+
+    // Ensure route is marked Code-Gated so recipients can unlock cleanly
+    if (packet && packet.shareType !== "code_gated") {
+      await manager.query(
+        `UPDATE packet SET share_type = 'code_gated', is_public = true, cost = '0.00' WHERE id = $1`,
+        [packet.id]
+      );
+    }
+    return created;
+  });
+
+  return { codes, cost };
+}
+
+async function handleMintCodes(req: Request, res: Response, passType: PassType, packet: Packet | null) {
+  const count = Math.min(200, Math.max(1, parseInt(String(req.body?.count || 10), 10) || 10));
+  const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 100) : "";
+  try {
+    const { codes, cost } = await mintCodes({ userId: req.user!.sub!, passType, packet, count, note });
+    res.status(201).json({
+      success: true,
+      data: codes,
+      message: `已使用 ${cost} 积分，生成 ${codes.length} 个${PASS_NAMES[passType]}`,
+    });
+  } catch (error) {
+    if (!(error instanceof InsufficientCreditsError)) throw error;
+    res.status(402).json({
+      success: false,
+      code: "INSUFFICIENT_CREDITS",
+      passType,
+      required: error.required,
+      available: error.available,
+      message: error.message,
+    });
+  }
+}
+
 // ─── AUTH: Batch generate 1-200 codes; the code type sets how many credits each one uses ──
 authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response) => {
   try {
@@ -1028,101 +1264,54 @@ authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response)
     if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
     if (packetId === null) return res.status(400).json({ success: false, message: "Invalid route ID" });
 
-    const packetRepo = AppDataSource.getRepository(Packet);
-    const packet = await packetRepo.findOne({ where: { id: packetId, userId } });
+    const packet = await AppDataSource.getRepository(Packet).findOne({ where: { id: packetId, userId } });
     if (!packet) return res.status(404).json({ success: false, message: "Route not found or access denied" });
 
-    const passType: PassType = req.body?.passType === "1day" ? "1day" : "permanent";
-    const count = Math.min(200, Math.max(1, parseInt(String(req.body?.count || 10), 10) || 10));
-    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 100) : "";
-    const cost = count * CODE_CREDIT_COST[passType];
-
-    await ensureUserCreditAccount(userId);
-
-    const queryRunner = AppDataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    const createdCodes: any[] = [];
-    try {
-      const creditRows = await queryRunner.query(
-        `SELECT day_credits AS "balance" FROM user_code_credits WHERE user_id = $1 FOR UPDATE`,
-        [userId]
-      );
-      const currentBalance = Number(creditRows[0]?.balance || 0);
-
-      if (currentBalance < cost) {
-        await queryRunner.rollbackTransaction();
-        return res.status(402).json({
-          success: false,
-          code: "INSUFFICIENT_CREDITS",
-          passType,
-          required: cost,
-          available: currentBalance,
-          message: `积分不足（需 ${cost} 积分，当前剩余 ${currentBalance} 积分），请先购买积分`,
-        });
-      }
-
-      await queryRunner.query(
-        `UPDATE user_code_credits SET day_credits = day_credits - $1, updated_at = NOW() WHERE user_id = $2`,
-        [cost, userId]
-      );
-
-      // Insert in one statement per round; collisions are skipped and topped up in the next round
-      for (let round = 0; createdCodes.length < count && round < 5; round += 1) {
-        const batch = new Set<string>();
-        while (batch.size < count - createdCodes.length) batch.add(generateRedeemCode());
-        const rows = await queryRunner.query(
-          `INSERT INTO guide_redeem_codes (code, packet_id, creator_id, pass_type, note)
-           SELECT minted.code, $2::int, $3::text, $4::text, $5::text
-           FROM unnest($1::text[]) AS minted(code)
-           ON CONFLICT (code) DO NOTHING
-           RETURNING id, code, pass_type AS "passType", note, created_at AS "createdAt"`,
-          [Array.from(batch), packetId, userId, passType, note || null]
-        );
-        createdCodes.push(...rows);
-      }
-      if (createdCodes.length !== count) {
-        throw new Error(`Only generated ${createdCodes.length}/${count} unique codes`);
-      }
-
-      await queryRunner.query(
-        `INSERT INTO credit_transactions (user_id, pass_type, delta, tx_type, packet_id, note)
-         VALUES ($1, $2, $3, 'batch_code_mint', $4, $5)`,
-        [
-          userId,
-          passType,
-          -cost,
-          packetId,
-          `${(packet.name || "").slice(0, 40)} ×${createdCodes.length}`,
-        ]
-      );
-
-      // Ensure route is marked Code-Gated so recipients can unlock cleanly
-      if (packet.shareType !== "code_gated") {
-        await queryRunner.query(
-          `UPDATE packet SET share_type = 'code_gated', is_public = true, cost = '0.00' WHERE id = $1`,
-          [packetId]
-        );
-      }
-
-      await queryRunner.commitTransaction();
-    } catch (txErr) {
-      await queryRunner.rollbackTransaction();
-      throw txErr;
-    } finally {
-      await queryRunner.release();
-    }
-
-    res.status(201).json({
-      success: true,
-      data: createdCodes,
-      message: `已使用 ${cost} 积分，生成 ${createdCodes.length} 个${
-        passType === "1day" ? "1日分享码" : "永久解锁卡"
-      }`,
-    });
+    await handleMintCodes(req, res, req.body?.passType === "1day" ? "1day" : "permanent", packet);
   } catch (error) {
     console.error("Error generating redeem codes:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+// Subscription codes: 30 days of access to all of this creator's public routes
+authRouter.post("/creator/subscription-codes", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    if (!(await hasCodeGatedRoute(AppDataSource.manager, userId))) {
+      return res.status(409).json({
+        success: false,
+        code: "NO_CODE_GATED_ROUTE",
+        message: "请先发布至少一条凭码解锁的路线，再生成阅读订阅码",
+      });
+    }
+    await handleMintCodes(req, res, "creator_month", null);
+  } catch (error) {
+    console.error("Error generating subscription codes:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+authRouter.get("/creator/subscription-codes", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const rows = await AppDataSource.query(
+      `SELECT id, code, pass_type AS "passType", used_by AS "usedBy", used_at AS "usedAt", note, created_at AS "createdAt"
+       FROM guide_redeem_codes
+       WHERE creator_id = $1 AND pass_type = 'creator_month'
+       ORDER BY created_at DESC, id DESC
+       LIMIT 5000`,
+      [userId]
+    );
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    console.error("Error listing subscription codes:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
@@ -1220,7 +1409,10 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
 
     const referencedIds = Array.from(
       new Set<number>([
-        ...orders.map((o) => Number(o.itemId)).filter((n) => Number.isInteger(n) && n > 0),
+        ...orders
+          .filter((o) => o.itemType === "packet")
+          .map((o) => Number(o.itemId))
+          .filter((n) => Number.isInteger(n) && n > 0),
         ...purchases.map((p) => Number(p.itemId)).filter((n) => Number.isInteger(n) && n > 0),
         ...favorites.map((f) => Number(f.packetId)).filter((n) => Number.isInteger(n) && n > 0),
       ])
@@ -1230,6 +1422,9 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
       referencedIds.length > 0 ? await packetRepo.find({ where: { id: In(referencedIds) } }) : [];
     const packetMap = new Map<string, Packet>();
     packets.forEach((p) => packetMap.set(String(p.id), p));
+    const creators = await loadCreatorRefs(
+      orders.filter((o) => o.itemType === "creator_subscription").map((o) => o.sellerId)
+    );
 
     res.json({
       success: true,
@@ -1244,13 +1439,18 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
         orders: orders.map((o) => {
           const isCreditOrder = o.itemType === "credit_pack";
           const totalPrice = Number(parseFloat(o.totalPrice || "0").toFixed(2));
-          const pkt = !isCreditOrder ? packetMap.get(String(o.itemId)) : null;
+          const isSubscription = o.itemType === "creator_subscription";
+          const isRoute = !isCreditOrder && !isSubscription;
+          const pkt = isRoute ? packetMap.get(String(o.itemId)) : null;
           return {
             id: o.id,
             orderNumber: o.orderNumber,
-            packetId: !isCreditOrder ? Number(o.itemId) || null : null,
+            packetId: isRoute ? Number(o.itemId) || null : null,
+            subscribedCreator: isSubscription ? creators.get(o.sellerId) || null : null,
             guideName: isCreditOrder
               ? `${getPackCredits(String(o.itemId)) ?? o.quantity} 积分`
+              : isSubscription
+              ? PASS_NAMES.creator_month
               : pkt?.name || `路线 #${o.itemId}`,
             credits: isCreditOrder ? getPackCredits(String(o.itemId)) ?? o.quantity : null,
             isPublic: Boolean(pkt?.isPublic),
