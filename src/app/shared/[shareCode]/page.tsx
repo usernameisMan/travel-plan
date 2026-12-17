@@ -66,6 +66,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { LoginLink } from "@/components/LoginLink";
+import { MapAppBadge } from "@/components/MapAppBadge";
+import { guessTransportMode } from "@/lib/transportGuess";
 
 function safeGetStyle(map: mapboxgl.Map | null): ReturnType<mapboxgl.Map["getStyle"]> | null {
   if (!map) return null;
@@ -220,6 +222,7 @@ const SharedPacketPage = () => {
               .filter((m: SharedMarker) => !(m.lng === 0 && m.lat === 0)),
           }));
           setTracks(processedTracks);
+          setTravelProfile(guessTransportMode(`${packetData.name || ""} ${packetData.description || ""}`) as TravelProfile);
           // Default to Overview (-1) for multi-day trips, Day 1 (0) for single-day trips
           setSelectedDay(processedTracks.length > 1 ? -1 : 0);
         }
@@ -742,8 +745,12 @@ const SharedPacketPage = () => {
     return (
       <LoadError
         kind={error || "notFound"}
-        notFoundTitle={language === "zh" ? "找不到该分享行程" : "Shared plan not found"}
-        notFoundText={t.sharedPlanNotFound}
+        notFoundTitle={language === "zh" ? "这个分享链接打不开了" : "This share link no longer works"}
+        notFoundText={
+          language === "zh"
+            ? "可能是创作者把路线改成了仅自己可见，或者删除了它。可以问问发链接给你的人，或者先看看精选路线。"
+            : "The creator may have made the route private or deleted it. Ask whoever sent you the link, or browse featured routes."
+        }
         onRetry={fetchSharedPacket}
       >
         <Button variant="outline" className="h-11 rounded-xl" onClick={() => router.push("/travelPlans")}>
@@ -763,7 +770,7 @@ const SharedPacketPage = () => {
       <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-medium">
         {formatDistance(totalDistanceMeters, language)}
       </span>
-      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+      <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
         {formatDuration(totalDurationSeconds, language)}
       </span>
     </div>
@@ -778,7 +785,12 @@ const SharedPacketPage = () => {
             variant="ghost"
             size="icon"
             className="tap-area h-9 w-9 rounded-xl flex-shrink-0 text-gray-600 hover:bg-gray-100"
-            onClick={() => router.back()}
+            onClick={() => {
+              const cameFromHere =
+                window.history.length > 1 && document.referrer.startsWith(window.location.origin);
+              if (cameFromHere) router.back();
+              else router.push("/travelPlans");
+            }}
             aria-label={language === "zh" ? "返回" : "Back"}
           >
             <ArrowLeft className="h-5 w-5" />
@@ -817,7 +829,7 @@ const SharedPacketPage = () => {
               aria-label={language === "zh" ? "分享链接" : "Share link"}
             >
               {copiedLink ? (
-                <Check className="h-4 w-4 text-emerald-600" />
+                <Check className="h-4 w-4 text-brand-600" />
               ) : (
                 <Share2 className="h-4 w-4" />
               )}
@@ -1377,52 +1389,36 @@ const SharedPacketPage = () => {
         </main>
       </div>
 
-      {/* Navigation Chooser Modal (3D In-App Nav + External Map Apps) */}
-      {showNavChooser && navChooserSpot && (
-        <div
-          className="fixed inset-0 bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center z-50 p-3 sm:p-4"
-          onClick={() => setShowNavChooser(false)}
-        >
-          <div
-            className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-5">
-              <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4 sm:hidden" />
-              <div className="text-center mb-4">
-                <h3 className="text-base font-bold text-gray-900">
-                  {language === "zh" ? "选择导航方式" : "Choose Navigation"}
-                </h3>
-                <p className="text-xs text-gray-500 mt-0.5 truncate">{navChooserSpot.title}</p>
-              </div>
-
-              {/* Primary: Built-in 3D Web Navigator */}
+      {/* Navigation chooser: a real dialog, so focus, Esc and screen readers work */}
+      <Dialog open={showNavChooser && !!navChooserSpot} onOpenChange={setShowNavChooser}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base">
+              {language === "zh" ? `导航前往：${navChooserSpot?.title || ""}` : `Navigate to ${navChooserSpot?.title || ""}`}
+            </DialogTitle>
+          </DialogHeader>
+          {navChooserSpot && (
+            <div className="grid gap-2 py-1">
               <button
                 type="button"
                 onClick={() => startInAppNavigation(navChooserSpot)}
-                className="w-full flex items-center gap-3.5 p-3.5 mb-3 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white shadow-md transition-all active:scale-[0.99]"
+                className="w-full flex items-center gap-3 p-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-colors text-left"
               >
-                <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
-                  <Compass className="w-6 h-6 text-white" />
-                </div>
-                <div className="flex-1 text-left">
-                  <div className="font-semibold text-sm">
-                    {language === "zh" ? "应用内 3D 实时导航" : "In-App 3D Navigation"}
-                  </div>
-                  <div className="text-[11px] text-white/85">
-                    {language === "zh"
-                      ? "无需跳转外部 App · 支持语音播报与罗盘跟随"
-                      : "Stay in page · Voice guidance & live compass"}
+                <Compass className="w-6 h-6 flex-shrink-0" aria-hidden="true" />
+                <div className="flex-1">
+                  <div className="font-bold text-sm">{language === "zh" ? "在这里导航" : "Navigate here"}</div>
+                  <div className="text-xs text-white/80">
+                    {language === "zh" ? "不用跳转 App，有语音播报" : "No other app needed, with voice guidance"}
                   </div>
                 </div>
-                <Navigation className="w-4 h-4 text-white/90" />
               </button>
-
-              {/* Secondary: External Map Apps */}
+              <p className="text-xs text-gray-500 pt-1">
+                {language === "zh" ? "或用其他地图 App：" : "Or open another map app:"}
+              </p>
               <div className="space-y-1.5 max-h-[40vh] supports-[height:1dvh]:max-h-[40dvh] overflow-y-auto">
-                {availableMapApps.map((app, index) => (
+                {availableMapApps.map((app) => (
                   <button
-                    key={index}
+                    key={app.name}
                     type="button"
                     onClick={() => {
                       openInMapApp(app, {
@@ -1432,35 +1428,18 @@ const SharedPacketPage = () => {
                       });
                       setShowNavChooser(false);
                     }}
-                    className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition-colors border border-gray-100"
+                    className="w-full flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-brand-300 hover:bg-brand-50/50 transition-colors text-left"
                   >
-                    <div
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-sm font-bold bg-gray-100 text-gray-700"
-                    >
-                      {app.icon}
-                    </div>
-                    <div className="flex-1 text-left">
-                      <div className="font-medium text-sm text-gray-900">{app.name}</div>
-                      <div className="text-[11px] text-gray-500">
-                        {t.openNavigationIn} {app.name}
-                      </div>
-                    </div>
-                    <ExternalLink className="h-4 w-4 text-gray-500" />
+                    <MapAppBadge app={app} />
+                    <span className="flex-1 font-semibold text-sm text-gray-800">{app.name}</span>
+                    <ExternalLink className="h-4 w-4 text-gray-500" aria-hidden="true" />
                   </button>
                 ))}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setShowNavChooser(false)}
-                className="w-full mt-3 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 rounded-xl text-sm font-medium text-gray-700 transition-colors"
-              >
-                {t.cancel}
-              </button>
             </div>
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Clone / Add to My Plans Dialog */}
       <Dialog open={showImportDialog} onOpenChange={setShowImportDialog}>
