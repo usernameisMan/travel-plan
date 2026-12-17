@@ -472,7 +472,9 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
     searchTimeoutRef.current = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const center = mapInstance?.getCenter();
+        // Bias results to the view only once it is zoomed to a city; the country-wide default view
+        // is centred near Lanzhou and would pull every "西湖" there
+        const center = mapInstance && mapInstance.getZoom() >= 8 ? mapInstance.getCenter() : undefined;
         const results = await searchPlaces(value, language, center ? { lng: center.lng, lat: center.lat } : undefined);
         setSearchResults(results);
       } catch (err) {
