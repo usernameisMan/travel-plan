@@ -227,25 +227,6 @@ html, body {
   }
 
 /* Homepage cinematic GPU-only animations */
-@keyframes marquee-scroll {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-
-.animate-marquee {
-  display: flex;
-  width: max-content;
-  animation: marquee-scroll 28s linear infinite;
-}
-
-.animate-marquee:hover {
-  animation-play-state: paused;
-}
-
 @keyframes route-dash {
   0% {
     stroke-dashoffset: 320;
@@ -260,34 +241,13 @@ html, body {
   animation: route-dash 6s linear infinite;
 }
 
-@keyframes voice-bar {
-  0%, 100% {
-    transform: scaleY(0.35);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-}
-
-.animate-voice-bar {
-  transform-origin: bottom;
-  animation: voice-bar 1.1s ease-in-out infinite;
-}
-
 /* Page guide (components/PageGuide.tsx): card pops in, steps slide in one by one, arrows and coin nudge */
 /* Honor the system setting: decorative loops stop, loading spinners keep turning */
 @media (prefers-reduced-motion: reduce) {
-  .animate-marquee,
   .animate-route-dash,
-  .animate-voice-bar,
   .animate-ping,
   .animate-pulse {
     animation: none;
-  }
-
-  .animate-marquee {
-    flex-wrap: wrap;
-    width: auto;
   }
 }
 
