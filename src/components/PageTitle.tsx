@@ -8,7 +8,7 @@ const TITLES: Record<string, { zh: string; en: string }> = {
   "/": { zh: "AI 旅行地图攻略", en: "AI travel maps" },
   "/login": { zh: "登录", en: "Sign in" },
   "/packets": { zh: "我的路线", en: "My routes" },
-  "/createTravelPlan": { zh: "编辑行程", en: "Edit trip" },
+  "/createTravelPlan": { zh: "编辑路线", en: "Edit route" },
   "/travelPlans": { zh: "精选路线", en: "Routes" },
   "/credits": { zh: "购买积分", en: "Buy credits" },
   "/creator": { zh: "分享码管理", en: "Access codes" },
