@@ -12,6 +12,7 @@ import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { indicatorClass, useSlidingIndicator } from "@/lib/motion";
 import { formatPrice } from "@/lib/credits";
 import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators";
 import { MySubscriptions } from "@/components/MySubscriptions";
@@ -84,6 +85,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<LoadErrorKind | null>(null);
   const [activeTab, setActiveTab] = useState<"orders" | "library" | "clones">("orders");
+  const { containerRef: tabRowRef, indicatorRef: tabBlockRef } = useSlidingIndicator(activeTab);
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [purchasedGuides, setPurchasedGuides] = useState<GuideItem[]>([]);
   const [favoriteGuides, setFavoriteGuides] = useState<GuideItem[]>([]);
@@ -258,10 +260,13 @@ export default function ProfilePage() {
 
         {/* Navigation Tabs */}
         <div
+          ref={tabRowRef}
           role="tablist"
           aria-label={isZh ? "个人记录" : "Your records"}
-          className="grid grid-cols-3 gap-1 rounded-2xl bg-gray-100 p-1"
+          className="relative isolate grid grid-cols-3 gap-1 rounded-2xl bg-gray-100 p-1"
         >
+          {/* The white block slides to the chosen record */}
+          <span ref={tabBlockRef} aria-hidden="true" className={cn(indicatorClass, "rounded-xl bg-white shadow-sm")} />
           {(
             [
               { id: "orders", labelZh: "积分订单", labelEn: "Credit orders", count: orders.length, icon: Receipt },
@@ -284,6 +289,7 @@ export default function ProfilePage() {
                 role="tab"
                 id={`profile-tab-${tab.id}`}
                 aria-selected={active}
+                data-indicator-active={active}
                 aria-controls={`profile-panel-${tab.id}`}
                 tabIndex={active ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
@@ -295,8 +301,8 @@ export default function ProfilePage() {
                   document.getElementById(`profile-tab-${next}`)?.focus();
                 }}
                 className={cn(
-                  "min-h-11 px-1.5 sm:px-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors",
-                  active ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
+                  "relative z-[1] min-h-11 px-1.5 sm:px-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors",
+                  active ? "text-brand-700" : "text-gray-600 hover:text-gray-900"
                 )}
               >
                 <Icon className="w-4 h-4 hidden sm:block" aria-hidden="true" />
@@ -324,7 +330,7 @@ export default function ProfilePage() {
                   </Button>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-3 stagger-in">
                   {orders.map((order) => {
                     const isPaid = order.status === "paid";
                     return (
@@ -416,7 +422,7 @@ export default function ProfilePage() {
                     </Link>
                   </p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 stagger-in">
                     {purchasedGuides.map((g) => (
                       <Link
                         key={g.id}
@@ -457,7 +463,7 @@ export default function ProfilePage() {
                     </Link>
                   </p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 stagger-in">
                     {favoriteGuides.map((g) => (
                       <Link
                         key={g.id}
@@ -497,7 +503,7 @@ export default function ProfilePage() {
                   </Button>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-3 stagger-in">
                   {cloneLogs.map((log) => (
                     <div
                       key={log.id}

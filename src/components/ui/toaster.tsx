@@ -15,7 +15,12 @@ export interface ToastItem {
   message: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** Playing its exit; removed from the list once that is over */
+  leaving?: boolean;
 }
+
+/** Matches .animate-toast-out in globals.css */
+const EXIT_MS = 150;
 
 interface ToastState {
   toasts: ToastItem[];
@@ -23,20 +28,23 @@ interface ToastState {
   removeToast: (id: string) => void;
 }
 
-export const useToastStore = create<ToastState>((set) => ({
+export const useToastStore = create<ToastState>((set, get) => ({
   toasts: [],
   addToast: (item, duration = 3500) => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     set((state) => ({ toasts: [...state.toasts.slice(-3), { ...item, id }] }));
     if (duration > 0) {
-      setTimeout(() => {
-        set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
-      }, duration);
+      setTimeout(() => get().removeToast(id), duration);
     }
     return id;
   },
-  removeToast: (id) =>
-    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+  // Fade it out first, then take it away, so the stack below closes up after it has gone
+  removeToast: (id) => {
+    const target = get().toasts.find((t) => t.id === id);
+    if (!target || target.leaving) return;
+    set((state) => ({ toasts: state.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
+    setTimeout(() => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })), EXIT_MS);
+  },
 }));
 
 export const toast = {
@@ -89,7 +97,13 @@ export const Toaster: React.FC = () => {
           <div
             key={item.id}
             role={item.type === "error" ? "alert" : undefined}
-            className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border backdrop-blur-md transition-all animate-in fade-in slide-in-from-top-2 duration-200 ${styles}`}
+            className={cn(
+              "flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border backdrop-blur-md",
+              item.leaving
+                ? "pointer-events-none animate-toast-out"
+                : "pointer-events-auto animate-in fade-in slide-in-from-top-2 duration-200 ease-out-expo",
+              styles
+            )}
           >
             <Icon className={`w-4 h-4 shrink-0 ${iconColor}`} />
             <p className="text-sm font-medium flex-1 leading-snug">{item.message}</p>

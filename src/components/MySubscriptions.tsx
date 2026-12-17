@@ -59,7 +59,7 @@ export function MySubscriptions({ reloadKey, activeOnly = false, className }: My
         <BookOpen className="w-4 h-4 text-brand-600" aria-hidden="true" />
         {isZh ? "我的阅读订阅" : "My subscriptions"}
       </h2>
-      <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 stagger-in">
         {shown.map(({ creator, expiresAt }) => {
           const active = isPassActive(expiresAt);
           return (

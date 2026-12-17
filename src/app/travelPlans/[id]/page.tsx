@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
-import { BookmarkPlus, Eye, Heart, KeyRound, Lock, MessageSquare, MoreHorizontal, Pencil, Share2 } from "lucide-react";
+import { BookmarkPlus, Eye, KeyRound, Lock, MessageSquare, MoreHorizontal, Pencil, Share2 } from "lucide-react";
 import { http } from "@/lib/http";
 import { loadWithOfflineCopy } from "@/lib/offlineTrips";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
@@ -32,6 +32,7 @@ import { dayCount, formatShortEnd, stopCount } from "@/components/route-viewer/f
 import type { TravelProfile } from "@/components/route-viewer/types";
 import { ReviewsPanel, type GuideReview } from "./ReviewsPanel";
 import { LockedRouteView } from "./LockedRouteView";
+import { FavoriteHeart } from "@/components/FavoriteHeart";
 
 interface CreatorPublicProfile {
   bio?: string;
@@ -362,7 +363,7 @@ export default function RouteDetailPage() {
         aria-pressed={guide.isFavorited}
         className="tap-area h-9 px-2.5 rounded-xl"
       >
-        <Heart className={cn("w-4 h-4 sm:mr-1", guide.isFavorited ? "fill-brand-600 text-brand-600" : "text-gray-500")} aria-hidden="true" />
+        <FavoriteHeart on={guide.isFavorited} className="w-4 h-4 sm:mr-1" />
         <span className="hidden sm:inline text-xs">{guide.isFavorited ? (isZh ? "已收藏" : "Saved") : isZh ? "收藏" : "Favorite"}</span>
       </Button>
       {unlocked && guide.canClone && (
