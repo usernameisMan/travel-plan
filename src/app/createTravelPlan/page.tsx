@@ -850,16 +850,17 @@ const TravelPlanWithSearchParams = () => {
   }, []);
 
   const handleSelectSearchPlace = useCallback(
-    (place: { title: string; lng: number; lat: number; address?: string }) => {
+    (place: { title: string; lng: number; lat: number; placeType: string }) => {
       currentTrackRef.current = {
-        type: "studio",
+        type: place.placeType,
         location: { lng: String(place.lng), lat: String(place.lat) },
       };
+      // The guide text is the creator's own: the search address is not copied into it
       setDialogPreset({
         mode: "create",
         title: place.title,
-        description: place.address || "",
-        type: "studio",
+        description: "",
+        type: place.placeType,
       });
       setOpenCreateMarkerDialog(true);
     },
