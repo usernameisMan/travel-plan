@@ -77,13 +77,6 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<LoadErrorKind | null>(null);
   const [activeTab, setActiveTab] = useState<"orders" | "library" | "clones">("orders");
-  const [summary, setSummary] = useState({
-    ordersCount: 0,
-    purchasedCount: 0,
-    favoritesCount: 0,
-    clonesCount: 0,
-    myPlansCount: 0,
-  });
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [purchasedGuides, setPurchasedGuides] = useState<GuideItem[]>([]);
   const [favoriteGuides, setFavoriteGuides] = useState<GuideItem[]>([]);
@@ -101,7 +94,6 @@ export default function ProfilePage() {
       }
       const res = (await http.get("/api/me/activity")) as any;
       if (res?.data) {
-        setSummary(res.data.summary || summary);
         setOrders(res.data.orders || []);
         setPurchasedGuides(res.data.purchasedGuides || []);
         setFavoriteGuides(res.data.favoriteGuides || []);
