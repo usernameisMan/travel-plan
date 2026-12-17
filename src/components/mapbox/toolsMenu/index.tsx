@@ -2,7 +2,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { markers } from "../../../constant";
-import PlaceTypeIcon from "@/components/PlaceTypeIcon";
+import PlaceTypeIcon, { PlaceTypeName } from "@/components/PlaceTypeIcon";
 import { useLanguageStore } from "@/store/languageStore";
 import { X, MapPin } from "lucide-react";
 
@@ -60,8 +60,8 @@ const ToolsMenu: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Clean 4-Column Labeled Icon Grid (never overflows or hides labels!) */}
-      <div className="p-2.5 grid grid-cols-4 gap-1.5 max-h-[62vh] overflow-y-auto">
+      {/* 3 columns: 4 leaves too little room for the longest English names, which may wrap to two lines */}
+      <div className="p-2.5 grid grid-cols-3 gap-1.5 max-h-[62vh] overflow-y-auto">
         {Array.isArray(markers) &&
           markers.map((marker) => {
             const displayName = isZh ? marker.zhName : marker.name;
@@ -72,14 +72,14 @@ const ToolsMenu: React.FC<Props> = ({
                 onClick={() => onClickMenu(marker.fileName)}
                 title={displayName}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-1 px-1.5 py-2 rounded-xl",
+                  "flex flex-col items-center justify-start gap-1 px-1.5 py-2 rounded-xl",
                   "bg-brand-50/50 hover:bg-brand-100/70 border border-brand-100/80 hover:border-brand-300",
                   "transition-all duration-150 active:scale-95 min-w-0"
                 )}
               >
                 <PlaceTypeIcon type={marker.fileName} size={30} />
-                <span className="text-[11px] font-medium text-gray-700 text-center truncate w-full leading-tight">
-                  {displayName}
+                <span className="text-[11px] font-medium text-gray-700 text-center w-full leading-tight line-clamp-2 break-words">
+                  <PlaceTypeName name={displayName} />
                 </span>
               </button>
             );
