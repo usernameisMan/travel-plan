@@ -137,7 +137,9 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 });
 
 if (!process.env.VERCEL && require.main === module) {
-  app.listen(3000, () => console.log("Server ready on port 3000 with TypeORM."));
+  // 3331 keeps clear of other local projects that default to 3000; the web app runs on 3330
+  const port = Number(process.env.PORT) || 3331;
+  app.listen(port, () => console.log(`Server ready on port ${port} with TypeORM.`));
 }
 
 export default app;
