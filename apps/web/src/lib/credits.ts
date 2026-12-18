@@ -1,4 +1,5 @@
 import type { PassType } from "@/lib/access";
+import { http, HttpError } from "@/lib/http";
 
 export interface CreditPack {
   id: string;
@@ -13,6 +14,9 @@ export interface CreditStore {
   creemEnabled: boolean;
   /** Names of backend environment variables that still have to be set before purchases open */
   missingConfig?: string[];
+  /** Chinese pages pay with Alipay (CNY) when this is on; older backends do not send it */
+  alipayEnabled?: boolean;
+  alipayMissingConfig?: string[];
   /** Credits used by one code of each type */
   codeCosts: Record<PassType, number>;
   packs: CreditPack[];
@@ -49,4 +53,59 @@ export function getPackCopy(pack: CreditPack, isZh: boolean) {
 export function formatPrice(price: { cny: number; usd: number }, isZh: boolean): string {
   if (!isZh) return `$${price.usd.toFixed(2)}`;
   return `¥${Number.isInteger(price.cny) ? price.cny : price.cny.toFixed(2)}`;
+}
+
+/** Chinese pages pay with Alipay when the backend has it; otherwise Creem charges in USD */
+export function paysWithAlipay(store: Pick<CreditStore, "alipayEnabled"> | null, isZh: boolean): boolean {
+  return isZh && Boolean(store?.alipayEnabled);
+}
+
+export type CheckoutResult =
+  | { provider: "creem"; url: string; orderId?: number }
+  /** url is the phone payment page; qrcodeUrl is the QR code a PC shows (Xunhupay no longer takes PCs to url) */
+  | { provider: "alipay"; url: string; qrcodeUrl: string; orderId: number; priceCny?: string };
+
+function toCheckoutResult(data: Record<string, unknown> | undefined): CheckoutResult {
+  const url = typeof data?.url === "string" ? data.url : "";
+  const qrcodeUrl = typeof data?.qrcodeUrl === "string" ? data.qrcodeUrl : "";
+  const orderId = typeof data?.orderId === "number" ? data.orderId : undefined;
+  if (data?.provider === "alipay" && orderId !== undefined && (url || qrcodeUrl)) {
+    const priceCny = typeof data.priceCny === "string" ? data.priceCny : undefined;
+    return { provider: "alipay", url, qrcodeUrl, orderId, priceCny };
+  }
+  if (!url) throw new Error("Checkout URL missing");
+  return { provider: "creem", url, orderId };
+}
+
+/**
+ * Starts a credit-pack checkout. The backend picks Alipay or Creem from the language. Until the
+ * backend with /credits/checkout is live, fall back to the Creem-only endpoint.
+ */
+export async function startCreditCheckout(packId: string, locale: string): Promise<CheckoutResult> {
+  try {
+    const res = await http.post<{ data?: Record<string, unknown> }>("/api/credits/checkout", { packId, locale });
+    return toCheckoutResult(res.data);
+  } catch (err) {
+    if (!(err instanceof HttpError && err.status === 404)) throw err;
+    const res = await http.post<{ data?: Record<string, unknown> }>("/api/credits/creem-checkout", { packId, locale });
+    return toCheckoutResult({ ...res.data, provider: "creem" });
+  }
+}
+
+/** Opens a fresh checkout for an unpaid order; the backend hides the old order */
+export async function resumeCreditCheckout(orderId: number, locale: string): Promise<CheckoutResult> {
+  const res = await http.post<{ data?: Record<string, unknown> }>(`/api/credits/orders/${orderId}/resume`, { locale });
+  return toCheckoutResult(res.data);
+}
+
+/** Asks the backend to check an Alipay order with Xunhupay; credits are granted if it was paid */
+export async function syncCreditOrder(orderId: number): Promise<string> {
+  const res = await http.post<{ data?: { status?: string } }>(`/api/credits/orders/${orderId}/sync`, {});
+  return res.data?.status || "pending";
+}
+
+/** Phones open Alipay's payment page; desktops show a QR code to scan with the Alipay app */
+export function isPhoneDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Android|iPhone|iPod|iPad|Mobile|HarmonyOS/i.test(navigator.userAgent);
 }

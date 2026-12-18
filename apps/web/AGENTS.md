@@ -65,7 +65,8 @@ src/components/
 ├── GrantAccessPanel.tsx        # 创作者页的授权用户：输入用户名授权、显示余卡、好友列表、最近授权
 ├── MyUsername.tsx              # 个人中心头部的「@用户名」，可复制、可修改
 ├── FavoriteHeart.tsx           # 收藏心形，点亮时跳一下；所有收藏按钮都用它
-├── CheckoutProgress.tsx        # 打开 Creem 支付页前的分步进度弹窗（useCheckoutStage），用在购买积分和个人中心「继续支付」；所有跳转支付页的地方都用它
+├── CheckoutProgress.tsx        # 打开支付页（Creem 或支付宝）前的分步进度弹窗（useCheckoutStage），用在购买积分和个人中心「继续支付」；所有跳转支付页的地方都用它
+├── AlipayQrDialog.tsx          # 电脑上的支付宝（虎皮椒）扫码弹窗，每 5 秒同步一次订单直到到账；手机直接跳支付宝，不用它
 ├── journal/                    # 「橡皮章手账」公共组件（Paper、Washi、JournalButton、CodeTag、InkDefs、PinMark），已迁移页面都用它
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
@@ -144,6 +145,7 @@ src/components/
 - `shareType: 'code_gated'` — 凭码解锁；没有免费分享链接，旧链接会跳到 `/travelPlans/:id`
 - 分享方式和分享链接统一在 `components/ShareManagerDialog.tsx`（仅自己可见 / 链接分享 / 免费公开 / 凭码解锁），判断用 `lib/access.ts` 的 `getShareMode`；不要只看 `shareCode`，改成私密后它仍在但链接已失效
 - 阅读订阅（`creator_month`）：一个码解锁某位创作者的全部公开路线 30 天，只能查看、不能保存副本；重复兑换顺延
+- 买积分的渠道由后端按页面语言选：中文页面且后端配了虎皮椒时走支付宝（按人民币实付），否则走 Creem（美元）；下单、继续支付、同步订单都用 `lib/credits.ts` 的 `startCreditCheckout` / `resumeCreditCheckout` / `syncCreditOrder`
 - 平台只售卖积分（积分包 5 / 20 / 60 / 150，约 ¥3.1–¥5.8 / 积分，美元价格单独定，见后端 `CREDIT_PACKS`；1 日码 1、永久卡 6、阅读订阅码 6），路线本身没有价格，不做分成、提现和收款码
 - 已分享的计划卡片显示分享方式徽章，浏览次数在分享管理里
 - 创作者联系方式是自由文本，用来让读者联系创作者购买码（不取代阅读订阅码）；只对登录用户可见，一律按纯文本渲染，不要用 `dangerouslySetInnerHTML` 或自动转成链接

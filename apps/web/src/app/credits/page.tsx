@@ -5,7 +5,18 @@ import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http, HttpError } from "@/lib/http";
 import { getCodeTypeName, getPassDescription, type PassType } from "@/lib/access";
-import { formatPrice, getPackCopy, type CreditPack, type CreditStore, type CreditTransaction } from "@/lib/credits";
+import {
+  formatPrice,
+  getPackCopy,
+  isPhoneDevice,
+  paysWithAlipay,
+  startCreditCheckout,
+  syncCreditOrder,
+  type CreditPack,
+  type CreditStore,
+  type CreditTransaction,
+} from "@/lib/credits";
+import { AlipayQrDialog, type AlipayQrPayment } from "@/components/AlipayQrDialog";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
@@ -37,6 +48,9 @@ export default function CreditsPage() {
   const [accountFailed, setAccountFailed] = useState(false);
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
   const [checkoutStage, setCheckoutStage] = useCheckoutStage();
+  const [alipayQr, setAlipayQr] = useState<AlipayQrPayment | null>(null);
+  const payWithAlipay = paysWithAlipay(store, isZh);
+  const canBuy = Boolean(store?.creemEnabled) || payWithAlipay;
 
   // Coming back from the payment page closes the progress dialog; the pack buttons follow it
   useEffect(() => {
@@ -67,6 +81,9 @@ export default function CreditsPage() {
       setStore(res.data);
       if (!res.data.creemEnabled) {
         console.warn("Credit purchases are off. Missing on the backend:", res.data.missingConfig);
+      }
+      if (res.data.alipayEnabled === false) {
+        console.warn("Alipay is off. Missing on the backend:", res.data.alipayMissingConfig);
       }
     } catch (err) {
       console.error("Failed to load credit packs:", err);
@@ -146,15 +163,24 @@ export default function CreditsPage() {
   useEffect(() => {
     if (isLoading || !isAuthenticated || handledReturnRef.current) return;
     handledReturnRef.current = true;
-    if (new URLSearchParams(window.location.search).get("paid") !== "1") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("paid") !== "1") return;
+    const returnedOrderId = Number(params.get("order"));
 
     window.history.replaceState({}, "", window.location.pathname);
     toast.success(
       isZh ? "支付已提交，积分通常几秒内到账" : "Payment submitted. Credits usually arrive within seconds"
     );
+    // Back from Alipay: ask the backend to check the order now, in case its notify is late
+    if (Number.isInteger(returnedOrderId) && returnedOrderId > 0) {
+      ensureToken()
+        .then(() => syncCreditOrder(returnedOrderId))
+        .then(loadAccount)
+        .catch((err) => console.warn("Could not check the returned order:", err));
+    }
     // Credits are granted by the payment webhook, which can land after the redirect
     [3000, 8000, 20000].forEach((delay) => setTimeout(loadAccount, delay));
-  }, [isLoading, isAuthenticated, loadAccount, isZh]);
+  }, [isLoading, isAuthenticated, loadAccount, ensureToken, isZh]);
 
   const signIn = () =>
     loginWithRedirect({
@@ -171,14 +197,20 @@ export default function CreditsPage() {
     setCheckoutStage("creating");
     try {
       await ensureToken();
-      // The backend prefills the buyer's email and opens Creem's checkout in this page's language
-      const res = await http.post<{ data?: { url?: string } }>("/api/credits/creem-checkout", {
-        packId: pack.id,
-        locale: language,
-      });
-      if (!res.data?.url) throw new Error("Checkout URL missing");
+      // The backend picks Alipay (Chinese pages) or Creem, in this page's language
+      const result = await startCreditCheckout(pack.id, language);
+      if (result.provider === "alipay" && (!isPhoneDevice() || !result.url) && result.qrcodeUrl) {
+        setCheckoutStage(null);
+        setAlipayQr({
+          orderId: result.orderId,
+          qrcodeUrl: result.qrcodeUrl,
+          credits: pack.credits,
+          priceCny: result.priceCny,
+        });
+        return;
+      }
       setCheckoutStage("opening");
-      window.location.href = res.data.url;
+      window.location.href = result.url;
     } catch (err) {
       console.error("Failed to create checkout:", err);
       setCheckoutStage(null);
@@ -320,8 +352,10 @@ export default function CreditsPage() {
                         </span>
                       </p>
                       <p className="text-lg font-bold text-brand-700 mt-1 tabular-nums">{price}</p>
-                      {/* Creem charges in USD; the CNY figure is only a reference */}
-                      {isZh && <p className="text-xs text-gray-600 tabular-nums">结账约 {checkoutUsd}</p>}
+                      {/* Creem charges in USD, so its CNY figure is only a reference; Alipay charges the CNY price */}
+                      {isZh && !payWithAlipay && (
+                        <p className="text-xs text-gray-600 tabular-nums">结账约 {checkoutUsd}</p>
+                      )}
                       <p className="text-xs text-gray-500 mt-1 mb-4">
                         {isZh
                           ? `可生成 ${Math.floor(pack.credits / store.codeCosts["1day"])} 个 1 日码${
@@ -336,11 +370,13 @@ export default function CreditsPage() {
                             }`}
                       </p>
                       <Button
-                        disabled={!store.creemEnabled || buyingPackId !== null || isLoading}
+                        disabled={!canBuy || buyingPackId !== null || isLoading}
                         onClick={() => handleBuy(pack)}
                         aria-label={
                           isZh
-                            ? `购买 ${pack.credits} 积分，${price}，结账约 ${checkoutUsd}`
+                            ? payWithAlipay
+                              ? `用支付宝购买 ${pack.credits} 积分，${price}`
+                              : `购买 ${pack.credits} 积分，${price}，结账约 ${checkoutUsd}`
                             : `Buy ${pack.credits} credits for ${price}`
                         }
                         variant={pack.featured ? "default" : "outline"}
@@ -358,18 +394,26 @@ export default function CreditsPage() {
                   );
                 })}
               </div>
-              <p className="mt-3 text-xs text-gray-500">
-                {isZh
-                  ? "结账页以美元收款，人民币价格按参考汇率折算，实付以结账页为准。支持支付宝和国际信用卡。"
-                  : "Prices are charged in USD at checkout. Alipay and major cards accepted."}
-              </p>
-              {isZh && store.creemEnabled && (
+              {payWithAlipay ? (
+                <p className="mt-3 text-xs text-gray-500">
+                  使用支付宝付款，按人民币标价实付。电脑上会弹出二维码，用手机支付宝扫码；手机上直接跳到支付宝。需要用国际信用卡付款时，把页面切换到英文再购买。
+                </p>
+              ) : (
+                <p className="mt-3 text-xs text-gray-500">
+                  {isZh
+                    ? "结账页以美元收款，人民币价格按参考汇率折算，实付以结账页为准。支持支付宝和国际信用卡。"
+                    : "Prices are charged in USD at checkout. Alipay and major cards accepted."}
+                </p>
+              )}
+              {isZh && !payWithAlipay && store.creemEnabled && (
                 <p className="mt-1.5 text-xs text-gray-600">
                   跳转后核对信息，点「Continue to payment」（继续付款），下一步可以选 Alipay 扫码付款。
                 </p>
               )}
               <p className="mt-3 text-xs text-gray-500">
-                {store.creemEnabled
+                {payWithAlipay
+                  ? "付款或积分问题请联系 "
+                  : store.creemEnabled
                   ? isZh
                     ? "支付由 Creem 处理，实付金额以结账页为准。付款或积分问题请联系 "
                     : "Payments are processed by Creem. The checkout page shows the final amount. For help, contact "
@@ -557,7 +601,19 @@ export default function CreditsPage() {
           </section>
         )}
       </div>
-      <CheckoutProgress stage={checkoutStage} isZh={isZh} />
+      <CheckoutProgress stage={checkoutStage} isZh={isZh} provider={payWithAlipay ? "alipay" : "creem"} />
+      <AlipayQrDialog
+        payment={alipayQr}
+        isZh={isZh}
+        onPaid={() => {
+          toast.success(isZh ? "付款成功，积分已到账" : "Paid. Your credits have been added");
+          loadAccount();
+        }}
+        onClose={() => {
+          setAlipayQr(null);
+          setBuyingPackId(null);
+        }}
+      />
     </div>
   );
 }
