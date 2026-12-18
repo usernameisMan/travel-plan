@@ -9,7 +9,7 @@ import { formatPassEnd, getPassDescription } from "@/lib/access";
 import { getCreatorName, type CreatorRef } from "@/lib/creators";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
-import { Button } from "@/components/ui/button";
+import { JournalButton, journalButtonClass } from "@/components/journal";
 import { CodeTypeList, RedeemForm } from "@/components/RedeemForm";
 import { NoCodeHelp } from "@/components/NoCodeHelp";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -149,15 +149,17 @@ export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", auto
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-2xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="sm:max-w-md max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
         {result ? (
           <div role="status" className="pt-4 text-center">
-            <CheckCircle2 className="w-14 h-14 text-emerald-700 mx-auto" aria-hidden="true" />
-            <DialogTitle className="text-xl font-bold text-gray-900 mt-4">{isZh ? "兑换成功" : "Code redeemed"}</DialogTitle>
-            <p className="text-base font-semibold text-gray-800 mt-2 break-words">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-mint-deep bg-mint/15 text-mint-deep" aria-hidden="true">
+              <CheckCircle2 className="h-9 w-9" />
+            </span>
+            <DialogTitle className="mt-4 font-display text-[26px] font-normal leading-tight text-ink">{isZh ? "兑换成功" : "Code redeemed"}</DialogTitle>
+            <p className="text-base font-semibold text-ink mt-2 break-words">
               {isSubscription ? getCreatorName(result.creator, isZh) : result.guideName}
             </p>
-            <DialogDescription className="text-sm text-gray-600 mt-2 leading-relaxed">
+            <DialogDescription className="text-sm text-ink-soft mt-2 leading-relaxed">
               {isSubscription
                 ? isZh
                   ? `阅读订阅已生效，可查看这位创作者的全部公开路线，有效期至 ${expiry}`
@@ -169,18 +171,16 @@ export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", auto
                 : `Added to My routes. You have access until ${expiry}`}
             </DialogDescription>
             {closeOnDone && !isSubscription ? (
-              <Button onClick={() => onOpenChange(false)} className="mt-6 w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
-                <Navigation className="w-4 h-4 mr-2" aria-hidden="true" />
+              <JournalButton variant="primary" onClick={() => onOpenChange(false)} className="mt-6 w-full">
+                <Navigation className="h-4 w-4" aria-hidden="true" />
                 {doneLabel}
-              </Button>
+              </JournalButton>
             ) : (
               // Closes the dialog too: on the creator's own page the link leads nowhere new
-              <Button asChild className="mt-6 w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
-                <Link href={getRedeemedHref(result)} onClick={() => onOpenChange(false)}>
-                  <Navigation className="w-4 h-4 mr-2" aria-hidden="true" />
-                  {doneLabel}
-                </Link>
-              </Button>
+              <Link href={getRedeemedHref(result)} onClick={() => onOpenChange(false)} className={journalButtonClass("primary", "md", "mt-6 w-full")}>
+                <Navigation className="h-4 w-4" aria-hidden="true" />
+                {doneLabel}
+              </Link>
             )}
             {!guide && (
               <button
@@ -189,7 +189,7 @@ export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", auto
                   setResult(null);
                   setCode("");
                 }}
-                className="tap-area mt-4 text-sm font-medium text-brand-700 hover:underline"
+                className="tap-area mt-4 text-sm font-semibold text-mint-deep underline-offset-2 hover:underline"
               >
                 {isZh ? "再兑换一个" : "Redeem another code"}
               </button>
@@ -198,13 +198,13 @@ export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", auto
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle className="flex items-start gap-2 text-base sm:text-lg font-bold text-left pr-6">
-                <KeyRound className="w-5 h-5 text-brand-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <DialogTitle className="flex items-start gap-2 pr-6 text-left font-display text-[22px] font-normal leading-snug text-ink sm:text-[26px]">
+                <KeyRound className="mt-1 h-5 w-5 flex-shrink-0 text-mint-deep" aria-hidden="true" />
                 <span className="break-words">
                   {guide?.name ? (isZh ? `解锁「${guide.name}」` : `Unlock "${guide.name}"`) : isZh ? "兑换分享码" : "Redeem a code"}
                 </span>
               </DialogTitle>
-              <DialogDescription className="text-sm text-gray-600 leading-relaxed text-left">
+              <DialogDescription className="text-sm text-ink-soft leading-relaxed text-left">
                 {isZh
                   ? "输入创作者给你的分享码，查看完整地图、站点和导航。"
                   : "Enter the code from the creator to open the full map, stops and navigation."}
@@ -227,7 +227,7 @@ export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", auto
             />
 
             {guide?.name && <NoCodeHelp guide={guide} contact={guide.contact} align="left" />}
-            <CodeTypeList className="pt-4 border-t border-gray-100" />
+            <CodeTypeList />
           </>
         )}
       </DialogContent>

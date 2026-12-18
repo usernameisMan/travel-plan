@@ -2,16 +2,17 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Eye, Lock, MapPin, MessageCircle, Star, Ticket } from "lucide-react";
+import { CheckCircle2, Eye, Lock, MessageCircle, Star, Ticket } from "lucide-react";
 import { CreatorLink } from "@/components/CreatorLink";
 import { FavoriteHeart } from "@/components/FavoriteHeart";
-import { Card } from "@/components/ui/card";
+import { Washi } from "@/components/journal";
 import type { CreatorRef } from "@/lib/creators";
 import { isPassActive } from "@/lib/access";
 import { dayCount, formatShortEnd, stopCount } from "@/components/route-viewer/format";
 import { getStaticMapCoverUrl } from "@/lib/staticMap";
 import { cn } from "@/lib/utils";
 import { useLanguageStore } from "@/store/languageStore";
+import s from "./RouteCard.module.css";
 
 export interface RouteCardData {
   id: number;
@@ -48,6 +49,9 @@ interface RouteCardProps {
   showCreator?: boolean;
 }
 
+const TAPES = ["stripe", "dots", "mint"] as const;
+
+/** A route as a postcard taped to the mat, the same card the homepage shows in "Real routes" */
 export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = true }: RouteCardProps) {
   const { language } = useLanguageStore();
   const isZh = language === "zh";
@@ -55,33 +59,34 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
   const isLocked = isRouteLocked(route);
   const coverUrl =
     route.coverImgUrl?.trim() || getStaticMapCoverUrl(route.previewCoords, { locked: isLocked, coarseCenter: route.coarseCenter });
+  const unlockedBadge = route.isOwner || (route.isCodeGated && route.isPurchased);
 
   return (
-    <Card
-      className="group relative h-full overflow-hidden bg-white rounded-2xl border border-brand-100 shadow-sm hover:border-brand-200 hover:shadow-md hover:shadow-brand-500/10 transition-shadow duration-200 flex flex-col"
-    >
-      <div className="relative h-40 w-full overflow-hidden bg-brand-50">
+    <article className={cn("j-paper flex h-full flex-col", s.card)}>
+      <Washi pattern={TAPES[route.id % TAPES.length]} className={s.tape} />
+      <div className={s.cover}>
         {coverUrl && !coverFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={coverUrl}
             alt=""
-            className={cn(
-              "w-full h-full object-cover transition-transform duration-300",
-              isLocked ? "blur-[3px] scale-105 saturate-50" : "group-hover:scale-[1.03]"
-            )}
+            className={cn("h-full w-full object-cover", isLocked && "blur-[3px] scale-105 saturate-50")}
             loading="lazy"
             onError={() => setCoverFailed(true)}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <MapPin className="h-8 w-8 text-brand-300" aria-hidden="true" />
+          <div className="flex h-full w-full items-center justify-center text-mint" aria-hidden="true">
+            <svg viewBox="0 0 64 64" className="h-16 w-16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="32" cy="32" r="27" />
+              <path d="M32 16c-6.6 0-11 4.6-11 10.4 0 7.8 11 17.6 11 17.6s11-9.8 11-17.6C43 20.6 38.6 16 32 16z" />
+              <circle cx="32" cy="26.5" r="3.4" fill="currentColor" stroke="none" />
+            </svg>
           </div>
         )}
         {isLocked && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-gray-800 shadow-sm">
-              <Lock className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
+          <div className="absolute inset-0 flex items-center justify-center px-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-paper px-3 py-1.5 text-xs font-semibold text-ink">
+              <Lock className="h-3.5 w-3.5 text-peach-deep" aria-hidden="true" />
               {isZh ? "兑换分享码后显示站点" : "Stops show after redeeming"}
             </span>
           </div>
@@ -89,8 +94,8 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
 
         <span
           className={cn(
-            "absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-xs font-bold",
-            route.isCodeGated ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800 border border-brand-100"
+            "absolute left-2 top-2 rounded-full border-[1.5px] bg-paper px-2.5 py-0.5 text-xs font-bold",
+            route.isCodeGated ? "border-peach-deep text-peach-deep" : "border-mint-deep text-mint-deep"
           )}
         >
           {route.isCodeGated ? (isZh ? "凭码解锁" : "Code-gated") : isZh ? "免费" : "Free"}
@@ -99,81 +104,79 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
         <button
           type="button"
           onClick={() => onToggleFavorite(route)}
-          className="absolute top-2 right-2 z-20 w-11 h-11 md:w-9 md:h-9 rounded-full bg-white/90 hover:bg-white shadow flex items-center justify-center transition active:scale-90"
+          className="absolute right-1.5 top-1.5 z-20 flex h-11 w-11 items-center justify-center rounded-full border-[1.5px] border-ink bg-paper transition-transform hover:-translate-y-px focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep motion-reduce:transition-none"
           aria-label={isZh ? "收藏" : "Favorite"}
           aria-pressed={route.isFavorited}
         >
-          <FavoriteHeart on={route.isFavorited} className="w-4 h-4" />
+          <FavoriteHeart on={route.isFavorited} className="h-[18px] w-[18px]" />
         </button>
 
-        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-micro font-semibold">
-          <span className="px-2 py-0.5 rounded-full bg-black/60">
-            {dayCount(route.days, isZh)} · {stopCount(route.places, isZh)}
+        {unlockedBadge && (
+          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full border-[1.5px] border-mint-deep bg-paper px-2 py-0.5 text-xs font-semibold text-mint-deep">
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {route.isOwner
+              ? isZh
+                ? "我的"
+                : "Mine"
+              : isPassActive(route.accessExpiresAt)
+              ? isZh
+                ? `已解锁 · 至 ${formatShortEnd(route.accessExpiresAt!, true)}`
+                : `Unlocked · until ${formatShortEnd(route.accessExpiresAt!, false)}`
+              : isZh
+              ? "已解锁"
+              : "Unlocked"}
           </span>
-          {(route.isOwner || (route.isCodeGated && route.isPurchased)) && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-700">
-              <CheckCircle2 className="w-3 h-3" />
-              {route.isOwner
-                ? isZh
-                  ? "我的"
-                  : "Mine"
-                : isPassActive(route.accessExpiresAt)
-                ? isZh
-                  ? `已解锁 · 至 ${formatShortEnd(route.accessExpiresAt!, true)}`
-                  : `Unlocked · until ${formatShortEnd(route.accessExpiresAt!, false)}`
-                : isZh
-                ? "已解锁"
-                : "Unlocked"}
-            </span>
-          )}
-        </div>
+        )}
       </div>
 
-      <div className="p-4 flex flex-col flex-1">
-        <h2 className="text-base font-bold text-gray-900 line-clamp-1">
+      <div className="flex flex-1 flex-col px-1 pt-3.5">
+        <h2 className="text-[17px] font-bold leading-snug text-ink line-clamp-2">
           {isLocked ? (
             // The ::after overlay makes the whole card clickable while inner buttons stay usable
             <button
               type="button"
               onClick={() => onPreview(route)}
-              className="text-left group-hover:text-brand-600 after:absolute after:inset-0 after:z-10"
+              className="rounded-sm text-left after:absolute after:inset-0 after:z-10 focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-[3px] focus-visible:outline-sky-deep"
             >
               {route.name}
             </button>
           ) : (
             <Link
               href={`/travelPlans/${route.id}`}
-              className="group-hover:text-brand-600 after:absolute after:inset-0 after:z-10"
+              className="rounded-sm after:absolute after:inset-0 after:z-10 focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-[3px] focus-visible:outline-sky-deep"
             >
               {route.name}
             </Link>
           )}
         </h2>
+        <p className="mt-1 text-[13.5px] text-ink-muted tabular-nums">
+          {dayCount(route.days, isZh)} · {stopCount(route.places, isZh)}
+        </p>
         {route.description && (
-          <p className="text-xs text-gray-500 line-clamp-2 mt-1 leading-relaxed">{route.description}</p>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft line-clamp-2">{route.description}</p>
         )}
-        {showCreator && <CreatorLink creator={route.creator} className="relative z-20 text-xs mt-2 w-fit max-w-full" />}
+        {showCreator && <CreatorLink creator={route.creator} className="relative z-20 mt-2 w-fit max-w-full text-[13px]" />}
         {/* Labelled, and only where the creator differs per card: their own page shows it once in the header */}
         {showCreator && route.creatorContact && (
-          <p className="relative z-20 flex items-center gap-1.5 text-xs text-gray-700 mt-2 w-fit max-w-full">
-            <MessageCircle className="w-3.5 h-3.5 flex-shrink-0 text-gray-500" aria-hidden="true" />
-            <span className="flex-shrink-0 text-gray-600">{isZh ? "联系方式：" : "Contact:"}</span>
-            <span className={cn("truncate select-all font-medium text-gray-900", isZh && "-ml-1.5")} title={route.creatorContact}>
+          <p className="relative z-20 mt-2 flex w-fit max-w-full items-center gap-1.5 text-[13px] text-ink-soft">
+            <MessageCircle className="h-3.5 w-3.5 flex-shrink-0 text-ink-muted" aria-hidden="true" />
+            <span className="flex-shrink-0">{isZh ? "联系方式：" : "Contact:"}</span>
+            <span className={cn("truncate select-all font-medium text-ink", isZh && "-ml-1.5")} title={route.creatorContact}>
               {route.creatorContact}
             </span>
           </p>
         )}
 
         <div className="mt-auto pt-3">
-          <div className="flex items-center justify-between text-xs text-gray-500 pt-2.5 border-t border-gray-100">
-            <div className="flex items-center gap-3">
+          <div className="flex items-center justify-between border-t-[1.5px] border-dashed border-ink/20 pt-2.5 text-xs text-ink-muted">
+            <div className="flex items-center gap-3 tabular-nums">
               <span className="inline-flex items-center gap-1" title={isZh ? "浏览" : "Views"}>
-                <Eye className="w-3.5 h-3.5" />
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                 {route.views}
               </span>
               {route.isCodeGated && route.redeemedCount > 0 && (
                 <span className="inline-flex items-center gap-1">
-                  <Ticket className="w-3.5 h-3.5" />
+                  <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
                   {isZh ? `${route.redeemedCount} 人兑换` : `${route.redeemedCount} redeemed`}
                 </span>
               )}
@@ -181,9 +184,9 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
             <button
               type="button"
               onClick={() => onPreview(route)}
-              className="tap-area relative z-20 inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"
+              className="tap-area relative z-20 inline-flex items-center gap-1 rounded-sm font-semibold text-mint-deep underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep"
             >
-              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" aria-hidden="true" />
+              <Star className="h-3.5 w-3.5 fill-butter text-butter-deep" aria-hidden="true" />
               {route.reviewCount > 0
                 ? isZh
                   ? `${route.avgRating.toFixed(1)} · ${route.reviewCount} 条评价`
@@ -195,6 +198,6 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
           </div>
         </div>
       </div>
-    </Card>
+    </article>
   );
 }
