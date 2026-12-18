@@ -602,7 +602,9 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
   return (
     // Editor: Mapbox's own locate button is hidden; the top bar has a labelled one instead
     <div className={cn("relative", !readOnly && "[&_.mapboxgl-ctrl-top-left]:hidden", className)}>
-      <div ref={mapContainer} style={{ width: "100%", height: "100%" }} />
+      {/* Own stacking context: marker z-index (up to 60 when highlighted) stays inside the map,
+          so markers never paint over page panels such as the mobile bottom sheet (z-30) */}
+      <div ref={mapContainer} style={{ width: "100%", height: "100%", isolation: "isolate" }} />
 
       {/* Unified Top Bar. Editor on phones: back, search, my location, map layers. The add button is the
           thumb-zone "+ Place" there, so the top "+" only shows on wider screens. */}
