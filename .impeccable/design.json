@@ -1,58 +1,368 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-17T08:00:00Z",
+  "generatedAt": "2026-12-18T00:00:00Z",
   "title": "Design System: PlanPinGo",
   "extensions": {
     "colorMeta": {
-      "road-sign-blue": { "role": "primary", "displayName": "路牌蓝 Road-Sign Blue", "canonical": "rgb(4 101 160)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#1D87CC", "#83CAFA", "#EFF8FF"] },
-      "road-sign-blue-deep": { "role": "primary", "displayName": "深路牌蓝 Road-Sign Blue Deep", "canonical": "rgb(2 82 133)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#1D87CC", "#83CAFA", "#EFF8FF"] },
-      "road-sign-blue-bright": { "role": "primary", "displayName": "亮路牌蓝 Road-Sign Blue Bright", "canonical": "rgb(29 135 204)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#1D87CC", "#83CAFA", "#EFF8FF"] },
-      "sky-wash": { "role": "primary", "displayName": "天空浅底 Sky Wash", "canonical": "rgb(239 248 255)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#49ACED", "#B8E1FD", "#EFF8FF"] },
-      "sky-tint": { "role": "primary", "displayName": "天空淡蓝 Sky Tint", "canonical": "rgb(219 240 255)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#49ACED", "#B8E1FD", "#DBF0FF"] },
-      "sky-edge": { "role": "primary", "displayName": "天空描边 Sky Edge", "canonical": "rgb(184 225 253)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#49ACED", "#B8E1FD", "#EFF8FF"] },
-      "harbor-night": { "role": "primary", "displayName": "港湾夜色 Harbor Night", "canonical": "rgb(6 29 51)", "tonalRamp": ["#061D33", "#0B3253", "#08416B", "#025285", "#0465A0", "#49ACED", "#B8E1FD", "#EFF8FF"] },
-      "ink": { "role": "neutral", "displayName": "墨色 Ink", "canonical": "#111827", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#F9FAFB"] },
-      "ink-soft": { "role": "neutral", "displayName": "淡墨 Ink Soft", "canonical": "#4B5563", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#F9FAFB"] },
-      "ink-muted": { "role": "neutral", "displayName": "灰墨 Ink Muted", "canonical": "#6B7280", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#F9FAFB"] },
-      "hairline": { "role": "neutral", "displayName": "发丝线 Hairline", "canonical": "#E5E7EB", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#F9FAFB"] },
-      "mist": { "role": "neutral", "displayName": "薄雾 Mist", "canonical": "#F3F4F6", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#F3F4F6", "#F9FAFB"] },
-      "page": { "role": "neutral", "displayName": "页面底 Page", "canonical": "#F8FAFC", "tonalRamp": ["#0F172A", "#1E293B", "#334155", "#475569", "#64748B", "#94A3B8", "#E2E8F0", "#F8FAFC"] },
-      "paper": { "role": "neutral", "displayName": "纸 Paper", "canonical": "#FFFFFF", "tonalRamp": ["#111827", "#1F2937", "#374151", "#4B5563", "#6B7280", "#9CA3AF", "#E5E7EB", "#FFFFFF"] },
-      "landing-night": { "role": "neutral", "displayName": "落地页夜幕 Landing Night", "canonical": "#070812", "tonalRamp": ["#070812", "#11131F", "#1C1F2E", "#2B2F42", "#474C63", "#7A7F96", "#C4C7D4", "#F1F2F6"] },
-      "verified-green": { "role": "semantic", "displayName": "认证绿 Verified Green", "canonical": "#047857", "tonalRamp": ["#022C22", "#064E3B", "#065F46", "#047857", "#059669", "#34D399", "#A7F3D0", "#ECFDF5"] },
-      "notice-amber": { "role": "semantic", "displayName": "提示琥珀 Notice Amber", "canonical": "#B45309", "tonalRamp": ["#451A03", "#78350F", "#92400E", "#B45309", "#D97706", "#FBBF24", "#FDE68A", "#FFFBEB"] },
-      "notice-amber-wash": { "role": "semantic", "displayName": "琥珀浅底 Notice Amber Wash", "canonical": "#FFFBEB", "tonalRamp": ["#451A03", "#78350F", "#92400E", "#B45309", "#D97706", "#FBBF24", "#FDE68A", "#FFFBEB"] },
-      "alert-red": { "role": "semantic", "displayName": "警示红 Alert Red", "canonical": "#DC2626", "tonalRamp": ["#450A0A", "#7F1D1D", "#991B1B", "#DC2626", "#EF4444", "#F87171", "#FECACA", "#FEF2F2"] }
+      "cutting-mat": {
+        "role": "neutral",
+        "displayName": "切割垫 Cutting Mat",
+        "canonical": "#DCEFE5",
+        "tonalRamp": [
+          "#123A2F",
+          "#1F5A49",
+          "#2A7D66",
+          "#3FAF8F",
+          "#7CCBB3",
+          "#B5E2D3",
+          "#DCEFE5",
+          "#F1F9F5"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "纸 Paper",
+        "canonical": "#FFFDF9",
+        "tonalRamp": [
+          "#262220",
+          "#3A3532",
+          "#5A524D",
+          "#6E6560",
+          "#9A908A",
+          "#C9C1BB",
+          "#ECE6E0",
+          "#FFFDF9"
+        ]
+      },
+      "paper-warm": {
+        "role": "neutral",
+        "displayName": "暖纸 Paper Warm",
+        "canonical": "#FFF9EC",
+        "tonalRamp": [
+          "#4A3208",
+          "#7A5410",
+          "#B07A17",
+          "#D99A1E",
+          "#F2C14E",
+          "#F6D484",
+          "#FAE6B9",
+          "#FDF6E5"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "墨 Ink",
+        "canonical": "#3A3532",
+        "tonalRamp": [
+          "#262220",
+          "#3A3532",
+          "#5A524D",
+          "#6E6560",
+          "#9A908A",
+          "#C9C1BB",
+          "#ECE6E0",
+          "#FFFDF9"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "淡墨 Ink Soft",
+        "canonical": "#5A524D",
+        "tonalRamp": [
+          "#262220",
+          "#3A3532",
+          "#5A524D",
+          "#6E6560",
+          "#9A908A",
+          "#C9C1BB",
+          "#ECE6E0",
+          "#FFFDF9"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "灰墨 Ink Muted",
+        "canonical": "#6E6560",
+        "tonalRamp": [
+          "#262220",
+          "#3A3532",
+          "#5A524D",
+          "#6E6560",
+          "#9A908A",
+          "#C9C1BB",
+          "#ECE6E0",
+          "#FFFDF9"
+        ]
+      },
+      "peach-ink": {
+        "role": "primary",
+        "displayName": "蜜桃印泥 Peach Ink",
+        "canonical": "#F2836B",
+        "tonalRamp": [
+          "#4A1A10",
+          "#7A2C1C",
+          "#B4452E",
+          "#D9634A",
+          "#F2836B",
+          "#F7AC9B",
+          "#FBD3C9",
+          "#FEF0EC"
+        ]
+      },
+      "peach-ink-deep": {
+        "role": "primary",
+        "displayName": "深蜜桃 Peach Ink Deep",
+        "canonical": "#B4452E",
+        "tonalRamp": [
+          "#4A1A10",
+          "#7A2C1C",
+          "#B4452E",
+          "#D9634A",
+          "#F2836B",
+          "#F7AC9B",
+          "#FBD3C9",
+          "#FEF0EC"
+        ]
+      },
+      "mint-ink": {
+        "role": "secondary",
+        "displayName": "薄荷印泥 Mint Ink",
+        "canonical": "#3FAF8F",
+        "tonalRamp": [
+          "#123A2F",
+          "#1F5A49",
+          "#2A7D66",
+          "#3FAF8F",
+          "#7CCBB3",
+          "#B5E2D3",
+          "#DCEFE5",
+          "#F1F9F5"
+        ]
+      },
+      "mint-ink-deep": {
+        "role": "secondary",
+        "displayName": "深薄荷 Mint Ink Deep",
+        "canonical": "#2A7D66",
+        "tonalRamp": [
+          "#123A2F",
+          "#1F5A49",
+          "#2A7D66",
+          "#3FAF8F",
+          "#7CCBB3",
+          "#B5E2D3",
+          "#DCEFE5",
+          "#F1F9F5"
+        ]
+      },
+      "butter": {
+        "role": "tertiary",
+        "displayName": "黄油 Butter",
+        "canonical": "#F2C14E",
+        "tonalRamp": [
+          "#4A3208",
+          "#7A5410",
+          "#B07A17",
+          "#D99A1E",
+          "#F2C14E",
+          "#F6D484",
+          "#FAE6B9",
+          "#FDF6E5"
+        ]
+      },
+      "butter-ink": {
+        "role": "tertiary",
+        "displayName": "黄油印泥 Butter Ink",
+        "canonical": "#D99A1E",
+        "tonalRamp": [
+          "#4A3208",
+          "#7A5410",
+          "#B07A17",
+          "#D99A1E",
+          "#F2C14E",
+          "#F6D484",
+          "#FAE6B9",
+          "#FDF6E5"
+        ]
+      },
+      "sky-ink": {
+        "role": "tertiary",
+        "displayName": "天空印泥 Sky Ink",
+        "canonical": "#5B9BD5",
+        "tonalRamp": [
+          "#132A42",
+          "#1F4670",
+          "#356FA6",
+          "#5B9BD5",
+          "#86B7E3",
+          "#B0D0EE",
+          "#D6E7F6",
+          "#F0F6FC"
+        ]
+      },
+      "sky-ink-deep": {
+        "role": "tertiary",
+        "displayName": "深天空 Sky Ink Deep",
+        "canonical": "#356FA6",
+        "tonalRamp": [
+          "#132A42",
+          "#1F4670",
+          "#356FA6",
+          "#5B9BD5",
+          "#86B7E3",
+          "#B0D0EE",
+          "#D6E7F6",
+          "#F0F6FC"
+        ]
+      }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "落地页首屏和分区大标题；手机 2.25rem。" },
-      "headline": { "displayName": "Headline", "purpose": "页面标题、弹窗标题。" },
-      "title": { "displayName": "Title", "purpose": "路线卡片标题、列表项标题，单行截断。" },
-      "body": { "displayName": "Body", "purpose": "正文、描述。" },
-      "label": { "displayName": "Label", "purpose": "按钮、表单标签、元信息，全站最常用的字号。" },
-      "micro": { "displayName": "Micro", "purpose": "地图浮动按钮、封面徽章、站点计数。" }
+      "display": {
+        "displayName": "Display",
+        "purpose": "首屏两行标题，ZCOOL 快乐体，手机 clamp(30px, 8.6vw, 38px)。"
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "每张纸的大标题，38–44px。"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "卡片标题和示例日标题，26–32px。"
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "首屏副标题，手机 15.5px。"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "步骤说明、分区导语，14.5–16px。"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "主按钮文字，700，字距 0.04em。"
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "元信息和小字说明，12.5–13.5px。"
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Fredoka 等宽数字：积分、价格、分享码、序号。"
+      },
+      "hand": {
+        "displayName": "Hand",
+        "purpose": "霞鹜文楷手写旁注，子集化字体。"
+      }
     },
     "shadows": [
-      { "name": "paper-rest", "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)", "purpose": "卡片、列表项静止时。" },
-      { "name": "blue-lift", "value": "0 4px 6px -1px rgb(29 135 204 / 0.1), 0 2px 4px -2px rgb(29 135 204 / 0.1)", "purpose": "卡片悬停、轨迹项选中。" },
-      { "name": "map-float", "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)", "purpose": "地图上的胶囊按钮和工具栏。" },
-      { "name": "overlay", "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)", "purpose": "弹窗、下拉菜单、精选积分包。" },
-      { "name": "pin-drop", "value": "drop-shadow(0 2px 3px rgba(15, 23, 42, 0.28))", "purpose": "地点类型标记（filter）。" }
+      {
+        "name": "sheet-rest",
+        "value": "0 22px 40px -22px rgba(36,80,64,.42), 0 2px 5px rgba(36,80,64,.12)",
+        "purpose": "所有纸张。"
+      },
+      {
+        "name": "postcard-lift",
+        "value": "0 28px 40px -24px rgba(36,80,64,.5), 0 2px 5px rgba(36,80,64,.12)",
+        "purpose": "明信片悬停 / 聚焦。"
+      },
+      {
+        "name": "key-press",
+        "value": "0 4px 0 -1px rgba(58,53,50,.85)",
+        "purpose": "只用于主按钮和兑换按钮的按键压痕；按下时 0 1px 0 -1px。"
+      },
+      {
+        "name": "key-press-glow",
+        "value": "0 12px 18px -10px rgba(180,69,46,.55)",
+        "purpose": "叠在主按钮压痕下的蜜桃落影。"
+      },
+      {
+        "name": "tag-float",
+        "value": "0 12px 22px -12px rgba(58,53,50,.45)",
+        "purpose": "章上弹出的站点便签。"
+      },
+      {
+        "name": "pill-lift",
+        "value": "0 6px 12px -6px rgba(40,60,50,.45)",
+        "purpose": "登录胶囊悬停。"
+      },
+      {
+        "name": "stamp-lift",
+        "value": "drop-shadow(0 10px 8px rgba(58,53,50,.16))",
+        "purpose": "章面悬停。"
+      }
     ],
     "motion": [
-      { "name": "duration-standard", "value": "200ms", "purpose": "颜色、阴影过渡和弹窗开合的默认时长。" },
-      { "name": "duration-slow", "value": "300ms", "purpose": "较大的面板过渡。" },
-      { "name": "pin-hover", "value": "transform 160ms ease", "purpose": "地点标记悬停上浮 2px、放大到 1.06。" },
-      { "name": "press", "value": "scale(0.95)", "purpose": "按钮按下反馈（active:scale-95）。" },
-      { "name": "guide-pop", "value": "0.35s ease-out", "purpose": "首次进入小教程卡片弹出。" },
-      { "name": "reduced-motion", "value": "prefers-reduced-motion: reduce", "purpose": "装饰性循环动画停止，加载指示继续。" }
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "首页唯一缓动（--ease），与全站 ease-out-expo 同曲线。"
+      },
+      {
+        "name": "dur-press",
+        "value": "150ms",
+        "purpose": "按钮按下 / 抬起。"
+      },
+      {
+        "name": "dur-state",
+        "value": "200ms",
+        "purpose": "颜色、描边、例子按钮悬停。"
+      },
+      {
+        "name": "dur-lift",
+        "value": "300ms",
+        "purpose": "悬停抬起、明信片转正、导航下划线。"
+      },
+      {
+        "name": "dur-stamp-lift",
+        "value": "350ms",
+        "purpose": "章面悬停抬起。"
+      },
+      {
+        "name": "dur-settle",
+        "value": "700ms",
+        "purpose": "纸张落到垫上、重按章。"
+      },
+      {
+        "name": "pressin",
+        "value": "800ms, stagger 200ms from 150ms",
+        "purpose": "首屏四枚章依次按下。"
+      },
+      {
+        "name": "inkpress",
+        "value": "550ms + spread 800ms",
+        "purpose": "卖路线四步逐步按章、墨迹晕开。"
+      },
+      {
+        "name": "squash",
+        "value": "260–300ms",
+        "purpose": "手持章按下时压扁。"
+      },
+      {
+        "name": "got",
+        "value": "2.6s",
+        "purpose": "提交成功时的「收到」章。"
+      }
     ],
     "breakpoints": [
-      { "name": "sm", "value": "640px" },
-      { "name": "md", "value": "768px" },
-      { "name": "lg", "value": "1024px" },
-      { "name": "xl", "value": "1280px" },
-      { "name": "2xl", "value": "1400px" }
+      {
+        "name": "wide",
+        "value": "1199px"
+      },
+      {
+        "name": "tablet",
+        "value": "1023px"
+      },
+      {
+        "name": "narrow",
+        "value": "900px"
+      },
+      {
+        "name": "mobile",
+        "value": "760px"
+      },
+      {
+        "name": "touch",
+        "value": "(hover: none)"
+      }
     ]
   },
   "components": [
@@ -60,99 +370,130 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "主操作：路牌蓝底白字，44px 高，12px 圆角。",
-      "html": "<button class=\"ds-btn-primary\">保存路线</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border: none; border-radius: 12px; background: #0465A0; color: #fff; font: 600 14px/1 Poppins, 'PingFang SC', system-ui, sans-serif; cursor: pointer; transition: background-color 200ms, transform 150ms; } .ds-btn-primary:hover { background: #025285; } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0465A0; } .ds-btn-primary:active { transform: scale(0.95); } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+      "description": "「开始做路线」：蜜桃底、2px 墨色描边、按键压痕，按下下沉。",
+      "html": "<div class=\"ds-root\"><button class=\"ds-go\">开始做路线</button></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-go{height:60px;padding:0 26px;border:2px solid var(--ink);border-radius:18px;background:var(--peach);color:var(--ink);font:inherit;font-weight:700;font-size:18px;letter-spacing:.04em;cursor:pointer;box-shadow:0 4px 0 -1px rgba(58,53,50,.85),0 12px 18px -10px rgba(180,69,46,.55);transition:transform .15s var(--ease),box-shadow .15s var(--ease),background .2s;} .ds-go:hover{background:#f49079;transform:translateY(-1px);} .ds-go:active{transform:translateY(3px);box-shadow:0 1px 0 -1px rgba(58,53,50,.85),0 6px 10px -8px rgba(180,69,46,.5);} .ds-go:focus-visible{outline:2.5px solid var(--sky-deep);outline-offset:3px;}"
     },
     {
-      "name": "Outline Button",
+      "name": "Redeem Button",
       "kind": "button",
-      "refersTo": "button-primary",
-      "description": "次级操作：白底发丝线边框，悬停天空浅底。",
-      "html": "<button class=\"ds-btn-outline\">取消</button>",
-      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 1px solid #E5E7EB; border-radius: 6px; background: #fff; color: #111827; font: 500 14px/1 Poppins, 'PingFang SC', system-ui, sans-serif; cursor: pointer; transition: background-color 200ms, color 200ms; } .ds-btn-outline:hover { background: #EFF8FF; color: #025285; } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0465A0; } .ds-btn-outline:active { background: #DBF0FF; }"
+      "refersTo": "button-redeem",
+      "description": "兑换按钮：薄荷底、按键压痕。",
+      "html": "<div class=\"ds-root\"><button class=\"ds-rgo\">兑换</button></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-rgo{height:52px;padding:0 24px;border:2px solid var(--ink);border-radius:14px;background:#4cb89a;color:var(--ink);font:inherit;font-weight:700;font-size:17px;letter-spacing:.1em;cursor:pointer;box-shadow:0 4px 0 -1px rgba(58,53,50,.85);transition:transform .15s var(--ease),box-shadow .15s var(--ease);} .ds-rgo:hover{transform:translateY(-1px);} .ds-rgo:active{transform:translateY(3px);box-shadow:0 1px 0 -1px rgba(58,53,50,.85);} .ds-rgo:focus-visible{outline:2.5px solid var(--sky-deep);outline-offset:3px;}"
     },
     {
-      "name": "Map Chip",
-      "kind": "chip",
-      "refersTo": "button-map-chip",
-      "description": "浮在地图上的胶囊按钮：白底、天空淡蓝边框、地图浮层阴影。",
-      "html": "<button class=\"ds-map-chip\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg>添加地点</button>",
-      "css": ".ds-map-chip { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px; border: 1px solid #DBF0FF; border-radius: 9999px; background: #fff; color: #374151; font: 500 11px/1 Poppins, 'PingFang SC', system-ui, sans-serif; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); cursor: pointer; transition: background-color 200ms, color 200ms, transform 150ms; } .ds-map-chip:hover { background: #EFF8FF; color: #025285; } .ds-map-chip:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0465A0; } .ds-map-chip:active { transform: scale(0.95); }"
-    },
-    {
-      "name": "Route Card",
-      "kind": "card",
-      "refersTo": "route-card",
-      "description": "一张路线就是一页手账：封面照片、站点计数、标题、描述、创作者。",
-      "html": "<article class=\"ds-route-card\"><div class=\"ds-route-card__cover\"><svg viewBox=\"0 0 24 24\" width=\"32\" height=\"32\" fill=\"none\" stroke=\"rgba(255,255,255,0.7)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg><span class=\"ds-route-card__count\">12 个站点</span><span class=\"ds-route-card__badge\">已解锁</span></div><div class=\"ds-route-card__body\"><h3 class=\"ds-route-card__title\">京都三日慢游</h3><p class=\"ds-route-card__desc\">从东山到岚山，避开人潮的清晨路线，附每站拍照机位。</p><a class=\"ds-route-card__creator\" href=\"#\">@小林的地图</a></div></article>",
-      "css": ".ds-route-card { width: 300px; overflow: hidden; border: 1px solid #DBF0FF; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); font-family: Poppins, 'PingFang SC', system-ui, sans-serif; transition: box-shadow 200ms, border-color 200ms; } .ds-route-card:hover { border-color: #83CAFA; box-shadow: 0 4px 6px -1px rgb(29 135 204 / 0.1), 0 2px 4px -2px rgb(29 135 204 / 0.1); } .ds-route-card:hover .ds-route-card__title { color: #0465A0; } .ds-route-card__cover { position: relative; height: 160px; background: #061D33; display: flex; align-items: center; justify-content: center; } .ds-route-card__count, .ds-route-card__badge { position: absolute; bottom: 10px; padding: 2px 8px; border-radius: 9999px; color: #fff; font-size: 11px; font-weight: 600; } .ds-route-card__count { left: 12px; background: rgb(0 0 0 / 0.6); } .ds-route-card__badge { right: 12px; background: #047857; } .ds-route-card__body { padding: 16px; } .ds-route-card__title { margin: 0; font-size: 16px; font-weight: 700; color: #111827; transition: color 200ms; } .ds-route-card__desc { margin: 4px 0 0; font-size: 12px; line-height: 1.6; color: #6B7280; } .ds-route-card__creator { display: inline-block; margin-top: 8px; font-size: 12px; color: #025285; text-decoration: none; } .ds-route-card__creator:hover { text-decoration: underline; } .ds-route-card__creator:focus-visible { outline: 2px solid #0465A0; outline-offset: 2px; border-radius: 4px; }"
-    },
-    {
-      "name": "Input",
+      "name": "Idea Input",
       "kind": "input",
-      "refersTo": "input",
-      "description": "白底发丝线边框，聚焦路牌蓝焦点环；手机上 16px 字号。",
-      "html": "<input class=\"ds-input\" placeholder=\"搜索地点\" />",
-      "css": ".ds-input { width: 280px; height: 40px; padding: 8px 12px; border: 1px solid #E5E7EB; border-radius: 6px; background: #fff; color: #111827; font: 400 14px/1.4 Poppins, 'PingFang SC', system-ui, sans-serif; transition: box-shadow 200ms; } .ds-input::placeholder { color: #6B7280; } .ds-input:hover { border-color: #B8E1FD; } .ds-input:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0465A0; } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; }"
+      "refersTo": "input-entry",
+      "description": "首屏想法输入框，上方文楷手写标签。",
+      "html": "<div class=\"ds-root\"><label class=\"ds-lbl\">想去哪儿，写一句就好</label><input class=\"ds-in\" placeholder=\"比如：成都 3 天，想吃好吃的\"></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-lbl{display:block;font-family:'LXGW WenKai GB Screen','Kaiti SC',KaiTi,serif;font-size:17px;margin:0 0 10px 4px;} .ds-in{width:100%;box-sizing:border-box;height:60px;border:2px solid var(--ink);border-radius:18px;background:#fff;padding:0 20px;font:inherit;font-size:17px;color:var(--ink);caret-color:var(--peach-deep);transition:border-color .2s,box-shadow .2s;} .ds-in::placeholder{color:#857b75;} .ds-in:focus{outline:none;border-color:var(--peach-deep);box-shadow:0 0 0 4px rgba(242,131,107,.22);}"
     },
     {
-      "name": "Nav Link",
-      "kind": "nav",
-      "refersTo": "nav-link-active",
-      "description": "顶栏导航项：选中天空浅底加深路牌蓝，未选中淡墨色。",
-      "html": "<nav class=\"ds-nav\"><span class=\"ds-nav__logo\">PlanPinGo</span><a class=\"ds-nav__link is-active\" href=\"#\">精选路线</a><a class=\"ds-nav__link\" href=\"#\">我的计划</a><a class=\"ds-nav__link\" href=\"#\">积分</a></nav>",
-      "css": ".ds-nav { display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 16px; background: #fff; border-bottom: 1px solid #E5E7EB; font-family: Poppins, 'PingFang SC', system-ui, sans-serif; } .ds-nav__logo { margin-right: auto; font-size: 24px; font-weight: 700; letter-spacing: -0.025em; color: #025285; } .ds-nav__link { padding: 8px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; color: #4B5563; text-decoration: none; transition: background-color 200ms, color 200ms; } .ds-nav__link:hover { background: #F3F4F6; color: #111827; } .ds-nav__link.is-active { background: #EFF8FF; color: #025285; } .ds-nav__link:focus-visible { outline: none; box-shadow: 0 0 0 2px #0465A0; } .ds-nav__link:active { background: #DBF0FF; }"
+      "name": "Share Code Input",
+      "kind": "input",
+      "refersTo": "input-code",
+      "description": "分享码输入：虚线描边，聚焦变薄荷实线。",
+      "html": "<div class=\"ds-root\"><input class=\"ds-code\" placeholder=\"输入分享码\"></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-code{height:52px;border:2px dashed var(--ink);border-radius:14px;background:#fff;padding:0 16px;font:600 17px Fredoka,Onest,sans-serif;letter-spacing:.06em;color:var(--ink);text-transform:uppercase;} .ds-code::placeholder{color:#9a908a;font-weight:500;} .ds-code:focus{outline:none;border-style:solid;border-color:var(--mint-deep);box-shadow:0 0 0 4px rgba(63,175,143,.2);}"
     },
     {
-      "name": "Badges",
+      "name": "Example Chip",
       "kind": "chip",
-      "refersTo": "badge-verified",
-      "description": "胶囊徽章：已解锁、封面计数、分享方式。",
-      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge--verified\">已解锁</span><span class=\"ds-badge ds-badge--dark\">8 个站点</span><span class=\"ds-badge ds-badge--share\">凭码解锁</span></div>",
-      "css": ".ds-badges { display: flex; gap: 8px; font-family: Poppins, 'PingFang SC', system-ui, sans-serif; } .ds-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; } .ds-badge--verified { background: #047857; color: #fff; } .ds-badge--dark { background: rgb(0 0 0 / 0.6); color: #fff; } .ds-badge--share { background: #EFF8FF; color: #025285; }"
+      "refersTo": "chip-example",
+      "description": "例子按钮：虚线胶囊，悬停变实线加黄油底。",
+      "html": "<div class=\"ds-root\"><button class=\"ds-chip\">成都 3 日美食</button></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-chip{font:inherit;font-weight:500;font-size:14px;color:var(--ink);background:var(--paper);border:1.5px dashed rgba(58,53,50,.5);border-radius:999px;min-height:36px;padding:0 15px;cursor:pointer;transition:background .2s,border-color .2s,transform .2s var(--ease);} .ds-chip:hover{background:rgba(242,193,78,.22);border-style:solid;border-color:var(--ink);transform:translateY(-1px);} .ds-chip:focus-visible{outline:2.5px solid var(--sky-deep);outline-offset:3px;} .ds-chip:active{transform:none;}"
     },
     {
-      "name": "Place Type Pin",
+      "name": "Mat Navigation",
+      "kind": "nav",
+      "refersTo": "button-login",
+      "description": "切割垫上的页头：图钉字标、蜜桃下划线链接、登录胶囊。",
+      "html": "<div class=\"ds-root\"><nav class=\"ds-nav\"><a class=\"ds-wm\" href=\"#\"><svg viewBox=\"0 0 30 30\" width=\"30\" height=\"30\"><circle cx=\"15\" cy=\"15\" r=\"13\" fill=\"none\" stroke=\"#F2836B\" stroke-width=\"2.6\"/><path d=\"M15 7.5c-3.2 0-5.6 2.4-5.6 5.4 0 4 5.6 9.4 5.6 9.4s5.6-5.4 5.6-9.4c0-3-2.4-5.4-5.6-5.4z\" fill=\"#F2836B\"/><circle cx=\"15\" cy=\"13\" r=\"2\" fill=\"#FFFDF9\"/></svg><b>PlanPinGo</b></a><a class=\"ds-link\" aria-current=\"page\" href=\"#\">首页</a><a class=\"ds-link\" href=\"#\">路线广场</a><a class=\"ds-login\" href=\"#\">登录</a></nav></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-nav{display:flex;align-items:center;gap:30px;height:72px;font-size:15px;} .ds-wm{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);} .ds-wm b{font:600 23px Fredoka,Onest,sans-serif;letter-spacing:-.01em;} .ds-link{color:var(--ink-2);text-decoration:none;padding:6px 0;background:linear-gradient(var(--peach),var(--peach)) left 100%/0 2px no-repeat;transition:background-size .3s var(--ease),color .2s;} .ds-link:hover,.ds-link[aria-current]{color:var(--ink);background-size:100% 2px;} .ds-link[aria-current]{font-weight:700;} .ds-login{margin-left:auto;display:inline-flex;align-items:center;min-height:38px;padding:0 22px;border:1.5px solid var(--ink);border-radius:999px;background:var(--paper);color:var(--ink);font-weight:500;text-decoration:none;transition:transform .2s var(--ease),box-shadow .2s;} .ds-login:hover{transform:translateY(-1px);box-shadow:0 6px 12px -6px rgba(40,60,50,.45);} .ds-nav a:focus-visible{outline:2.5px solid var(--sky-deep);outline-offset:3px;border-radius:8px;}"
+    },
+    {
+      "name": "Paper Sheet",
+      "kind": "card",
+      "refersTo": "paper-sheet",
+      "description": "切割垫上的纸张，角上贴和纸胶带。",
+      "html": "<div class=\"ds-root\"><div class=\"ds-paper\"><span class=\"ds-washi\"></span><h2 class=\"ds-h\">把你最好的路线卖出去</h2><p class=\"ds-p\">AI 先起草，你来补完，再用分享码换积分。</p></div></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-paper{position:relative;background:var(--paper);border-radius:8px;padding:60px 56px;box-shadow:0 22px 40px -22px rgba(36,80,64,.42),0 2px 5px rgba(36,80,64,.12);} .ds-washi{position:absolute;left:-30px;top:20px;width:150px;height:34px;transform:rotate(-36deg);mix-blend-mode:multiply;background:repeating-linear-gradient(-45deg,rgba(242,193,78,.62) 0 7px,rgba(242,193,78,.36) 7px 14px);} .ds-h{font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;font-weight:400;font-size:42px;line-height:1.3;letter-spacing:.01em;margin:0;} .ds-p{font-size:16px;line-height:1.8;color:var(--ink-2);margin:16px 0 0;}"
+    },
+    {
+      "name": "Route Postcard",
+      "kind": "card",
+      "refersTo": "postcard",
+      "description": "真实路线明信片：小角度贴在垫上，悬停转正上浮。",
+      "html": "<div class=\"ds-root\"><a class=\"ds-card\" href=\"#\"><div class=\"ds-cover\"></div><div class=\"ds-name\">成都三天两夜吃喝路线</div><div class=\"ds-meta\">小林 · <span style=\"font-family:Fredoka,sans-serif\">12</span> 站</div></a></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-card{display:block;width:280px;background:var(--paper);border-radius:8px;padding:12px 12px 18px;text-decoration:none;color:var(--ink);rotate:-1.2deg;box-shadow:0 22px 40px -22px rgba(36,80,64,.42),0 2px 5px rgba(36,80,64,.12);transition:translate .3s var(--ease),rotate .3s var(--ease),box-shadow .3s var(--ease);} .ds-card:hover,.ds-card:focus-visible{translate:0 -6px;rotate:0deg;box-shadow:0 28px 40px -24px rgba(36,80,64,.5),0 2px 5px rgba(36,80,64,.12);} .ds-card:focus-visible{outline:2.5px solid var(--sky-deep);outline-offset:3px;} .ds-cover{aspect-ratio:600/260;border-radius:4px;background:#eaf4ee;} .ds-name{font-weight:700;font-size:17px;line-height:1.45;margin-top:12px;} .ds-meta{font-size:13.5px;color:var(--ink-3);margin-top:4px;}"
+    },
+    {
+      "name": "Carved Stamp",
       "kind": "custom",
-      "refersTo": "road-sign-blue",
-      "description": "地点类型标记：彩色水滴图钉、白色描边、Pin Drop 阴影，悬停上浮。",
-      "html": "<div class=\"ds-pins\"><svg class=\"ds-pin\" viewBox=\"0 0 32 40\" width=\"32\" height=\"40\"><path d=\"M16 2C8.8 2 3 7.6 3 14.6 3 24 16 38 16 38s13-14 13-23.4C29 7.6 23.2 2 16 2Z\" fill=\"#E4587F\" stroke=\"#fff\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><circle cx=\"16\" cy=\"14.5\" r=\"5\" fill=\"#fff\"/></svg><svg class=\"ds-pin\" viewBox=\"0 0 32 40\" width=\"32\" height=\"40\"><path d=\"M16 2C8.8 2 3 7.6 3 14.6 3 24 16 38 16 38s13-14 13-23.4C29 7.6 23.2 2 16 2Z\" fill=\"#2BA39A\" stroke=\"#fff\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><circle cx=\"16\" cy=\"14.5\" r=\"5\" fill=\"#fff\"/></svg><svg class=\"ds-pin\" viewBox=\"0 0 32 40\" width=\"32\" height=\"40\"><path d=\"M16 2C8.8 2 3 7.6 3 14.6 3 24 16 38 16 38s13-14 13-23.4C29 7.6 23.2 2 16 2Z\" fill=\"#E8890C\" stroke=\"#fff\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><circle cx=\"16\" cy=\"14.5\" r=\"5\" fill=\"#fff\"/></svg></div>",
-      "css": ".ds-pins { display: flex; gap: 16px; padding: 16px; background: #EFF8FF; border-radius: 12px; } .ds-pin { display: block; overflow: visible; filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.28)); transform-origin: 50% 100%; transition: transform 160ms ease; } .ds-pin:hover { transform: translateY(-2px) scale(1.06); } .ds-pin:focus-visible { outline: 2px solid #0465A0; outline-offset: 2px; } .ds-pin:active { transform: scale(0.98); }"
+      "description": "一枚手刻橡皮章：单色印泥、序号圆点、站名和地点类型。真实页面另加 #ppg-ink 滤镜。",
+      "html": "<div class=\"ds-root\"><button class=\"ds-stop\"><span class=\"ds-no\">1</span><svg class=\"ds-face\" viewBox=\"0 0 112 112\" style=\"color:#3FAF8F\"><circle cx=\"56\" cy=\"56\" r=\"50\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"5\"/><circle cx=\"56\" cy=\"56\" r=\"38\" fill=\"currentColor\"/><path d=\"M56 34c-8 0-14 6-14 13.5 0 10 14 23.5 14 23.5s14-13.5 14-23.5C70 40 64 34 56 34z\" fill=\"#FFFDF9\"/></svg><span class=\"ds-nm\">宽窄巷子</span><span class=\"ds-ty\"><i></i>景点</span></button></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-stop{position:relative;width:152px;background:none;border:0;padding:0;text-align:center;color:var(--ink);cursor:pointer;font:inherit;border-radius:14px;} .ds-face{display:block;width:150px;height:150px;transition:transform .35s var(--ease),filter .35s var(--ease);} .ds-stop:hover .ds-face,.ds-stop:focus-visible .ds-face{transform:translateY(-7px) rotate(-2deg);filter:drop-shadow(0 10px 8px rgba(58,53,50,.16));} .ds-stop:focus-visible{outline:2.5px solid var(--sky-deep);outline-offset:3px;} .ds-no{position:absolute;left:4px;top:2px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--paper);font:600 14px/26px Fredoka,sans-serif;} .ds-nm{display:block;font-weight:700;font-size:15px;margin-top:6px;} .ds-ty{display:flex;justify-content:center;align-items:center;gap:5px;font-size:12.5px;color:var(--ink-3);} .ds-ty i{width:7px;height:7px;border-radius:50%;background:#3FAF8F;}"
+    },
+    {
+      "name": "Share Code Tag",
+      "kind": "chip",
+      "refersTo": "code-tag",
+      "description": "分享码标签：深蜜桃虚线、Fredoka 数字。",
+      "html": "<div class=\"ds-root\"><span class=\"ds-tag\">PPG-7K3Q</span></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-tag{display:inline-block;white-space:nowrap;padding:5px 12px;border:1.5px dashed var(--peach-deep);border-radius:10px;font:600 14px Fredoka,Onest,sans-serif;letter-spacing:.04em;color:var(--peach-deep);background:rgba(242,131,107,.07);}"
     }
   ],
   "narrative": {
-    "northStar": "创作者的地图手账（The Creator's Map Journal）",
-    "overview": "一条 PlanPinGo 路线是一位创作者亲自走过、整理过的作品：地图是纸面，彩色的地点标记像手账里的贴标，照片和站点说明是旁注，逐日的轨迹线把它们串成一本可以带上路的册子。界面的工作是把这本手账呈现好，自己退到后面：白纸般的底色、路牌蓝的少量强调、清楚的字，让路线、照片和地点颜色成为页面上最鲜明的东西。\n\n手账的温度来自内容，而不是装饰。照片、地点类型颜色、创作者的名字和文字，是唯一允许「热闹」的部分；按钮、导航、表单保持安静、统一、可预期，在户外强光、单手操作时也一眼能找到。卡片轻微抬起，像一页页叠在桌上的纸，而不是嵌在后台表格里的格子。\n\n明确拒绝四种样子：灰白卡片堆叠、处处一样的**通用 SaaS 后台**；大红促销、弹窗和倒计时的**促销型 OTA**；到处 emoji、渐变、贴纸和闪烁动画的**花哨贴纸风**；黑底霓虹、毛玻璃、发光边框的**赛博暗黑科技风**。",
+    "northStar": "橡皮章手账（The Rubber-Stamp Travel Journal）",
+    "overview": "页面是一块薄荷绿切割垫上的几张手账纸：每条路线的每一站是一枚手刻的橡皮章，做路线就是把章一枚枚按进旅行手账。纸张带细微纸纹和柔和投影，四角用和纸胶带贴住；章面边缘粗糙、带漏墨，像真的按出来的。颜色来自四盒印泥（蜜桃、薄荷、天空、黄油），压在暖墨色的字和描边上。\n\n这个世界的温度来自材料本身：切割垫的格线、纸纹、胶带、虚线、印泥。控件是「文具」：2px 墨色描边、主按钮下方一道按键式的压痕，按下去会沉。界面上真正热闹的只有章面和印泥色，正文和说明保持安静、好读。\n\n明确拒绝：深色 SaaS 首屏配产品截图和一颗蓝按钮的品类默认样子；促销型 OTA 的大红、倒计时和弹窗；emoji 图标、闪烁和发光；黑底霓虹、毛玻璃。",
     "keyCharacteristics": [
-      "路线是主角：地图、照片和地点颜色最鲜明，界面元素克制。",
-      "路牌蓝是唯一的品牌强调色，只用在主操作、选中态和链接上。",
-      "白纸底色，卡片轻微抬起，悬停时带一点蓝色调的阴影。",
-      "字号小而密：手机上以 12–14px 为主，层级靠字重区分。",
-      "圆润但不幼稚：卡片和按钮 12–16px 圆角，标签和地图浮动按钮用胶囊形。"
+      "切割垫做底，纸张做面：内容永远在纸上，纸放在垫上。",
+      "四种印泥色各管一站或一步，暖墨色写字和描边。",
+      "章面用 SVG 画，过一遍「刻痕 + 漏墨」滤镜，不用位图或 emoji。",
+      "三种字各司其职：ZCOOL 快乐体做标题，Fredoka 写数字和码，霞鹜文楷写手写旁注。",
+      "动效都是「按章」：落下、压扁、回弹、墨迹晕开。"
     ],
     "rules": [
-      { "name": "The One Blue Rule", "body": "界面上只有路牌蓝一种品牌强调色；其他颜色要么是语义（绿、琥珀、红），要么属于地图内容（地点类型、日程颜色）。不再出现 `purple-*`。", "section": "colors" },
-      { "name": "The Ink Belongs to the Map Rule", "body": "最饱和、最多彩的颜色留给地图标记、日程轨迹和照片；界面控件不和它们抢颜色。", "section": "colors" },
-      { "name": "The Weight Not Size Rule", "body": "手机上同一屏里字号差别小，层级靠字重（400 / 500 / 600 / 700）拉开，而不是不断加大字号。", "section": "typography" },
-      { "name": "The Paper Stack Rule", "body": "阴影只表达「这张纸在上面」，不制造发光或悬浮的科技感；不用彩色光晕、不用超过 `shadow-xl` 的阴影做常规卡片。", "section": "elevation" }
+      {
+        "name": "The Ink Pad Rule",
+        "body": "饱和的印泥色只出现在章面、胶带、主按钮和荧光笔底；文字一律用墨色三档或深色印泥（`-deep`），浅印泥色不直接写字。",
+        "section": "colors"
+      },
+      {
+        "name": "The Mat-and-Paper Rule",
+        "body": "内容不直接放在切割垫上：标题、表单、卡片都在纸上，垫上只放页头、页脚和贴着胶带的明信片。",
+        "section": "colors"
+      },
+      {
+        "name": "The Three Hands Rule",
+        "body": "一种字只做一件事：快乐体只写标题，Fredoka 只写数字和码，文楷只写旁注。不要用快乐体写正文，也不要用文楷写按钮。",
+        "section": "typography"
+      },
+      {
+        "name": "The Press Not Float Rule",
+        "body": "硬边压痕只属于「按下去就会发生事」的两颗按钮；卡片、纸、标签都用柔影，不加硬边偏移阴影。",
+        "section": "elevation"
+      }
     ],
     "dos": [
-      "**Do** 用 `brand-50` 到 `brand-950` 表达品牌色，主操作用路牌蓝（#0465A0）、悬停用深路牌蓝（#025285）。",
-      "**Do** 让卡片静止时带纸面阴影（`shadow-sm`），悬停时抬到蓝调阴影（`shadow-md shadow-brand-500/10`）。",
-      "**Do** 把最饱和的颜色留给地点类型标记、日程轨迹和照片。",
-      "**Do** 手机上用 `tap-area` 保证 44px 触控区，输入框保持 16px 字号。",
-      "**Do** 主按钮和卡片用 12–16px 圆角，标签和地图浮动按钮用胶囊形。",
-      "**Do** 装饰性动画遵守 `prefers-reduced-motion`；加载指示可以继续转。"
+      "**Do** 把内容放在纸（#FFFDF9）上，纸放在切割垫（#DCEFE5）上，纸角用和纸胶带。",
+      "**Do** 章面用 SVG 加 `#ppg-ink` 滤镜画，墨色按薄荷、蜜桃、天空、黄油印泥（#D99A1E）的顺序。",
+      "**Do** 文字用墨色三档（#3A3532 / #5A524D / #6E6560）或深色印泥（#B4452E、#2A7D66）。",
+      "**Do** 控件用 2px 墨色描边；按键压痕只给主按钮和兑换按钮。",
+      "**Do** 示例数据标「示意」，价格和积分包从 `GET /api/credits/packs` 读。",
+      "**Do** 新的入场动效挂在 `.armed` 下，并让 `prefers-reduced-motion` 看到最终状态。",
+      "**Do** 改首页手写文案后重切文楷子集。"
     ],
     "donts": [
-      "**Don't** 再写 `purple-*` 或引入第二种品牌强调色。",
-      "**Don't** 用 `font-black`（900）：Poppins 只加载到 800，900 会被浏览器合成或回落；最粗用 800。",
-      "**Don't** 做成灰白卡片层层堆叠、处处一样的通用 SaaS 后台样子。",
-      "**Don't** 用大红促销色、倒计时、促销弹窗（促销型 OTA 的样子）。",
-      "**Don't** 用 emoji 当图标、加装饰性渐变、贴纸或闪烁动画。",
-      "**Don't** 加黑底霓虹、毛玻璃、发光边框；落地页的夜幕区只是深色衬底，不加光晕。",
-      "**Don't** 用超过 `shadow-xl` 的阴影做常规卡片，也不用彩色光晕阴影。",
+      "**Don't** 在首页用 `brand-*` 路牌蓝、旧的 `shadow-*` 蓝调阴影或 `rounded-xl` 卡片；也不要把首页 token 搬到未迁移页面。",
+      "**Don't** 用浅印泥色（#F2836B、#3FAF8F、#F2C14E、#5B9BD5）直接写文字。",
+      "**Don't** 用 emoji 或图标字体当章面或图标；章和图标都是内联 SVG。",
+      "**Don't** 给卡片、纸张、标签加硬边偏移阴影。",
+      "**Don't** 用 ZCOOL 快乐体写正文或按钮，用文楷写按钮或数字。",
+      "**Don't** 编造用户数、评价或成交数据；示例只能是标了「示意」的样例。",
       "**Don't** 在界面上显示 AI 模型名、厂商或 token 单价。"
     ]
   }

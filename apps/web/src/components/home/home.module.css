@@ -18,6 +18,7 @@
   --peach-deep: #b4452e;
   --mint: #3faf8f;
   --mint-deep: #2a7d66;
+  --mint-btn: #4cb89a;
   --butter: #f2c14e;
   --butter-deep: #d99a1e;
   --sky: #5b9bd5;
@@ -1434,7 +1435,8 @@
   padding: 0 24px;
   border: 2px solid var(--ink);
   border-radius: 14px;
-  background: var(--mint);
+  /* A touch lighter than --mint so the ink label clears 4.5:1 (4.97:1) */
+  background: var(--mint-btn);
   color: var(--ink);
   font: inherit;
   font-weight: 700;
