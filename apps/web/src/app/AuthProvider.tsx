@@ -46,10 +46,10 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   if (!domain || !clientId) {
     console.error('Auth0 configuration missing. Please check environment variables.');
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
-          <h2 className="text-xl font-semibold text-gray-900 mb-2">Configuration Error</h2>
-          <p className="text-gray-600">Authentication is not properly configured.</p>
+          <h2 className="text-xl font-semibold text-ink mb-2">Configuration Error</h2>
+          <p className="text-ink-soft">Authentication is not properly configured.</p>
         </div>
       </div>
     );

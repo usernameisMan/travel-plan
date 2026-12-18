@@ -9,7 +9,7 @@ import { toast } from "@/components/ui/toaster";
 import { JournalButton } from "@/components/journal";
 import { SpotPhotoGallery } from "@/components/SpotPhotos";
 import { CARD_WIDTH, placeCard, type CardPosition } from "@/lib/cardPosition";
-import { BRAND_HEX } from "@/lib/dayColors";
+import { dayColor } from "@/lib/dayColors";
 import { cn } from "@/lib/utils";
 import {
   X,
@@ -114,7 +114,7 @@ export const SpotDetailCard: React.FC<Props> = ({
 
   const meta = parseMarkerDescription(spot.description);
   const categoryLabel = getMarkerLabel(spot.type || "star", language);
-  const accentColor = spot.dayColor || BRAND_HEX;
+  const accentColor = spot.dayColor || dayColor(0);
   const photos = meta.images && meta.images.length > 0 ? meta.images : meta.imageUrl ? [meta.imageUrl] : [];
   const coordsLabel = `${spot.lng.toFixed(4)}, ${spot.lat.toFixed(4)}`;
 

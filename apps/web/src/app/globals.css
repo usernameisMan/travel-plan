@@ -30,23 +30,6 @@ html, body {
       --popover: 40 100% 98.8%;
       --popover-foreground: 22.5 7.4% 21.2%;
 
-      /*
-       * Theme color: the blue of road signs. White text on 600 is 6.2:1, and 600 on 50 is 5.8:1.
-       * To change the theme, edit these together with BRAND_HEX in src/lib/dayColors.ts,
-       * theme_color in public/manifest.json and the icons in public/icons.
-       */
-      --brand-50: 239 248 255;
-      --brand-100: 219 240 255;
-      --brand-200: 184 225 253;
-      --brand-300: 131 202 250;
-      --brand-400: 73 172 237;
-      --brand-500: 29 135 204;
-      --brand-600: 4 101 160;
-      --brand-700: 2 82 133;
-      --brand-800: 8 65 107;
-      --brand-900: 11 50 83;
-      --brand-950: 6 29 51;
-
       /* peach ink #F2836B with ink text: the primary button */
       --primary: 11 83.9% 68.4%;
       --primary-foreground: 22.5 7.4% 21.2%;
