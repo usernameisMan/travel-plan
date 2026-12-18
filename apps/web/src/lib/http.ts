@@ -3,7 +3,7 @@ import { useAuthStore } from "@/store/authStore";
 
 // Support local development mode
 const USE_LOCAL_API = process.env.NEXT_PUBLIC_USE_LOCAL_API === 'true';
-const LOCAL_API_URL = 'http://localhost:3000';
+const LOCAL_API_URL = 'http://localhost:3331';
 // 生产环境默认走同域相对路径 /api，由 vercel.json 的 rewrites 转发到后端
 // 如需直连其他后端，可通过 NEXT_PUBLIC_API_BASE_URL 覆盖
 const DEFAULT_PROD_API_URL = '';
