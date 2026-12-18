@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http, HttpError } from "@/lib/http";
 import { getCreatorHref } from "@/lib/creators";
-import { getAccessLabel, getCodeTypeName, getPassDescription, getShareMode, type PassType } from "@/lib/access";
+import { getCodeTypeName, getPassDescription, getShareMode, type PassType } from "@/lib/access";
 import { getRedeemEntryHref } from "@/lib/redeem";
 import { getStaticMapCoverUrl } from "@/lib/staticMap";
 import { markCodesHandedOut } from "@/lib/handedOutCodes";
@@ -14,10 +14,8 @@ import { useLanguageStore } from "@/store/languageStore";
 import { SignInGate } from "@/components/SignInGate";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { toast } from "@/components/ui/toaster";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
+import { CodeTag, JournalButton, journalButtonClass } from "@/components/journal";
+import { ShareModeBadge } from "@/components/ShareModeBadge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import GrantAccessPanel, { type GenerateCodesPreset } from "@/components/GrantAccessPanel";
@@ -41,6 +39,32 @@ import {
   Save,
   Share2,
 } from "lucide-react";
+
+const TEXT_LINK = "tap-area font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2 hover:decoration-mint-deep";
+const ICON_BUTTON = "h-11 w-11 flex-shrink-0 flex items-center justify-center rounded-control transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep";
+const FIELD_LABEL = "block text-sm font-bold text-ink";
+const FIELD_HINT = "text-xs text-ink-muted leading-relaxed";
+const DIALOG_PAPER = "j-paper border-0 bg-paper rounded-sheet shadow-sheet";
+
+/** A number written in Fredoka inside running text: credits, views, codes left */
+function Num({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <span className={cn("font-round font-semibold tabular-nums text-ink", className)}>{children}</span>;
+}
+
+/** "n label · n label": the numbers in Fredoka, the words as they were */
+function Stats({ items, className }: { items: Array<[number, string]>; className?: string }) {
+  return (
+    <span className={className}>
+      {items.map(([n, label], i) => (
+        <React.Fragment key={i}>
+          {i > 0 && " · "}
+          <Num>{n}</Num>
+          {label}
+        </React.Fragment>
+      ))}
+    </span>
+  );
+}
 
 interface StudioRoute {
   id: number;
@@ -414,8 +438,8 @@ export default function AccessCodesPage() {
       return <LoadError kind={loadError === "notFound" ? "failed" : loadError} onRetry={() => fetchDashboard()} />;
     }
     return (
-      <div role="status" aria-label={isZh ? "加载中" : "Loading"} className="w-full h-full flex items-center justify-center">
-        <Loader2 className="w-10 h-10 text-brand-600 animate-spin" aria-hidden="true" />
+      <div role="status" aria-label={isZh ? "加载中" : "Loading"} className="j-mat w-full h-full min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="w-10 h-10 text-mint-deep animate-spin" aria-hidden="true" />
       </div>
     );
   }
@@ -468,7 +492,7 @@ export default function AccessCodesPage() {
             okText: isZh ? `名称：${activeRoute.name}` : `Name: ${activeRoute.name}`,
             missingText: isZh ? "名称还是默认的，读者在精选路线里分不出它" : "The name is still a default one",
             action: (
-              <Link href={`/createTravelPlan?packetId=${activeRoute.id}`} className="font-semibold text-brand-700 hover:underline">
+              <Link href={`/createTravelPlan?packetId=${activeRoute.id}`} className={TEXT_LINK}>
                 {isZh ? "去编辑器改名" : "Rename in the editor"}
               </Link>
             ),
@@ -479,7 +503,7 @@ export default function AccessCodesPage() {
             okText: isZh ? "已写简介" : "Summary written",
             missingText: isZh ? "还没有简介：没码的读者只能靠它决定买不买" : "No summary yet: it is all readers see before buying",
             action: (
-              <button type="button" onClick={() => openShare(activeRoute)} className="font-semibold text-brand-700 hover:underline">
+              <button type="button" onClick={() => openShare(activeRoute)} className={TEXT_LINK}>
                 {isZh ? "在分享方式里填写" : "Add in sharing"}
               </button>
             ),
@@ -492,7 +516,7 @@ export default function AccessCodesPage() {
             okText: isZh ? "已设封面图" : "Cover image set",
             missingText: isZh ? "没有封面图，卡片会用模糊的城市底图（选填）" : "No cover image; the card uses a blurred city map (optional)",
             action: (
-              <button type="button" onClick={() => openShare(activeRoute)} className="font-semibold text-brand-700 hover:underline">
+              <button type="button" onClick={() => openShare(activeRoute)} className={TEXT_LINK}>
                 {isZh ? "添加封面" : "Add a cover"}
               </button>
             ),
@@ -503,7 +527,7 @@ export default function AccessCodesPage() {
             okText: isZh ? `联系方式：${contact}` : `Contact: ${contact}`,
             missingText: isZh ? "没有联系方式，读者找不到你买码" : "No contact, so readers cannot reach you for a code",
             action: (
-              <a href="#profile-heading" onClick={() => setTarget(null)} className="font-semibold text-brand-700 hover:underline">
+              <a href="#profile-heading" onClick={() => setTarget(null)} className={TEXT_LINK}>
                 {isZh ? "填写名片联系方式" : "Add one to your profile"}
               </a>
             ),
@@ -520,40 +544,50 @@ export default function AccessCodesPage() {
   ];
 
   return (
-    <div className="w-full min-h-screen pb-16">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+    <div className="j-mat w-full min-h-screen pb-16">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
         <header className="space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">{isZh ? "分享码管理" : "Access codes"}</h1>
-            <Link
-              href="/packets"
-              className="tap-area text-sm font-semibold text-brand-700 hover:underline underline-offset-2"
-            >
+            <h1 className="font-display text-3xl sm:text-4xl leading-tight text-ink">{isZh ? "分享码管理" : "Access codes"}</h1>
+            <Link href="/packets" className={cn(TEXT_LINK, "text-sm")}>
               {isZh ? "在「我的路线」里编辑路线" : "Edit routes in My routes"}
             </Link>
           </div>
-          <p className="text-sm text-gray-600 tabular-nums">
-            <span className="font-semibold text-gray-900">
-              {isZh ? `剩余 ${balance} 积分` : `${balance} ${balance === 1 ? "credit" : "credits"} left`}
+          <p className="text-sm text-ink-soft">
+            <span className="font-bold text-ink">
+              {isZh ? "剩余 " : ""}
+              <Num className="text-xl">{balance}</Num>
+              {isZh ? " 积分" : ` ${balance === 1 ? "credit" : "credits"} left`}
             </span>{" "}
-            <Link href="/credits" className="tap-area font-semibold text-brand-700 hover:underline underline-offset-2">
+            <Link href="/credits" className={TEXT_LINK}>
               {isZh ? "购买积分" : "Buy credits"}
             </Link>
-            <span className="text-gray-400" aria-hidden="true">
+            <span className="text-ink-muted" aria-hidden="true">
               {" · "}
             </span>
-            {isZh
-              ? `${summary.codeGatedGuides} 条凭码路线 · ${totalViews} 次浏览 · ${summary.totalRedeemed} 人已兑换 · ${summary.totalUnusedCodes} 个码未使用`
-              : `${summary.codeGatedGuides} code-gated routes · ${totalViews} views · ${summary.totalRedeemed} redeemed · ${summary.totalUnusedCodes} unused codes`}
+            <Stats
+              items={
+                isZh
+                  ? [
+                      [summary.codeGatedGuides, " 条凭码路线"],
+                      [totalViews, " 次浏览"],
+                      [summary.totalRedeemed, " 人已兑换"],
+                      [summary.totalUnusedCodes, " 个码未使用"],
+                    ]
+                  : [
+                      [summary.codeGatedGuides, " code-gated routes"],
+                      [totalViews, " views"],
+                      [summary.totalRedeemed, " redeemed"],
+                      [summary.totalUnusedCodes, " unused codes"],
+                    ]
+              }
+            />
           </p>
           <nav aria-label={isZh ? "本页内容" : "On this page"}>
             <ul className="flex flex-wrap gap-1.5">
               {sectionLinks.map((link) => (
                 <li key={link.href}>
-                  <a
-                    href={link.href}
-                    className="inline-flex h-11 sm:h-9 items-center rounded-full border border-brand-100 bg-white px-3 text-xs font-semibold text-brand-700 hover:bg-brand-50"
-                  >
+                  <a href={link.href} className="j-chip min-h-[44px] sm:min-h-[36px] text-xs">
                     {link.label}
                   </a>
                 </li>
@@ -564,36 +598,34 @@ export default function AccessCodesPage() {
 
         {/* Readers buy codes through the contact; without one they have no way to reach you */}
         {guides.some((g) => g.isCodeGated && g.isPublic) && !savedProfile.contactInfo.trim() && (
-          <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="rounded-card border-[1.5px] border-butter-deep bg-butter/25 px-4 py-3 text-sm text-ink shadow-card">
             {isZh
               ? "你还没填联系方式，读者看到凭码路线后找不到你买码。"
               : "You have no contact yet, so readers of your code-gated routes cannot reach you for a code."}{" "}
-            <a href="#profile-heading" className="tap-area font-semibold underline underline-offset-2">
+            <a href="#profile-heading" className="tap-area font-bold underline underline-offset-2">
               {isZh ? "去填写" : "Add one"}
             </a>
           </p>
         )}
 
-        <section
-          aria-labelledby="routes-heading"
-          className="rounded-3xl bg-white border border-brand-100 shadow-sm p-5 sm:p-6 scroll-mt-20"
-        >
-          <h2 id="routes-heading" className="text-lg font-bold text-gray-900">
+        <section aria-labelledby="routes-heading" className="j-paper p-5 sm:p-7 scroll-mt-20">
+          <h2 id="routes-heading" className="font-display text-2xl text-ink">
             {isZh ? "我的路线和分享码" : "My routes and codes"}
           </h2>
           {guides.length === 0 ? (
             <div className="mt-3 space-y-3">
-              <p className="text-sm text-gray-600">
+              <p className="text-sm text-ink-soft">
                 {isZh
                   ? "分享码是给路线用的：先做一条路线，再回来为它生成分享码。"
                   : "Codes belong to routes: make a route first, then come back to create codes for it."}
               </p>
-              <Button asChild className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold">
-                <Link href="/createTravelPlan">{isZh ? "创建第一条路线" : "Create your first route"}</Link>
-              </Button>
+              <Link href="/createTravelPlan" className={journalButtonClass("primary")}>
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                {isZh ? "创建第一条路线" : "Create your first route"}
+              </Link>
             </div>
           ) : (
-            <ul className="mt-3 divide-y divide-gray-100">
+            <ul className="mt-3 divide-y-[1.5px] divide-dashed divide-ink/15">
               {guides.map((route) => {
                 const own = ownPackets[String(route.id)];
                 const mode = getShareMode(own ?? { ...route, shareType: route.isCodeGated ? "code_gated" : route.shareType });
@@ -601,56 +633,56 @@ export default function AccessCodesPage() {
                 return (
                   <li key={route.id} className="py-4 flex flex-col sm:flex-row sm:items-center gap-3">
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="w-20 h-14 sm:w-24 sm:h-16 rounded-xl overflow-hidden bg-brand-50 border border-brand-100 flex-shrink-0 flex items-center justify-center">
+                      <div className="w-20 h-14 sm:w-24 sm:h-16 rounded-cover overflow-hidden bg-mat border-[1.5px] border-ink/15 flex-shrink-0 flex items-center justify-center">
                         {thumb ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={thumb} alt="" loading="lazy" className="w-full h-full object-cover" />
                         ) : (
-                          <MapPin className="w-5 h-5 text-brand-300" aria-hidden="true" />
+                          <MapPin className="w-5 h-5 text-mint-deep/60" aria-hidden="true" />
                         )}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-bold text-gray-900 truncate">{route.name}</span>
-                          <span
-                            className={cn(
-                              "px-2 py-0.5 rounded-full text-micro font-semibold flex-shrink-0",
-                              mode === "private" ? "bg-gray-100 text-gray-600" : "bg-brand-50 text-brand-700"
-                            )}
-                          >
-                            {getAccessLabel(mode, isZh)}
-                          </span>
+                          <span className="font-bold text-ink truncate">{route.name}</span>
+                          <ShareModeBadge mode={mode} isZh={isZh} />
                         </div>
-                        <p className="text-xs text-gray-500 mt-1">
-                          {isZh
-                            ? `${route.views} 次浏览 · ${route.redeemedCount} 人兑换 · 未使用：1 日码 ${route.unusedDayCodes}，永久卡 ${route.unusedPermCodes}`
-                            : `${route.views} views · ${route.redeemedCount} redeemed · Unused: ${route.unusedDayCodes} 1-day, ${route.unusedPermCodes} permanent`}
+                        <p className="text-xs text-ink-muted mt-1">
+                          <Stats
+                            items={
+                              isZh
+                                ? [
+                                    [route.views, " 次浏览"],
+                                    [route.redeemedCount, " 人兑换"],
+                                  ]
+                                : [
+                                    [route.views, " views"],
+                                    [route.redeemedCount, " redeemed"],
+                                  ]
+                            }
+                          />
+                          {isZh ? " · 未使用：1 日码 " : " · Unused: "}
+                          <Num>{route.unusedDayCodes}</Num>
+                          {isZh ? "，永久卡 " : " 1-day, "}
+                          <Num>{route.unusedPermCodes}</Num>
+                          {isZh ? "" : " permanent"}
                           {route.reviewCount > 0 && ` · ★ ${route.avgRating} (${route.reviewCount})`}
                         </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
-                      <Button
-                        variant="outline"
-                        onClick={() => openShare(route)}
-                        className="h-11 sm:h-10 rounded-xl"
-                      >
-                        <Share2 className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                      <JournalButton variant="paper" onClick={() => openShare(route)} className="px-3.5 text-sm">
+                        <Share2 className="w-4 h-4" aria-hidden="true" />
                         {isZh ? "分享方式" : "Sharing"}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => openCodes(route)}
-                        className="h-11 sm:h-10 rounded-xl border-brand-200 text-brand-700 hover:bg-brand-50"
-                      >
-                        <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                      </JournalButton>
+                      <JournalButton variant="paper" onClick={() => openCodes(route)} className="px-3.5 text-sm">
+                        <KeyRound className="w-4 h-4 text-peach-deep" aria-hidden="true" />
                         {isZh ? "管理分享码" : "Manage codes"}
-                      </Button>
+                      </JournalButton>
                       {route.isPublic && (
                         <Link
                           href={`/travelPlans/${route.id}`}
                           aria-label={isZh ? `打开「${route.name}」的路线页面` : `Open the page of “${route.name}”`}
-                          className="w-11 h-11 rounded-xl flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
+                          className={cn(ICON_BUTTON, "text-ink-muted hover:text-ink hover:bg-butter/25")}
                         >
                           <ExternalLink className="w-4 h-4" aria-hidden="true" />
                         </Link>
@@ -683,141 +715,146 @@ export default function AccessCodesPage() {
 
         <section
           aria-labelledby="subscription-heading"
-          className="rounded-2xl border border-gray-200 px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 scroll-mt-20"
+          className="j-paper shadow-card px-5 py-4 sm:px-7 flex flex-col sm:flex-row sm:items-center justify-between gap-3 scroll-mt-20"
         >
           <div className="min-w-0">
-            <h2 id="subscription-heading" className="text-sm font-bold text-gray-900 flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-brand-600" aria-hidden="true" />
+            <h2 id="subscription-heading" className="font-display text-xl text-ink flex items-center gap-2">
+              <BookOpen className="w-5 h-5 text-mint-deep" aria-hidden="true" />
               {isZh ? "阅读订阅" : "Subscriptions"}
             </h2>
-            <p className="text-xs text-gray-600 mt-1">
+            <p className="text-xs text-ink-soft mt-1">
               {getPassDescriptionForSubscription(isZh)}
               {" · "}
-              {isZh
-                ? `${subscription.activeSubscribers} 人订阅中 · ${subscription.usedCodes} 个码已兑换 · ${subscription.unusedCodes} 个未使用`
-                : `${subscription.activeSubscribers} active · ${subscription.usedCodes} redeemed · ${subscription.unusedCodes} unused`}
+              <Stats
+                items={
+                  isZh
+                    ? [
+                        [subscription.activeSubscribers, " 人订阅中"],
+                        [subscription.usedCodes, " 个码已兑换"],
+                        [subscription.unusedCodes, " 个未使用"],
+                      ]
+                    : [
+                        [subscription.activeSubscribers, " active"],
+                        [subscription.usedCodes, " redeemed"],
+                        [subscription.unusedCodes, " unused"],
+                      ]
+                }
+              />
             </p>
             {!canSellSubscription && (
-              <p className="text-xs text-amber-800 mt-1">
+              <p className="text-xs text-ink mt-1.5 inline-block rounded-md bg-butter/25 px-2 py-0.5">
                 {isZh
                   ? "需要先有一条公开的「凭码解锁」路线，才能生成阅读订阅码。"
                   : "Publish a code-gated route first to create subscription codes."}
               </p>
             )}
           </div>
-          <Button
-            variant="outline"
+          <JournalButton
+            variant="paper"
             onClick={() => openCodes("subscription")}
             disabled={!canSellSubscription && subscription.unusedCodes + subscription.usedCodes === 0}
-            className="h-11 sm:h-10 rounded-xl border-brand-200 text-brand-700 hover:bg-brand-50 flex-shrink-0"
+            className="flex-shrink-0 text-sm"
           >
-            <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
+            <KeyRound className="w-4 h-4 text-mint-deep" aria-hidden="true" />
             {isZh ? "管理阅读订阅码" : "Manage subscription codes"}
-          </Button>
+          </JournalButton>
         </section>
 
-        <section
-          aria-labelledby="profile-heading"
-          className="rounded-3xl bg-white border border-brand-100 shadow-sm p-5 sm:p-6 scroll-mt-20"
-        >
+        <section aria-labelledby="profile-heading" className="j-paper p-5 sm:p-7 scroll-mt-20">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="profile-heading" className="text-lg font-bold text-gray-900">
+            <h2 id="profile-heading" className="font-display text-2xl text-ink">
               {isZh ? "创作者名片" : "Creator profile"}
             </h2>
             {hasPublicRoute ? (
               <Link
                 href={getCreatorHref({ id: creatorId })}
-                className="tap-area inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline"
+                className={cn(TEXT_LINK, "inline-flex items-center gap-1 text-sm")}
               >
                 {isZh ? "查看我的主页" : "View my page"}
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
             ) : (
-              <span className="text-xs text-gray-500">
+              <span className="text-xs text-ink-muted">
                 {isZh ? "公开一条路线后，你的主页才会对外显示" : "Your page goes live once a route is public"}
               </span>
             )}
           </div>
           <form onSubmit={handleSaveProfile} className="mt-4 space-y-4 max-w-2xl">
             <div className="space-y-1.5">
-              <Label htmlFor="profile-name">{isZh ? "昵称" : "Display name"}</Label>
-              <Input
+              <label htmlFor="profile-name" className={FIELD_LABEL}>{isZh ? "昵称" : "Display name"}</label>
+              <input
                 id="profile-name"
                 value={profile.displayName}
                 maxLength={80}
                 onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
-                className="rounded-xl"
+                className="j-field text-base sm:text-sm"
               />
-              <p className="text-xs text-gray-500">
+              <p className={FIELD_HINT}>
                 {isZh
                   ? "显示在你的每条路线上，点开是你的主页。不填则显示为「旅行创作者」。在「分享方式」里改昵称，也会改到这里。"
                   : "Shown on each of your routes and links to your page. Left empty, it reads “Travel creator”. Changing it in Sharing changes it here too."}
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="profile-contact">
+              <label htmlFor="profile-contact" className={FIELD_LABEL}>
                 {isZh ? "默认联系方式（所有登录用户可见）" : "Default contact (visible to all signed-in users)"}
-              </Label>
-              <Input
+              </label>
+              <input
                 id="profile-contact"
                 value={profile.contactInfo}
                 maxLength={160}
                 placeholder={isZh ? "例如：微信 planpingo / 小红书号" : "e.g. WeChat, Instagram or email"}
                 onChange={(e) => setProfile({ ...profile, contactInfo: e.target.value })}
-                className="rounded-xl"
+                className="j-field text-base sm:text-sm"
               />
-              <p className="text-xs text-gray-500">
+              <p className={FIELD_HINT}>
                 {isZh
                   ? "读者通过它联系你购买分享码。每条路线也可以在「分享方式」里单独填写；留空的路线都用这一项。"
                   : "Readers use it to ask you for codes. A route can have its own contact in Sharing; routes left empty use this one."}
               </p>
               {guides.some((g) => g.creatorContact?.trim()) && (
-                <p className="text-xs text-gray-500">
+                <p className={FIELD_HINT}>
                   {isZh ? "单独填了联系方式的路线：" : "Routes with their own contact: "}
                   {guides
                     .filter((g) => g.creatorContact?.trim())
                     .map((g, i) => (
                       <React.Fragment key={g.id}>
                         {i > 0 && (isZh ? "、" : ", ")}
-                        <button
-                          type="button"
-                          onClick={() => openShare(g)}
-                          className="tap-area font-semibold text-brand-700 hover:underline"
-                        >
+                        <button type="button" onClick={() => openShare(g)} className={TEXT_LINK}>
                           {g.name}
                         </button>
                       </React.Fragment>
                     ))}
                 </p>
               )}
-              <p className="text-xs text-amber-700">
+              <p className="text-xs text-peach-deep">
                 {isZh
                   ? "会公开给所有登录用户（未登录访客看不到），请注意隐私，不要填写身份证号、家庭住址等敏感信息。"
                   : "Visible to every signed-in user (not to visitors who are signed out). Mind your privacy: don't enter ID numbers, home addresses or other sensitive details."}
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="profile-bio">{isZh ? "简介" : "Bio"}</Label>
-              <Textarea
+              <label htmlFor="profile-bio" className={FIELD_LABEL}>{isZh ? "简介" : "Bio"}</label>
+              <textarea
                 id="profile-bio"
                 rows={3}
                 value={profile.bio}
                 onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-                className="rounded-xl"
+                className="j-field text-base sm:text-sm"
               />
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <Button
+              <JournalButton
                 type="submit"
-                disabled={savingProfile || !profileDirty}
-                variant={profileDirty ? "default" : "outline"}
-                className={cn("h-11 rounded-xl", profileDirty && "bg-brand-600 hover:bg-brand-700 text-white")}
+                variant={profileDirty ? "primary" : "paper"}
+                disabled={!profileDirty}
+                loading={savingProfile}
               >
-                {savingProfile ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Save className="w-4 h-4 mr-1.5" />}
+                {!savingProfile && <Save className="w-4 h-4" aria-hidden="true" />}
                 {isZh ? "保存名片" : "Save profile"}
-              </Button>
+              </JournalButton>
               {profileDirty && (
-                <span className="text-sm text-amber-800" role="status">
+                <span className="text-sm text-ink rounded-md bg-butter/25 px-2 py-0.5" role="status">
                   {isZh ? "有未保存的修改" : "Unsaved changes"}
                 </span>
               )}
@@ -834,17 +871,19 @@ export default function AccessCodesPage() {
       />
 
       <Dialog open={Boolean(target)} onOpenChange={(open) => !open && setTarget(null)}>
-        <DialogContent className="sm:max-w-xl rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
+        <DialogContent className={cn(DIALOG_PAPER, "sm:max-w-xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto")}>
           <DialogHeader>
-            <DialogTitle className="text-base font-bold pr-6 break-words">{dialogTitle}</DialogTitle>
+            <DialogTitle className="font-display text-xl sm:text-2xl font-normal leading-snug text-ink pr-6 break-words">{dialogTitle}</DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleMint} className="space-y-4">
             {!activeRoute && (
-              <p className="text-sm text-gray-600 leading-relaxed">
+              <p className="text-sm text-ink-soft leading-relaxed">
+                {isZh ? "每个码 " : ""}
+                <Num className="text-base">{codeCosts.creator_month}</Num>
                 {isZh
-                  ? `每个码 ${codeCosts.creator_month} 积分。${getPassDescriptionForSubscription(true)}；再兑换一个会在剩余时间上顺延 30 天。`
-                  : `${codeCosts.creator_month} credits per code. ${getPassDescriptionForSubscription(false)}. Another code adds 30 days.`}
+                  ? ` 积分。${getPassDescriptionForSubscription(true)}；再兑换一个会在剩余时间上顺延 30 天。`
+                  : ` credits per code. ${getPassDescriptionForSubscription(false)}. Another code adds 30 days.`}
               </p>
             )}
             {activeRoute && (
@@ -860,8 +899,8 @@ export default function AccessCodesPage() {
 
             <div className="grid grid-cols-[110px_1fr] gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="mint-count">{isZh ? "数量" : "Quantity"}</Label>
-                <Input
+                <label htmlFor="mint-count" className={FIELD_LABEL}>{isZh ? "数量" : "Quantity"}</label>
+                <input
                   id="mint-count"
                   type="number"
                   inputMode="numeric"
@@ -870,26 +909,27 @@ export default function AccessCodesPage() {
                   value={count}
                   onChange={(e) => setCount(e.target.value)}
                   aria-describedby="mint-cost"
-                  className="rounded-xl"
+                  aria-invalid={!isCountValid}
+                  className="j-field font-round font-semibold tabular-nums text-base"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="mint-note">{isZh ? "备注（选填）" : "Note (optional)"}</Label>
-                <Input
+                <label htmlFor="mint-note" className={FIELD_LABEL}>{isZh ? "备注（选填）" : "Note (optional)"}</label>
+                <input
                   id="mint-note"
                   value={note}
                   maxLength={100}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder={isZh ? "例如：小红书第 1 批" : "e.g. Newsletter batch 1"}
-                  className="rounded-xl"
+                  className="j-field text-base sm:text-sm"
                 />
               </div>
             </div>
 
             {needsGateAck && (
-              <div className="rounded-xl border border-gray-200 px-3 py-3 space-y-2">
-                <p className="text-sm font-semibold text-gray-900">{isZh ? "上架前检查" : "Before it is listed"}</p>
-                <p className="text-xs text-gray-600">
+              <div className="rounded-card border-[1.5px] border-dashed border-ink/30 px-3.5 py-3 space-y-2">
+                <p className="text-sm font-bold text-ink">{isZh ? "上架前检查" : "Before it is listed"}</p>
+                <p className="text-xs text-ink-soft">
                   {isZh
                     ? "生成后这条路线会出现在精选路线里，没码的读者只能看到下面这些。"
                     : "After this the route is listed in Routes, and readers without a code see only the items below."}
@@ -898,14 +938,14 @@ export default function AccessCodesPage() {
                   {listingChecks.map((item) => (
                     <li key={item.key} className="flex items-start gap-2 text-xs leading-relaxed">
                       {item.ok ? (
-                        <CircleCheck className="w-4 h-4 mt-px flex-shrink-0 text-brand-600" aria-hidden="true" />
+                        <CircleCheck className="w-4 h-4 mt-px flex-shrink-0 text-mint-deep" aria-hidden="true" />
                       ) : (
                         <AlertCircle
-                          className={cn("w-4 h-4 mt-px flex-shrink-0", item.optional ? "text-gray-400" : "text-amber-600")}
+                          className={cn("w-4 h-4 mt-px flex-shrink-0", item.optional ? "text-ink-muted" : "text-butter-deep")}
                           aria-hidden="true"
                         />
                       )}
-                      <span className={cn("min-w-0 break-words", item.ok ? "text-gray-700" : item.optional ? "text-gray-600" : "text-amber-900")}>
+                      <span className={cn("min-w-0 break-words", item.ok ? "text-ink-soft" : item.optional ? "text-ink-muted" : "text-ink")}>
                         <span className="sr-only">{item.ok ? (isZh ? "已完成：" : "Done: ") : isZh ? "待补：" : "To do: "}</span>
                         {item.ok ? item.okText : item.missingText}
                         {!item.ok && <> · {item.action}</>}
@@ -917,12 +957,12 @@ export default function AccessCodesPage() {
             )}
 
             {needsGateAck && (
-              <label className="flex items-start gap-2.5 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 cursor-pointer">
+              <label className="flex items-start gap-2.5 text-sm text-ink bg-butter/20 border-[1.5px] border-butter-deep rounded-card px-3.5 py-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={gateAcknowledged}
                   onChange={(e) => setGateAcknowledged(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 flex-shrink-0 accent-brand-600"
+                  className="mt-0.5 h-5 w-5 flex-shrink-0 accent-peach-deep"
                 />
                 <span>
                   {isZh
@@ -939,7 +979,7 @@ export default function AccessCodesPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p
                 id="mint-cost"
-                className={cn("text-sm", !isCountValid ? "text-red-600" : isShort ? "text-amber-800" : "text-gray-600")}
+                className={cn("text-sm", !isCountValid || isShort ? "text-peach-deep" : "text-ink-soft")}
                 role="status"
               >
                 {!isCountValid
@@ -948,29 +988,47 @@ export default function AccessCodesPage() {
                     : `Enter 1 to ${MAX_CODES_PER_BATCH}`
                   : isShort
                   ? isZh
-                    ? `需要 ${cost} 积分，你有 ${balance}，还差 ${cost - balance}。`
-                    : `Needs ${cost} credits; you have ${balance}, ${cost - balance} short. `
+                    ? (
+                        <>
+                          需要 <Num className="text-current">{cost}</Num> 积分，你有 <Num className="text-current">{balance}</Num>，还差{" "}
+                          <Num className="text-current">{cost - balance}</Num>。
+                        </>
+                      )
+                    : (
+                        <>
+                          Needs <Num className="text-current">{cost}</Num> credits; you have <Num className="text-current">{balance}</Num>,{" "}
+                          <Num className="text-current">{cost - balance}</Num> short.{" "}
+                        </>
+                      )
                   : isZh
-                  ? `将扣除 ${cost} 积分，剩余 ${balance - cost}`
-                  : `Uses ${cost} credits, ${balance - cost} left`}
+                  ? (
+                      <>
+                        将扣除 <Num>{cost}</Num> 积分，剩余 <Num>{balance - cost}</Num>
+                      </>
+                    )
+                  : (
+                      <>
+                        Uses <Num>{cost}</Num> credits, <Num>{balance - cost}</Num> left
+                      </>
+                    )}
                 {isShort && (
-                  <Link href="/credits" className="tap-area font-semibold text-brand-700 hover:underline">
+                  <Link href="/credits" className={TEXT_LINK}>
                     {isZh ? "购买积分" : "Buy credits"}
                   </Link>
                 )}
               </p>
-              <Button
+              <JournalButton
                 type="submit"
+                variant="primary"
+                loading={minting}
                 disabled={
-                  minting ||
                   !isCountValid ||
                   isShort ||
                   (!activeRoute && !canSellSubscription) ||
                   (needsGateAck && !gateAcknowledged)
                 }
-                className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
               >
-                {minting ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Plus className="w-4 h-4 mr-1.5" />}
+                {!minting && <Plus className="w-4 h-4" aria-hidden="true" />}
                 {confirmSpend
                   ? isZh
                     ? `确认扣除 ${cost} 积分`
@@ -978,20 +1036,27 @@ export default function AccessCodesPage() {
                   : isZh
                   ? "生成分享码"
                   : "Generate codes"}
-              </Button>
+              </JournalButton>
             </div>
           </form>
 
-          <div className="border-t border-gray-100 pt-4 space-y-3">
+          <div className="border-t-[1.5px] border-dashed border-ink/20 pt-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-gray-600">
-                {isZh ? `共 ${codes.length} 个，${unusedCodes.length} 个未使用` : `${unusedCodes.length} unused of ${codes.length}`}
+              <p className="text-sm text-ink-soft">
+                {isZh ? (
+                  <>
+                    共 <Num>{codes.length}</Num> 个，<Num>{unusedCodes.length}</Num> 个未使用
+                  </>
+                ) : (
+                  <>
+                    <Num>{unusedCodes.length}</Num> unused of <Num>{codes.length}</Num>
+                  </>
+                )}
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
+                <JournalButton
+                  variant="paper"
                   size="sm"
-                  variant="outline"
                   disabled={unusedCodes.length === 0}
                   onClick={() =>
                     handleCopy(
@@ -1000,15 +1065,14 @@ export default function AccessCodesPage() {
                       unusedCodes.map((c) => c.code)
                     )
                   }
-                  className="tap-area rounded-xl"
+                  className="tap-area"
                 >
-                  {copied === "all" ? <Check className="w-4 h-4 mr-1.5" /> : <Copy className="w-4 h-4 mr-1.5" />}
+                  {copied === "all" ? <Check className="w-4 h-4 text-mint-deep" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
                   {isZh ? "复制未使用" : "Copy unused"}
-                </Button>
-                <Button
-                  type="button"
+                </JournalButton>
+                <JournalButton
+                  variant="paper"
                   size="sm"
-                  variant="outline"
                   disabled={unusedCodes.length === 0}
                   onClick={() =>
                     handleCopy(
@@ -1018,69 +1082,71 @@ export default function AccessCodesPage() {
                     )
                   }
                   title={isZh ? "每个码一条兑换链接，读者点开即可兑换" : "One redeem link per code; readers open it to redeem"}
-                  className="tap-area rounded-xl"
+                  className="tap-area"
                 >
-                  {copied === "all-links" ? <Check className="w-4 h-4 mr-1.5" /> : <Link2 className="w-4 h-4 mr-1.5" />}
+                  {copied === "all-links" ? <Check className="w-4 h-4 text-mint-deep" aria-hidden="true" /> : <Link2 className="w-4 h-4" aria-hidden="true" />}
                   {isZh ? "复制兑换链接" : "Copy redeem links"}
-                </Button>
-                <Button
-                  type="button"
+                </JournalButton>
+                <JournalButton
+                  variant="paper"
                   size="sm"
-                  variant="outline"
                   disabled={unusedCodes.length === 0}
                   onClick={handleExportTxt}
                   title={isZh ? "仅未使用的码，每行一个" : "Unused codes only, one per line"}
-                  className="tap-area rounded-xl"
+                  className="tap-area"
                 >
-                  <Download className="w-4 h-4 mr-1.5" />
+                  <Download className="w-4 h-4" aria-hidden="true" />
                   TXT
-                </Button>
-                <Button
-                  type="button"
+                </JournalButton>
+                <JournalButton
+                  variant="paper"
                   size="sm"
-                  variant="outline"
                   disabled={codes.length === 0}
                   onClick={handleExportCsv}
                   title={isZh ? "全部码及状态，含兑换链接" : "All codes with status and redeem links"}
-                  className="tap-area rounded-xl"
+                  className="tap-area"
                 >
-                  <Download className="w-4 h-4 mr-1.5" />
+                  <Download className="w-4 h-4" aria-hidden="true" />
                   CSV
-                </Button>
+                </JournalButton>
               </div>
             </div>
 
             {codesLoading ? (
               <div className="flex justify-center py-8">
-                <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
+                <Loader2 className="w-6 h-6 text-mint-deep animate-spin" aria-hidden="true" />
               </div>
             ) : codesFailed ? (
               <div role="alert" className="text-center py-6 space-y-2">
-                <p className="text-sm text-gray-600">{isZh ? "分享码没加载出来。" : "Could not load the codes."}</p>
-                <Button variant="outline" className="h-11 rounded-xl" onClick={() => target && loadCodes(target)}>
-                  <RotateCw className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                <p className="text-sm text-ink-soft">{isZh ? "分享码没加载出来。" : "Could not load the codes."}</p>
+                <JournalButton variant="paper" onClick={() => target && loadCodes(target)}>
+                  <RotateCw className="w-4 h-4" aria-hidden="true" />
                   {isZh ? "重试" : "Try again"}
-                </Button>
+                </JournalButton>
               </div>
             ) : codes.length === 0 ? (
-              <p className="text-center py-6 text-sm text-gray-500">
+              <p className="text-center py-6 text-sm text-ink-muted">
                 {isZh ? "还没有生成过分享码" : "No codes generated yet"}
               </p>
             ) : (
-              <ul className="divide-y divide-gray-100 max-h-72 overflow-y-auto">
+              <ul className="divide-y-[1.5px] divide-dashed divide-ink/15 max-h-72 overflow-y-auto">
                 {codes.map((c) => (
                   <li key={c.id} className="py-2 flex items-center justify-between gap-3 text-sm">
                     <div className="min-w-0">
-                      <code className={cn("font-mono font-bold", c.usedBy ? "text-gray-400 line-through" : "text-gray-900")}>
-                        {c.code}
-                      </code>
-                      <p className="text-xs text-gray-500 truncate">
+                      {c.usedBy ? (
+                        <span translate="no" className="font-round font-semibold tracking-[0.06em] text-ink-muted line-through">
+                          {c.code}
+                        </span>
+                      ) : (
+                        <CodeTag className="text-sm">{c.code}</CodeTag>
+                      )}
+                      <p className="text-xs text-ink-muted truncate mt-1">
                         {getCodeTypeName(c.passType, isZh)}
                         {c.note && ` · ${c.note}`}
                       </p>
                     </div>
                     {c.usedBy ? (
-                      <span className="text-xs text-gray-500 flex-shrink-0 text-right">
+                      <span className="text-xs text-ink-muted flex-shrink-0 text-right tabular-nums">
                         {isZh ? "已使用" : "Used"}
                         {c.usedAt && (
                           <span className="block">
@@ -1095,21 +1161,21 @@ export default function AccessCodesPage() {
                           onClick={() => handleCopy(c.code, c.code, [c.code])}
                           aria-label={isZh ? `复制 ${c.code}` : `Copy ${c.code}`}
                           title={isZh ? "复制分享码" : "Copy code"}
-                          className="w-11 h-11 rounded-xl flex items-center justify-center text-brand-700 hover:bg-brand-50"
+                          className={cn(ICON_BUTTON, "text-ink-soft hover:text-ink hover:bg-butter/25")}
                         >
-                          {copied === c.code ? <Check className="w-4 h-4 text-brand-600" /> : <Copy className="w-4 h-4" />}
+                          {copied === c.code ? <Check className="w-4 h-4 text-mint-deep" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleCopy(redeemLink(c.code), `link-${c.code}`, [c.code])}
                           aria-label={isZh ? `复制 ${c.code} 的兑换链接` : `Copy redeem link for ${c.code}`}
                           title={isZh ? "复制兑换链接" : "Copy redeem link"}
-                          className="w-11 h-11 rounded-xl flex items-center justify-center text-brand-700 hover:bg-brand-50"
+                          className={cn(ICON_BUTTON, "text-ink-soft hover:text-ink hover:bg-butter/25")}
                         >
                           {copied === `link-${c.code}` ? (
-                            <Check className="w-4 h-4 text-brand-600" />
+                            <Check className="w-4 h-4 text-mint-deep" aria-hidden="true" />
                           ) : (
-                            <Link2 className="w-4 h-4" />
+                            <Link2 className="w-4 h-4" aria-hidden="true" />
                           )}
                         </button>
                       </div>
