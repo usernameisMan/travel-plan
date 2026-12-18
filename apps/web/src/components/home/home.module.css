@@ -7,25 +7,26 @@
  */
 
 .home {
-  --mat: #dcefe5;
-  --mat-line: rgba(42, 125, 102, 0.15);
-  --mat-line-2: rgba(42, 125, 102, 0.075);
-  --paper: #fffdf9;
-  --ink: #3a3532;
-  --ink-2: #5a524d;
-  --ink-3: #6e6560;
-  --peach: #f2836b;
-  --peach-deep: #b4452e;
-  --mint: #3faf8f;
-  --mint-deep: #2a7d66;
-  --mint-btn: #4cb89a;
-  --butter: #f2c14e;
-  --butter-deep: #d99a1e;
-  --sky: #5b9bd5;
-  --sky-deep: #356fa6;
-  --display: var(--font-zcool), "PingFang SC", var(--font-cjk), sans-serif;
-  --round: var(--font-fredoka), var(--font-latin), "PingFang SC", var(--font-cjk), sans-serif;
-  --hand: var(--font-wenkai), "Kaiti SC", "STKaiti", "KaiTi", serif;
+  /* Values come from the site-wide journal tokens in app/globals.css (--j-*) */
+  --mat: rgb(var(--j-mat));
+  --mat-line: var(--j-mat-line);
+  --mat-line-2: var(--j-mat-line-2);
+  --paper: rgb(var(--j-paper));
+  --ink: rgb(var(--j-ink));
+  --ink-2: rgb(var(--j-ink-soft));
+  --ink-3: rgb(var(--j-ink-muted));
+  --peach: rgb(var(--j-peach));
+  --peach-deep: rgb(var(--j-peach-deep));
+  --mint: rgb(var(--j-mint));
+  --mint-deep: rgb(var(--j-mint-deep));
+  --mint-btn: rgb(var(--j-mint-button));
+  --butter: rgb(var(--j-butter));
+  --butter-deep: rgb(var(--j-butter-deep));
+  --sky: rgb(var(--j-sky));
+  --sky-deep: rgb(var(--j-sky-deep));
+  --display: var(--j-font-display);
+  --round: var(--j-font-round);
+  --hand: var(--j-font-hand);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 
   position: relative;
@@ -70,12 +71,6 @@
 }
 .svgHand {
   font-family: var(--hand);
-}
-.defs {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
 }
 .sr {
   position: absolute;
@@ -279,8 +274,8 @@
   position: relative;
   background-color: var(--paper);
   border-radius: 8px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .35 0 0 0 0 .25 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  box-shadow: 0 22px 40px -22px rgba(36, 80, 64, 0.42), 0 2px 5px rgba(36, 80, 64, 0.12);
+  background-image: var(--j-paper-grain);
+  box-shadow: var(--j-shadow-sheet);
 }
 .imps {
   position: absolute;
