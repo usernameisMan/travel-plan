@@ -67,7 +67,7 @@ src/components/
 ├── FavoriteHeart.tsx           # 收藏心形，点亮时跳一下；所有收藏按钮都用它
 ├── CheckoutProgress.tsx        # 打开支付页（Creem 或支付宝）前的分步进度弹窗（useCheckoutStage），用在购买积分和个人中心「继续支付」；所有跳转支付页的地方都用它
 ├── AlipayQrDialog.tsx          # 电脑上的支付宝（虎皮椒）扫码弹窗，每 5 秒同步一次订单直到到账；手机直接跳支付宝，不用它
-├── journal/                    # 「橡皮章手账」公共组件（Paper、Washi、JournalButton、CodeTag、InkDefs、PinMark），已迁移页面都用它
+├── journal/                    # 「橡皮章手账」公共组件（Paper、Washi、JournalButton、CodeTag、InkDefs、PinMark），所有页面都用它
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
 └── ui/                         # shadcn/ui 组件库
@@ -106,7 +106,7 @@ src/components/
 - 「橡皮章手账」另有三款字体，也在 `layout.tsx` 加载；CSS 里用 `--j-font-display` / `--j-font-round` / `--j-font-hand`，Tailwind 里用 `font-display` / `font-round` / `font-hand`：
   - 标题：ZCOOL KuaiLe；
   - 数字：Fredoka；
-  - 手写注释：霞鹜文楷 GB Screen。它是只含已迁移页面固定旁注用字的子集文件，增改旁注文案要按 `src/app/fonts/README.md` 重新裁一次；用户输入的内容不用它。
+  - 手写注释：霞鹜文楷 GB Screen。它是只含站内固定旁注用字的子集文件，增改旁注文案要按 `src/app/fonts/README.md` 重新裁一次；用户输入的内容不用它。
 
 ---
 
@@ -123,10 +123,10 @@ src/components/
 
 ## 主题色
 
-- 用 `brand-50` 到 `brand-950`，色值在 `src/app/globals.css`；不要再写 `purple-*`
-- 地图图层等读不到 CSS 变量的地方用 `lib/dayColors.ts` 的 `BRAND_HEX`
+- 全站只有「橡皮章手账」一套视觉：CSS 变量 `--j-*`（`src/app/globals.css`）、Tailwind 的 `ink` / `paper` / `mat` / `peach` / `mint` / `butter` / `sky`（带 `-deep`）、圆角 `rounded-sheet|card|control|field`、阴影 `shadow-sheet|card|lift`、基础类 `.j-*`，以及 `components/journal/` 的 `Paper`、`JournalButton` 等组件；清单见根目录 `DESIGN.md` 的「全站 token 与组件」
+- 不用 Tailwind 默认色板（`gray-*`、`blue-*` 等）、`rounded-xl` / `rounded-2xl`，也不另写色值；旧的路牌蓝 `brand-*` 和 `BRAND_HEX` 已删除
+- 地图图层等读不到 CSS 变量的地方用 `lib/dayColors.ts`：按天取色 `dayColor(i)`（深色，可以写字）/ `dayInk(i)`（亮印泥色，只画轨迹），墨和纸用 `MAP_INK` / `MAP_PAPER`
 - 地点类型（13 种，key 存在数据库里，不能改名）的名称、颜色、图标和 AI 别名都在 `lib/placeTypes.ts`；术语见根目录 `GLOSSARY.md`
-- 例外：已迁移到「橡皮章手账」的页面（目前只有首页）不用 `brand-*`，用全站手账 token：CSS 变量 `--j-*`（`globals.css`）、Tailwind 的 `ink` / `paper` / `mat` / `peach` / `mint` / `butter` / `sky`、基础类 `.j-*`，以及 `components/journal/` 的 `Paper`、`JournalButton` 等组件；清单见 `DESIGN.md` 的「全站 token 与组件」。未迁移的页面继续用 `brand-*`，迁移进度见 travel-plan#157
 
 ---
 

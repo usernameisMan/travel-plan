@@ -152,8 +152,6 @@ components:
 
 # Design System: PlanPinGo
 
-> 视觉世界正在迁移（进度见 usernameisMan/travel-plan#157）：首页 `/`、全站外壳（顶栏、整站切割垫底色、加载 / 错误 / 登录门、`/login`）和 shadcn 基础组件已换成下面的「橡皮章手账」，其余页面的内容仍按旧的路牌蓝体系，见文末「尚未迁移的页面」。改哪个页面，就按那个页面所在的世界做；不要把两套混在一页里。唯一的临时例外：外壳和基础组件先于各页面迁移，迁移期间未迁移页面会是「手账顶栏 + 切割垫 + 旧内容」，其中的 shadcn 按钮、输入框、弹窗已是手账样式。
-
 ## Overview
 
 **Creative North Star: "橡皮章手账"（The Rubber-Stamp Travel Journal）**
@@ -173,7 +171,7 @@ components:
 
 ## Colors
 
-暖白纸、暖墨色和四盒低饱和印泥，铺在一块薄荷切割垫上。全部 token 在 `apps/web/src/components/home/home.module.css` 的 `.home` 上（`--mat`、`--paper`、`--ink` 等），只在首页作用域内有效。
+暖白纸、暖墨色和四盒低饱和印泥，铺在一块薄荷切割垫上。全站 token 是 `globals.css` 的 `--j-*`，用法见「全站 token 与组件」；首页 `home.module.css` 的 `.home` 上另有一套短名变量（`--mat`、`--paper`、`--ink` 等）引用它们，下面括号里写的是首页的短名。
 
 ### 底与纸
 - **切割垫 Cutting Mat** (#DCEFE5, `--mat`)：整页底色，叠两层格线：120px 大格 `rgba(42,125,102,.15)`（`--mat-line`）、24px 小格 `rgba(42,125,102,.075)`（`--mat-line-2`）。
@@ -217,11 +215,13 @@ components:
 - **Numeral**（Fredoka 600，14–18px，等宽数字）：积分、价格、分享码、站点序号。
 - **Hand**（文楷 400，15–17px，行高 1.45–1.6）：输入框上方的手写标签、章旁的小贴士、静物旁注。
 
-### 两个世界共用的规则
+### 全站共用的规则
 - 苹方最粗只到 600：中文层级不能只靠 700 和 600 的差别。不用 `font-black`。
 - 中英文、数字相邻处由浏览器自动加细空格（`text-autospace`）。
 - 手机和触屏上输入框字号至少 16px，避免 iPhone Safari 聚焦缩放（首页输入框是 17px）。
-- 未迁移页面的字体栈、字距 token 和字号层级见「尚未迁移的页面 › 字体」。
+- 正文字体栈只在 `tailwind.config.ts` 的 `fontFamily.sans` 定义一次：Onest（英文和数字）+ 苹方（苹果设备）/ 自托管思源黑体 Noto Sans SC（分片按需加载）；组件里不另写 `font-family`。
+- 字距按页面语言切换：`globals.css` 的 `--tracking-display` / `--tracking-heading`，Tailwind 用 `tracking-display` / `tracking-heading`；英文略收紧，中文不收紧，不用 `tracking-tight`。快乐体标题用 `tracking-[0.03em]` 左右。
+- 12px / 14px 默认行高 18px / 22px（`tailwind.config.ts` 的 `fontSize`），11px 角标用 `text-micro`；标题 `text-wrap: balance`，正文 `text-wrap: pretty`；表格和 `<time>` 用等宽数字。
 
 ### Named Rules
 **The Three Hands Rule.** 一种字只做一件事：快乐体只写标题，Fredoka 只写数字和码，文楷只写旁注。不要用快乐体写正文，也不要用文楷写按钮。
@@ -240,7 +240,8 @@ components:
   7. 收尾大纸。
 - **页头**：放在切割垫上，高 72px（手机 64px），Logo 字标在左，导航链接间距 30px。
 - **断点**：1199px（首屏和卖路线改单栏）、1023px、900px（三步长纸改竖排、小路改成向下走，票和兑换纸改单列，明信片两列）、760px（手机）；`hover: none` 时把「点一下」类提示换成触屏版。
-- **触控区**：链接、语言切换、Logo 至少 44px 高。
+- **触控区**：链接、语言切换、Logo 至少 44px 高；小控件用 `tap-area` 把可点区扩到 44px。
+- **安全区和导航模式**：固定在屏幕边上的元素加 `safe-top` / `safe-bottom`；路上导航模式下，带 `data-nav-hide` 的元素在手机上隐藏。
 
 ## Elevation & Depth
 
@@ -310,7 +311,7 @@ components:
 
 ## 全站 token 与组件
 
-所有页面迁移时都从这里取，不要再在页面或 CSS module 里另写一份色值。
+所有页面都从这里取，不要在页面或 CSS module 里另写一份色值。
 
 - **CSS 变量**：`src/app/globals.css` 的 `:root` 里 `--j-*`。颜色是 RGB 三元组（`rgb(var(--j-ink))`、`rgb(var(--j-peach) / .2)`），另有 `--j-font-display` / `--j-font-round` / `--j-font-hand`、`--j-shadow-sheet` / `--j-shadow-card` / `--j-shadow-lift`、纸纹 `--j-paper-grain`、胶带撕边 `--j-washi-mask`。首页 `.home` 上的变量也引用它们。
 - **Tailwind**：颜色 `mat`、`paper`（`paper-warm`）、`ink`（`ink-soft`、`ink-muted`）、`peach`、`mint`（`mint-button`）、`butter`、`sky`，各带 `-deep`；字体 `font-display`（快乐体，只写标题）、`font-round`（Fredoka，只写数字和码）、`font-hand`（文楷，只写固定旁注，用前确认字在子集里）；阴影 `shadow-sheet` / `shadow-card` / `shadow-lift`；圆角 `rounded-cover` 4、`rounded-sheet` 8、`rounded-code` 10、`rounded-card` 12、`rounded-control` 14、`rounded-field` 18。
@@ -320,6 +321,8 @@ components:
 - **整站底色**：`body` 就是切割垫（`--j-mat-image` 两层格线），所以页面根节点不用再铺底色；`.j-mat` 仍可用在需要自己撑满的区块上。`::selection` 是黄油荧光笔，没有自带焦点样式的元素用 2.5px 深天空 `:focus-visible` 轮廓，滚动条是 30% 墨色。
 - **shadcn 基础组件**（`components/ui/*`）已是手账样式，API 和 variant 名不变：`Button` 的 `default` 是蜜桃主按钮（带压痕，所以一个视图只放一个 default），`outline` 是纸面墨线按钮，`secondary` 是暖纸按钮，`ghost` 是淡墨幽灵按钮，`destructive` 是深蜜桃描边、不填色，`link` 是深薄荷文字链接；`Input` / `Textarea` / `Select` 同 `.j-field`（白底、2px 墨线、14px 圆角、深蜜桃聚焦）；`Dialog` 是纸面弹窗（12px 圆角、`shadow-lift`、带绿的半透明遮罩）；`Card` 是纸；`Toaster` 是纸条，左边 5px 色边（成功深薄荷、出错深蜜桃、提示深天空）。shadcn 的语义色变量（`--foreground`、`--popover`、`--border`、`--ring` 等）也指向墨和纸。它们都是 Tailwind 工具类，调用方的 className 仍能覆盖（`lib/utils.ts` 的 `cn` 认识 `rounded-control`、`shadow-press` 这些自定义 token）。
 - `primary`（蜜桃）和 `redeem`（薄荷）带按键压痕，一个视图里只给那一个「按下去就会发生事」的操作；其余按钮用 `paper` 或 `ghost`。危险操作用 `danger`（深蜜桃描边，不填色）。
+- **语义色**：成功、已解锁、增加用深薄荷 `mint-deep`；警示用黄油印泥 `butter-deep` 描边加 `butter` 浅底、墨色字；危险和出错用深蜜桃 `peach-deep`。浅印泥色不直接写字。
+- **应用图标**（`public/icons/*`、`src/app/favicon.ico`）：切割垫底上一枚纸面圆章，里面是字标的蜜桃图钉；`manifest.json` 和 `layout.tsx` 的主题色都是切割垫色 #DCEFE5。
 
 ## Motion
 
@@ -333,17 +336,22 @@ components:
 - **入场门控**：所有入场状态都挂在 `.armed` 下，挂载后且未开启减少动态效果才加；服务端渲染、无 JS 和减少动态效果时直接看到最终状态。
 - **减少动态效果**：首页内所有 `animation` 和 `transition` 关闭，卖路线四步的手持章不出现、四步直接盖好，「收到」章直接显示。
 
-未迁移页面的动效 token、工具函数和规则见「尚未迁移的页面 › 动效」。
+### 全站动效（首页以外）
+- token 在 `src/app/globals.css`：`--ease-out`（`cubic-bezier(0.16, 1, 0.3, 1)`，Tailwind `ease-out-expo`）、`--ease-in`、`--dur-quick` 200ms、`--dur-move` 320ms；退出约 150ms，比进入快。JS 侧在 `src/lib/motion.ts`。不用弹跳缓动。
+- 标志性时刻：路线查看器打开路线、切换天数或出行方式时，站点章依次落下（`dropPin`）、路线一段段描上地图、站点列表同步出现，一整天约 1.5 秒；重画同一场景不重播。
+- 标签选中块滑动用 `useSlidingIndicator`；选中的站点章「按下」一次（`pressMarker`）；编辑器新加的站点也用 `dropPin` 落下；收藏点亮心形跳一下；列表用 `stagger-in`，只动新插入的项，第 8 项后不再加延迟；不要给页面区块逐个加淡入。
+- 带压痕的主按钮按下时下沉 3px、压痕收起；其他按钮按下用 `scale` 轻微缩小。
+- 减少动态效果：位移关闭或换成淡入，选中块直接到位，章只换颜色不按下，状态颜色照常变化；加载指示可以继续转。
 
 ## 地图
 
-编辑器、路线查看器、分享页共用同一套地图外观，迁移期间未迁移页面里的地图也已经是这一套。地图上读不到 CSS 变量，色值在 `src/lib/dayColors.ts` 和 `src/lib/placeTypes.ts`，和 `--j-*` 保持一致。
+编辑器、路线查看器、分享页共用同一套地图外观。地图上读不到 CSS 变量，色值在 `src/lib/dayColors.ts` 和 `src/lib/placeTypes.ts`，和 `--j-*` 保持一致。
 
 - **站点标记是橡皮章**（`placeTypes.ts` 的 `markerSvg` / `createMarkerIconElement`）：48×48 的 SVG，印泥色章圈加一条短尾，尾尖 (24, 46) 就是地点位置（Marker 用 `anchor: "bottom"`）；中间是纸色章面，上面是墨色线条图标；外轮廓 2px 墨色。刻痕感直接画进静态路径：轮廓带固定的轻微起伏、章圈上一圈点状刻线和几处漏墨。**不给标记跑 SVG filter**（`#ppg-ink` 只用于首页那几枚静态大章），上百个标记拖动地图也不卡；同一类型、同一尺寸的 SVG 字符串会缓存。
 - **选中的站点**：章面换成章圈的印泥浅色（`setMarkerSelected`），同时「按下」一次（`pressMarker`：落下、压扁、回弹，约 460ms）。减少动态效果时只换章面颜色。按下动画加在 `createMarkerIconElement` 返回的元素上，不要加在负责悬停或布局的外层。
 - **序号徽章**：当天的深色（`DAY_COLORS`）底、纸色 Fredoka 数字、1.5px 墨色描边。**站名标签**：纸底、墨字、1.5px 墨色描边、6px 圆角，浅色底图和卫星图上都看得清。
 - **地点类型印泥色板**（13 种，key 不改名）：热门景点蜜桃 #F2836B、美食黄油 #EDB43F、住宿紫藤 #9B84C9、自然薄荷 #3FAF8F、购物赭石 #C98A4B、交通天空 #5B9BD5、心愿玫瑰 #E58FAE、普通地点灰墨 #A39A93、机场靛蓝 #7D8FD9、港口海青 #4DB1B5、停车石板 #7F93AD、加油苔绿 #9CB35A、医疗朱红 #E06459。类型之间主要靠图标区分，颜色只是辅助；图标是 Lucide 线条图标，统一墨色、圆头、同一描边粗细，不用 emoji。印泥色是浅色，不直接写字（The Ink Pad Rule）；图标画在纸色章面上（墨对纸 11:1，选中后的浅色章面上仍超过 7:1）。
-- **逐日颜色**（`dayColors.ts`）：第 1 天蜜桃、第 2 天薄荷、第 3 天天空、第 4 天黄油，然后紫藤、赭石、玫瑰、灰墨，8 色轮换。每天两档：`DAY_INKS` 是亮的印泥色，只画轨迹主线；`DAY_COLORS` 是同色相的深色，和白字 / 纸色字至少 4.5:1，用于徽章、天数标签等带字的地方。按天取色用 `dayInk(i)` / `dayColor(i)`。`BRAND_HEX` 现在是深蜜桃（第 1 天的深色），名字保留给静态地图图钉等旧调用方。
+- **逐日颜色**（`dayColors.ts`）：第 1 天蜜桃、第 2 天薄荷、第 3 天天空、第 4 天黄油，然后紫藤、赭石、玫瑰、灰墨，8 色轮换。每天两档：`DAY_INKS` 是亮的印泥色，只画轨迹主线；`DAY_COLORS` 是同色相的深色，和白字 / 纸色字至少 4.5:1，用于徽章、天数标签等带字的地方。按天取色用 `dayInk(i)` / `dayColor(i)`；不分天的地方（静态地图封面的图钉、没有天数的站点卡片）用第 1 天的深蜜桃 `dayColor(0)`。
 - **轨迹**：墨色描边（`MAP_INK`，88% 不透明，随缩放 5.5–7.5px）上压一条印泥色主线（3–4.5px），像先用彩色笔描、再用墨线勾边；方向箭头纸色、墨色描边。公交不可用时的步行参考线是印泥色虚线压在实线墨色描边上。白色描边在浅色底图上会消失，不要再用。
 - **底图**（`components/mapbox/basemap.ts` 的 `tuneBasemap`）：不建 Mapbox Studio 样式，每次样式加载后用 `setPaintProperty` 把 Mapbox 自带的标准 / 地形样式调成手账色：陆地纸色 #F7F3EA、公园绿地薄荷 #D6EBDD、水面 #BFDDD6、建筑 #EBE4D8、主干道浅黄油 #FBEBC7、其他道路纸色、POI 标签和图标调淡。图层或属性不存在就跳过，不抛错；卫星图（有 raster 图层）不调。
 - **地图上的浮动控件**：纸底、1.5px 墨色描边、`rounded-control`、`shadow-card`，悬停黄油浅底，焦点框 2.5px 深天空；下拉和搜索结果是纸（`j-paper`）加墨色描边。
@@ -360,41 +368,10 @@ components:
 - **Do** 改首页手写文案后重切文楷子集。
 
 ### Don't:
-- **Don't** 在已迁移页面用 `brand-*` 路牌蓝、旧的 `shadow-*` 蓝调阴影或 `rounded-xl` 卡片；也不要在未迁移页面零星混入 `--j-*` token 或 `j-*` 类，一个页面迁移时整页一起换。
+- **Don't** 用 Tailwind 默认色板（`gray-*`、`blue-*`、`emerald-*` 等）、默认的 `shadow-sm` / `shadow-md` 或 `rounded-xl` / `rounded-2xl`；颜色、阴影、圆角都从「全站 token 与组件」取，不另写色值。旧的路牌蓝 `brand-*` 已经删除。
 - **Don't** 用浅印泥色（#F2836B、#3FAF8F、#F2C14E、#5B9BD5）直接写文字。
 - **Don't** 用 emoji 或图标字体当章面或图标；章和图标都是内联 SVG。
 - **Don't** 给卡片、纸张、标签加硬边偏移阴影。
 - **Don't** 用 ZCOOL 快乐体写正文或按钮，用文楷写按钮或数字。
 - **Don't** 编造用户数、评价或成交数据；示例只能是标了「示意」的样例。
 - **Don't** 在界面上显示 AI 模型名、厂商或 token 单价。
-
-## 尚未迁移的页面
-
-除首页 `/` 外的所有页面（路线详情、分享页、创建 / 编辑路线、AI 对话、个人页、积分、兑换等）的页面内容，仍按旧的「创作者的地图手账」体系（全站外壳和 shadcn 基础组件已迁移，见上文「全站 token 与组件」）。改这些页面时继续用下面的规则，直到该页面迁移；迁移一个页面就把它从这里移出。
-
-### 颜色
-- **品牌色**用 Tailwind `brand-*`（`tailwind.config.ts`）：`brand-50` #EFF8FF（选中导航、浮动按钮悬停）、`brand-100` #DBF0FF（细边框、阴影色源）、`brand-200` #B8E1FD（强调描边）、`brand-500` #1D87CC（精选强调边框）、`brand-600` #0465A0 路牌蓝（主按钮、选中、链接、焦点环，白字 6.2:1）、`brand-700` #025285（悬停、Logo、选中文字）、`brand-950` #061D33（无封面占位）。路牌蓝是唯一品牌强调色，不写 `purple-*`。
-- **中性色**：墨 `gray-900` #111827、淡墨 `gray-600` #4B5563、灰墨 `gray-500` #6B7280、发丝线 `gray-200` #E5E7EB（`--border`）、薄雾 `gray-100` #F3F4F6、纸 #FFFFFF。页面底已经是切割垫（见「全站 token 与组件」），旧的白卡片直接放在垫上。
-- **语义色**：已解锁 `emerald-700` #047857、提示 `amber-700` #B45309 配 `amber-50`、危险 `red-600` #DC2626。
-- **地图内容色**：地图已经换成手账外观（橡皮章标记、印泥色板、逐日印泥色轨迹），规则见上文「地图」一节；未迁移页面里画在地图外的天数色块也用 `DAY_COLORS`。最饱和的颜色留给地图标记、轨迹和照片。
-
-### 字体
-- 字体栈只在 `tailwind.config.ts` 的 `fontFamily.sans` 定义一次：Onest（英文数字）+ 苹方（苹果设备）/ 自托管思源黑体 Noto Sans SC（分片按需加载）；组件里不另写 `font-family`，真正的码用 `font-mono`。
-- 字距按页面语言切换：`globals.css` 的 `--tracking-display` / `--tracking-heading`，Tailwind 用 `tracking-display` / `tracking-heading`；英文标题略收紧，中文不收紧。标题不用 `tracking-tight`。
-- 12px / 14px 默认行高 18px / 22px；标题 `text-wrap: balance`，正文 `text-wrap: pretty`；表格和 `<time>` 用等宽数字。
-- 层级：Display 800 3.75rem（手机 2.25rem）行高 1.12；Headline 700 1.5rem；Title 700 1rem 单行截断；Body 400 0.875rem 行高 1.6；Label 600 0.75rem（最常用）；Micro 600 11px（`text-micro`）。手机上层级靠字重拉开。
-
-### 形状、阴影、组件
-- 圆角：胶囊（标签、徽章、地图浮动按钮）、12px `rounded-xl`（主按钮、导航项、小卡片）、16px `rounded-2xl`（路线卡片、弹窗）、24px（大面板）。边框 1px 发丝线灰，品牌卡片和浮动按钮用 `brand-100`。
-- 阴影：卡片静止 `shadow-sm`，悬停 `shadow-md shadow-brand-500/10`；地图浮层 `shadow-md`；弹窗和下拉 `shadow-lg`；地点标记 `drop-shadow(0 2px 3px rgba(15,23,42,.28))`。常规卡片不超过 `shadow-xl`，不用彩色光晕。
-- 主按钮：路牌蓝底白字、12px 圆角、手机 44px 高，悬停 `brand-700`，按下 `active:scale-95`，焦点 2px `brand-600` 焦点环偏移 2px。
-- 地图浮动按钮：白底、`brand-100` 边框、`shadow-md`、11–12px 字，手机 40px / 桌面 32px 高。
-- 路线卡片 `RouteCard`：白底、16px 圆角、160px 封面（无图时 `brand-950` 加图钉）、已解锁徽章、收藏按钮，悬停边框 `brand-200`、标题变路牌蓝。
-- 手写的输入框：白底、发丝线边框、40px 高、聚焦 2px 路牌蓝环；触屏上至少 16px 字号。shadcn 的 `Input` 和 `Dialog` 已是手账样式。
-- `tap-area` 把小控件可点区扩到 44px；固定元素用 `safe-top` / `safe-bottom`；导航模式下 `data-nav-hide` 的元素隐藏。
-
-### 动效
-- token 在 `src/app/globals.css`：`--ease-out`（`cubic-bezier(0.16, 1, 0.3, 1)`，Tailwind `ease-out-expo`）、`--ease-in`、`--dur-quick` 200ms、`--dur-move` 320ms；退出约 150ms。JS 侧在 `src/lib/motion.ts`。不用弹跳缓动。
-- 标志性时刻：路线查看器打开路线、切换天数或出行方式时，图钉依次落下、路线一段段描上地图、站点列表同步出现，一整天约 1.5 秒；重画同一场景不重播。
-- 标签选中块滑动（`useSlidingIndicator`）；按钮按下用 `scale` 轻微缩小；收藏点亮心形跳一下；编辑器新图钉 `dropPin`；列表用 `stagger-in`，只动新插入的项，第 8 项后不再加延迟；不要给页面区块逐个加淡入。
-- 减少动态效果：位移关闭或换成淡入，选中块直接到位，状态颜色照常变化；加载指示可以继续转。

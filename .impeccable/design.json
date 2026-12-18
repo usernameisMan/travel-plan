@@ -504,7 +504,7 @@
       "**Do** 改首页手写文案后重切文楷子集。"
     ],
     "donts": [
-      "**Don't** 在首页用 `brand-*` 路牌蓝、旧的 `shadow-*` 蓝调阴影或 `rounded-xl` 卡片；也不要把首页 token 搬到未迁移页面。",
+      "**Don't** 用 Tailwind 默认色板（`gray-*`、`blue-*`、`emerald-*` 等）、默认的 `shadow-sm` / `shadow-md` 或 `rounded-xl` / `rounded-2xl`；颜色、阴影、圆角都从「全站 token 与组件」取，不另写色值。旧的路牌蓝 `brand-*` 已经删除。",
       "**Don't** 用浅印泥色（#F2836B、#3FAF8F、#F2C14E、#5B9BD5）直接写文字。",
       "**Don't** 用 emoji 或图标字体当章面或图标；章和图标都是内联 SVG。",
       "**Don't** 给卡片、纸张、标签加硬边偏移阴影。",
