@@ -152,7 +152,7 @@ components:
 
 # Design System: PlanPinGo
 
-> 视觉世界正在迁移：首页 `/` 已换成下面的「橡皮章手账」，其余页面仍按旧的路牌蓝体系，见文末「尚未迁移的页面」。改哪个页面，就按那个页面所在的世界做；不要把两套混在一页里。
+> 视觉世界正在迁移（进度见 usernameisMan/travel-plan#157）：首页 `/` 已换成下面的「橡皮章手账」，其余页面仍按旧的路牌蓝体系，见文末「尚未迁移的页面」。改哪个页面，就按那个页面所在的世界做；不要把两套混在一页里。唯一的临时例外：全站导航和页脚会先于各页面迁移，迁移期间未迁移页面会是「新导航 + 旧内容」。
 
 ## Overview
 
@@ -302,6 +302,16 @@ components:
 ### Paper Stamp（纸面小彩蛋）
 在空白纸面点一下（触屏是轻点，滑动不算），会按下一个 64px 的印泥图案，几秒后淡掉，页面上最多留 8 个（`PaperStamp.tsx`）；文字、表单、链接、按钮、插图上不盖（`data-nostamp` 可显式排除）。鼠标指针始终是系统默认的样子：不要把指针换成印章或别的图形，用户会觉得奇怪。
 
+## 全站 token 与组件
+
+所有页面迁移时都从这里取，不要再在页面或 CSS module 里另写一份色值。
+
+- **CSS 变量**：`src/app/globals.css` 的 `:root` 里 `--j-*`。颜色是 RGB 三元组（`rgb(var(--j-ink))`、`rgb(var(--j-peach) / .2)`），另有 `--j-font-display` / `--j-font-round` / `--j-font-hand`、`--j-shadow-sheet` / `--j-shadow-card` / `--j-shadow-lift`、纸纹 `--j-paper-grain`、胶带撕边 `--j-washi-mask`。首页 `.home` 上的变量也引用它们。
+- **Tailwind**：颜色 `mat`、`paper`（`paper-warm`）、`ink`（`ink-soft`、`ink-muted`）、`peach`、`mint`（`mint-button`）、`butter`、`sky`，各带 `-deep`；字体 `font-display`（快乐体，只写标题）、`font-round`（Fredoka，只写数字和码）、`font-hand`（文楷，只写固定旁注，用前确认字在子集里）；阴影 `shadow-sheet` / `shadow-card` / `shadow-lift`；圆角 `rounded-cover` 4、`rounded-sheet` 8、`rounded-code` 10、`rounded-card` 12、`rounded-control` 14、`rounded-field` 18。
+- **基础类**（`globals.css` 的 `@layer components`）：`.j-mat` 切割垫底、`.j-paper` 纸、`.j-washi` + `.j-washi-stripe|dots|grid|mint` 胶带、`.j-btn` + `.j-btn-primary|redeem|paper|ghost|danger` 与 `.j-btn-sm|lg`、`.j-field` 输入框（input / textarea / select 通用）、`.j-chip` 虚线胶囊（`aria-pressed` / `aria-selected` 为选中态）、`.j-code` 码标签、`.j-mark` 荧光笔底。
+- **React 组件**（`src/components/journal/`）：`Paper`、`Washi`、`JournalButton`（`variant` / `size` / `loading`；Link 上用 `journalButtonClass()`）、`CodeTag`、`InkDefs`（章面滤镜，每页渲染一次）、`PinMark`（字标的图钉圈）。
+- `primary`（蜜桃）和 `redeem`（薄荷）带按键压痕，一个视图里只给那一个「按下去就会发生事」的操作；其余按钮用 `paper` 或 `ghost`。危险操作用 `danger`（深蜜桃描边，不填色）。
+
 ## Motion
 
 动效的主题是「按章」：章从上方落下、压扁、回弹，墨迹晕开。首页动效 token 在 `home.module.css`：缓动 `--ease`（`cubic-bezier(0.16, 1, 0.3, 1)`，和全站 `ease-out-expo` 同一条曲线）。
@@ -328,7 +338,7 @@ components:
 - **Do** 改首页手写文案后重切文楷子集。
 
 ### Don't:
-- **Don't** 在首页用 `brand-*` 路牌蓝、旧的 `shadow-*` 蓝调阴影或 `rounded-xl` 卡片；也不要把首页 token 搬到未迁移页面。
+- **Don't** 在已迁移页面用 `brand-*` 路牌蓝、旧的 `shadow-*` 蓝调阴影或 `rounded-xl` 卡片；也不要在未迁移页面零星混入 `--j-*` token 或 `j-*` 类，一个页面迁移时整页一起换。
 - **Don't** 用浅印泥色（#F2836B、#3FAF8F、#F2C14E、#5B9BD5）直接写文字。
 - **Don't** 用 emoji 或图标字体当章面或图标；章和图标都是内联 SVG。
 - **Don't** 给卡片、纸张、标签加硬边偏移阴影。

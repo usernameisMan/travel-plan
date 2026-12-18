@@ -63,6 +63,37 @@ html, body {
       --radius: 0.5rem;
 
       /*
+       * Journal world ("橡皮章手账", DESIGN.md): the tokens every migrated page draws from.
+       * Colours are RGB triplets so Tailwind can add alpha (tailwind.config.ts: ink, mat, paper, peach...).
+       * Saturated inks are for stamp faces, tape, primary buttons and highlighter only; text uses ink or *-deep.
+       */
+      --j-mat: 220 239 229;
+      --j-mat-line: rgba(42, 125, 102, 0.15);
+      --j-mat-line-2: rgba(42, 125, 102, 0.075);
+      --j-paper: 255 253 249;
+      --j-paper-warm: 255 249 236;
+      --j-ink: 58 53 50;
+      --j-ink-soft: 90 82 77;
+      --j-ink-muted: 110 101 96;
+      --j-peach: 242 131 107;
+      --j-peach-deep: 180 69 46;
+      --j-mint: 63 175 143;
+      --j-mint-deep: 42 125 102;
+      --j-mint-button: 76 184 154;
+      --j-butter: 242 193 78;
+      --j-butter-deep: 217 154 30;
+      --j-sky: 91 155 213;
+      --j-sky-deep: 53 111 166;
+      --j-font-display: var(--font-zcool), "PingFang SC", var(--font-cjk), sans-serif;
+      --j-font-round: var(--font-fredoka), var(--font-latin), "PingFang SC", var(--font-cjk), sans-serif;
+      --j-font-hand: var(--font-wenkai), "Kaiti SC", "STKaiti", "KaiTi", serif;
+      --j-shadow-sheet: 0 22px 40px -22px rgba(36, 80, 64, 0.42), 0 2px 5px rgba(36, 80, 64, 0.12);
+      --j-shadow-card: 0 12px 24px -14px rgba(36, 80, 64, 0.4), 0 1px 3px rgba(36, 80, 64, 0.1);
+      --j-shadow-lift: 0 18px 30px -16px rgba(36, 80, 64, 0.45), 0 2px 5px rgba(36, 80, 64, 0.12);
+      --j-paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .35 0 0 0 0 .25 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      --j-washi-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M2 0H98L100 2.5L97.5 5L100 7.5L97.5 10L100 12.5L97.5 15L100 17.5L98 20H2L0 17.5L2.5 15L0 12.5L2.5 10L0 7.5L2.5 5L0 2.5Z'/%3E%3C/svg%3E");
+
+      /*
        * Motion tokens (Tailwind: ease-out-expo; JS: src/lib/motion.ts). Routine state changes take 200ms,
        * layout and overlays 320ms; only the authored moment (a route being drawn) runs longer.
        * Exits run faster than entrances.
@@ -208,6 +239,248 @@ html, body {
       padding-right: env(safe-area-inset-right);
     }
   }
+
+/*
+ * Journal world building blocks (DESIGN.md "全站 token 与组件"). React wrappers live in components/journal/;
+ * use these classes directly only where a wrapper does not fit (e.g. on a Link).
+ */
+@layer components {
+  /* The mint cutting mat: page background of every migrated page */
+  .j-mat {
+    color: rgb(var(--j-ink));
+    background-color: rgb(var(--j-mat));
+    background-image: linear-gradient(var(--j-mat-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--j-mat-line) 1px, transparent 1px),
+      linear-gradient(var(--j-mat-line-2) 1px, transparent 1px),
+      linear-gradient(90deg, var(--j-mat-line-2) 1px, transparent 1px);
+    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+    background-position: -1px -1px;
+  }
+  .j-mat ::selection,
+  .j-paper ::selection {
+    background: rgb(var(--j-butter) / 0.45);
+    color: rgb(var(--j-ink));
+  }
+
+  /* A sheet of paper: forms, cards and long copy always sit on one */
+  .j-paper {
+    position: relative;
+    color: rgb(var(--j-ink));
+    background-color: rgb(var(--j-paper));
+    background-image: var(--j-paper-grain);
+    border-radius: 8px;
+    box-shadow: var(--j-shadow-sheet);
+  }
+
+  /* Washi tape strip with torn ends; pick a pattern class and position it absolutely */
+  .j-washi {
+    position: absolute;
+    z-index: 6;
+    height: 34px;
+    pointer-events: none;
+    mix-blend-mode: multiply;
+    -webkit-mask: var(--j-washi-mask) 0 0 / 100% 100% no-repeat;
+    mask: var(--j-washi-mask) 0 0 / 100% 100% no-repeat;
+  }
+  .j-washi-stripe {
+    background: repeating-linear-gradient(-45deg, rgb(var(--j-butter) / 0.62) 0 7px, rgb(var(--j-butter) / 0.36) 7px 14px);
+  }
+  .j-washi-dots {
+    background-color: rgb(var(--j-sky) / 0.34);
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.75) 2px, transparent 2.6px);
+    background-size: 12px 12px;
+  }
+  .j-washi-grid {
+    background-color: rgb(var(--j-peach) / 0.34);
+    background-image: linear-gradient(rgba(255, 255, 255, 0.55) 1.5px, transparent 1.5px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.55) 1.5px, transparent 1.5px);
+    background-size: 10px 10px;
+  }
+  .j-washi-mint {
+    background: repeating-linear-gradient(90deg, rgb(var(--j-mint) / 0.4) 0 10px, rgb(var(--j-mint) / 0.24) 10px 20px);
+  }
+
+  /*
+   * Buttons. Only the two "press and something happens" buttons (primary, redeem) carry the hard key
+   * press under them (The Press Not Float Rule); the paper button lifts on a soft shadow.
+   */
+  .j-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 2px solid rgb(var(--j-ink));
+    border-radius: 14px;
+    color: rgb(var(--j-ink));
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out), background-color 0.2s;
+  }
+  .j-btn:focus-visible {
+    outline: 2.5px solid rgb(var(--j-sky-deep));
+    outline-offset: 3px;
+  }
+  .j-btn:disabled,
+  .j-btn[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.55;
+    transform: none;
+  }
+  .j-btn-primary,
+  .j-btn-redeem {
+    box-shadow: 0 4px 0 -1px rgb(var(--j-ink) / 0.85), 0 12px 18px -10px rgb(var(--j-peach-deep) / 0.55);
+  }
+  .j-btn-primary {
+    background-color: rgb(var(--j-peach));
+  }
+  .j-btn-redeem {
+    background-color: rgb(var(--j-mint-button));
+    box-shadow: 0 4px 0 -1px rgb(var(--j-ink) / 0.85), 0 12px 18px -10px rgb(var(--j-mint-deep) / 0.55);
+  }
+  .j-btn-primary:not(:disabled):hover {
+    background-color: #f49079;
+    transform: translateY(-1px);
+  }
+  .j-btn-redeem:not(:disabled):hover {
+    background-color: #5cc2a5;
+    transform: translateY(-1px);
+  }
+  .j-btn-primary:not(:disabled):active,
+  .j-btn-redeem:not(:disabled):active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 -1px rgb(var(--j-ink) / 0.85), 0 6px 10px -8px rgb(var(--j-ink) / 0.4);
+  }
+  .j-btn-paper {
+    background-color: rgb(var(--j-paper));
+    border-width: 1.5px;
+    font-weight: 500;
+  }
+  .j-btn-paper:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 12px -6px rgba(40, 60, 50, 0.45);
+  }
+  .j-btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    font-weight: 500;
+    color: rgb(var(--j-ink-soft));
+  }
+  .j-btn-ghost:not(:disabled):hover {
+    color: rgb(var(--j-ink));
+    background-color: rgb(var(--j-butter) / 0.22);
+  }
+  .j-btn-danger {
+    background-color: rgb(var(--j-paper));
+    border-color: rgb(var(--j-peach-deep));
+    color: rgb(var(--j-peach-deep));
+  }
+  .j-btn-danger:not(:disabled):hover {
+    background-color: rgb(var(--j-peach) / 0.12);
+  }
+  .j-btn-sm {
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+  .j-btn-lg {
+    min-height: 56px;
+    padding: 0 26px;
+    border-radius: 18px;
+    font-size: 18px;
+    letter-spacing: 0.04em;
+  }
+
+  /* Text field: 2px ink outline, peach focus. Use with input, textarea or select */
+  .j-field {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 16px;
+    border: 2px solid rgb(var(--j-ink));
+    border-radius: 14px;
+    background: #fff;
+    color: rgb(var(--j-ink));
+    caret-color: rgb(var(--j-peach-deep));
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  textarea.j-field {
+    padding: 12px 16px;
+    line-height: 1.7;
+  }
+  .j-field::placeholder {
+    color: #857b75;
+  }
+  .j-field:focus {
+    outline: none;
+    border-color: rgb(var(--j-peach-deep));
+    box-shadow: 0 0 0 4px rgb(var(--j-peach) / 0.22);
+  }
+  .j-field[aria-invalid="true"] {
+    border-color: rgb(var(--j-peach-deep));
+  }
+  .j-field:disabled {
+    cursor: not-allowed;
+    background: rgb(var(--j-paper-warm));
+    color: rgb(var(--j-ink-muted));
+  }
+
+  /* Dashed pill: example prompts, filters, small toggles */
+  .j-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 15px;
+    border: 1.5px dashed rgb(var(--j-ink) / 0.5);
+    border-radius: 999px;
+    background: rgb(var(--j-paper));
+    color: rgb(var(--j-ink));
+    font-weight: 500;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s, transform 0.2s var(--ease-out);
+  }
+  .j-chip:hover,
+  .j-chip[aria-pressed="true"],
+  .j-chip[aria-selected="true"] {
+    border-style: solid;
+    border-color: rgb(var(--j-ink));
+    background: rgb(var(--j-butter) / 0.22);
+  }
+  .j-chip:focus-visible {
+    outline: 2.5px solid rgb(var(--j-sky-deep));
+    outline-offset: 3px;
+  }
+
+  /* A share code written down: Fredoka numerals on a peach wash */
+  .j-code {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border: 1.5px dashed rgb(var(--j-peach-deep) / 0.55);
+    border-radius: 10px;
+    background: rgb(var(--j-peach) / 0.07);
+    color: rgb(var(--j-peach-deep));
+    font-family: var(--j-font-round);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+  }
+
+  /* Highlighter stroke under a word in a heading */
+  .j-mark {
+    background: linear-gradient(transparent 58%, rgb(var(--j-butter) / 0.62) 58%, rgb(var(--j-butter) / 0.62) 90%, transparent 90%);
+    color: inherit;
+    padding: 0 0.06em;
+    border-radius: 2px;
+  }
+}
 
 /* Homepage cinematic GPU-only animations */
 @keyframes route-dash {

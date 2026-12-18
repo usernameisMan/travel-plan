@@ -67,11 +67,51 @@ const config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // Journal world (DESIGN.md); values are in src/app/globals.css (--j-*)
+        mat: "rgb(var(--j-mat) / <alpha-value>)",
+        paper: {
+          DEFAULT: "rgb(var(--j-paper) / <alpha-value>)",
+          warm: "rgb(var(--j-paper-warm) / <alpha-value>)",
+        },
+        ink: {
+          DEFAULT: "rgb(var(--j-ink) / <alpha-value>)",
+          soft: "rgb(var(--j-ink-soft) / <alpha-value>)",
+          muted: "rgb(var(--j-ink-muted) / <alpha-value>)",
+        },
+        peach: {
+          DEFAULT: "rgb(var(--j-peach) / <alpha-value>)",
+          deep: "rgb(var(--j-peach-deep) / <alpha-value>)",
+        },
+        mint: {
+          DEFAULT: "rgb(var(--j-mint) / <alpha-value>)",
+          deep: "rgb(var(--j-mint-deep) / <alpha-value>)",
+          button: "rgb(var(--j-mint-button) / <alpha-value>)",
+        },
+        butter: {
+          DEFAULT: "rgb(var(--j-butter) / <alpha-value>)",
+          deep: "rgb(var(--j-butter-deep) / <alpha-value>)",
+        },
+        sky: {
+          DEFAULT: "rgb(var(--j-sky) / <alpha-value>)",
+          deep: "rgb(var(--j-sky-deep) / <alpha-value>)",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        // Journal world radii (DESIGN.md: rounded)
+        cover: "4px",
+        sheet: "8px",
+        code: "10px",
+        card: "12px",
+        control: "14px",
+        field: "18px",
+      },
+      boxShadow: {
+        sheet: "var(--j-shadow-sheet)",
+        card: "var(--j-shadow-card)",
+        lift: "var(--j-shadow-lift)",
       },
       keyframes: {
         "accordion-down": {
@@ -99,6 +139,10 @@ const config = {
         colors: "color, background-color, border-color, text-decoration-color, fill, stroke, scale",
       },
       fontFamily: {
+        // Journal world: one face, one job (DESIGN.md: The Three Hands Rule)
+        display: ["var(--j-font-display)"],
+        round: ["var(--j-font-round)"],
+        hand: ["var(--j-font-hand)"],
         // Latin glyphs come from Onest; Chinese falls through to PingFang on Apple devices,
         // locally installed Source Han / Noto CJK, then the self-hosted Noto Sans SC.
         // Microsoft YaHei only shows if the web font fails to load.
