@@ -28,10 +28,20 @@ export function useCheckoutStage() {
 const SLOW_HINT_MS = 8000;
 
 /**
- * Step-by-step progress while a Creem checkout is created and opened. Creem is reached from servers
+ * Step-by-step progress while a checkout is created and opened. Creem is reached from servers
  * outside China, so this can take a while; the dialog keeps the buyer from clicking away.
+ * `provider` only changes the note: Chinese pages may pay with Alipay instead of Creem; null means
+ * not known yet (the backend picks it), which shows a neutral note.
  */
-export function CheckoutProgress({ stage, isZh }: { stage: CheckoutStage | null; isZh: boolean }) {
+export function CheckoutProgress({
+  stage,
+  isZh,
+  provider = "creem",
+}: {
+  stage: CheckoutStage | null;
+  isZh: boolean;
+  provider?: "creem" | "alipay" | null;
+}) {
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {
@@ -99,7 +109,15 @@ export function CheckoutProgress({ stage, isZh }: { stage: CheckoutStage | null;
         </ol>
 
         <DialogDescription className="text-xs leading-relaxed text-gray-500">
-          {isZh
+          {provider === null
+            ? isZh
+              ? "正在连接支付服务，可能需要十几秒，请不要关闭页面。"
+              : "Connecting to the payment service. This can take a few seconds; please keep this page open."
+            : provider === "alipay"
+            ? isZh
+              ? "正在打开支付宝付款页面，请不要关闭页面。"
+              : "Opening the Alipay payment page. Please keep this page open."
+            : isZh
             ? "支付页面由海外支付服务商 Creem 提供，受网络环境影响可能需要十几秒，请耐心等待，不要关闭页面。网络较慢时，可尝试切换到更稳定的网络。"
             : "The payment page is provided by Creem and can take a few seconds to load depending on your network. Please keep this page open."}
         </DialogDescription>

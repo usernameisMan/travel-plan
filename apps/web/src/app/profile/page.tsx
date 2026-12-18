@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { indicatorClass, useSlidingIndicator } from "@/lib/motion";
-import { formatPrice } from "@/lib/credits";
+import { formatPrice, isPhoneDevice, resumeCreditCheckout } from "@/lib/credits";
+import { AlipayQrDialog, type AlipayQrPayment } from "@/components/AlipayQrDialog";
 import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators";
 import { MySubscriptions } from "@/components/MySubscriptions";
 import { MyUsername } from "@/components/MyUsername";
@@ -103,6 +104,9 @@ export default function ProfilePage() {
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [checkoutStage, setCheckoutStage] = useCheckoutStage();
+  /** Known once the backend answers: it picks Alipay or Creem from the language */
+  const [checkoutProvider, setCheckoutProvider] = useState<"creem" | "alipay" | null>(null);
+  const [alipayQr, setAlipayQr] = useState<AlipayQrPayment | null>(null);
 
   // Coming back from the payment page closes the progress dialog; the order buttons follow it
   useEffect(() => {
@@ -158,15 +162,26 @@ export default function ProfilePage() {
   const handleResumePayment = async (order: OrderItem) => {
     setArmedDeleteId(null);
     setResumingId(order.id);
+    setCheckoutProvider(null);
     setCheckoutStage("creating");
     try {
-      // A fresh checkout under a new order; the old unpaid order is hidden by the backend
-      const res = await http.post<{ data?: { url?: string } }>(`/api/credits/orders/${order.id}/resume`, {
-        locale: language,
-      });
-      if (!res.data?.url) throw new Error("Checkout URL missing");
+      // A fresh checkout under a new order; the old unpaid order is hidden by the backend.
+      // Chinese pages pay with Alipay when the backend has it, others with Creem
+      const result = await resumeCreditCheckout(order.id, language);
+      if (result.provider === "alipay" && (!isPhoneDevice() || !result.url) && result.qrcodeUrl) {
+        setCheckoutStage(null);
+        setResumingId(null);
+        setAlipayQr({
+          orderId: result.orderId,
+          qrcodeUrl: result.qrcodeUrl,
+          credits: order.credits ?? undefined,
+          priceCny: result.priceCny,
+        });
+        return;
+      }
+      setCheckoutProvider(result.provider);
       setCheckoutStage("opening");
-      window.location.href = res.data.url;
+      window.location.href = result.url;
     } catch (err) {
       console.error("Failed to resume checkout:", err);
       setCheckoutStage(null);
@@ -407,7 +422,9 @@ export default function ProfilePage() {
                 <div className="space-y-3 stagger-in">
                   {orders.map((order) => {
                     const isPaid = order.status === "paid";
-                    const canResume = order.status === "pending" && order.channel === "creem" && Boolean(order.credits);
+                    const canResume = order.status === "pending" &&
+                      (order.channel === "creem" || order.channel === "alipay") &&
+                      Boolean(order.credits);
                     const busy = resumingId !== null || deletingId === order.id;
                     return (
                       <div
@@ -677,7 +694,16 @@ export default function ProfilePage() {
           </Card>
         )}
       </div>
-      <CheckoutProgress stage={checkoutStage} isZh={isZh} />
+      <CheckoutProgress stage={checkoutStage} isZh={isZh} provider={checkoutProvider} />
+      <AlipayQrDialog
+        payment={alipayQr}
+        isZh={isZh}
+        onPaid={() => toast.success(isZh ? "付款成功，积分已到账" : "Paid. Your credits have been added")}
+        onClose={() => {
+          setAlipayQr(null);
+          fetchActivity();
+        }}
+      />
     </div>
   );
 }
