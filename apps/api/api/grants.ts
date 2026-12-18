@@ -25,6 +25,7 @@ const GRANT_ERROR_MESSAGES: Record<string, string> = {
   ALREADY_SUBSCRIBED: "对方的阅读订阅已覆盖这条路线，未消耗卡密",
   CREATOR_EMPTY: "你目前没有公开的凭码路线，阅读订阅授权不会生效，未消耗卡密",
   ROUTE_NOT_FOUND: "路线不存在",
+  ROUTE_DISABLED: "该路线已被官方停用，未消耗卡密",
 };
 
 function sendError(res: Response, status: number, code: string, message: string) {

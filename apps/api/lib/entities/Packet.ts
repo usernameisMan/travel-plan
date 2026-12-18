@@ -52,6 +52,11 @@ export class Packet {
   @Column({ name: "share_views", type: "integer", nullable: true, default: 0 })
   shareViews: number;
 
+  // Set when an admin forcibly takes the route down; only an admin can clear it.
+  // The reason and the admin are kept in raw-SQL columns so they never reach the creator.
+  @Column({ name: "admin_disabled_at", type: "timestamptz", nullable: true })
+  adminDisabledAt: Date | null;
+
   // Relationship - using string reference to avoid circular dependency
   @OneToMany("ItineraryDay", "packet")
   itineraryDays: any[];

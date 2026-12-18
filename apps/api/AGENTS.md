@@ -35,8 +35,10 @@ api/
 ├── uploads.ts            # 地点照片上传
 ├── places.ts             # 编辑器地点搜索（高德输入提示，返回 WGS-84）
 ├── route.ts              # 两点之间的公交路线（高德），返回 WGS-84 折线
+├── admin.ts              # /api/admin 管理后台接口（见「管理后台」）
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
+    ├── admin.ts          # 后台 token 签发和校验（requireAdmin / requireSuperAdmin）
     ├── logging.ts        # 请求/错误日志中间件
     └── validation.ts     # DTO 校验中间件
 
@@ -75,6 +77,8 @@ lib/
 
 **Packet 分享字段**：`shareCode`（唯一）、`shareType`（`'private'`/`'free'`/`'code_gated'`）、`shareViews`、`shareEnabledAt`
 
+**Packet 强制下架**：`adminDisabledAt`（实体里只有这一列，会返回给作者）；原因和操作人在 `admin_disabled_reason`、`admin_disabled_by`，只用原生 SQL 读，不返回给作者。判断统一用 `lib/access.ts` 的 `isAdminDisabled`。
+
 实体字段命名：数据库列名用 snake_case，TypeScript 属性用 camelCase（TypeORM `@Column({ name: 'snake_case' })` 映射）。
 
 `User`、`PaymentLog`、`RefundLog`、`SellerPayout` 在 `api/` 里找不到使用处，是旧的分成和收款模型留下的，不要在它们上面加新功能。
@@ -105,6 +109,9 @@ lib/
 | `ai_wallets` | AI 点数钱包 |
 | `ai_usage_logs` | 每轮 AI 对话的 token、成本和扣点 |
 | `packet_purchase.access_expires_at` | 补到实体表上的列：凭码解锁的到期时间 |
+| `packet.admin_disabled_*` | 补到实体表上的列：管理员强制下架的时间、原因、操作人 |
+| `admin_users` | 管理员名单：`email_lower`、`user_id`（首次登录时绑定 Auth0 sub）、`role`（`super` / `admin`） |
+| `admin_audit_log` | 管理后台的每一次写操作（谁、什么、改前改后、原因） |
 
 ---
 
@@ -163,6 +170,21 @@ lib/
   GET    /api/uploads/config             # 照片存储是否已开通（missingConfig 列出缺少的变量）
   POST   /api/uploads/photos             # 上传一张地点照片（body: { image: dataURL }），返回公开地址
   GET    /user/profile             # 当前用户信息
+
+管理后台（apps/admin），注册在 checkJwt 之前：
+  POST   /api/admin/session        # 带 Auth0 token；后端向 Auth0 /userinfo 取已验证邮箱，按 sub 或邮箱查 admin_users，通过后返回 { token, expiresAt, admin: { email, role } }；ADMIN_SUPER_EMAILS 里的邮箱自动登记为超级管理员；没配环境变量返回 503 ADMIN_NOT_CONFIGURED，不是管理员返回 403 NOT_ADMIN
+  以下都带后台 token（Bearer），每次请求重新查 admin_users：
+  GET    /api/admin/me
+  GET    /api/admin/users?q=&page=           # 本站数据库里的账号（user_accounts、积分账户、路线作者的并集），每页 50
+  GET    /api/admin/users/:userId            # 余额、全部积分流水（含 admin_adjust）、路线
+  POST   /api/admin/users/:userId/credits    # { mode: add | subtract | set, amount, reason }，reason 必填；不能扣成负数（409）；记 credit_transactions（tx_type = admin_adjust）和 admin_audit_log
+  GET    /api/admin/routes?q=&status=all|public|private|disabled&page=
+  POST   /api/admin/routes/:id/disable       # { reason } 强制下架
+  POST   /api/admin/routes/:id/enable        # { reason } 解除下架，路线保持私密
+  GET    /api/admin/admins
+  POST   /api/admin/admins                   # { email, role }，仅超级管理员
+  DELETE /api/admin/admins/:id               # 仅超级管理员；不能删自己和环境变量里的超级管理员
+  GET    /api/admin/audit-log?page=
 ```
 
 **通用约定**
@@ -180,6 +202,7 @@ lib/
 - 路由中取用户：`req.user?.sub`（Auth0 用户 ID）、`req.user?.email`
 - `extractUser` 直接从 JWT payload 取用户信息，不请求 Auth0 的 `/userinfo`。
 - `optionalAuth`：带了有效 token 就挂上 `req.user`，无效或没带也放行。用在精选路线列表、详情、创作者主页和 extras 这些公开接口上，用来决定是否返回联系方式、是否已解锁。
+- 管理后台不直接用 Auth0 token：`POST /api/admin/session` 换出的后台 token 是 HS256（Node 自带 crypto 签名，密钥 `ADMIN_TOKEN_SECRET`），8 小时过期，只被 `/api/admin/*` 接受。后台判断身份只信 Auth0 `/userinfo` 返回的已验证邮箱，不信前端传的邮箱。
 - `checkJwt` 的 audience（`https://travel-plan-api`）和 issuer 是**写死在 `api/middleware/auth.ts` 里的**，不读 `AUTH0_AUDIENCE` / `AUTH0_ISSUER_BASE_URL`；换 Auth0 租户时要改代码。
 - 公开路由（`/api/shared`、`/api/marketplace` 的公开部分、积分包和 webhook、`/api/route`）在认证中间件之前注册，无需 token；新增公开接口必须注册在 `app.use(checkJwt)` 之前
 
@@ -221,6 +244,8 @@ AI_VISION_PRICE_CACHE_HIT_PER_M=
 AI_VISION_PRICE_OUTPUT_PER_M=
 AI_BILLING_MARKUP=0.15        # 在 token 成本上加的比例，只在后端，不能返回给前端
 AI_CNY_PER_CREDIT=3.06        # 换算 AI 点数时 1 积分算多少元；取最便宜积分包的单价，保证任何买家都至少有这个加价
+ADMIN_TOKEN_SECRET=    # 管理后台 token 的签名密钥，至少 32 个字符；没配时管理后台不可用
+ADMIN_SUPER_EMAILS=    # 超级管理员邮箱，逗号分隔；只放在 Vercel 环境变量里，不写进代码
 ```
 
 ---
@@ -251,3 +276,9 @@ pnpm start  # node dist/api/index.js
 - 直接授权不另扣积分，而是消耗创作者一张未使用的同类卡密，走和兑换完全相同的 `redeemCode`；所以对方的「已兑换路线」和阅读订阅照常出现
 - AI 对话：每人每天（北京时间）3 次免费，不累计；之后每轮按实际 token 成本 ×（1 + `AI_BILLING_MARKUP`）换算成 AI 点数扣除，空闲时段按官方半价计算。付费轮开始时先预扣最多 300 点，结束时多退少补（余额扣到 0 为止），防止并发请求绕过余额检查。出错且用户什么都没收到（回复、路线、识图文字都没有）的一轮不计次、不扣点。成本明细记在 `ai_usage_logs`
 - 不要在任何返回给前端的内容里出现模型名、厂商、token 单价或加价比例；系统提示词也要求模型不透露身份
+
+## 管理后台
+
+- 积分调整：改 `user_code_credits.day_credits`，记一条 `credit_transactions`（`tx_type = 'admin_adjust'`，note 是「管理员邮箱: 原因」）和一条 `admin_audit_log`。用户自己的 `GET /api/credits/me` 过滤掉 `admin_adjust`，用户看不到这条（需求方的决定：紧急修 bug 时不打扰用户）。
+- 强制下架：`is_public = false`、`share_type = 'private'`，并写 `admin_disabled_*`。效果：精选路线、创作者主页、免费分享链接都不再出现；`resolveRouteAccess` 对非作者一律锁定（已兑换的码、阅读订阅都不行）；「我的路线」的已兑换列表不列出；兑换、生码、直接授权、评价、改访问权限（`PATCH /publish`）、开启分享都返回 403 `ROUTE_DISABLED`；作者编辑保存时 `isPublic` 被忽略。作者仍能查看、编辑、删除自己的路线。只有管理员能解除，解除后路线保持私密。
+- 读者通过「保存副本」或永久卡得到的副本是他们自己的路线，不随原路线下架；需要时在后台单独下架。

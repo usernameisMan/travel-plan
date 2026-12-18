@@ -11,6 +11,7 @@ import { loadWithOfflineCopy } from "@/lib/offlineTrips";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
+import { useTranslation } from "@/lib/i18n";
 import { SignInGate } from "@/components/SignInGate";
 import { CreatorLink } from "@/components/CreatorLink";
 import type { CreatorRef } from "@/lib/creators";
@@ -40,6 +41,8 @@ interface PacketDetail {
   /** Set on saved copies: whose route this was */
   originalCreator?: CreatorRef | null;
   itineraryDays?: unknown[];
+  /** Set when an admin took the route down: it cannot be shared, and only an admin can lift it */
+  adminDisabledAt?: string | null;
 }
 
 const ViewPacketPage = () => {
@@ -49,6 +52,7 @@ const ViewPacketPage = () => {
   const packetId = params.id as string;
   const { language } = useLanguageStore();
   const isZh = language === "zh";
+  const t = useTranslation(language);
 
   const [packet, setPacket] = useState<PacketDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,6 +134,7 @@ const ViewPacketPage = () => {
   }
 
   const mode = getShareMode(packet);
+  const disabled = Boolean(packet.adminDisabledAt);
   const totalStops = days.reduce((sum, d) => sum + d.stops.length, 0);
 
   const header = (
@@ -138,9 +143,13 @@ const ViewPacketPage = () => {
       backLabel={isZh ? "返回我的路线" : "Back to my routes"}
       backHref="/packets"
       badge={
-        <AccessBadge tone={mode === "code_gated" ? "gated" : mode === "private" ? "neutral" : "free"}>
-          {mode === "private" ? (isZh ? "还没分享" : "Not shared") : getAccessLabel(mode, isZh)}
-        </AccessBadge>
+        disabled ? (
+          <AccessBadge tone="gated">{t.routeDisabledBadge}</AccessBadge>
+        ) : (
+          <AccessBadge tone={mode === "code_gated" ? "gated" : mode === "private" ? "neutral" : "free"}>
+            {mode === "private" ? (isZh ? "还没分享" : "Not shared") : getAccessLabel(mode, isZh)}
+          </AccessBadge>
+        )
       }
       meta={
         <>
@@ -156,21 +165,31 @@ const ViewPacketPage = () => {
             <Pencil className="h-4 w-4" aria-hidden="true" />
             {isZh ? "编辑" : "Edit"}
           </Link>
-          <button
-            type="button"
-            onClick={() => setShareOpen(true)}
-            className={cn(headerButton, "gap-1", mode !== "private" && "!bg-mint/[0.14] !border-mint-deep text-mint-deep")}
-          >
-            <Share2 className="h-4 w-4" aria-hidden="true" />
-            {isZh ? "分享" : "Share"}
-          </button>
+          {!disabled && (
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              className={cn(headerButton, "gap-1", mode !== "private" && "!bg-mint/[0.14] !border-mint-deep text-mint-deep")}
+            >
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+              {isZh ? "分享" : "Share"}
+            </button>
+          )}
         </>
       }
     />
   );
 
   // What readers get, said where the owner looks at the route
-  const intro = (
+  const intro = disabled ? (
+    <div
+      role="note"
+      className="mx-3 mt-3 rounded-card border-[1.5px] border-dashed border-peach-deep/60 bg-peach/10 px-3 py-2.5 text-xs leading-relaxed text-peach-deep"
+    >
+      <p className="font-bold">{t.routeDisabledBadge}</p>
+      <p className="mt-1">{t.routeDisabledNotice}</p>
+    </div>
+  ) : (
     <div className="mx-3 mt-3 rounded-card border-[1.5px] border-dashed border-ink/25 bg-paper-warm px-3 py-2.5 text-xs text-ink-soft space-y-1.5">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-bold text-ink">
@@ -226,7 +245,7 @@ const ViewPacketPage = () => {
       />
       <ShareManagerDialog
         packet={packet}
-        open={shareOpen}
+        open={shareOpen && !disabled}
         onOpenChange={setShareOpen}
         onSaved={(update) => setPacket((prev) => (prev ? { ...prev, ...update } : prev))}
       />

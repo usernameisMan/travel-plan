@@ -27,7 +27,14 @@ import { PacketShareAccess } from "../lib/entities/PacketShareAccess";
 import { recordCloneLog } from "./creator";
 import { ensureCreatorTables } from "../lib/creator-tables";
 import { loadCreatorRefs, type CreatorRef } from "../lib/creators";
-import { isCodeGatedPacket } from "../lib/access";
+import { isAdminDisabled, isCodeGatedPacket } from "../lib/access";
+
+// An admin took the route down: the creator may still edit it, but cannot publish or share it again
+const ROUTE_DISABLED_BODY = {
+  success: false,
+  code: "ROUTE_DISABLED",
+  message: "该路线已被官方停用，请联系客服",
+};
 import {
   CreateShareDto,
   ShareResponseDto,
@@ -193,10 +200,11 @@ router.get("/", async (req: Request, res: Response) => {
     } : "No packets");
 
     const redeemedAccess = await loadRedeemedAccess(userId);
-    const redeemedPackets =
+    const redeemedPackets = (
       redeemedAccess.size > 0
         ? await packetRepository.find({ where: { id: In(Array.from(redeemedAccess.keys())) } })
-        : [];
+        : []
+    ).filter((packet) => !isAdminDisabled(packet));
 
     // Get packet IDs for batch query
     const packetIds = [...userPackets, ...redeemedPackets].map((packet) => packet.id.toString());
@@ -706,7 +714,8 @@ router.put(
           description: description || null,
           // cost is deliberately not writable here: clearing it would unlock legacy priced listings
           ...(coverImgUrl !== undefined ? { coverImgUrl } : {}),
-          ...(typeof isPublic === "boolean" ? { isPublic } : {}),
+          // A route an admin took down stays private whatever the editor sends
+          ...(typeof isPublic === "boolean" && !isAdminDisabled(existingPacket) ? { isPublic } : {}),
         });
         const updatedPacket = await packetRepository.save(existingPacket);
 
@@ -866,6 +875,9 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
     const packet = await packetRepository.findOne({ where: { id: packetId, userId } });
     if (!packet) {
       return res.status(404).json(new PacketErrorResponseDto("Packet not found or access denied"));
+    }
+    if (isAdminDisabled(packet) && (publishMode !== undefined || typeof isPublic === "boolean")) {
+      return res.status(403).json(ROUTE_DISABLED_BODY);
     }
 
     if (publishMode === "code_gated") {
@@ -1262,6 +1274,10 @@ router.post(
           .json(
             new ShareErrorResponseDto("Packet not found or access denied")
           );
+      }
+
+      if (isAdminDisabled(packet)) {
+        return res.status(403).json(ROUTE_DISABLED_BODY);
       }
 
       // A free share link would expose the full content of a Code-Gated route

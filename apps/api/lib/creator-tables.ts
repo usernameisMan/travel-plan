@@ -350,6 +350,35 @@ export async function ensureCreatorTables(): Promise<void> {
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+
+    // Admin console: who may sign in, what they changed, and routes an admin took down
+    await AppDataSource.query(`
+      ALTER TABLE packet
+        ADD COLUMN IF NOT EXISTS admin_disabled_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS admin_disabled_reason TEXT,
+        ADD COLUMN IF NOT EXISTS admin_disabled_by TEXT;
+      CREATE TABLE IF NOT EXISTS admin_users (
+        id SERIAL PRIMARY KEY,
+        email_lower TEXT NOT NULL UNIQUE,
+        user_id TEXT UNIQUE,
+        role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('super', 'admin')),
+        created_by TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        last_login_at TIMESTAMPTZ
+      );
+      CREATE TABLE IF NOT EXISTS admin_audit_log (
+        id SERIAL PRIMARY KEY,
+        admin_id INTEGER NOT NULL,
+        admin_email TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        detail JSONB,
+        reason TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS admin_audit_log_created_idx ON admin_audit_log (created_at DESC);
+    `);
   })();
   try {
     await tablesReadyPromise;
