@@ -1,56 +1,42 @@
 "use client";
 
-import React from 'react';
-import { Globe } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { useLanguageStore, Language } from '@/store/languageStore';
-import { cn } from '@/lib/utils';
+import React from "react";
+import { useLanguageStore } from "@/store/languageStore";
+import { cn } from "@/lib/utils";
 
 interface LanguageSwitcherProps {
   className?: string;
 }
 
-export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ 
-  className 
-}) => {
+function Globe() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className="h-[17px] w-[17px]">
+      <circle cx="10" cy="10" r="7.5" />
+      <path d="M2.5 10h15M10 2.5c2.2 2.3 2.2 12.7 0 15M10 2.5c-2.2 2.3-2.2 12.7 0 15" />
+    </svg>
+  );
+}
+
+/**
+ * Switches between the two languages: a globe and the current language in soft ink, the same as the
+ * homepage bar. There are only two, so one press flips to the other.
+ */
+export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ className }) => {
   const { language, setLanguage } = useLanguageStore();
-
-  const languageOptions = [
-    { value: 'en', label: 'English' },
-    { value: 'zh', label: '中文' },
-  ] as const;
-
-  const handleLanguageChange = (value: string) => {
-    setLanguage(value as Language);
-  };
+  const isZh = language === "zh";
 
   return (
-    <div className={cn("flex items-center", className)}>
-      <Select value={language} onValueChange={handleLanguageChange}>
-        <SelectTrigger
-          aria-label={language === "zh" ? "切换语言" : "Change language"}
-          className="w-auto h-10 gap-1.5 px-2 sm:px-3 border-0 bg-transparent text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus:ring-0 focus:ring-offset-0 focus-visible:ring-2 focus-visible:ring-ring transition-colors rounded-xl"
-        >
-          <div className="flex items-center gap-1.5">
-            <Globe className="h-4 w-4 hidden sm:block" />
-            <SelectValue />
-          </div>
-        </SelectTrigger>
-        <SelectContent>
-          {languageOptions.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+    <button
+      type="button"
+      onClick={() => setLanguage(isZh ? "en" : "zh")}
+      aria-label={isZh ? "Switch to English" : "切换到中文"}
+      className={cn(
+        "inline-flex items-center gap-1.5 min-h-11 px-0.5 bg-transparent border-0 text-[15px] text-ink-soft hover:text-ink transition-colors cursor-pointer",
+        className
+      )}
+    >
+      <Globe />
+      {isZh ? "中文" : "English"}
+    </button>
   );
 };

@@ -112,6 +112,11 @@ const config = {
         sheet: "var(--j-shadow-sheet)",
         card: "var(--j-shadow-card)",
         lift: "var(--j-shadow-lift)",
+        // Key press: only under the one "press and something happens" button of a view (Press Not Float Rule)
+        press: "var(--j-shadow-press)",
+        "press-mint": "var(--j-shadow-press-mint)",
+        pressed: "var(--j-shadow-pressed)",
+        pill: "var(--j-shadow-pill)",
       },
       keyframes: {
         "accordion-down": {

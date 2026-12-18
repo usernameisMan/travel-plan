@@ -16,16 +16,18 @@ export const APP_LOADING_SCRIPT =
   'd.dataset.appLoading=s==="zh"||s==="en"?s:/^zh/i.test(m||"")?"zh":"en";' +
   `setTimeout(function(){delete d.dataset.appLoading},${MAX_LOADING_MS})})()`;
 
+// The cutting mat with the peach pin pressed down again and again, like a stamp (DESIGN.md)
 export const APP_LOADING_STYLE =
   ".app-loading{display:none}" +
   "html[data-app-loading] body{visibility:hidden}" +
   "html[data-app-loading] .app-loading{visibility:visible;position:fixed;inset:0;z-index:9999;display:flex;" +
-  "flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#fff;color:#4b5563;font-size:14px}" +
-  ".app-loading-ring{width:28px;height:28px;border-radius:50%;border:3px solid rgb(var(--brand-200,184 225 253));" +
-  "border-top-color:rgb(var(--brand-600,4 101 160));animation:app-loading-spin .8s linear infinite}" +
+  "flex-direction:column;align-items:center;justify-content:center;gap:14px;background-color:#dcefe5;" +
+  "background-image:var(--j-mat-image,none);background-size:var(--j-mat-size,auto);background-position:-1px -1px;" +
+  "color:#5a524d;font-size:14px}" +
+  ".app-loading-mark{width:40px;height:40px;transform-origin:50% 100%;animation:app-loading-press 1.1s cubic-bezier(.16,1,.3,1) infinite}" +
   'html[data-app-loading="zh"] .app-loading [lang="en"],html[data-app-loading="en"] .app-loading [lang="zh-CN"]{display:none}' +
-  "@keyframes app-loading-spin{to{transform:rotate(360deg)}}" +
-  "@media (prefers-reduced-motion:reduce){.app-loading-ring{animation:none}}";
+  "@keyframes app-loading-press{0%,100%{transform:translateY(-6px)}45%{transform:translateY(0) scale(1.06,.9)}60%{transform:translateY(0)}}" +
+  "@media (prefers-reduced-motion:reduce){.app-loading-mark{animation:none}}";
 
 let leavingPage = false;
 

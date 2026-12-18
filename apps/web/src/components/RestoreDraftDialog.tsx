@@ -51,18 +51,18 @@ export function RestoreDraftDialog({ draft, savedSince, onRestore, onDiscard }: 
         {confirmingDiscard ? (
           <>
             <DialogHeader>
-              <DialogTitle>{isZh ? "丢弃这些修改？" : "Discard these edits?"}</DialogTitle>
+              <DialogTitle className="font-display font-normal text-[22px] tracking-[0.03em]">{isZh ? "丢弃这些修改？" : "Discard these edits?"}</DialogTitle>
               <DialogDescription>
                 {isZh
                   ? "这台设备上暂存的修改会被删除，之后无法找回。"
                   : "The copy kept on this device is deleted and cannot be brought back."}
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button variant="outline" onClick={onDiscard} className="text-red-600 hover:text-red-700 hover:bg-red-50">
+            <DialogFooter className="gap-2 sm:gap-2 sm:space-x-0">
+              <Button variant="destructive" onClick={onDiscard}>
                 {isZh ? "丢弃" : "Discard"}
               </Button>
-              <Button autoFocus onClick={() => setConfirmingDiscard(false)} className="bg-brand-600 hover:bg-brand-700 text-white border-0">
+              <Button variant="outline" autoFocus onClick={() => setConfirmingDiscard(false)}>
                 {isZh ? "返回" : "Go back"}
               </Button>
             </DialogFooter>
@@ -70,7 +70,7 @@ export function RestoreDraftDialog({ draft, savedSince, onRestore, onDiscard }: 
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>{isZh ? "恢复上次没保存的修改？" : "Restore your unsaved edits?"}</DialogTitle>
+              <DialogTitle className="font-display font-normal text-[22px] tracking-[0.03em]">{isZh ? "恢复上次没保存的修改？" : "Restore your unsaved edits?"}</DialogTitle>
               <DialogDescription>
                 {isZh
                   ? `${name ? `「${name}」` : "一条未命名路线"}在 ${time} 的修改还没保存，共 ${draft?.days.length ?? 0} 天、${stops} 个地点。`
@@ -81,11 +81,11 @@ export function RestoreDraftDialog({ draft, savedSince, onRestore, onDiscard }: 
                     : " The route was saved again after that, so saving the restored edits replaces the newer version.")}
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button variant="outline" onClick={() => setConfirmingDiscard(true)} className="text-red-600 hover:text-red-700 hover:bg-red-50">
+            <DialogFooter className="gap-2 sm:gap-2 sm:space-x-0">
+              <Button variant="destructive" onClick={() => setConfirmingDiscard(true)}>
                 {isZh ? "丢弃…" : "Discard…"}
               </Button>
-              <Button autoFocus onClick={onRestore} className="bg-brand-600 hover:bg-brand-700 text-white border-0">
+              <Button autoFocus onClick={onRestore}>
                 {isZh ? "恢复修改" : "Restore edits"}
               </Button>
             </DialogFooter>

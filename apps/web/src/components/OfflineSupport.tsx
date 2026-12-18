@@ -45,9 +45,9 @@ export function OfflineSupport() {
     <div
       role="status"
       data-nav-hide
-      className="flex-shrink-0 relative z-20 flex items-center gap-2 px-4 py-1.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-900"
+      className="flex-shrink-0 relative z-20 flex items-center gap-2 px-4 py-1.5 bg-paper-warm border-b-[1.5px] border-dashed border-butter-deep/60 text-xs text-ink"
     >
-      <WifiOff className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+      <WifiOff className="w-3.5 h-3.5 flex-shrink-0 text-ink-soft" aria-hidden="true" />
       <p className="flex-1 min-w-0">
         {savedAt
           ? isZh
@@ -61,7 +61,7 @@ export function OfflineSupport() {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="tap-area flex-shrink-0 font-semibold underline underline-offset-2"
+          className="tap-area flex-shrink-0 font-bold text-mint-deep underline underline-offset-2 hover:text-ink"
         >
           {isZh ? "刷新" : "Refresh"}
         </button>

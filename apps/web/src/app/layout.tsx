@@ -3,20 +3,14 @@ import { Fredoka, Noto_Sans_SC, Onest, ZCOOL_KuaiLe } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 import { usePathname } from "next/navigation";
-import {
-  NavigationMenu,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList,
-  navigationMenuTriggerStyle,
-} from "@/components/ui/navigation-menu";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import AuthProvider from "./AuthProvider";
 import AuthButton from "@/components/AuthButton";
 import { Wordmark } from "@/components/Wordmark";
+import { Washi } from "@/components/journal";
 import { useAuth0 } from "@auth0/auth0-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { LanguageInitializer } from "@/components/language-initializer";
@@ -85,32 +79,24 @@ const wenkai = localFont({
   fallback: [],
 });
 
-const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
-
-const desktopLinkClass = (active?: boolean) =>
-  cn(
-    navigationMenuTriggerStyle(),
-    "rounded-xl bg-transparent",
-    focusRing,
-    active ? "bg-brand-50 text-brand-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-  );
-
-const mobileLinkClass = (active?: boolean) =>
-  cn(
-    "block px-3 py-3 rounded-xl text-base font-medium transition-colors",
-    focusRing,
-    active ? "text-brand-700 bg-brand-50" : "text-gray-700 hover:text-gray-900 hover:bg-gray-100"
-  );
-
 /** The logo; signed-in visitors treat My routes as their home */
-function LogoLink({ isAuthenticated, compact = false }: { isAuthenticated: boolean; compact?: boolean }) {
+function LogoLink({ isAuthenticated, compact = false, label }: { isAuthenticated: boolean; compact?: boolean; label: string }) {
   return (
-    <Link href={isAuthenticated ? "/packets" : "/"} className={cn("inline-flex items-center min-h-11 rounded-md", focusRing)}>
-      <Wordmark className={compact ? "text-lg md:text-xl" : "text-lg md:text-2xl"} />
+    <Link
+      href={isAuthenticated ? "/packets" : "/"}
+      aria-label={label}
+      className="inline-flex items-center min-h-11 rounded-control no-underline"
+    >
+      <Wordmark compact={compact} />
     </Link>
   );
 }
 
+/**
+ * The site bar on the cutting mat, drawn like the homepage's HomeHeader (which replaces it on "/"):
+ * wordmark, ink links with a peach underline on the current page, the paper login pill. Below 1024px
+ * the links fold into a paper sheet that drops from the top.
+ */
 function NavigationBar() {
   const passName = usePathname();
   const isCreatorPage = passName === "/creator" || Boolean(passName?.startsWith("/creator/"));
@@ -122,12 +108,21 @@ function NavigationBar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { language } = useLanguageStore();
   const t = useTranslation(language);
+  const isZh = language === "zh";
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
 
-  // Close the phone menu on route change and on Escape
+  // Close the phone menu on route change
   useEffect(() => {
     setIsMobileMenuOpen(false);
   }, [passName]);
+
+  // Focus moves into the sheet when it opens and back to its button when it closes; Escape closes it
   useEffect(() => {
+    if (isMobileMenuOpen) closeRef.current?.focus();
+    else if (wasOpen.current) menuBtnRef.current?.focus();
+    wasOpen.current = isMobileMenuOpen;
     if (!isMobileMenuOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setIsMobileMenuOpen(false);
@@ -142,188 +137,129 @@ function NavigationBar() {
   // The homepage draws its own bar on the cutting mat (components/home/HomeHeader)
   if (passName === "/") return null;
 
+  const logoLabel = isZh ? "PlanPinGo 首页" : "PlanPinGo home";
+
   if (isEditor) {
     return (
-      <section data-nav-hide className="w-full sticky top-0 z-30 bg-white border-b border-brand-100">
-        <div className="flex items-center justify-between h-11 md:h-12 px-3 sm:px-4">
-          <LogoLink isAuthenticated={isAuthenticated} compact />
+      <header data-nav-hide className="w-full sticky top-0 z-30 safe-top border-b border-ink/10">
+        <div className="flex items-center justify-between h-12 px-3 sm:px-4">
+          <LogoLink isAuthenticated={isAuthenticated} compact label={logoLabel} />
           <AuthButton />
         </div>
-      </section>
+      </header>
     );
   }
 
+  const links = [
+    { href: isAuthenticated ? "/?home=1" : "/", label: t.home, current: false },
+    { href: "/travelPlans", label: isZh ? "精选路线" : "Routes", current: Boolean(passName?.startsWith("/travelPlans")) },
+    { href: "/credits", label: isZh ? "购买积分" : "Credits", current: Boolean(passName?.startsWith("/credits")) },
+    ...(isAuthenticated
+      ? [
+          { href: "/creator", label: isZh ? "分享码管理" : "Access codes", current: isCreatorPage },
+          { href: "/packets", label: t.myTravelPlans, current: isPacketsPage },
+        ]
+      : []),
+  ];
+
   return (
-    <section
-      data-nav-hide
-      className={cn(
-        "w-full sticky top-0 z-30 bg-white border-b border-brand-100"
-      )}
-    >
-      <div className="max-w-7xl mx-auto flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
-        <LogoLink isAuthenticated={isAuthenticated} />
-        
-        {/* Desktop Navigation */}
-        <div className="hidden md:flex items-center gap-6">
-          <NavigationMenu>
-            <NavigationMenuList>
-              <NavigationMenuItem>
-                <Link href={isAuthenticated ? "/?home=1" : "/"} legacyBehavior passHref>
-                  <NavigationMenuLink
-                    className={desktopLinkClass(passName === "/")}
-                    aria-current={passName === "/" ? "page" : undefined}
-                  >
-                    {t.home}
-                  </NavigationMenuLink>
+    <header data-nav-hide className="w-full sticky top-0 z-30 safe-top">
+      <div className="mx-auto flex h-16 lg:h-[72px] w-[1360px] max-w-[calc(100%-28px)] lg:max-w-[calc(100%-48px)] items-center gap-3 lg:gap-12">
+        <LogoLink isAuthenticated={isAuthenticated} label={logoLabel} />
+
+        {/* Desktop */}
+        <nav aria-label={isZh ? "主导航" : "Main"} className="hidden lg:block">
+          <ul className="flex gap-[30px] list-none m-0 p-0">
+            {links.map((link) => (
+              <li key={link.href}>
+                <Link href={link.href} className="j-navlink" aria-current={link.current ? "page" : undefined}>
+                  {link.label}
                 </Link>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <Link href="/travelPlans" legacyBehavior passHref>
-                  <NavigationMenuLink
-                    className={desktopLinkClass(passName?.startsWith("/travelPlans"))}
-                    aria-current={passName?.startsWith("/travelPlans") ? "page" : undefined}
-                  >
-                    {language === "zh" ? "精选路线" : "Routes"}
-                  </NavigationMenuLink>
-                </Link>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <Link href="/credits" legacyBehavior passHref>
-                  <NavigationMenuLink
-                    className={desktopLinkClass(passName?.startsWith("/credits"))}
-                    aria-current={passName?.startsWith("/credits") ? "page" : undefined}
-                  >
-                    {language === "zh" ? "购买积分" : "Credits"}
-                  </NavigationMenuLink>
-                </Link>
-              </NavigationMenuItem>
-              {isAuthenticated && (
-                <NavigationMenuItem>
-                  <Link href="/creator" legacyBehavior passHref>
-                    <NavigationMenuLink
-                      className={desktopLinkClass(isCreatorPage)}
-                      aria-current={isCreatorPage ? "page" : undefined}
-                    >
-                      {language === "zh" ? "分享码管理" : "Access codes"}
-                    </NavigationMenuLink>
-                  </Link>
-                </NavigationMenuItem>
-              )}
-              {isAuthenticated && (
-                <NavigationMenuItem>
-                  <Link href="/packets" legacyBehavior passHref>
-                    <NavigationMenuLink
-                      className={desktopLinkClass(isPacketsPage)}
-                      aria-current={isPacketsPage ? "page" : undefined}
-                    >
-                      {t.myTravelPlans}
-                    </NavigationMenuLink>
-                  </Link>
-                </NavigationMenuItem>
-              )}
-            </NavigationMenuList>
-          </NavigationMenu>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="hidden lg:flex ml-auto items-center gap-[22px]">
           <LanguageSwitcher />
           <AuthButton />
         </div>
 
-        {/* Mobile Menu Button */}
-        <div className="md:hidden flex items-center gap-1">
-          <LanguageSwitcher />
+        {/* Phone and tablet: the account stays on the bar, everything else goes in the sheet */}
+        <div className="lg:hidden ml-auto flex items-center gap-2">
           <AuthButton />
           <button
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className={cn("p-2.5 -mr-2 rounded-xl text-gray-700 hover:bg-gray-100 transition-colors", focusRing)}
-            aria-label={language === "zh" ? "打开或关闭菜单" : "Toggle menu"}
+            ref={menuBtnRef}
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="flex h-11 w-11 items-center justify-center rounded-control border-[1.5px] border-ink bg-paper text-ink"
+            aria-label={isZh ? "打开菜单" : "Open menu"}
             aria-expanded={isMobileMenuOpen}
             aria-controls="mobile-menu"
           >
-            <svg
-              className="h-6 w-6"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              {isMobileMenuOpen ? (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              ) : (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M4 6h16M4 12h16M4 18h16"
-                />
-              )}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-[22px] w-[22px]" aria-hidden="true">
+              <path d="M5 7h14M5 12h14M5 17h9" />
             </svg>
           </button>
         </div>
       </div>
 
-      {/* Mobile Menu: overlays the page below the bar instead of pushing it down */}
+      {/* Phone menu: a sheet of paper dropping over the page, taped at the top */}
       {isMobileMenuOpen && (
         <>
-        {/* Backdrop, positioned from the bottom edge of this sticky bar */}
-        <div
-          aria-hidden="true"
-          className="md:hidden absolute top-full left-0 right-0 h-[100dvh] bg-black/20 animate-in fade-in duration-200"
-          onClick={() => setIsMobileMenuOpen(false)}
-        />
-        <div id="mobile-menu" className="md:hidden absolute top-full left-0 right-0 max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-b border-brand-100 bg-white shadow-lg animate-in slide-in-from-top-2 duration-200">
-          <div className="px-4 py-3 space-y-1">
-            <Link
-              href={isAuthenticated ? "/?home=1" : "/"}
-              className={mobileLinkClass(passName === "/")}
-              aria-current={passName === "/" ? "page" : undefined}
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {t.home}
-            </Link>
-            <Link
-              href="/travelPlans"
-              className={mobileLinkClass(passName?.startsWith("/travelPlans"))}
-              aria-current={passName?.startsWith("/travelPlans") ? "page" : undefined}
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {language === "zh" ? "精选路线" : "Routes"}
-            </Link>
-            <Link
-              href="/credits"
-              className={mobileLinkClass(passName?.startsWith("/credits"))}
-              aria-current={passName?.startsWith("/credits") ? "page" : undefined}
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {language === "zh" ? "购买积分" : "Buy credits"}
-            </Link>
-            {isAuthenticated && (
-              <Link
-                href="/creator"
-                className={mobileLinkClass(isCreatorPage)}
-                aria-current={isCreatorPage ? "page" : undefined}
+          <div
+            aria-hidden="true"
+            className="lg:hidden fixed inset-0 z-[60] bg-[rgba(40,60,50,0.28)] animate-in fade-in duration-200 motion-reduce:animate-none"
+            onClick={() => setIsMobileMenuOpen(false)}
+          />
+          <div
+            id="mobile-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label={isZh ? "菜单" : "Menu"}
+            className="j-paper lg:hidden !fixed left-3 right-3 top-[calc(10px+env(safe-area-inset-top))] z-[61] !rounded-field animate-in fade-in slide-in-from-top-3 duration-300 ease-out-expo motion-reduce:animate-none"
+          >
+            <Washi pattern="stripe" className="-top-3 left-1/2 w-28 -translate-x-1/2 -rotate-3" />
+            {/* Scrolls inside, so a short landscape screen still reaches every link while the tape stays on top */}
+            <div className="max-h-[calc(100dvh-20px-env(safe-area-inset-top))] overflow-y-auto px-5 pt-[18px] pb-[calc(20px+env(safe-area-inset-bottom))]">
+            <div className="flex items-center justify-between">
+              <b className="font-display font-normal text-[22px]">{isZh ? "菜单" : "Menu"}</b>
+              <button
+                ref={closeRef}
+                type="button"
                 onClick={() => setIsMobileMenuOpen(false)}
+                className="flex h-11 w-11 items-center justify-center rounded-control border-[1.5px] border-ink bg-paper text-ink"
+                aria-label={isZh ? "关闭菜单" : "Close menu"}
               >
-                {language === "zh" ? "分享码管理" : "Access codes"}
-              </Link>
-            )}
-            {isAuthenticated && (
-              <Link
-                href="/packets"
-                className={mobileLinkClass(isPacketsPage)}
-                aria-current={isPacketsPage ? "page" : undefined}
-                onClick={() => setIsMobileMenuOpen(false)}
-              >
-                {t.myTravelPlans}
-              </Link>
-            )}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-[22px] w-[22px]" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+            <nav aria-label={isZh ? "菜单导航" : "Menu"} className="mt-2 flex flex-col">
+              {links.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={link.current ? "page" : undefined}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={cn(
+                    "flex items-center min-h-[52px] text-[17px] no-underline border-b-[1.5px] border-dashed border-ink/20",
+                    link.current ? "text-ink font-bold" : "text-ink-soft"
+                  )}
+                >
+                  {link.current && <span className="mr-2.5 h-2 w-2 rounded-full bg-peach" aria-hidden="true" />}
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+            <div className="mt-4 flex items-center justify-between">
+              <LanguageSwitcher className="text-base" />
+            </div>
+            </div>
           </div>
-        </div>
         </>
       )}
-    </section>
+    </header>
   );
 }
 
@@ -345,7 +281,8 @@ export default function RootLayout({
         <meta property="og:site_name" content="PlanPinGo" />
         <link rel="dns-prefetch" href="https://api.mapbox.com" />
         <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#0465a0" />
+        {/* The cutting mat, so the browser bar continues the page */}
+        <meta name="theme-color" content="#dcefe5" />
         {/* Only a light theme exists (see color-scheme in globals.css); Dark Reader would recolor the
             controls but not the map tiles, leaving a half-dark page */}
         <meta name="darkreader-lock" />

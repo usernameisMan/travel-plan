@@ -14,14 +14,21 @@ html, body {
       /* Only a light theme exists: keep form controls and scrollbars light, and opt out of forced dark modes */
       color-scheme: light only;
 
+      /*
+       * shadcn/ui semantic colours, pointed at the journal world (DESIGN.md) so the base components in
+       * components/ui and any leftover bg-popover / ring-ring read as paper and ink. HSL, as shadcn expects.
+       * background stays pure white: it is the inside of a text field, which jumps out of the paper.
+       */
       --background: 0 0% 100%;
-      --foreground: 222.2 84% 4.9%;
+      /* ink #3A3532 */
+      --foreground: 22.5 7.4% 21.2%;
 
-      --card: 0 0% 100%;
-      --card-foreground: 222.2 84% 4.9%;
+      /* paper #FFFDF9 */
+      --card: 40 100% 98.8%;
+      --card-foreground: 22.5 7.4% 21.2%;
 
-      --popover: 0 0% 100%;
-      --popover-foreground: 222.2 84% 4.9%;
+      --popover: 40 100% 98.8%;
+      --popover-foreground: 22.5 7.4% 21.2%;
 
       /*
        * Theme color: the blue of road signs. White text on 600 is 6.2:1, and 600 on 50 is 5.8:1.
@@ -40,25 +47,31 @@ html, body {
       --brand-900: 11 50 83;
       --brand-950: 6 29 51;
 
-      /* Same as brand-600 */
-      --primary: 203 95% 32%;
-      --primary-foreground: 0 0% 100%;
+      /* peach ink #F2836B with ink text: the primary button */
+      --primary: 11 83.9% 68.4%;
+      --primary-foreground: 22.5 7.4% 21.2%;
 
-      --secondary: 210 40% 96.1%;
-      --secondary-foreground: 222.2 47.4% 11.2%;
+      /* warm paper #FFF9EC */
+      --secondary: 41 100% 96.3%;
+      --secondary-foreground: 22.5 7.4% 21.2%;
 
-      --muted: 210 40% 96.1%;
-      --muted-foreground: 215.4 16.3% 43%;
+      --muted: 41 100% 96.3%;
+      /* ink muted #6E6560, 5.6:1 on paper */
+      --muted-foreground: 21 6.8% 40.4%;
 
-      --accent: 206 100% 97%;
-      --accent-foreground: 203 97% 26%;
+      /* butter highlighter wash on paper (#FCF0D3): hover and highlighted menu items */
+      --accent: 42 87.4% 90.8%;
+      --accent-foreground: 22.5 7.4% 21.2%;
 
-      --destructive: 0 84.2% 60.2%;
-      --destructive-foreground: 210 40% 98%;
+      /* deep peach #B4452E: danger is written in ink, never filled with a bright red */
+      --destructive: 10 59.3% 44.3%;
+      --destructive-foreground: 40 100% 98.8%;
 
-      --border: 214.3 31.8% 91.4%;
-      --input: 214.3 31.8% 91.4%;
-      --ring: 203 95% 32%;
+      /* Warm hairline (#E4DFDA): the default colour of every bare `border` */
+      --border: 30 15.6% 87.5%;
+      --input: 30 15.6% 87.5%;
+      /* sky deep #356FA6: the keyboard focus colour of the journal world */
+      --ring: 209 51.6% 42.9%;
 
       --radius: 0.5rem;
 
@@ -70,6 +83,12 @@ html, body {
       --j-mat: 220 239 229;
       --j-mat-line: rgba(42, 125, 102, 0.15);
       --j-mat-line-2: rgba(42, 125, 102, 0.075);
+      /* The two grids of the cutting mat (120px and 24px squares); see .j-mat and body */
+      --j-mat-image: linear-gradient(var(--j-mat-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--j-mat-line) 1px, transparent 1px),
+        linear-gradient(var(--j-mat-line-2) 1px, transparent 1px),
+        linear-gradient(90deg, var(--j-mat-line-2) 1px, transparent 1px);
+      --j-mat-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
       --j-paper: 255 253 249;
       --j-paper-warm: 255 249 236;
       --j-ink: 58 53 50;
@@ -90,6 +109,12 @@ html, body {
       --j-shadow-sheet: 0 22px 40px -22px rgba(36, 80, 64, 0.42), 0 2px 5px rgba(36, 80, 64, 0.12);
       --j-shadow-card: 0 12px 24px -14px rgba(36, 80, 64, 0.4), 0 1px 3px rgba(36, 80, 64, 0.1);
       --j-shadow-lift: 0 18px 30px -16px rgba(36, 80, 64, 0.45), 0 2px 5px rgba(36, 80, 64, 0.12);
+      /* The key press under the primary (peach) and redeem (mint) buttons, and the press let go */
+      --j-shadow-press: 0 4px 0 -1px rgb(var(--j-ink) / 0.85), 0 12px 18px -10px rgb(var(--j-peach-deep) / 0.55);
+      --j-shadow-press-mint: 0 4px 0 -1px rgb(var(--j-ink) / 0.85), 0 12px 18px -10px rgb(var(--j-mint-deep) / 0.55);
+      --j-shadow-pressed: 0 1px 0 -1px rgb(var(--j-ink) / 0.85), 0 6px 10px -8px rgb(var(--j-ink) / 0.4);
+      /* Paper pill (login, account) lifted on hover */
+      --j-shadow-pill: 0 6px 12px -6px rgba(40, 60, 50, 0.45);
       --j-paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .35 0 0 0 0 .25 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
       --j-washi-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M2 0H98L100 2.5L97.5 5L100 7.5L97.5 10L100 12.5L97.5 15L100 17.5L98 20H2L0 17.5L2.5 15L0 12.5L2.5 10L0 7.5L2.5 5L0 2.5Z'/%3E%3C/svg%3E");
 
@@ -149,9 +174,14 @@ html, body {
       --tracking-heading: 0em;
     }
 
+    /* The whole site sits on the cutting mat. The body never scrolls (main does), so the grid stays put
+       behind the bar and the page, and lines up across both */
     body {
       @apply text-foreground font-sans;
-      background-color: #f8fafc;
+      background-color: rgb(var(--j-mat));
+      background-image: var(--j-mat-image);
+      background-size: var(--j-mat-size);
+      background-position: -1px -1px;
       font-feature-settings: 'liga' 1, 'kern' 1;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
@@ -179,9 +209,22 @@ html, body {
       font-variant-numeric: tabular-nums;
     }
 
+    /* Selected text gets the butter highlighter, the same as on the homepage */
     ::selection {
-      background-color: rgb(var(--brand-200));
-      color: rgb(var(--brand-950));
+      background-color: rgb(var(--j-butter) / 0.45);
+      color: rgb(var(--j-ink));
+    }
+
+    /* Thin ink scrollbars on every scroll container (scrollbar-color is inherited); the width is left alone */
+    :root {
+      scrollbar-color: rgb(var(--j-ink) / 0.3) transparent;
+    }
+
+    /* Keyboard focus anywhere that does not draw its own: a deep sky outline clear of the element.
+       Controls with focus-visible:ring-* or outline-none utilities keep theirs (utilities come later) */
+    :focus-visible {
+      outline: 2.5px solid rgb(var(--j-sky-deep));
+      outline-offset: 2px;
     }
   }
 
@@ -249,17 +292,9 @@ html, body {
   .j-mat {
     color: rgb(var(--j-ink));
     background-color: rgb(var(--j-mat));
-    background-image: linear-gradient(var(--j-mat-line) 1px, transparent 1px),
-      linear-gradient(90deg, var(--j-mat-line) 1px, transparent 1px),
-      linear-gradient(var(--j-mat-line-2) 1px, transparent 1px),
-      linear-gradient(90deg, var(--j-mat-line-2) 1px, transparent 1px);
-    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+    background-image: var(--j-mat-image);
+    background-size: var(--j-mat-size);
     background-position: -1px -1px;
-  }
-  .j-mat ::selection,
-  .j-paper ::selection {
-    background: rgb(var(--j-butter) / 0.45);
-    color: rgb(var(--j-ink));
   }
 
   /* A sheet of paper: forms, cards and long copy always sit on one */
@@ -331,16 +366,13 @@ html, body {
     opacity: 0.55;
     transform: none;
   }
-  .j-btn-primary,
-  .j-btn-redeem {
-    box-shadow: 0 4px 0 -1px rgb(var(--j-ink) / 0.85), 0 12px 18px -10px rgb(var(--j-peach-deep) / 0.55);
-  }
   .j-btn-primary {
     background-color: rgb(var(--j-peach));
+    box-shadow: var(--j-shadow-press);
   }
   .j-btn-redeem {
     background-color: rgb(var(--j-mint-button));
-    box-shadow: 0 4px 0 -1px rgb(var(--j-ink) / 0.85), 0 12px 18px -10px rgb(var(--j-mint-deep) / 0.55);
+    box-shadow: var(--j-shadow-press-mint);
   }
   .j-btn-primary:not(:disabled):hover {
     background-color: #f49079;
@@ -353,7 +385,7 @@ html, body {
   .j-btn-primary:not(:disabled):active,
   .j-btn-redeem:not(:disabled):active {
     transform: translateY(3px);
-    box-shadow: 0 1px 0 -1px rgb(var(--j-ink) / 0.85), 0 6px 10px -8px rgb(var(--j-ink) / 0.4);
+    box-shadow: var(--j-shadow-pressed);
   }
   .j-btn-paper {
     background-color: rgb(var(--j-paper));
@@ -362,7 +394,7 @@ html, body {
   }
   .j-btn-paper:not(:disabled):hover {
     transform: translateY(-1px);
-    box-shadow: 0 6px 12px -6px rgba(40, 60, 50, 0.45);
+    box-shadow: var(--j-shadow-pill);
   }
   .j-btn-ghost {
     border-color: transparent;
@@ -381,6 +413,15 @@ html, body {
   }
   .j-btn-danger:not(:disabled):hover {
     background-color: rgb(var(--j-peach) / 0.12);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .j-btn {
+      transition: background-color 0.2s, box-shadow 0.15s;
+    }
+    .j-btn:not(:disabled):hover,
+    .j-btn:not(:disabled):active {
+      transform: none;
+    }
   }
   .j-btn-sm {
     min-height: 36px;
@@ -471,6 +512,63 @@ html, body {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.06em;
+  }
+
+  /*
+   * Site bar link (app/layout.tsx; the homepage's HomeHeader draws the same in home.module.css):
+   * soft ink, and a 2px peach underline that grows from the left on hover and stays on the current page
+   */
+  .j-navlink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: rgb(var(--j-ink-soft));
+    font-size: 15px;
+    text-decoration: none;
+    background: linear-gradient(rgb(var(--j-peach)), rgb(var(--j-peach))) left calc(100% - 8px) / 0 2px no-repeat;
+    transition: background-size 0.3s var(--ease-out), color 0.2s;
+  }
+  .j-navlink:hover {
+    color: rgb(var(--j-ink));
+    background-size: 100% 2px;
+  }
+  .j-navlink[aria-current] {
+    color: rgb(var(--j-ink));
+    font-weight: 700;
+    background-size: 100% 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .j-navlink {
+      transition: color 0.2s;
+    }
+  }
+
+  /* Paper pill on the mat: the login link and the account button */
+  .j-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 20px;
+    border: 1.5px solid rgb(var(--j-ink));
+    border-radius: 999px;
+    background: rgb(var(--j-paper));
+    color: rgb(var(--j-ink));
+    font-size: 15px;
+    font-weight: 500;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.2s var(--ease-out), box-shadow 0.2s;
+  }
+  .j-pill:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--j-shadow-pill);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .j-pill:hover {
+      transform: none;
+    }
   }
 
   /* Highlighter stroke under a word in a heading */

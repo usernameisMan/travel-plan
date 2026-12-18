@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
 import { expectsSignIn, finishAppLoading, isHomeRequested } from "@/lib/appLoading";
 import { useLanguageStore } from "@/store/languageStore";
+import { PinMark } from "@/components/journal";
 
 // Layout effects do nothing on the server and React warns about them there
 const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -25,7 +26,7 @@ export function AppLoading() {
 
   return (
     <div className="app-loading" role="status">
-      <span className="app-loading-ring" aria-hidden="true" />
+      <PinMark className="app-loading-mark" />
       <span lang="zh-CN">加载中…</span>
       <span lang="en">Loading…</span>
     </div>

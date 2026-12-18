@@ -1,9 +1,12 @@
 "use client";
 import { useAuth0 } from "@auth0/auth0-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
+import { Paper, Washi, journalButtonClass } from "@/components/journal";
+import { ShellStamp } from "@/components/ShellStamp";
+import { Wordmark } from "@/components/Wordmark";
 import { useLanguageStore } from "@/store/languageStore";
 import { isSafeReturnTo } from "@/lib/loginHref";
 import { readLastLoginReturnTo, startLogin } from "@/lib/startLogin";
@@ -34,10 +37,20 @@ function describeDestination(path: string, isZh: boolean): string {
   return isZh ? "刚才的页面" : "the page you were on";
 }
 
-const primaryButtonClass =
-  "px-6 h-11 inline-flex items-center justify-center rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
-const secondaryButtonClass =
-  "px-6 h-11 inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 font-semibold hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
+const primaryButtonClass = journalButtonClass("primary", "md", "px-6");
+const secondaryButtonClass = journalButtonClass("paper", "md", "px-6");
+
+/** The cutting mat with one sheet of paper on it: every state of the sign-in hand-off sits here */
+function LoginSheet({ children, role, washi = "stripe" }: { children: ReactNode; role?: "alert" | "status"; washi?: "stripe" | "grid" | "mint" }) {
+  return (
+    <div className="j-mat flex justify-center items-center min-h-full px-4 py-10">
+      <Paper role={role} className="w-full max-w-md text-center px-7 pt-9 pb-8 sm:px-10">
+        <Washi pattern={washi} className="-top-3 left-1/2 w-28 -translate-x-1/2 -rotate-3" />
+        {children}
+      </Paper>
+    </div>
+  );
+}
 
 export default function LoginPage() {
   const { loginWithRedirect, isAuthenticated, isLoading, error, getAccessTokenSilently } = useAuth0();
@@ -120,77 +133,74 @@ export default function LoginPage() {
     console.error("Login failed:", error ?? callbackError);
     const denied = callbackError === "access_denied";
     return (
-      <div className="flex justify-center items-center h-full px-4">
-        <div className="text-center max-w-md bg-white p-8 rounded-3xl border border-gray-200" role="alert">
-          <AlertCircle className="w-10 h-10 mx-auto mb-4 text-red-600" aria-hidden="true" />
-          <h1 className="text-lg font-bold text-gray-900 mb-2 text-balance">
-            {denied ? (isZh ? "登录没有完成" : "Sign-in was not completed") : isZh ? "没能登录" : "Could not sign you in"}
-          </h1>
-          <p className="text-sm text-gray-600 mb-6">
-            {denied
-              ? isZh
-                ? "登录被取消了，或者这个账号暂时不能登录。可以再试一次，换个账号也行；一直不行请联系 l2025y@foxmail.com。"
-                : "Sign-in was cancelled, or this account cannot sign in right now. Try again, or use another account; if it keeps failing, write to l2025y@foxmail.com."
-              : isZh
-              ? "可能是登录页停留太久，或网络中断了。再试一次通常就好；一直不行请联系 l2025y@foxmail.com。"
-              : "The sign-in page may have timed out, or the connection dropped. Trying again usually works; if not, write to l2025y@foxmail.com."}
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2 justify-center">
-            <button type="button" onClick={login} className={primaryButtonClass}>
-              {isZh ? "重新登录" : "Try again"}
-            </button>
-            <Link href="/?home=1" className={secondaryButtonClass}>
-              {isZh ? "回到首页" : "Back to home"}
-            </Link>
-          </div>
+      <LoginSheet role="alert" washi="grid">
+        <ShellStamp icon={AlertCircle} tone="peach" className="mx-auto mb-4" />
+        <h1 className="font-display font-normal text-[26px] tracking-[0.03em] text-ink mb-2 text-balance">
+          {denied ? (isZh ? "登录没有完成" : "Sign-in was not completed") : isZh ? "没能登录" : "Could not sign you in"}
+        </h1>
+        <p className="text-sm text-ink-soft mb-6">
+          {denied
+            ? isZh
+              ? "登录被取消了，或者这个账号暂时不能登录。可以再试一次，换个账号也行；一直不行请联系 l2025y@foxmail.com。"
+              : "Sign-in was cancelled, or this account cannot sign in right now. Try again, or use another account; if it keeps failing, write to l2025y@foxmail.com."
+            : isZh
+            ? "可能是登录页停留太久，或网络中断了。再试一次通常就好；一直不行请联系 l2025y@foxmail.com。"
+            : "The sign-in page may have timed out, or the connection dropped. Trying again usually works; if not, write to l2025y@foxmail.com."}
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <button type="button" onClick={login} className={primaryButtonClass}>
+            {isZh ? "重新登录" : "Try again"}
+          </button>
+          <Link href="/?home=1" className={secondaryButtonClass}>
+            {isZh ? "回到首页" : "Back to home"}
+          </Link>
         </div>
-      </div>
+      </LoginSheet>
     );
   }
 
   if (isAuthenticated) {
     return (
-      <div className="flex justify-center items-center h-full px-4">
-        <div className="text-center max-w-sm" role="status">
-          <CheckCircle2 className="w-10 h-10 mx-auto mb-4 text-brand-600" aria-hidden="true" />
-          <p className="text-base font-semibold text-gray-900">
-            {isZh
-              ? `已登录，正在打开${describeDestination(returnTo, true)}…`
-              : `Signed in. Opening ${describeDestination(returnTo, false)}…`}
-          </p>
-        </div>
-      </div>
+      <LoginSheet role="status" washi="mint">
+        <ShellStamp icon={CheckCircle2} tone="mint" className="mx-auto mb-4" />
+        <p className="text-base font-bold text-ink">
+          {isZh
+            ? `已登录，正在打开${describeDestination(returnTo, true)}…`
+            : `Signed in. Opening ${describeDestination(returnTo, false)}…`}
+        </p>
+      </LoginSheet>
     );
   }
 
   // Until Auth0 takes over, say where the visitor is going and why the address changes
   return (
-    <div className="flex justify-center items-center h-full px-4">
-      <div className="text-center max-w-sm">
-        <div role="status">
-          <Loader2 className="w-9 h-9 mx-auto text-brand-600 animate-spin" aria-hidden="true" />
-          <p className="mt-4 text-base font-semibold text-gray-900">
-            {isZh ? "正在打开 Auth0 登录页…" : "Opening the Auth0 sign-in page…"}
-          </p>
-          <p className="mt-1.5 text-sm text-gray-500">
-            {!query
-              ? null
-              : isZh
-              ? `地址会暂时变成 auth0.com，登录后回到${describeDestination(returnTo, true)}。`
-              : `The address briefly changes to auth0.com; afterwards you come back to ${describeDestination(returnTo, false)}.`}
-          </p>
+    <LoginSheet>
+      <div role="status">
+        <Wordmark className="justify-center" />
+        <div className="mt-6 flex justify-center" aria-hidden="true">
+          <Loader2 className="w-7 h-7 text-peach-deep animate-spin" />
         </div>
-        {showFallback && (
-          <div className="mt-6 flex flex-col sm:flex-row gap-2 justify-center">
-            <button type="button" onClick={login} className={primaryButtonClass}>
-              {isZh ? "没有跳转？去登录" : "Not moving? Sign in"}
-            </button>
-            <Link href="/?home=1" className={secondaryButtonClass}>
-              {isZh ? "回到首页" : "Back to home"}
-            </Link>
-          </div>
-        )}
+        <p className="mt-4 text-base font-bold text-ink">
+          {isZh ? "正在打开 Auth0 登录页…" : "Opening the Auth0 sign-in page…"}
+        </p>
+        <p className="mt-1.5 text-sm text-ink-soft">
+          {!query
+            ? null
+            : isZh
+            ? `地址会暂时变成 auth0.com，登录后回到${describeDestination(returnTo, true)}。`
+            : `The address briefly changes to auth0.com; afterwards you come back to ${describeDestination(returnTo, false)}.`}
+        </p>
       </div>
-    </div>
+      {showFallback && (
+        <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+          <button type="button" onClick={login} className={primaryButtonClass}>
+            {isZh ? "没有跳转？去登录" : "Not moving? Sign in"}
+          </button>
+          <Link href="/?home=1" className={secondaryButtonClass}>
+            {isZh ? "回到首页" : "Back to home"}
+          </Link>
+        </div>
+      )}
+    </LoginSheet>
   );
 }

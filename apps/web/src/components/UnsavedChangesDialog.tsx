@@ -98,24 +98,19 @@ export function UnsavedChangesDialog({ active, saving = false, onSave, onDiscard
     <Dialog open={pending !== null} onOpenChange={(open) => !open && !saving && setPending(null)}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle>{isZh ? "有未保存的修改" : "You have unsaved changes"}</DialogTitle>
+          <DialogTitle className="font-display font-normal text-[22px] tracking-[0.03em]">{isZh ? "有未保存的修改" : "You have unsaved changes"}</DialogTitle>
           <DialogDescription>
             {isZh
               ? "选「不保存，离开」会丢掉刚才对路线的修改，这台设备上暂存的副本也会一起删除。"
               : "Leaving without saving drops your latest edits to this route and deletes the copy kept on this device."}
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className="gap-2 sm:gap-2">
+        <DialogFooter className="gap-2 sm:gap-2 sm:space-x-0">
           {/* Staying is the safest answer, so it is always offered */}
           <Button variant="ghost" disabled={saving} onClick={() => setPending(null)} className="sm:mr-auto">
             {isZh ? "继续编辑" : "Keep editing"}
           </Button>
-          <Button
-            variant="outline"
-            disabled={saving}
-            onClick={discardAndLeave}
-            className="text-red-600 hover:text-red-700 hover:bg-red-50"
-          >
+          <Button variant="destructive" disabled={saving} onClick={discardAndLeave}>
             {isZh ? "不保存，离开" : "Leave without saving"}
           </Button>
           {/* Focused first, so Enter never discards */}
@@ -123,7 +118,6 @@ export function UnsavedChangesDialog({ active, saving = false, onSave, onDiscard
             autoFocus
             disabled={saving}
             onClick={saveAndLeave}
-            className="bg-brand-600 hover:bg-brand-700 text-white border-0"
           >
             {saving && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" aria-hidden="true" />}
             {isZh ? "保存并离开" : "Save and leave"}
