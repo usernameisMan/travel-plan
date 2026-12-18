@@ -72,12 +72,13 @@ export const Toaster: React.FC = () => {
         inEditor ? "top-[7.5rem] md:top-20" : "top-20"
       )}>
       {toasts.map((item) => {
+        // A paper slip with an ink line; the left edge carries the colour of what happened
         const styles =
           item.type === "success"
-            ? "bg-white/95 border-emerald-200 text-gray-800"
+            ? "border-l-mint-deep"
             : item.type === "error"
-            ? "bg-white/95 border-red-200 text-gray-800"
-            : "bg-white/95 border-brand-200 text-gray-800";
+            ? "border-l-peach-deep"
+            : "border-l-sky-deep";
 
         const Icon =
           item.type === "success"
@@ -88,24 +89,24 @@ export const Toaster: React.FC = () => {
 
         const iconColor =
           item.type === "success"
-            ? "text-emerald-500"
+            ? "text-mint-deep"
             : item.type === "error"
-            ? "text-red-500"
-            : "text-brand-500";
+            ? "text-peach-deep"
+            : "text-sky-deep";
 
         return (
           <div
             key={item.id}
             role={item.type === "error" ? "alert" : undefined}
             className={cn(
-              "flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border backdrop-blur-md",
+              "j-paper flex items-center gap-2.5 pl-3.5 pr-2 py-2.5 rounded-card shadow-lift border-[1.5px] border-l-[5px] border-ink text-ink",
               item.leaving
                 ? "pointer-events-none animate-toast-out"
-                : "pointer-events-auto animate-in fade-in slide-in-from-top-2 duration-200 ease-out-expo",
+                : "pointer-events-auto animate-in fade-in slide-in-from-top-2 duration-200 ease-out-expo motion-reduce:slide-in-from-top-0",
               styles
             )}
           >
-            <Icon className={`w-4 h-4 shrink-0 ${iconColor}`} />
+            <Icon className={`w-4 h-4 shrink-0 ${iconColor}`} aria-hidden="true" />
             <p className="text-sm font-medium flex-1 leading-snug">{item.message}</p>
             {item.actionLabel && item.onAction && (
               <button
@@ -113,14 +114,14 @@ export const Toaster: React.FC = () => {
                   item.onAction?.();
                   removeToast(item.id);
                 }}
-                className="text-xs font-semibold text-brand-600 hover:text-brand-800 px-2 py-1 rounded-md hover:bg-brand-50 transition shrink-0"
+                className="tap-area text-xs font-bold text-mint-deep hover:text-ink px-2 py-1.5 rounded-lg hover:bg-butter/25 underline underline-offset-2 transition shrink-0"
               >
                 {item.actionLabel}
               </button>
             )}
             <button
               onClick={() => removeToast(item.id)}
-              className="tap-area text-gray-500 hover:text-gray-700 p-0.5 rounded transition shrink-0"
+              className="tap-area text-ink-muted hover:text-ink p-1 rounded-lg transition shrink-0"
               aria-label={language === "zh" ? "关闭提示" : "Close notification"}
             >
               <X className="w-3.5 h-3.5" />

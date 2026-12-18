@@ -11,7 +11,8 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <input
         type={type}
         className={cn(
-          "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+          // Journal text field (.j-field in globals.css, as utilities so className can still override)
+          "flex h-10 w-full rounded-control px-3.5 py-2 text-sm file:border-0 file:bg-transparent file:text-sm file:font-medium border-2 border-ink bg-white text-ink caret-peach-deep placeholder:text-[#857b75] transition-[border-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:border-peach-deep focus-visible:ring-4 focus-visible:ring-peach/20 aria-[invalid=true]:border-peach-deep disabled:cursor-not-allowed disabled:bg-paper-warm disabled:text-ink-muted",
           className
         )}
         ref={ref}
