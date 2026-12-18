@@ -2,22 +2,24 @@
 
 import React from "react";
 import Link from "next/link";
-import { KeyRound } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { InkDefs, INK, ARC_TOP, JournalButton, Washi } from "@/components/journal";
 import { ClampedText } from "@/components/ClampedText";
 import { NoCodeHelp } from "@/components/NoCodeHelp";
 import { CreatorLink } from "@/components/CreatorLink";
 import { getCreatorHref, type CreatorRef } from "@/lib/creators";
 import { getPassLabel, type PassType } from "@/lib/access";
-import { dayCount, stopCount } from "@/components/route-viewer/format";
+import { cn } from "@/lib/utils";
 import { ReviewsPanel, type GuideReview } from "./ReviewsPanel";
+import s from "./LockedRouteView.module.css";
 
 interface Props {
   header: React.ReactNode;
   guide: {
     name: string;
     description?: string;
+    /** Passed by the route page but never shown: the locked page reveals no route content (zero preview) */
     days: number;
+    /** Never shown, see days */
     totalStops: number;
     creator?: CreatorRef | null;
     passExpired: boolean;
@@ -36,8 +38,40 @@ interface Props {
   isZh: boolean;
 }
 
+/** A carved "not unlocked" stamp in peach ink, standing in for any picture of the route */
+function LockedStamp({ expired, isZh }: { expired: boolean; isZh: boolean }) {
+  const word = expired ? (isZh ? "已到期" : "EXPIRED") : isZh ? "未解锁" : "LOCKED";
+  return (
+    <svg viewBox="0 0 160 160" aria-hidden="true" className={cn("h-28 w-28 flex-shrink-0 text-peach sm:h-32 sm:w-32", s.stamp)}>
+      <g filter={INK} fill="none" stroke="currentColor">
+        <circle cx="80" cy="80" r="72" strokeWidth="5" />
+        <circle cx="80" cy="80" r="62" strokeWidth="1.6" fill="currentColor" fillOpacity=".07" />
+        <text
+          className={isZh ? "font-display" : "font-round"}
+          fontSize={isZh ? 16 : 12}
+          letterSpacing={isZh ? 4 : 2}
+          fill="currentColor"
+          stroke="none"
+        >
+          <textPath href={ARC_TOP} startOffset="50%" textAnchor="middle">
+            {word}
+          </textPath>
+        </text>
+        {/* Padlock */}
+        <path d="M66 92 v-12 a14 14 0 0 1 28 0 v12" strokeWidth="5" strokeLinecap="round" />
+        <rect x="58" y="90" width="44" height="34" rx="6" fill="currentColor" stroke="none" />
+        <circle cx="80" cy="103" r="4.5" fill="#FFFDF9" stroke="none" />
+        <path d="M80 106 v8" stroke="#FFFDF9" strokeWidth="3.4" strokeLinecap="round" />
+        <text x="80" y="137" textAnchor="middle" className="font-round" fontSize="10" letterSpacing="2" fill="currentColor" stroke="none">
+          · PPG ·
+        </text>
+      </g>
+    </svg>
+  );
+}
+
 /**
- * A code-gated route before a code is redeemed. Zero preview: no map, no days, no stops, no place types.
+ * A code-gated route before a code is redeemed. Zero preview: no map, no days, no stop count, no place types.
  * The space goes to what helps the reader get a code: the steps, the creator and other readers' reviews.
  * One "Enter a code" button and one contact line per screen.
  */
@@ -47,24 +81,17 @@ export function LockedRouteView({ header, guide, ownerPreview, contact, creatorB
     : ["Get a code from the creator", "Press “Enter a code” and redeem it", "Open the full map, stops and navigation"];
 
   return (
-    <div className="w-full h-full flex flex-col bg-gray-50 overflow-hidden">
+    <div className="w-full h-full flex flex-col overflow-hidden">
       {header}
-      <div
-        className="flex-1 min-h-0 overflow-y-auto"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(4,101,160,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(4,101,160,0.06) 1px, transparent 1px)",
-          backgroundSize: "32px 32px",
-        }}
-      >
-        <div className="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8 grid gap-4 md:gap-6 md:grid-cols-2 items-start">
+      <div className="j-mat flex-1 min-h-0 overflow-y-auto">
+        <InkDefs />
+        <div className="max-w-5xl mx-auto px-3 py-6 sm:p-6 lg:p-10 grid gap-6 md:gap-8 md:grid-cols-2 items-start">
           {/* The gate: what this is and the one way in */}
-          <section aria-labelledby="gate-title" className="rounded-2xl bg-white border border-gray-200 p-5 sm:p-6 shadow-sm space-y-4">
-            <div className="w-11 h-11 rounded-full bg-brand-50 text-brand-700 flex items-center justify-center">
-              <KeyRound className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div className="space-y-1.5">
-              <h2 id="gate-title" className="text-lg font-bold text-gray-900 leading-snug">
+          <section aria-labelledby="gate-title" className="j-paper p-5 pt-7 sm:p-7 sm:pt-8 space-y-5 md:-rotate-[0.3deg]">
+            <Washi pattern="grid" className="-top-3.5 left-1/2 w-28 -translate-x-1/2 -rotate-3" />
+            <div className="flex items-center gap-4">
+              <LockedStamp expired={guide.passExpired} isZh={isZh} />
+              <h2 id="gate-title" className="font-display text-[24px] leading-snug text-ink sm:text-[28px] text-balance">
                 {guide.passExpired
                   ? isZh
                     ? `你的${getPassLabel(guide.expiredPassType || "1day", true)}已到期`
@@ -73,37 +100,34 @@ export function LockedRouteView({ header, guide, ownerPreview, contact, creatorB
                   ? "兑换分享码后查看这条路线"
                   : "Redeem a code to open this route"}
               </h2>
-              <p className="text-xs text-gray-600">
-                {dayCount(guide.days, isZh)} · {stopCount(guide.totalStops, isZh)}
-              </p>
             </div>
-            {guide.description && <ClampedText text={guide.description} className="text-sm text-gray-700 leading-relaxed" />}
-            <Button type="button" onClick={onUnlock} className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
+            {guide.description && <ClampedText text={guide.description} className="text-sm text-ink-soft leading-relaxed" />}
+            <JournalButton variant={ownerPreview ? "paper" : "redeem"} onClick={onUnlock} className="w-full min-h-[52px] text-base">
               {ownerPreview ? (isZh ? "退出访客视角" : "Exit visitor preview") : isZh ? "输入分享码" : "Enter a code"}
-            </Button>
+            </JournalButton>
             {ownerPreview ? (
-              <p className="text-xs text-gray-600">
+              <p className="text-xs text-ink-muted">
                 {isZh ? "这是读者兑换前看到的样子：不显示地图和站点。" : "This is what readers see before redeeming: no map and no stops."}
               </p>
             ) : (
-              <div className="pt-3 border-t border-gray-100 space-y-3">
-                <h3 className="text-sm font-semibold text-gray-900">{isZh ? "怎么拿到分享码" : "How to get a code"}</h3>
-                <ol className="space-y-2">
+              <div className="pt-4 border-t-[1.5px] border-dashed border-ink/20 space-y-3">
+                <h3 className="text-sm font-bold text-ink">{isZh ? "怎么拿到分享码" : "How to get a code"}</h3>
+                <ol className="space-y-2.5">
                   {steps.map((step, i) => (
-                    <li key={step} className="flex items-start gap-2.5 text-sm text-gray-700">
+                    <li key={step} className="flex items-start gap-2.5 text-sm text-ink-soft">
                       <span
                         aria-hidden="true"
-                        className="w-5 h-5 rounded-full bg-brand-50 text-brand-700 text-micro font-bold flex items-center justify-center flex-shrink-0 mt-0.5"
+                        className="w-6 h-6 rounded-full border-[1.5px] border-ink bg-paper font-round text-xs font-semibold text-ink flex items-center justify-center flex-shrink-0"
                       >
                         {i + 1}
                       </span>
-                      {step}
+                      <span className="pt-0.5">{step}</span>
                     </li>
                   ))}
                 </ol>
                 <NoCodeHelp guide={guide} contact={contact} align="left" />
                 {reviews.length > 0 && (
-                  <a href="#route-reviews" className="inline-block text-sm font-semibold text-brand-700 hover:underline underline-offset-4">
+                  <a href="#route-reviews" className="inline-flex min-h-11 items-center text-sm font-semibold text-mint-deep hover:underline underline-offset-4">
                     {isZh ? `先看看评价（${reviews.length}）` : `Read reviews (${reviews.length})`}
                   </a>
                 )}
@@ -111,19 +135,20 @@ export function LockedRouteView({ header, guide, ownerPreview, contact, creatorB
             )}
           </section>
 
-          <div className="space-y-4 md:space-y-6">
+          <div className="space-y-6 md:space-y-8">
             {/* The creator: who made it and where their free routes are */}
             {guide.creator?.id && (
-              <section aria-label={isZh ? "创作者" : "Creator"} className="rounded-2xl bg-white border border-gray-200 p-4 sm:p-5 space-y-2">
+              <section aria-label={isZh ? "创作者" : "Creator"} className="j-paper p-4 pt-6 sm:p-5 sm:pt-6 space-y-2 md:rotate-[0.4deg]">
+                <Washi pattern="mint" className="-top-3 right-8 w-20 rotate-6" />
                 <CreatorLink creator={guide.creator} className="text-sm" />
-                {creatorBio && <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap break-words">{creatorBio}</p>}
-                <Link href={getCreatorHref(guide.creator)} className="inline-block text-sm font-semibold text-brand-700 hover:underline underline-offset-4">
+                {creatorBio && <p className="text-sm text-ink-soft leading-relaxed whitespace-pre-wrap break-words">{creatorBio}</p>}
+                <Link href={getCreatorHref(guide.creator)} className="inline-flex min-h-11 items-center text-sm font-semibold text-mint-deep hover:underline underline-offset-4">
                   {isZh ? "看 TA 的全部路线，免费的排在前面" : "See all their routes, free ones first"}
                 </Link>
               </section>
             )}
 
-            <section id="route-reviews" className="rounded-2xl bg-white border border-gray-200 scroll-mt-4">
+            <section id="route-reviews" className="j-paper scroll-mt-4 overflow-hidden">
               <ReviewsPanel
                 reviews={reviews}
                 avgRating={avgRating}
