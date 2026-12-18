@@ -10,7 +10,7 @@ import {
   preloadMap,
 } from "@/components/mapbox/lazy";
 import { fetchMapboxRoute, warmMapboxLegs } from "@/components/mapbox/directions";
-import TravelTracks, { DAY_COLORS, RouteLegStat, type TravelTracksActions } from "@/components/traveTracks";
+import TravelTracks, { RouteLegStat, type TravelTracksActions } from "@/components/traveTracks";
 import CreateMarkerDialog from "@/components/dialogs/createMarkerDialog";
 import { useMapStore } from "@/app/store/mapStore";
 import type mapboxgl from "mapbox-gl";
@@ -45,8 +45,9 @@ import { QuickPinsManager, type QuickMarkerItem } from "@/components/QuickPinsMa
 import type { NavDestination } from "@/components/InAppNavigator";
 import { requestCompassPermission } from "@/lib/compass";
 import { parseMarkerDescription, hasRichGuideMeta, keepGuideMeta } from "@/lib/markerMeta";
-import { createMarkerIconElement } from "@/lib/placeTypes";
-import { dropPin } from "@/lib/motion";
+import { createMarkerIconElement, pressMarker, setMarkerSelected } from "@/lib/placeTypes";
+import { MAP_INK, MAP_PAPER, dayColor as dayDeep, dayInk } from "@/lib/dayColors";
+import { dropPin, prefersReducedMotion } from "@/lib/motion";
 import { getAvailableMapApps, openInMapApp } from "@/lib/mapUtils";
 import { toast } from "@/components/ui/toaster";
 import { OPEN_ADD_MENU_EVENT } from "@/components/mapbox/events";
@@ -54,8 +55,10 @@ import { Plus, Maximize2, ChevronUp, ChevronDown, Save, Share2, Pencil, Loader2,
 import { SignInGate } from "@/components/SignInGate";
 
 // Note icon for markers that carry guide details (markers are plain DOM, outside React)
-const GUIDE_ICON_SVG =
-  '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#025285" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
+const GUIDE_ICON_SVG = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="${MAP_INK}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>`;
+
+/** The ink casing under every leg (DESIGN.md "地图"); a transit leg keeps it solid so its dashes sit on an ink line */
+const CASING_OPACITY = 0.88;
 
 function haversineKm(a: { lng: string; lat: string }, b: { lng: string; lat: string }): number {
   const R = 6371;
@@ -135,7 +138,10 @@ const TravelPlanWithSearchParams = () => {
   const mapInstance = useMapStore((state) => state.mapboxInstance);
 
   const currentTrackRef = useRef<any>({});
-  const markersMapRef = useRef<Map<string, { marker: mapboxgl.Marker; el: HTMLDivElement; labelEl: HTMLDivElement }>>(new Map());
+  // el scales on hover; icon is the stamp itself, which is pressed and recoloured when selected
+  const markersMapRef = useRef<
+    Map<string, { marker: mapboxgl.Marker; el: HTMLDivElement; labelEl: HTMLDivElement; icon: HTMLElement }>
+  >(new Map());
   const routeAbortRef = useRef<AbortController | null>(null);
   const routeLegsRef = useRef<Map<string, RouteLeg<RouteLegStat>>>(new Map());
   const stopsSignatureRef = useRef("");
@@ -161,6 +167,9 @@ const TravelPlanWithSearchParams = () => {
   const isDayVisibleRef = useRef<(dayIndex: number) => boolean>(() => true);
   isDayVisibleRef.current = (dayIndex) => showAllDaysOnMap || dayIndex === currentDayIndex;
   const [activeMarkerKey, setActiveMarkerKey] = useState<string | null>(null);
+  // Markers redrawn while a stop is selected show it selected straight away
+  const activeMarkerKeyRef = useRef<string | null>(null);
+  activeMarkerKeyRef.current = activeMarkerKey;
   const [hoveredMarkerKey, setHoveredMarkerKey] = useState<string | null>(null);
   const [selectedSpot, setSelectedSpot] = useState<SpotDetailData | null>(null);
   const [activeNavDest, setActiveNavDest] = useState<NavDestination | null>(null);
@@ -508,7 +517,7 @@ const TravelPlanWithSearchParams = () => {
   const addRouteLine = useCallback(
     (dayIndex: number, i: number, geometry: any, dashed: boolean) => {
       if (!mapInstance) return;
-      const color = DAY_COLORS[dayIndex % DAY_COLORS.length];
+      const ink = dayInk(dayIndex);
       const segmentSourceId = `route-segment-${dayIndex}-${i}`;
       if (mapInstance.getSource(segmentSourceId)) return;
       const visibility = isDayVisibleRef.current(dayIndex) ? "visible" : "none";
@@ -522,7 +531,11 @@ const TravelPlanWithSearchParams = () => {
         type: "line",
         source: segmentSourceId,
         layout: { "line-join": "round", "line-cap": "round", visibility },
-        paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.65 },
+        paint: {
+          "line-color": MAP_INK,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5.5, 14, 7.5],
+          "line-opacity": CASING_OPACITY,
+        } as any,
       });
       mapInstance.addLayer({
         id: segmentSourceId,
@@ -530,11 +543,12 @@ const TravelPlanWithSearchParams = () => {
         source: segmentSourceId,
         layout: { "line-join": "round", "line-cap": "round", visibility },
         paint: {
-          "line-color": color,
-          "line-width": 4.5,
-          "line-opacity": 0.92,
-          ...(dashed ? { "line-dasharray": [2, 1.2] } : {}),
-        },
+          // The day's bright ink pressed over the casing, like a felt-pen route outlined in ink
+          "line-color": ink,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 14, 4.5],
+          "line-opacity": 1,
+          ...(dashed ? { "line-dasharray": [2.4, 1.8] } : {}),
+        } as any,
       });
       mapInstance.addLayer({
         id: `route-arrows-${dayIndex}-${i}`,
@@ -544,17 +558,16 @@ const TravelPlanWithSearchParams = () => {
           visibility,
           "symbol-placement": "line",
           "text-field": "▶",
-          "text-size": 11,
+          "text-size": 10,
           "text-allow-overlap": false,
           "text-ignore-placement": false,
           "text-keep-upright": false,
-          "symbol-spacing": 120,
+          "symbol-spacing": 110,
         },
         paint: {
-          "text-color": "#ffffff",
-          "text-halo-color": color,
+          "text-color": MAP_PAPER,
+          "text-halo-color": MAP_INK,
           "text-halo-width": 1.5,
-          "text-opacity": 0.9,
         },
       });
     },
@@ -625,9 +638,10 @@ const TravelPlanWithSearchParams = () => {
         source: SKETCH_ID,
         layout: { "line-join": "round", "line-cap": "round" },
         paint: {
-          "line-color": DAY_COLORS[currentDayIndex % DAY_COLORS.length],
+          // Only a hint of the order: a thin dashed line in the day's deep shade, no casing
+          "line-color": dayDeep(currentDayIndex),
           "line-width": 2,
-          "line-opacity": 0.7,
+          "line-opacity": 0.75,
           "line-dasharray": [1.5, 2],
         },
       });
@@ -640,7 +654,7 @@ const TravelPlanWithSearchParams = () => {
     drawRouteSketch();
     try {
       if (mapInstance?.getLayer(SKETCH_ID)) {
-        mapInstance.setPaintProperty(SKETCH_ID, "line-color", DAY_COLORS[currentDayIndex % DAY_COLORS.length]);
+        mapInstance.setPaintProperty(SKETCH_ID, "line-color", dayDeep(currentDayIndex));
       }
     } catch {
       // ignore while the style reloads
@@ -774,7 +788,8 @@ const TravelPlanWithSearchParams = () => {
       const isCurrentDay = dayIndex === currentDayIndex;
       if (!isCurrentDay && !showAllDaysOnMap && !currentDayEmpty) return;
 
-      const dayColor = DAY_COLORS[dayIndex % DAY_COLORS.length];
+      // The deep shade carries text (badges, the spot card); paper on it keeps 4.5:1
+      const dayColor = dayDeep(dayIndex);
 
       dayTrack?.markers?.forEach((track: any, idx: number) => {
         if (!track?.location) return;
@@ -808,74 +823,41 @@ const TravelPlanWithSearchParams = () => {
         inner.style.display = "flex";
         inner.style.flexDirection = "column";
         inner.style.alignItems = "center";
-        inner.style.transition = "transform 160ms ease";
+        inner.style.transition = prefersReducedMotion() ? "none" : "transform 160ms ease";
 
-        // Original unmistakable marker icon + crisp numbered badge
+        // The place's rubber stamp with a numbered badge in the day's colour
         const iconWrap = document.createElement("div");
         iconWrap.style.position = "relative";
         iconWrap.style.width = isCurrentDay ? "38px" : "30px";
         iconWrap.style.height = isCurrentDay ? "38px" : "30px";
 
-        iconWrap.appendChild(createMarkerIconElement(track.type, isCurrentDay ? 38 : 30, track.title || ""));
+        const icon = createMarkerIconElement(track.type, isCurrentDay ? 38 : 30, track.title || "");
+        if (activeMarkerKeyRef.current === key) setMarkerSelected(icon, true);
+        iconWrap.appendChild(icon);
 
-        // Day-colored numbered badge on top-right
+        // Day-coloured number in Fredoka with an ink outline, as in the route viewer
         const badge = document.createElement("div");
         badge.innerText = isCurrentDay ? String(idx + 1) : `D${dayIndex + 1}·${idx + 1}`;
-        badge.style.position = "absolute";
-        badge.style.top = "-4px";
-        badge.style.right = "-6px";
-        badge.style.minWidth = "20px";
-        badge.style.height = "20px";
-        badge.style.padding = "0 5px";
-        badge.style.borderRadius = "9999px";
-        badge.style.background = dayColor;
-        badge.style.color = "#ffffff";
-        badge.style.fontSize = "11px";
-        badge.style.fontWeight = "700";
-        badge.style.display = "flex";
-        badge.style.alignItems = "center";
-        badge.style.justifyContent = "center";
-        badge.style.border = "2px solid #ffffff";
-        badge.style.boxShadow = "0 2px 5px rgba(0,0,0,0.28)";
+        badge.setAttribute("aria-hidden", "true");
+        badge.style.cssText = `position:absolute;top:-4px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:9999px;background:${dayColor};color:${MAP_PAPER};font-family:var(--j-font-round);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center;border:1.5px solid ${MAP_INK};box-shadow:0 2px 3px -1px rgba(58,53,50,0.35);`;
         iconWrap.appendChild(badge);
 
-        // Rich guide indicator dot if creator added ticket/entrance/tips
+        // A small paper note on stops the creator added ticket, entrance or tips to
         if (hasGuide) {
           const guideDot = document.createElement("div");
           guideDot.innerHTML = GUIDE_ICON_SVG;
-          guideDot.style.position = "absolute";
-          guideDot.style.bottom = "0px";
-          guideDot.style.left = "-4px";
-          guideDot.style.width = "16px";
-          guideDot.style.height = "16px";
-          guideDot.style.display = "flex";
-          guideDot.style.alignItems = "center";
-          guideDot.style.justifyContent = "center";
-          guideDot.style.background = "#ffffff";
-          guideDot.style.borderRadius = "9999px";
-          guideDot.style.boxShadow = "0 1px 4px rgba(0,0,0,0.2)";
+          guideDot.setAttribute("aria-hidden", "true");
+          guideDot.style.cssText = `position:absolute;bottom:0;left:-4px;width:16px;height:16px;display:flex;align-items:center;justify-content:center;background:${MAP_PAPER};border:1.5px solid ${MAP_INK};border-radius:9999px;`;
           iconWrap.appendChild(guideDot);
         }
 
         inner.appendChild(iconWrap);
 
-        // Always-visible compact pill title for current day (muted on other days)
+        // A paper name tag with an ink outline: readable on the light base map and on satellite imagery
         const labelEl = document.createElement("div");
         labelEl.innerText = track.title || "";
-        labelEl.style.marginTop = "2px";
-        labelEl.style.background = isCurrentDay ? "rgba(17, 24, 39, 0.86)" : "rgba(17, 24, 39, 0.62)";
-        labelEl.style.color = "#ffffff";
-        labelEl.style.fontSize = "11px";
-        labelEl.style.fontWeight = "600";
-        labelEl.style.padding = "2px 7px";
-        labelEl.style.borderRadius = "9999px";
-        labelEl.style.whiteSpace = "nowrap";
-        labelEl.style.maxWidth = "130px";
-        labelEl.style.overflow = "hidden";
-        labelEl.style.textOverflow = "ellipsis";
-        labelEl.style.border = "1px solid rgba(255,255,255,0.25)";
-        labelEl.style.boxShadow = "0 2px 6px rgba(0,0,0,0.2)";
-        labelEl.style.pointerEvents = "none";
+        labelEl.setAttribute("aria-hidden", "true");
+        labelEl.style.cssText = `margin-top:2px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 7px;border-radius:6px;background:${MAP_PAPER};color:${MAP_INK};border:1.5px solid ${MAP_INK};font-size:11px;font-weight:600;line-height:13px;box-shadow:0 3px 6px -3px rgba(58,53,50,0.45);pointer-events:none;`;
         inner.appendChild(labelEl);
 
         el.appendChild(inner);
@@ -934,14 +916,27 @@ const TravelPlanWithSearchParams = () => {
           .addTo(mapInstance);
         if (placedBefore && !placedBefore.has(pinId(track.location))) dropPin(inner);
 
-        markersMapRef.current.set(key, { marker, el: inner, labelEl });
+        markersMapRef.current.set(key, { marker, el: inner, labelEl, icon });
       });
     });
   }, [mapInstance, tracks, currentDayIndex, showAllDaysOnMap, clearMapMarkers, getMapPadding, language]);
 
   // Sync hover/active highlight from sidebar to map marker
+  const pressedKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    markersMapRef.current.forEach(({ marker, el, labelEl }, key) => {
+    // A newly selected stop is pressed onto the map once; hovering or switching days does not press again
+    const pressNow = activeMarkerKey !== null && activeMarkerKey !== pressedKeyRef.current;
+    pressedKeyRef.current = activeMarkerKey;
+    if (pressNow && activeMarkerKey !== null) {
+      // After this commit's effects: selecting a stop on another day redraws the markers first
+      const pressedKey = activeMarkerKey;
+      requestAnimationFrame(() => {
+        const entry = markersMapRef.current.get(pressedKey);
+        if (entry) pressMarker(entry.icon);
+      });
+    }
+    markersMapRef.current.forEach(({ marker, el, labelEl, icon }, key) => {
+      setMarkerSelected(icon, key === activeMarkerKey);
       const rootEl = marker.getElement();
       const isHighlighted = key === hoveredMarkerKey || key === activeMarkerKey;
       const isCurrentDay = key.startsWith(`${currentDayIndex}-`);
