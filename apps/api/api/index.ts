@@ -14,6 +14,7 @@ import { creatorPublicRouter, creatorAuthRouter } from "./creator";
 import grantsRouter from "./grants";
 import { trackUserAccount } from "../lib/user-accounts";
 import { initializeDatabase } from "../lib/data-source";
+import { ensureCreatorTables } from "../lib/creator-tables";
 
 const app: Express = express();
 
@@ -56,10 +57,12 @@ app.use((req, res, next) => {
 
 app.get("/", (req, res) => res.send("Express on Vercel with TypeORM!"));
 
-// Ensure database is initialized before handling DB-backed routes (prevents cold-start 500s)
+// Ensure database is initialized and all tables exist before handling DB-backed routes
+// (prevents cold-start 500s and 503s on an empty database)
 const ensureDbReady: express.RequestHandler = async (_req, res, next) => {
   try {
     await initializeDatabase(3, 1500);
+    await ensureCreatorTables();
     next();
   } catch (error) {
     console.error("Database unavailable:", error);

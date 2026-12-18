@@ -49,7 +49,7 @@ lib/
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
 ├── gcj.ts                # WGS-84 与 GCJ-02（高德）坐标互转，route.ts 和 places.ts 共用
 ├── photo-storage.ts      # 图片存储：七牛云 Kodo 新加坡区域（as0），所有图片都存这里
-├── creator-tables.ts     # 积分、解锁码、评价等表的建表语句（首次请求时执行）
+├── creator-tables.ts     # 实体表 + 积分、解锁码、评价等表的建表语句（首次请求时执行）
 ├── entities/             # TypeORM 实体
 └── dto/                  # Data Transfer Objects（class-validator）
 ```
@@ -80,10 +80,10 @@ lib/
 
 **容易踩的坑**
 - `itinerary_day.packet_id`、`marker.packet_id`、`packet_favorites.packet_id`、`packet_purchase.item_id` 是 **text**，而 `packet.id` 是 integer；写原生 SQL 关联时要 `::text` / `::int`。
-- 没有迁移（没有 `lib/migrations/`，`synchronize: false`）。新表、新列都写成幂等的 `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`，放进 `lib/creator-tables.ts`，首次请求时执行。
+- 没有迁移（没有 `lib/migrations/`，`synchronize: false`）。空库首次请求时，`lib/creator-tables.ts` 里的 `ensureCreatorTables()` 会自动建出全部表（11 张实体表 + 下面的辅助表）。新表、新列都写成幂等的 `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 放进去；改实体字段时要同步改那里建表语句里的列。
 - 生产环境连库开 SSL（`rejectUnauthorized: false`）。
 
-**`lib/creator-tables.ts` 建的表**（没有 TypeORM 实体，用原生 SQL 读写）
+**`lib/creator-tables.ts` 建的表**（下面这些没有 TypeORM 实体，用原生 SQL 读写；另含 11 张实体表的建表语句）
 
 | 表 | 内容 |
 |----|------|
