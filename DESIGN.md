@@ -152,7 +152,7 @@ components:
 
 # Design System: PlanPinGo
 
-> 视觉世界正在迁移（进度见 usernameisMan/travel-plan#157）：首页 `/` 已换成下面的「橡皮章手账」，其余页面仍按旧的路牌蓝体系，见文末「尚未迁移的页面」。改哪个页面，就按那个页面所在的世界做；不要把两套混在一页里。唯一的临时例外：全站导航和页脚会先于各页面迁移，迁移期间未迁移页面会是「新导航 + 旧内容」。
+> 视觉世界正在迁移（进度见 usernameisMan/travel-plan#157）：首页 `/`、全站外壳（顶栏、整站切割垫底色、加载 / 错误 / 登录门、`/login`）和 shadcn 基础组件已换成下面的「橡皮章手账」，其余页面的内容仍按旧的路牌蓝体系，见文末「尚未迁移的页面」。改哪个页面，就按那个页面所在的世界做；不要把两套混在一页里。唯一的临时例外：外壳和基础组件先于各页面迁移，迁移期间未迁移页面会是「手账顶栏 + 切割垫 + 旧内容」，其中的 shadcn 按钮、输入框、弹窗已是手账样式。
 
 ## Overview
 
@@ -284,6 +284,12 @@ components:
 ### Navigation
 页头在切割垫上：Logo 是蜜桃色「圈中图钉」加 Fredoka 600 23px 的「PlanPinGo」字标；导航链接 15px 淡墨，悬停 / 当前页由左到右长出 2px 蜜桃下划线并变墨色（当前页 700）。手机折叠为 44px 菜单按钮，菜单是一张从顶部落下的纸（18px 圆角、顶端贴一条胶带），菜单项 52px 高、17px、虚线分隔。
 
+两份实现、同一个样子：首页用 `components/home/HomeHeader.tsx`（样式在 `home.module.css`），其他页面用 `app/layout.tsx` 的 `NavigationBar`（Tailwind + `.j-navlink` / `.j-pill`），代码各自独立，改一处要对照另一处。站内顶栏的差别：
+- 桌面（≥1024px）高 72px，链接、语言切换（地球 + 当前语言，点一下切到另一种）、账户在一行；1024px 以下高 64px，账户（登录胶囊或头像胶囊）留在顶栏，链接和语言切换收进菜单纸，当前页前面一枚蜜桃小圆点。
+- 编辑器 `/createTravelPlan` 是 48px 的紧凑顶栏，只有字标和账户，底边一道 10% 墨色细线。`/login` 和首页不显示站内顶栏。
+- 账户菜单：头像胶囊（纸底、1.5px 墨线，无头像时是蜜桃圆片上的 Fredoka 首字母），点开是一张 1.5px 墨线、12px 圆角的纸，条目 44px 高、淡墨，悬停黄油底；「退出登录」是深蜜桃。Esc 和点外面都能关。
+- 菜单纸打开时焦点进关闭按钮，关上回到菜单按钮；Esc、点遮罩、换页都会关。顶栏带 `data-nav-hide`（导航模式下手机隐藏）和 `safe-top`。
+
 ### Stamp（标志性组件）
 一枚手刻橡皮章：150px 见方的 SVG，形状随地点（圆章文字沿弧线排、方章、椭圆章），填充单一印泥色，过 `#ppg-ink` / `#ppg-ink2` 滤镜（轻微位移做刻痕、颗粒蒙版做漏墨，定义在 `InkDefs.tsx`，每页只渲染一次）。左上角 26px 墨色圆形序号（Fredoka）。章下是站名（700 15px）、地点类型（12.5px 灰墨 + 7px 色点）和文楷小贴士。悬停 / 聚焦弹出纸便签：白底、1.5px 墨色描边、`6px 16px 16px 16px` 圆角、左侧打孔圆点。示例内容必须带「示意」虚线标签。
 
@@ -310,6 +316,9 @@ components:
 - **Tailwind**：颜色 `mat`、`paper`（`paper-warm`）、`ink`（`ink-soft`、`ink-muted`）、`peach`、`mint`（`mint-button`）、`butter`、`sky`，各带 `-deep`；字体 `font-display`（快乐体，只写标题）、`font-round`（Fredoka，只写数字和码）、`font-hand`（文楷，只写固定旁注，用前确认字在子集里）；阴影 `shadow-sheet` / `shadow-card` / `shadow-lift`；圆角 `rounded-cover` 4、`rounded-sheet` 8、`rounded-code` 10、`rounded-card` 12、`rounded-control` 14、`rounded-field` 18。
 - **基础类**（`globals.css` 的 `@layer components`）：`.j-mat` 切割垫底、`.j-paper` 纸、`.j-washi` + `.j-washi-stripe|dots|grid|mint` 胶带、`.j-btn` + `.j-btn-primary|redeem|paper|ghost|danger` 与 `.j-btn-sm|lg`、`.j-field` 输入框（input / textarea / select 通用）、`.j-chip` 虚线胶囊（`aria-pressed` / `aria-selected` 为选中态）、`.j-code` 码标签、`.j-mark` 荧光笔底。
 - **React 组件**（`src/components/journal/`）：`Paper`、`Washi`、`JournalButton`（`variant` / `size` / `loading`；Link 上用 `journalButtonClass()`）、`CodeTag`、`InkDefs`（章面滤镜，每页渲染一次）、`PinMark`（字标的图钉圈）。
+- 顶栏用的 `.j-navlink`（淡墨链接 + 蜜桃下划线）、`.j-pill`（纸面胶囊，登录和账户按钮）；阴影 `shadow-press` / `shadow-press-mint` / `shadow-pressed`（按键压痕和按下）、`shadow-pill`（胶囊悬停）。`ShellStamp`（`components/ShellStamp.tsx`）是加载、错误、登录门卡片上那枚 72px 的小圆章，里面放一个图标，纯装饰。
+- **整站底色**：`body` 就是切割垫（`--j-mat-image` 两层格线），所以页面根节点不用再铺底色；`.j-mat` 仍可用在需要自己撑满的区块上。`::selection` 是黄油荧光笔，没有自带焦点样式的元素用 2.5px 深天空 `:focus-visible` 轮廓，滚动条是 30% 墨色。
+- **shadcn 基础组件**（`components/ui/*`）已是手账样式，API 和 variant 名不变：`Button` 的 `default` 是蜜桃主按钮（带压痕，所以一个视图只放一个 default），`outline` 是纸面墨线按钮，`secondary` 是暖纸按钮，`ghost` 是淡墨幽灵按钮，`destructive` 是深蜜桃描边、不填色，`link` 是深薄荷文字链接；`Input` / `Textarea` / `Select` 同 `.j-field`（白底、2px 墨线、14px 圆角、深蜜桃聚焦）；`Dialog` 是纸面弹窗（12px 圆角、`shadow-lift`、带绿的半透明遮罩）；`Card` 是纸；`Toaster` 是纸条，左边 5px 色边（成功深薄荷、出错深蜜桃、提示深天空）。shadcn 的语义色变量（`--foreground`、`--popover`、`--border`、`--ring` 等）也指向墨和纸。它们都是 Tailwind 工具类，调用方的 className 仍能覆盖（`lib/utils.ts` 的 `cn` 认识 `rounded-control`、`shadow-press` 这些自定义 token）。
 - `primary`（蜜桃）和 `redeem`（薄荷）带按键压痕，一个视图里只给那一个「按下去就会发生事」的操作；其余按钮用 `paper` 或 `ghost`。危险操作用 `danger`（深蜜桃描边，不填色）。
 
 ## Motion
@@ -348,11 +357,11 @@ components:
 
 ## 尚未迁移的页面
 
-除首页 `/` 外的所有页面（路线详情、分享页、创建 / 编辑路线、AI 对话、个人页、积分、兑换等）以及全站布局 `layout.tsx` 的导航和页脚，仍按旧的「创作者的地图手账」体系。改这些页面时继续用下面的规则，直到该页面迁移；迁移一个页面就把它从这里移出。
+除首页 `/` 外的所有页面（路线详情、分享页、创建 / 编辑路线、AI 对话、个人页、积分、兑换等）的页面内容，仍按旧的「创作者的地图手账」体系（全站外壳和 shadcn 基础组件已迁移，见上文「全站 token 与组件」）。改这些页面时继续用下面的规则，直到该页面迁移；迁移一个页面就把它从这里移出。
 
 ### 颜色
 - **品牌色**用 Tailwind `brand-*`（`tailwind.config.ts`）：`brand-50` #EFF8FF（选中导航、浮动按钮悬停）、`brand-100` #DBF0FF（细边框、阴影色源）、`brand-200` #B8E1FD（强调描边）、`brand-500` #1D87CC（精选强调边框）、`brand-600` #0465A0 路牌蓝（主按钮、选中、链接、焦点环，白字 6.2:1）、`brand-700` #025285（悬停、Logo、选中文字）、`brand-950` #061D33（无封面占位）。路牌蓝是唯一品牌强调色，不写 `purple-*`。
-- **中性色**：墨 `gray-900` #111827、淡墨 `gray-600` #4B5563、灰墨 `gray-500` #6B7280、发丝线 `gray-200` #E5E7EB（`--border`）、薄雾 `gray-100` #F3F4F6、页面底 #F8FAFC、纸 #FFFFFF。
+- **中性色**：墨 `gray-900` #111827、淡墨 `gray-600` #4B5563、灰墨 `gray-500` #6B7280、发丝线 `gray-200` #E5E7EB（`--border`）、薄雾 `gray-100` #F3F4F6、纸 #FFFFFF。页面底已经是切割垫（见「全站 token 与组件」），旧的白卡片直接放在垫上。
 - **语义色**：已解锁 `emerald-700` #047857、提示 `amber-700` #B45309 配 `amber-50`、危险 `red-600` #DC2626。
 - **地图内容色**：地点类型 13 种颜色和图标在 `src/lib/placeTypes.ts`（key 存在数据库里，不能改名）；逐日轨迹 8 色轮换在 `src/lib/dayColors.ts`（第一天路牌蓝，每色与白字至少 4.5:1）。最饱和的颜色留给地图标记、轨迹和照片。
 
@@ -363,13 +372,13 @@ components:
 - 层级：Display 800 3.75rem（手机 2.25rem）行高 1.12；Headline 700 1.5rem；Title 700 1rem 单行截断；Body 400 0.875rem 行高 1.6；Label 600 0.75rem（最常用）；Micro 600 11px（`text-micro`）。手机上层级靠字重拉开。
 
 ### 形状、阴影、组件
-- 圆角：胶囊（标签、徽章、地图浮动按钮）、12px `rounded-xl`（主按钮、导航项、小卡片）、16px `rounded-2xl`（路线卡片、弹窗）、24px（大面板）、6–8px（shadcn 基础输入框和按钮）。边框 1px 发丝线灰，品牌卡片和浮动按钮用 `brand-100`。
+- 圆角：胶囊（标签、徽章、地图浮动按钮）、12px `rounded-xl`（主按钮、导航项、小卡片）、16px `rounded-2xl`（路线卡片、弹窗）、24px（大面板）。边框 1px 发丝线灰，品牌卡片和浮动按钮用 `brand-100`。
 - 阴影：卡片静止 `shadow-sm`，悬停 `shadow-md shadow-brand-500/10`；地图浮层 `shadow-md`；弹窗和下拉 `shadow-lg`；地点标记 `drop-shadow(0 2px 3px rgba(15,23,42,.28))`。常规卡片不超过 `shadow-xl`，不用彩色光晕。
 - 主按钮：路牌蓝底白字、12px 圆角、手机 44px 高，悬停 `brand-700`，按下 `active:scale-95`，焦点 2px `brand-600` 焦点环偏移 2px。
 - 地图浮动按钮：白底、`brand-100` 边框、`shadow-md`、11–12px 字，手机 40px / 桌面 32px 高。
 - 路线卡片 `RouteCard`：白底、16px 圆角、160px 封面（无图时 `brand-950` 加图钉）、已解锁徽章、收藏按钮，悬停边框 `brand-200`、标题变路牌蓝。
-- 输入框：白底、发丝线边框、6px 圆角、40px 高、聚焦 2px 路牌蓝环；触屏上至少 16px 字号。弹窗：白底、16px 圆角、24px 内边距、`shadow-lg`、遮罩黑 50%。
-- 导航栏 64px 白底；`tap-area` 把小控件可点区扩到 44px；固定元素用 `safe-top` / `safe-bottom`；导航模式下 `data-nav-hide` 的元素隐藏。
+- 手写的输入框：白底、发丝线边框、40px 高、聚焦 2px 路牌蓝环；触屏上至少 16px 字号。shadcn 的 `Input` 和 `Dialog` 已是手账样式。
+- `tap-area` 把小控件可点区扩到 44px；固定元素用 `safe-top` / `safe-bottom`；导航模式下 `data-nav-hide` 的元素隐藏。
 
 ### 动效
 - token 在 `src/app/globals.css`：`--ease-out`（`cubic-bezier(0.16, 1, 0.3, 1)`，Tailwind `ease-out-expo`）、`--ease-in`、`--dur-quick` 200ms、`--dur-move` 320ms；退出约 150ms。JS 侧在 `src/lib/motion.ts`。不用弹跳缓动。
