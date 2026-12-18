@@ -38,7 +38,7 @@ src/app/
 ├── redeem/page.tsx             # 旧兑换地址，跳转到 /travelPlans 并打开兑换弹窗（创作者已把它发给读者，不能删）
 ├── creator/page.tsx            # 分享码管理（买额度、生码、导出）+ 授权用户（按用户名直接授权、好友）
 ├── credits/page.tsx            # 购买积分；「积分可以用来」列出生码、授权、AI 点数，并可兑换 AI 点数
-├── profile/page.tsx            # 额度订单 & 兑换记录
+├── profile/page.tsx            # 额度订单 & 兑换记录；待支付的积分订单可继续支付或删除
 └── shared/[shareCode]/page.tsx # 公开分享页（无需登录）
 ```
 
@@ -65,6 +65,7 @@ src/components/
 ├── GrantAccessPanel.tsx        # 创作者页的授权用户：输入用户名授权、显示余卡、好友列表、最近授权
 ├── MyUsername.tsx              # 个人中心头部的「@用户名」，可复制、可修改
 ├── FavoriteHeart.tsx           # 收藏心形，点亮时跳一下；所有收藏按钮都用它
+├── CheckoutProgress.tsx        # 打开 Creem 支付页前的分步进度弹窗（useCheckoutStage），用在购买积分和个人中心「继续支付」；所有跳转支付页的地方都用它
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
 └── ui/                         # shadcn/ui 组件库
