@@ -923,6 +923,7 @@
 }
 
 /* ---------- impressions left on blank paper ---------- */
+/* (squash: the selling-steps stamp flattening as it presses) */
 @keyframes squash {
   0% {
     transform: none;
@@ -994,33 +995,43 @@
   margin: 0 auto;
   padding: 112px 0 0;
 }
-.makeCards {
+/* One strip of paper; the three stamps are joined by a dotted trail */
+.makeSheet {
+  margin-top: 40px;
+  padding: 52px 56px 44px;
+  rotate: -0.3deg;
+}
+.makeSheet .w1 {
+  width: 150px;
+  left: -28px;
+  top: 16px;
+  transform: rotate(-34deg);
+}
+.makeSheet .w2 {
+  width: 120px;
+  right: -24px;
+  bottom: 22px;
+  transform: rotate(-38deg);
+}
+.makeSteps {
   list-style: none;
-  margin: 40px 0 0;
+  margin: 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 40px;
+  gap: 56px;
 }
-.makeCards li:nth-child(1) .makeCard {
-  rotate: -0.8deg;
+.makeSteps li {
+  position: relative;
 }
-.makeCards li:nth-child(2) .makeCard {
-  rotate: 0.6deg;
-  margin-top: 28px;
-}
-.makeCards li:nth-child(3) .makeCard {
-  rotate: -0.3deg;
-}
-.makeCard {
-  height: 100%;
-  padding: 34px 32px 30px;
-}
-.makeCard .ws {
-  width: 96px;
-  left: 50%;
-  top: -14px;
-  transform: translateX(-50%) rotate(-3deg);
+.makeSteps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 140px;
+  right: -44px;
+  top: 53px;
+  height: 6px;
+  background: radial-gradient(circle, rgba(58, 53, 50, 0.45) 1.6px, transparent 2.1px) 0 50% / 12px 6px repeat-x;
 }
 .makeArt {
   display: block;
@@ -1028,7 +1039,7 @@
   height: 112px;
   color: var(--c);
 }
-.makeCard h3 {
+.makeSteps h3 {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1048,18 +1059,31 @@
   font: 600 16px/26px var(--round);
   text-align: center;
 }
-.makeCard p {
+.makeSteps p {
   margin: 10px 0 0;
   font-size: 15.5px;
   line-height: 1.8;
   color: var(--ink-2);
+}
+/* Each stamp is pressed in turn as the strip lands on the mat */
+.armed .makeSheet:not(.in) .makeArt {
+  opacity: 0;
+}
+.armed .makeSheet.in .makeArt {
+  animation: inkpress 0.55s var(--ease) 0.2s backwards;
+}
+.armed .makeSheet.in li:nth-child(2) .makeArt {
+  animation-delay: 0.45s;
+}
+.armed .makeSheet.in li:nth-child(3) .makeArt {
+  animation-delay: 0.7s;
 }
 .makeGo {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  margin-top: 36px;
+  margin-top: 32px;
   font-weight: 700;
   font-size: 16px;
   text-decoration: none;
@@ -1080,7 +1104,7 @@
   margin: 0 auto;
   padding: 120px 0 112px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 880px;
+  grid-template-columns: minmax(320px, 1fr) minmax(0, 880px);
   gap: 56px;
   align-items: start;
 }
@@ -1851,11 +1875,14 @@
   .make {
     padding-top: 88px;
   }
-  .makeCards {
-    gap: 28px;
+  .makeSheet {
+    padding: 44px 36px 36px;
   }
-  .makeCard {
-    padding: 30px 24px 26px;
+  .makeSteps {
+    gap: 36px;
+  }
+  .makeSteps li:not(:last-child)::after {
+    right: -32px;
   }
   .flow {
     grid-template-columns: 1fr;
@@ -1910,24 +1937,32 @@
   }
 }
 @media (max-width: 900px) {
-  .makeCards {
+  .makeSteps {
     grid-template-columns: 1fr;
-    max-width: 560px;
+    gap: 28px;
+    max-width: 600px;
   }
-  .makeCards li:nth-child(2) .makeCard {
-    margin-top: 0;
-  }
-  .makeCard {
+  .makeSteps li {
     display: grid;
     grid-template-columns: 96px 1fr;
     gap: 0 20px;
+  }
+  /* The trail turns and runs down from one stamp to the next */
+  .makeSteps li:not(:last-child)::after {
+    left: 45px;
+    right: auto;
+    top: 98px;
+    bottom: -24px;
+    width: 6px;
+    height: auto;
+    background: radial-gradient(circle, rgba(58, 53, 50, 0.45) 1.6px, transparent 2.1px) 50% 0 / 6px 12px repeat-y;
   }
   .makeArt {
     grid-row: span 2;
     width: 96px;
     height: 90px;
   }
-  .makeCard h3 {
+  .makeSteps h3 {
     margin-top: 4px;
   }
   .types {
@@ -2140,23 +2175,38 @@
   .make {
     padding-top: 64px;
   }
-  .makeCards {
-    gap: 24px;
+  .makeSheet {
     margin-top: 28px;
+    padding: 32px 18px 26px;
   }
-  .makeCard {
+  .makeSheet .w1 {
+    width: 104px;
+    left: -20px;
+    top: 8px;
+  }
+  .makeSheet .w2 {
+    width: 90px;
+    right: -18px;
+  }
+  .makeSteps {
+    gap: 24px;
+  }
+  .makeSteps li {
     grid-template-columns: 72px 1fr;
     gap: 0 14px;
-    padding: 26px 18px 22px;
+  }
+  .makeSteps li:not(:last-child)::after {
+    left: 33px;
+    top: 74px;
   }
   .makeArt {
     width: 72px;
     height: 68px;
   }
-  .makeCard h3 {
+  .makeSteps h3 {
     font-size: 22px;
   }
-  .makeCard p {
+  .makeSteps p {
     font-size: 15px;
     margin-top: 6px;
   }

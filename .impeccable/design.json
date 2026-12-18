@@ -444,6 +444,22 @@
       "description": "分享码标签：深蜜桃虚线、Fredoka 数字。",
       "html": "<div class=\"ds-root\"><span class=\"ds-tag\">PPG-7K3Q</span></div>",
       "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-tag{display:inline-block;white-space:nowrap;padding:5px 12px;border:1.5px dashed var(--peach-deep);border-radius:10px;font:600 14px Fredoka,Onest,sans-serif;letter-spacing:.04em;color:var(--peach-deep);background:rgba(242,131,107,.07);}"
+    },
+    {
+      "name": "Make-a-Route Strip",
+      "kind": "card",
+      "refersTo": "make-strip",
+      "description": "三步长纸：三枚刻章用圆点虚线串起，下面是序号标题和说明。",
+      "html": "<div class=\"ds-root\"><ol class=\"ds-mk\"><li><i style=\"--c:#B4452E\"></i><b><span>1</span>说一句话</b><p>写下去哪儿、玩几天，AI 把地点标上地图。</p></li><li><i style=\"--c:#2A7D66\"></i><b><span>2</span>在地图上改</b><p>拖一拖就能换天、换顺序。</p></li></ol></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-mk{list-style:none;margin:0;padding:40px 44px;display:grid;grid-template-columns:1fr 1fr;gap:56px;background:var(--paper);border-radius:8px;box-shadow:0 22px 40px -22px rgba(36,80,64,.42),0 2px 5px rgba(36,80,64,.12);} .ds-mk li{position:relative;} .ds-mk li:not(:last-child)::after{content:'';position:absolute;left:96px;right:-44px;top:37px;height:6px;background:radial-gradient(circle,rgba(58,53,50,.45) 1.6px,transparent 2.1px) 0 50%/12px 6px repeat-x;} .ds-mk i{display:block;width:80px;height:80px;border:4px solid var(--c);border-radius:18px;} .ds-mk b{display:flex;gap:10px;align-items:center;margin-top:14px;font-family:'ZCOOL KuaiLe',sans-serif;font-weight:400;font-size:24px;} .ds-mk b span{width:28px;height:28px;border-radius:50%;border:2px solid var(--c, var(--ink));font:600 15px/24px Fredoka,sans-serif;text-align:center;} .ds-mk p{margin:8px 0 0;font-size:15px;line-height:1.8;color:var(--ink-2);}"
+    },
+    {
+      "name": "Code Ticket",
+      "kind": "card",
+      "refersTo": "code-ticket",
+      "description": "码型票：顶部印泥色条和虚线齿孔，Fredoka 积分数。",
+      "html": "<div class=\"ds-root\"><div class=\"ds-tk\" style=\"--c:#F2836B\"><span class=\"n\">永久卡</span><span class=\"c\">6<small>积分</small></span><span class=\"p\">约 ¥19–35</span><span class=\"d\">读者一直可看，还能保存一份副本</span></div></div>",
+      "css": ".ds-root{--mat:#dcefe5;--paper:#fffdf9;--ink:#3a3532;--ink-2:#5a524d;--ink-3:#6e6560;--peach:#f2836b;--peach-deep:#b4452e;--mint:#3faf8f;--mint-deep:#2a7d66;--butter:#f2c14e;--sky-deep:#356fa6;--ease:cubic-bezier(0.16,1,0.3,1);font-family:Onest,'PingFang SC','Noto Sans SC',sans-serif;color:var(--ink);background:var(--mat);padding:24px;} .ds-tk{position:relative;display:flex;flex-direction:column;width:260px;padding:30px 26px 24px;background:var(--paper);border:2px solid var(--ink);border-radius:14px;overflow:hidden;} .ds-tk::before{content:'';position:absolute;inset:0 0 auto;height:10px;background:var(--c);} .ds-tk::after{content:'';position:absolute;left:18px;right:18px;top:18px;border-top:2px dashed rgba(58,53,50,.25);} .ds-tk .n{margin-top:8px;font-family:'ZCOOL KuaiLe',sans-serif;font-size:24px;} .ds-tk .c{margin-top:10px;font:600 44px/1 Fredoka,sans-serif;} .ds-tk .c small{font-weight:500;font-size:15px;margin-left:6px;color:var(--ink-2);} .ds-tk .p{margin-top:8px;font-size:14px;color:var(--peach-deep);} .ds-tk .d{margin-top:14px;padding-top:14px;border-top:1.5px dashed rgba(58,53,50,.3);font-size:14.5px;color:var(--ink-2);line-height:1.7;}"
     }
   ],
   "narrative": {
@@ -464,7 +480,7 @@
       },
       {
         "name": "The Mat-and-Paper Rule",
-        "body": "内容不直接放在切割垫上：标题、表单、卡片都在纸上，垫上只放页头、页脚和贴着胶带的明信片。",
+        "body": "分区标题和一两行说明可以直接写在切割垫上；表单、卡片、长段文字必须在纸上。垫上另外只放页头、页脚和贴着胶带的明信片。",
         "section": "colors"
       },
       {

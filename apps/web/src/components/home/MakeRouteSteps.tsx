@@ -63,8 +63,10 @@ const STEPS: { title: [string, string]; body: [string, string] }[] = [
 ];
 
 /**
- * How a route gets made, as three index cards taped to the mat. The cards come back to the
- * first-screen input, since starting a route is the one thing this page asks of a creator.
+ * How a route gets made: one long strip of paper where three carved stamps, joined by the same
+ * dotted trail as the hero day, are pressed in turn as the strip scrolls in. It ends with a link
+ * back to the first-screen input, since starting a route is the one thing this page asks of a
+ * creator.
  */
 export function MakeRouteSteps({ isZh }: { isZh: boolean }) {
   const L = isZh ? 0 : 1;
@@ -74,24 +76,27 @@ export function MakeRouteSteps({ isZh }: { isZh: boolean }) {
         <h2 id="make-h">{isZh ? "从一句话，到一张能跟着走的地图" : "From one line to a map you can follow"}</h2>
         <p>{isZh ? "不用从零摆地点：AI 先排好一版，剩下的你来改。" : "No blank page: AI lays out a first draft and you make it yours."}</p>
       </div>
-      <ol className={s.makeCards}>
-        {STEPS.map((step, i) => (
-          <li key={step.title[1]} className={s.rv} data-rv style={{ "--c": INKS[i] } as CSSProperties}>
-            <div data-paper className={cn(s.paper, s.makeCard)}>
-              <div data-imps className={s.imps} aria-hidden="true" />
-              <span className={cn(s.washi, i === 1 ? s.dots : i === 2 ? s.mint : s.stripe, s.ws)} aria-hidden="true" />
+      <div data-paper data-rv className={cn(s.paper, s.makeSheet, s.rv)}>
+        <div data-imps className={s.imps} aria-hidden="true" />
+        <span className={cn(s.washi, s.stripe, s.w1)} data-par=".05" aria-hidden="true" />
+        <span className={cn(s.washi, s.dots, s.w2)} data-par="-.05" aria-hidden="true" />
+        <ol className={s.makeSteps}>
+          {STEPS.map((step, i) => (
+            <li key={step.title[1]} style={{ "--c": INKS[i] } as CSSProperties}>
               <svg className={s.makeArt} viewBox="0 0 120 112" aria-hidden="true">
                 {ART[i]}
               </svg>
               <h3>
-                <span className={s.makeNo}>{i + 1}</span>
+                <span className={s.makeNo} aria-hidden="true">
+                  {i + 1}
+                </span>
                 {step.title[L]}
               </h3>
               <p>{step.body[L]}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
+            </li>
+          ))}
+        </ol>
+      </div>
       <a className={s.makeGo} href="#home-prompt">
         {isZh ? "写下第一句，开始做路线" : "Write your first line"}
         <svg viewBox="0 0 20 20" aria-hidden="true">
