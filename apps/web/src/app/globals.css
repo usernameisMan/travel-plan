@@ -296,11 +296,6 @@ html, body {
     background-size: var(--j-mat-size);
     background-position: -1px -1px;
   }
-  .j-mat ::selection,
-  .j-paper ::selection {
-    background: rgb(var(--j-butter) / 0.45);
-    color: rgb(var(--j-ink));
-  }
 
   /* A sheet of paper: forms, cards and long copy always sit on one */
   .j-paper {
