@@ -12,6 +12,7 @@ import { getMarkerLabel } from "../../../constant";
 import PlaceTypeIcon from "@/components/PlaceTypeIcon";
 import { Pencil, Trash2, ArrowRightLeft, Ticket, Clock, DoorOpen, MoreHorizontal } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { parseMarkerDescription } from "@/lib/markerMeta";
 import { useMapStore } from "@/app/store/mapStore";
 import { useLanguageStore } from "@/store/languageStore";
@@ -206,7 +207,9 @@ const Track: React.FC<Props> = ({
             >
               <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
             </button>
-            {menuOpen && (
+            {/* Portaled to body: the card's active:scale transform would otherwise become the fixed
+                menu's containing block on touch press, moving it out of view so items can't be tapped */}
+            {menuOpen && createPortal(
               <div
                 ref={menuRef}
                 role="menu"
@@ -256,7 +259,8 @@ const Track: React.FC<Props> = ({
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                   {t.delete}
                 </button>
-              </div>
+              </div>,
+              document.body
             )}
           </div>
         </div>
