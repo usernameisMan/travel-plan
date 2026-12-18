@@ -96,16 +96,17 @@ export function PhotoField({ value, onChange, onUploadingChange }: Props) {
               <img
                 src={url}
                 alt={isZh ? `照片 ${index + 1}` : `Photo ${index + 1}`}
-                className="w-full h-full object-cover rounded-xl bg-gray-100 border border-gray-200"
+                className="w-full h-full object-cover rounded-card bg-paper-warm border-[1.5px] border-ink/20"
               />
               <button
                 type="button"
                 onClick={() => onChange(urls.filter((_, i) => i !== index).join("\n"))}
                 aria-label={isZh ? `移除照片 ${index + 1}` : `Remove photo ${index + 1}`}
-                className="absolute top-0 right-0 w-9 h-9 flex items-start justify-end p-1"
+                className="tap-area absolute top-0 right-0 w-9 h-9 flex items-start justify-end p-1 rounded-card focus-visible:outline focus-visible:outline-[2.5px] focus-visible:-outline-offset-2 focus-visible:outline-sky-deep"
               >
-                <span className="w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center">
-                  <X className="w-3.5 h-3.5" />
+                {/* Paper chip with an ink line: reads on any photo, light or dark */}
+                <span className="w-6 h-6 rounded-full bg-paper text-ink border-[1.5px] border-ink flex items-center justify-center shadow-card">
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </span>
               </button>
             </div>
@@ -115,7 +116,7 @@ export function PhotoField({ value, onChange, onUploadingChange }: Props) {
               type="button"
               disabled={progress !== null}
               onClick={() => inputRef.current?.click()}
-              className="aspect-square rounded-xl border border-dashed border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100 disabled:opacity-70 flex flex-col items-center justify-center gap-1 text-micro font-semibold transition-colors"
+              className="aspect-square rounded-card border-[1.5px] border-dashed border-ink/50 bg-paper text-ink-soft hover:border-solid hover:border-ink hover:text-ink hover:bg-butter/[0.22] disabled:opacity-70 disabled:cursor-progress flex flex-col items-center justify-center gap-1 text-micro font-semibold transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep"
             >
               {progress ? (
                 <>
@@ -151,13 +152,13 @@ export function PhotoField({ value, onChange, onUploadingChange }: Props) {
         <button
           type="button"
           onClick={() => setShowUrls(true)}
-          className="tap-area text-xs font-medium text-brand-700 hover:underline underline-offset-2"
+          className="tap-area text-xs font-medium text-mint-deep hover:underline underline-offset-2"
         >
           {isZh ? "改用图片网址" : "Use image addresses"}
         </button>
       ) : (
         <div className="space-y-1.5">
-          <Label htmlFor="marker-images" className="text-xs text-gray-600">
+          <Label htmlFor="marker-images" className="text-xs text-ink-soft">
             {isZh ? "图片网址，每行一个" : "Image addresses, one per line"}
           </Label>
           <Textarea

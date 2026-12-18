@@ -59,16 +59,17 @@ export function SortableTrack({
       id={`stop-card-${step}`}
       ref={setNodeRef}
       style={style}
-      className={`relative group ${isDragging ? 'shadow-xl shadow-brand-500/20 opacity-60 scale-[1.02] z-10' : ''} transition-shadow duration-200`}
+      // While dragged the card lifts off the page like a slip of paper (soft lift shadow, no hard offset)
+      className={`relative group rounded-card ${isDragging ? 'shadow-lift opacity-60 scale-[1.02] z-10 motion-reduce:scale-100' : ''} transition-shadow duration-200`}
     >
       <div className="flex items-stretch gap-1">
         <div
           {...attributes}
           {...listeners}
-          className="flex items-center justify-center w-10 min-h-[44px] touch-none cursor-grab active:cursor-grabbing rounded-xl hover:bg-gray-100 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex items-center justify-center w-10 min-h-[44px] touch-none cursor-grab active:cursor-grabbing rounded-card text-ink-muted hover:text-ink hover:bg-butter/[0.22] transition-colors duration-150 focus-visible:outline focus-visible:outline-[2.5px] focus-visible:-outline-offset-2 focus-visible:outline-sky-deep"
           aria-label={isZh ? "拖动调整顺序" : "Drag to reorder"}
         >
-          <GripVertical className="h-4 w-4 text-gray-500" />
+          <GripVertical className="h-4 w-4" aria-hidden="true" />
         </div>
         <div className="flex-1 min-w-0">
           <Track

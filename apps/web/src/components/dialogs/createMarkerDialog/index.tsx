@@ -184,14 +184,14 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
 
           {/* Type and day at a glance; the full picker opens only on request (no nested scroll) */}
-          <div className="mt-3 rounded-xl border border-gray-200 px-3 py-2">
+          <div className="mt-3 rounded-card border-[1.5px] border-ink/20 bg-paper-warm px-3 py-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-sm text-gray-800">
+              <span className="flex min-w-0 items-center gap-2 text-sm text-ink">
                 <PlaceTypeIcon type={selectedType || "star"} size={24} />
                 <span className="truncate">
                   <span className="font-semibold">{getPlaceTypeLabel(selectedType || "star", language)}</span>
                   {!isEdit && props.dayNumber ? (
-                    <span className="text-gray-500">
+                    <span className="text-ink-muted">
                       {language === "zh" ? ` · 加入第 ${props.dayNumber} 天` : ` · Day ${props.dayNumber}`}
                     </span>
                   ) : null}
@@ -201,7 +201,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                 type="button"
                 onClick={() => setTypePickerOpen((v) => !v)}
                 aria-expanded={typePickerOpen}
-                className="min-h-[40px] shrink-0 rounded-lg px-2.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
+                className="min-h-11 shrink-0 rounded-card px-2.5 text-sm font-semibold text-mint-deep hover:bg-butter/[0.22] transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep"
               >
                 {typePickerOpen ? (language === "zh" ? "收起" : "Done") : language === "zh" ? "更换类型" : "Change type"}
               </button>
@@ -220,15 +220,16 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
           </div>
 
           {/* Creator Editor Tabs */}
-          <div className="flex gap-1.5 bg-gray-100 p-1 rounded-xl mt-3">
+          <div className="flex gap-1.5 bg-paper-warm border-[1.5px] border-ink/20 p-1 rounded-control mt-3">
             <button
               type="button"
               onClick={() => setActiveTab("basic")}
+              aria-pressed={activeTab === "basic"}
               className={cn(
-                "flex-1 min-h-[40px] text-sm font-semibold rounded-lg transition",
+                "flex-1 min-h-11 text-sm font-semibold rounded-card border-[1.5px] transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep",
                 activeTab === "basic"
-                  ? "bg-white text-brand-700 shadow-sm"
-                  : "text-gray-600 hover:text-gray-900"
+                  ? "border-ink bg-paper text-ink shadow-card"
+                  : "border-transparent text-ink-soft hover:text-ink hover:bg-butter/[0.18]"
               )}
             >
               {language === "zh" ? "名称和介绍" : "Name & notes"}
@@ -236,11 +237,12 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
             <button
               type="button"
               onClick={() => setActiveTab("guide")}
+              aria-pressed={activeTab === "guide"}
               className={cn(
-                "flex-1 min-h-[40px] text-sm font-semibold rounded-lg transition",
+                "flex-1 min-h-11 text-sm font-semibold rounded-card border-[1.5px] transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep",
                 activeTab === "guide"
-                  ? "bg-white text-brand-700 shadow-sm"
-                  : "text-gray-600 hover:text-gray-900"
+                  ? "border-ink bg-paper text-ink shadow-card"
+                  : "border-transparent text-ink-soft hover:text-ink hover:bg-butter/[0.18]"
               )}
             >
               {language === "zh" ? "门票、入口和贴士" : "Tickets, entrance & tips"}
@@ -270,9 +272,9 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                     if (error) setError("");
                   }}
                 />
-                {error && <p className="text-xs text-red-600">{error}</p>}
+                {error && <p className="text-xs text-peach-deep">{error}</p>}
                 {!error && props.suggestedTitle && !typedTitleRef.current && title === props.suggestedTitle && (
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-ink-muted">
                     {language === "zh"
                       ? "按落点附近的地名预填，可以改成更准确的名字。"
                       : "Filled in from the name nearby; change it if it is not quite right."}
@@ -302,7 +304,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
             <div className="grid gap-3 py-4">
               <div className="space-y-1">
                 <Label htmlFor="marker-ticket" className="flex items-center gap-1.5 text-xs">
-                  <Ticket className="w-3.5 h-3.5 text-gray-500" />
+                  <Ticket className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                   {language === "zh" ? "门票与预约信息" : "Tickets & Booking"}
                 </Label>
                 <Input
@@ -319,7 +321,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1">
                 <Label htmlFor="marker-entrance" className="flex items-center gap-1.5 text-xs">
-                  <DoorOpen className="w-3.5 h-3.5 text-gray-500" />
+                  <DoorOpen className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                   {language === "zh" ? "推荐入口 / 停车 / 地铁口" : "Entrance & Access"}
                 </Label>
                 <Input
@@ -336,7 +338,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1">
                 <Label htmlFor="marker-duration" className="flex items-center gap-1.5 text-xs">
-                  <Clock className="w-3.5 h-3.5 text-gray-500" />
+                  <Clock className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                   {language === "zh" ? "建议游玩时长 / 最佳时段" : "Recommended Duration & Best Time"}
                 </Label>
                 <Input
@@ -353,7 +355,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1">
                 <Label htmlFor="marker-tips" className="flex items-center gap-1.5 text-xs">
-                  <Lightbulb className="w-3.5 h-3.5 text-gray-500" />
+                  <Lightbulb className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                   {language === "zh" ? "避坑指南 / 独家贴士" : "Pitfalls & Pro Tips"}
                 </Label>
                 <Textarea
@@ -371,7 +373,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1.5">
                 <Label className="flex items-center gap-1.5 text-xs">
-                  <Tag className="w-3.5 h-3.5 text-brand-500" />
+                  <Tag className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                   {language === "zh" ? "亮点标签（可多选）" : "Highlight Tags"}
                 </Label>
                 <div className="flex flex-wrap gap-2">
@@ -387,12 +389,8 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                           )
                         }
                         aria-pressed={active}
-                        className={cn(
-                          "min-h-9 px-3 rounded-full text-xs font-medium border transition",
-                          active
-                            ? "border-brand-600 bg-brand-600 text-white"
-                            : "border-gray-200 bg-white text-gray-600 hover:border-brand-300"
-                        )}
+                        // Dashed pill; pressed turns it solid ink on a butter wash (.j-chip reads aria-pressed)
+                        className="j-chip tap-area text-xs"
                       >
                         {tag}
                       </button>
@@ -403,7 +401,7 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
 
               <div className="space-y-1">
                 <Label htmlFor="marker-ref" className="flex items-center gap-1.5 text-xs">
-                  <Link2 className="w-3.5 h-3.5 text-brand-500" />
+                  <Link2 className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                   {language === "zh" ? "购票/参考链接（可选）" : "Reference Link (optional)"}
                 </Label>
                 <Input
@@ -425,9 +423,9 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
             <div
               role="alertdialog"
               aria-label={language === "zh" ? "放弃这些内容？" : "Discard what you wrote?"}
-              className="rounded-xl border border-gray-200 bg-gray-50 p-3"
+              className="rounded-card border-[1.5px] border-dashed border-butter-deep/60 bg-butter/[0.18] p-3"
             >
-              <p className="text-sm text-gray-800">
+              <p className="text-sm text-ink">
                 {isUploading
                   ? language === "zh"
                     ? "照片还在上传。现在关闭，刚写的内容和照片都不会保留。"
@@ -441,14 +439,13 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
                   : "This place is not in the route yet. Closing loses what you wrote."}
               </p>
               <div className="mt-2.5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button type="button" variant="outline" onClick={discardAndClose} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                <Button type="button" variant="destructive" onClick={discardAndClose}>
                   {language === "zh" ? "放弃内容" : "Discard"}
                 </Button>
                 <Button
                   type="button"
                   autoFocus
                   onClick={() => setConfirmDiscard(false)}
-                  className="bg-brand-600 hover:bg-brand-700 text-white border-0"
                 >
                   {language === "zh" ? "继续编辑" : "Keep editing"}
                 </Button>
@@ -462,7 +459,6 @@ const CreateMarkerDialog: React.FC<Props> = (props) => {
               <Button
                 type="submit"
                 disabled={isUploading}
-                className="bg-brand-600 hover:bg-brand-700 text-white border-0"
               >
                 {isEdit
                   ? props.confirmLabel || (language === "zh" ? "完成" : "Done")
