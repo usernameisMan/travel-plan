@@ -106,6 +106,60 @@ export default function LoginPage() {
     let cancelled = false;
     const finishLogin = async () => {
       if (isAuthenticated) {
+        try {
+          const token = await getAccessTokenSilently();
+          if (!cancelled) {
+            setToken(token);
+          }
+        } catch (err) {
+          console.error('Failed to get access token:', err);
+        } finally {
+          if (!cancelled && typeof window !== "undefined") {
+            // replace: Back from the destination skips this page
+            window.location.replace(readReturnTo() ?? "/packets");
+          }
+        }
+      }
+    };
+
+    finishLogin();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, getAccessTokenSilently, setToken]);
+
+  if (hasError && !isAuthenticated) {
+    // The raw message is for debugging, not for the visitor
+    console.error("Login failed:", error ?? callbackError);
+    const denied = callbackError === "access_denied";
+    return (
+      <LoginSheet role="alert" washi="grid">
+        <ShellStamp icon={AlertCircle} tone="peach" className="mx-auto mb-4" />
+        <h1 className="font-display font-normal text-[26px] tracking-[0.03em] text-ink mb-2 text-balance">
+          {denied ? (isZh ? "登录没有完成" : "Sign-in was not completed") : isZh ? "没能登录" : "Could not sign you in"}
+        </h1>
+        <p className="text-sm text-ink-soft mb-6">
+          {denied
+            ? isZh
+              ? "登录被取消了，或者这个账号暂时不能登录。可以再试一次，换个账号也行；一直不行请联系 l2025y@foxmail.com。"
+              : "Sign-in was cancelled, or this account cannot sign in right now. Try again, or use another account; if it keeps failing, write to l2025y@foxmail.com."
+            : isZh
+            ? "可能是登录页停留太久，或网络中断了。再试一次通常就好；一直不行请联系 l2025y@foxmail.com。"
+            : "The sign-in page may have timed out, or the connection dropped. Trying again usually works; if not, write to l2025y@foxmail.com."}
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <button type="button" onClick={login} className={primaryButtonClass}>
+            {isZh ? "重新登录" : "Try again"}
+          </button>
+          <Link href="/?home=1" className={secondaryButtonClass}>
+            {isZh ? "回到首页" : "Back to home"}
+          </Link>
+        </div>
+      </LoginSheet>
+    );
+  }
+
+  if (isAuthenticated) {
     return (
       <LoginSheet role="status" washi="mint">
         <ShellStamp icon={CheckCircle2} tone="mint" className="mx-auto mb-4" />
