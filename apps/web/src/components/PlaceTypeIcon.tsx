@@ -8,7 +8,7 @@ interface Props {
   className?: string;
 }
 
-/** The map marker of a Place Type, for pickers and lists */
+/** The rubber-stamp map marker of a Place Type (same SVG as on the map), for pickers and lists */
 export default function PlaceTypeIcon({ type, size = 32, className }: Props) {
   return (
     <span

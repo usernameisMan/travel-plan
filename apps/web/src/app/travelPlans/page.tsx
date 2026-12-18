@@ -10,19 +10,10 @@ import { useLanguageStore } from "@/store/languageStore";
 import { RouteCard, isRouteLocked, type RouteCardData } from "@/components/RouteCard";
 import { RoutePreviewDialog } from "@/components/RoutePreviewDialog";
 import { RedeemCodeButton } from "@/components/RedeemCodeButton";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { JournalButton, Washi, journalButtonClass } from "@/components/journal";
 import { useToggleFavorite } from "@/lib/useToggleFavorite";
-import { indicatorClass, useSlidingIndicator } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { Compass, Heart, MapPin, Plus, Search, SlidersHorizontal, Ticket, X } from "lucide-react";
+import { Compass, Heart, Plus, Search, SlidersHorizontal, Ticket, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Tab = "discover" | "favorites" | "redeemed";
@@ -35,7 +26,6 @@ export default function RoutesPage() {
   const isZh = language === "zh";
 
   const [activeTab, setActiveTab] = useState<Tab>("discover");
-  const { containerRef: tabRowRef, indicatorRef: tabBlockRef } = useSlidingIndicator(activeTab);
   const [routes, setRoutes] = useState<RouteCardData[]>([]);
   const [favorites, setFavorites] = useState<RouteCardData[]>([]);
   const [redeemed, setRedeemed] = useState<RouteCardData[]>([]);
@@ -167,18 +157,16 @@ export default function RoutesPage() {
     setSortBy("newest");
   };
 
+  // Dashed chips (.j-chip); on phones they stretch to a 44px row
   const accessSegment = (
-    <div role="group" aria-label={isZh ? "路线类型" : "Route type"} className="flex items-center bg-gray-100 rounded-xl p-1 text-xs font-medium">
+    <div role="group" aria-label={isZh ? "路线类型" : "Route type"} className="flex items-center gap-2">
       {filters.map((filter) => (
         <button
           key={filter.id}
           type="button"
           aria-pressed={accessFilter === filter.id}
           onClick={() => setAccessFilter(filter.id)}
-          className={cn(
-            "flex-1 sm:flex-none px-3 h-10 md:h-8 rounded-lg transition-colors",
-            accessFilter === filter.id ? "bg-white text-brand-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
-          )}
+          className="j-chip flex-1 justify-center min-h-11 sm:flex-none sm:min-h-10"
         >
           {filter.label}
         </button>
@@ -200,132 +188,122 @@ export default function RoutesPage() {
       : "No redeemed routes yet";
 
   return (
-    <div className="w-full min-h-screen pb-16">
-      <div className="bg-white border-b border-brand-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-10">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div>
-              <h1 className="text-2xl sm:text-4xl font-extrabold text-gray-900 tracking-display text-balance">
-                {isZh ? "精选路线" : "Routes"}
-              </h1>
-              {/* One short line on phones; the full explanation where there is room */}
-              <p className="sm:hidden text-sm text-gray-600 mt-1">
-                {isZh ? "免费路线直接看；凭码路线兑换分享码后看。" : "Free routes open now; code-gated ones after a code."}
-              </p>
-              <p className="hidden sm:block text-base text-gray-600 mt-1.5 max-w-2xl">
-                {isZh
-                  ? "免费路线可直接查看；凭码解锁的路线可先看评价，再联系创作者获取分享码。"
-                  : "Open free routes right away. For code-gated ones, read the reviews and contact the creator for a code."}
-              </p>
-            </div>
-            <div className="grid grid-cols-2 sm:flex gap-2">
-              <RedeemCodeButton onRedeemed={activeTab === "discover" ? fetchRoutes : fetchLibrary} className="px-3 sm:px-4" />
-              {/* Readers come here to find routes: sharing your own is the secondary action */}
-              <Button asChild variant="outline" className="rounded-xl h-11 px-3 sm:px-4 font-semibold text-gray-700">
-                <Link href={isAuthenticated ? "/packets" : "/createTravelPlan"}>
-                  <Plus className="w-4 h-4 mr-1.5" />
-                  {isZh ? "分享我的路线" : "Share my route"}
-                </Link>
-              </Button>
-            </div>
+    <div className="j-mat w-full min-h-screen pb-16">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 sm:pt-12">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-[34px] sm:text-[44px] leading-[1.25] text-ink text-balance">
+              {isZh ? "精选路线" : "Routes"}
+            </h1>
+            {/* One short line on phones; the full explanation where there is room */}
+            <p className="sm:hidden text-sm text-ink-soft mt-1">
+              {isZh ? "免费路线直接看；凭码路线兑换分享码后看。" : "Free routes open now; code-gated ones after a code."}
+            </p>
+            <p className="hidden sm:block text-[15.5px] leading-relaxed text-ink-soft mt-2 max-w-2xl">
+              {isZh
+                ? "免费路线可直接查看；凭码解锁的路线可先看评价，再联系创作者获取分享码。"
+                : "Open free routes right away. For code-gated ones, read the reviews and contact the creator for a code."}
+            </p>
           </div>
+          <div className="grid grid-cols-2 sm:flex gap-2.5">
+            <RedeemCodeButton onRedeemed={activeTab === "discover" ? fetchRoutes : fetchLibrary} className="px-3 sm:px-4" />
+            {/* Readers come here to find routes: sharing your own is the secondary action */}
+            <Link href={isAuthenticated ? "/packets" : "/createTravelPlan"} className={journalButtonClass("ghost", "md", "px-3 sm:px-4")}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {isZh ? "分享我的路线" : "Share my route"}
+            </Link>
+          </div>
+        </div>
 
-          <div className="mt-3 sm:mt-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            <div ref={tabRowRef} className="relative isolate flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl w-full lg:w-fit">
-              {/* The white block slides between the two lists */}
-              <span ref={tabBlockRef} aria-hidden="true" className={cn(indicatorClass, "rounded-lg bg-white shadow-sm")} />
-              {tabs.map((tab) => {
-                const Icon = tab.icon;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={activeTab === tab.id}
-                    data-indicator-active={activeTab === tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={cn(
-                      "relative z-[1] flex flex-1 lg:flex-none items-center justify-center gap-1.5 px-3.5 h-11 md:h-9 rounded-lg text-sm font-semibold transition-colors",
-                      activeTab === tab.id ? "text-brand-700" : "text-gray-600 hover:text-gray-900"
-                    )}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {activeTab === "discover" && (
-              <div className="flex items-center gap-2 sm:flex-wrap">
-                <div className="relative flex-1 sm:w-64 sm:flex-none min-w-0">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-                  <Input
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    aria-label={isZh ? "搜索路线" : "Search routes"}
-                    placeholder={isZh ? "搜索城市、关键词或创作者" : "City, keyword or creator"}
-                    className="pl-9 pr-8 bg-white border-gray-300 rounded-xl h-11 md:h-10"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery("")}
-                      aria-label={isZh ? "清空搜索" : "Clear search"}
-                      className="absolute right-0 top-1/2 -translate-y-1/2 p-3 text-gray-500 hover:text-gray-700"
-                    >
-                      <X className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Phones: type and order live behind one button */}
-                <Button
+        <div className="mt-4 sm:mt-7 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
                   type="button"
-                  variant="outline"
-                  onClick={() => setFiltersOpen(true)}
-                  className="sm:hidden h-11 px-3 rounded-xl text-gray-700 flex-shrink-0"
-                  aria-label={isZh ? `筛选${activeFilterCount ? `（已选 ${activeFilterCount} 项）` : ""}` : `Filters${activeFilterCount ? ` (${activeFilterCount} on)` : ""}`}
+                  aria-pressed={activeTab === tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className="j-chip flex-1 justify-center min-h-11 font-semibold lg:flex-none"
                 >
-                  <SlidersHorizontal className="w-4 h-4 mr-1.5" aria-hidden="true" />
-                  {isZh ? "筛选" : "Filters"}
-                  {activeFilterCount > 0 && (
-                    <span aria-hidden="true" className="ml-1.5 min-w-5 h-5 px-1.5 rounded-full bg-brand-600 text-white text-micro font-bold inline-flex items-center justify-center">
-                      {activeFilterCount}
-                    </span>
-                  )}
-                </Button>
-
-                <div className="hidden sm:flex items-center gap-2">
-                  {accessSegment}
-                  <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortBy)}>
-                    <SelectTrigger aria-label={isZh ? "排序" : "Sort"} className="w-32 h-10 bg-white border-gray-300 rounded-xl text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {sorts.map((o) => (
-                        <SelectItem key={o.id} value={o.id}>
-                          {o.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            )}
+                  <Icon className={cn("h-3.5 w-3.5", activeTab === tab.id ? "text-peach-deep" : "text-ink-muted")} aria-hidden="true" />
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
+
+          {activeTab === "discover" && (
+            <div className="flex items-center gap-2 sm:flex-wrap">
+              <div className="relative flex-1 sm:w-72 sm:flex-none min-w-0">
+                <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label={isZh ? "搜索路线" : "Search routes"}
+                  placeholder={isZh ? "搜索城市、关键词或创作者" : "City, keyword or creator"}
+                  className="j-field h-11 pl-10 pr-10 text-base sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label={isZh ? "清空搜索" : "Clear search"}
+                    className="absolute right-0 top-1/2 -translate-y-1/2 p-3 text-ink-muted hover:text-ink"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {/* Phones: type and order live behind one button */}
+              <JournalButton
+                variant="paper"
+                onClick={() => setFiltersOpen(true)}
+                className="sm:hidden px-3 flex-shrink-0"
+                aria-label={isZh ? `筛选${activeFilterCount ? `（已选 ${activeFilterCount} 项）` : ""}` : `Filters${activeFilterCount ? ` (${activeFilterCount} on)` : ""}`}
+              >
+                <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+                {isZh ? "筛选" : "Filters"}
+                {activeFilterCount > 0 && (
+                  <span aria-hidden="true" className="min-w-5 h-5 px-1.5 rounded-full border-[1.5px] border-ink bg-butter/60 font-round text-xs font-semibold text-ink inline-flex items-center justify-center">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </JournalButton>
+
+              <div className="hidden sm:flex items-center gap-2">
+                {accessSegment}
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortBy)}
+                  aria-label={isZh ? "排序" : "Sort"}
+                  className="j-field h-10 min-h-10 w-auto pl-3 pr-8 text-sm cursor-pointer"
+                >
+                  {sorts.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-10 sm:pt-12">
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-6 gap-y-10" role="status" aria-label={isZh ? "加载中" : "Loading"}>
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="rounded-2xl bg-white border border-brand-100 overflow-hidden animate-pulse">
-                <div className="h-40 bg-brand-100/60" />
-                <div className="p-4 space-y-3">
-                  <div className="h-5 bg-gray-200 rounded w-3/4" />
-                  <div className="h-3 bg-gray-100 rounded w-full" />
-                  <div className="h-3 bg-gray-100 rounded w-2/3" />
+              <div key={n} className="j-paper p-3 pb-4 animate-pulse" aria-hidden="true">
+                <div className="aspect-[600/260] rounded-cover bg-mint/15" />
+                <div className="px-1 pt-4 space-y-3">
+                  <div className="h-5 rounded-sm border-[1.5px] border-dashed border-ink/15 w-3/4" />
+                  <div className="h-3 rounded-sm bg-ink/5 w-full" />
+                  <div className="h-3 rounded-sm bg-ink/5 w-2/3" />
                 </div>
               </div>
             ))}
@@ -337,15 +315,20 @@ export default function RoutesPage() {
             className="h-auto py-6"
           />
         ) : displayedList.length === 0 ? (
-          <div className="text-center px-4 py-16 bg-white rounded-2xl border border-brand-100">
-            <MapPin className="w-10 h-10 text-brand-600 mx-auto" aria-hidden="true" />
-            <h2 className="text-xl font-bold text-gray-800 mt-4">{emptyTitle}</h2>
+          <div className="j-paper relative mx-auto max-w-xl text-center px-5 pt-12 pb-10 sm:px-10">
+            <Washi pattern="stripe" className="-top-3.5 left-1/2 w-28 -translate-x-1/2 -rotate-3" />
+            <svg viewBox="0 0 64 64" className="mx-auto h-14 w-14 text-mint" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="32" cy="32" r="27" />
+              <path d="M32 16c-6.6 0-11 4.6-11 10.4 0 7.8 11 17.6 11 17.6s11-9.8 11-17.6C43 20.6 38.6 16 32 16z" />
+              <circle cx="32" cy="26.5" r="3.4" fill="currentColor" stroke="none" />
+            </svg>
+            <h2 className="font-display text-[26px] leading-snug text-ink mt-4">{emptyTitle}</h2>
             {activeTab === "discover" && hasConditions && (
-              <p className="text-sm font-medium text-gray-700 mt-2 break-words">
+              <p className="text-sm font-medium text-ink mt-2 break-words">
                 {isZh ? `当前条件：${conditionText}` : `Current filters: ${conditionText}`}
               </p>
             )}
-            <p className="text-sm text-gray-600 mt-2 max-w-md mx-auto">
+            <p className="text-sm text-ink-soft mt-2 max-w-md mx-auto">
               {activeTab === "redeemed"
                 ? isZh
                   ? "拿到创作者的分享码后，点上方「兑换分享码」即可解锁。"
@@ -359,14 +342,14 @@ export default function RoutesPage() {
                 : "Try another filter, or share a route of your own."}
             </p>
             {activeTab === "discover" && hasConditions && (
-              <Button onClick={clearConditions} className="mt-5 h-11 px-5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
+              <JournalButton variant="primary" onClick={clearConditions} className="mt-6">
                 {isZh ? "清除筛选" : "Clear filters"}
-              </Button>
+              </JournalButton>
             )}
           </div>
         ) : (
-          // Cards rise in, in reading order, as the list lands; switching tabs lists the new set the same way
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 stagger-in">
+          // Postcards rise in, in reading order, as the list lands; switching tabs lists the new set the same way
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-6 gap-y-10 lg:gap-x-8 stagger-in">
             {displayedList.map((route) => (
               <RouteCard
                 key={route.id}
@@ -380,19 +363,19 @@ export default function RoutesPage() {
       </div>
 
       <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
-        <DialogContent className="sm:max-w-sm rounded-2xl">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-base">{isZh ? "筛选路线" : "Filter routes"}</DialogTitle>
+            <DialogTitle className="font-display text-[22px] font-normal text-ink">{isZh ? "筛选路线" : "Filter routes"}</DialogTitle>
             <DialogDescription className="sr-only">{isZh ? "按类型和排序筛选" : "Filter by type and order"}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div className="space-y-2">
-              <p className="text-sm font-semibold text-gray-900">{isZh ? "类型" : "Type"}</p>
+              <p className="text-sm font-semibold text-ink">{isZh ? "类型" : "Type"}</p>
               {accessSegment}
             </div>
             <div className="space-y-2">
-              <p id="sort-label" className="text-sm font-semibold text-gray-900">{isZh ? "排序" : "Sort"}</p>
-              <div role="radiogroup" aria-labelledby="sort-label" className="grid gap-1.5">
+              <p id="sort-label" className="text-sm font-semibold text-ink">{isZh ? "排序" : "Sort"}</p>
+              <div role="radiogroup" aria-labelledby="sort-label" className="grid gap-2">
                 {sorts.map((o) => (
                   <button
                     key={o.id}
@@ -401,8 +384,8 @@ export default function RoutesPage() {
                     aria-checked={sortBy === o.id}
                     onClick={() => setSortBy(o.id)}
                     className={cn(
-                      "h-11 px-3 rounded-xl border text-sm text-left transition-colors",
-                      sortBy === o.id ? "border-brand-600 bg-brand-50 text-brand-800 font-semibold" : "border-gray-200 text-gray-700 hover:bg-gray-50"
+                      "j-chip min-h-11 w-full justify-start rounded-control",
+                      sortBy === o.id && "border-solid border-ink bg-butter/20 font-semibold"
                     )}
                   >
                     {o.label}
@@ -410,20 +393,20 @@ export default function RoutesPage() {
                 ))}
               </div>
             </div>
-            <div className="flex gap-2 pt-1">
-              <Button
-                variant="outline"
-                className="flex-1 h-11 rounded-xl"
+            <div className="flex gap-2.5 pt-1">
+              <JournalButton
+                variant="paper"
+                className="flex-1"
                 onClick={() => {
                   setAccessFilter("all");
                   setSortBy("newest");
                 }}
               >
                 {isZh ? "重置" : "Reset"}
-              </Button>
-              <Button className="flex-1 h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold" onClick={() => setFiltersOpen(false)}>
+              </JournalButton>
+              <JournalButton variant="primary" className="flex-1" onClick={() => setFiltersOpen(false)}>
                 {isZh ? "看结果" : "Show routes"}
-              </Button>
+              </JournalButton>
             </div>
           </div>
         </DialogContent>

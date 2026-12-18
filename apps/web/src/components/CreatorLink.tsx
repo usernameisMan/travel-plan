@@ -20,7 +20,7 @@ export function CreatorLink({ creator, className }: { creator?: CreatorRef | nul
       href={getCreatorHref(creator)}
       aria-label={isZh ? `创作者：${name}，查看全部路线` : `Creator: ${name}. See all routes`}
       className={cn(
-        "tap-area inline-flex min-w-0 items-center gap-1 font-semibold text-brand-700 hover:underline underline-offset-2",
+        "tap-area inline-flex min-w-0 items-center gap-1 rounded-sm font-semibold text-mint-deep hover:underline underline-offset-2 focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep",
         className
       )}
     >

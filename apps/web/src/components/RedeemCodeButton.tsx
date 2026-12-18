@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { KeyRound } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { JournalButton } from "@/components/journal";
 import { RedeemDialog, takePendingRedeem, type RedeemTarget } from "@/components/RedeemDialog";
 import { useLanguageStore } from "@/store/languageStore";
 import { cn } from "@/lib/utils";
@@ -48,20 +48,19 @@ export function RedeemCodeButton({ onRedeemed, className }: RedeemCodeButtonProp
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
+      <JournalButton
+        variant="paper"
         onClick={() => {
           setGuide(null);
           setInitialCode("");
           setAutoSubmit(false);
           setOpen(true);
         }}
-        className={cn("rounded-xl h-11 px-4 font-semibold bg-white border-brand-200 text-brand-700 hover:bg-brand-50 shrink-0", className)}
+        className={cn("shrink-0 font-semibold", className)}
       >
-        <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
+        <KeyRound className="h-4 w-4 text-mint-deep" aria-hidden="true" />
         {isZh ? "兑换分享码" : "Redeem a code"}
-      </Button>
+      </JournalButton>
 
       <RedeemDialog
         open={open}

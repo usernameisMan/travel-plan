@@ -1,0 +1,24 @@
+/* The "locked" stamp is pressed onto the sheet once when the page opens (DESIGN.md Motion: 按章) */
+.stamp {
+  rotate: -8deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stamp {
+    animation: press 600ms cubic-bezier(0.16, 1, 0.3, 1) 150ms backwards;
+  }
+}
+
+@keyframes press {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px) scale(1.18);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(0) scale(0.94, 0.9);
+  }
+  100% {
+    transform: none;
+  }
+}
