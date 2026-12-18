@@ -16,6 +16,13 @@ DESIGN.md / PRODUCT.md / GLOSSARY.md  # 设计系统、产品说明、术语，�
 - 本仓库是公开仓库：任何密钥、连接串都只放在 Vercel 环境变量里，代码里不写默认值。
 - 为什么合并成 monorepo 见 `docs/adr/0002-monorepo.md`。
 - 使用 **pnpm**，不要用 npm/yarn。
+- 给其他 agent（Codex、Gemini CLI 等）的入口是 `AGENTS.md`（`GEMINI.md` 是指向它的软链接），它只指回本文件；项目规则只在 `CLAUDE.md` 里维护。
+
+## 项目 skill（所有 agent 共用）
+
+- `impeccable`、`grilling`、`grill-me` 已放进仓库，不依赖个人全局安装。各 agent 的 skill 目录见 `AGENTS.md`。
+- `impeccable` 上游给每种 agent 打了不同的版本，所以 `.claude`、`.agents`、`.gemini`、`.github`、`.cursor`、`.opencode`、`.agent` 下各有一份，不要互相复制或改成软链接。升级时从 impeccable 仓库根目录的同名目录整份覆盖（`<agent 目录>/skills/impeccable`），所有目录一起升到同一版本；当前版本 4.13.16。只装了 skill，没装它的 hook。
+- `grilling`、`grill-me` 与 agent 无关：正本在 `.agents/skills/`，其余目录是指向它的软链接，只改正本。
 
 ---
 
