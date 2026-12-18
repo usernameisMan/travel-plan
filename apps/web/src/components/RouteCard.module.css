@@ -1,0 +1,49 @@
+/*
+ * Route postcard (DESIGN.md "Paper Sheet & Postcard"): a sheet taped to the mat, tilted a little in a
+ * three-card rhythm, that straightens and lifts on hover or keyboard focus. Cards are the direct
+ * children of the list grid, so the rhythm follows the grid order.
+ */
+.card {
+  padding: 12px 12px 14px;
+  transition: translate 0.3s var(--ease-out), rotate 0.3s var(--ease-out), box-shadow 0.3s var(--ease-out);
+}
+.card:nth-child(3n + 1) {
+  rotate: -1.2deg;
+}
+.card:nth-child(3n + 2) {
+  rotate: 0.8deg;
+}
+.card:nth-child(3n) {
+  rotate: -0.4deg;
+}
+.card:hover,
+.card:has(:focus-visible) {
+  translate: 0 -6px;
+  rotate: 0deg;
+  box-shadow: 0 28px 40px -24px rgba(36, 80, 64, 0.5), 0 2px 5px rgba(36, 80, 64, 0.12);
+}
+
+.tape {
+  width: 96px;
+  left: 50%;
+  top: -14px;
+  transform: translateX(-50%) rotate(-2deg);
+}
+
+.cover {
+  position: relative;
+  aspect-ratio: 600 / 260;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #eaf4ee;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+  .card:hover,
+  .card:has(:focus-visible) {
+    translate: none;
+  }
+}
