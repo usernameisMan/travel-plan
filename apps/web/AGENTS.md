@@ -26,7 +26,7 @@ monorepo 的 `apps/web`；后端在 `../api/`。仓库级说明（项目概况�
 
 ```
 src/app/
-├── page.tsx                    # 落地页（PlanPinGo 品牌介绍）
+├── page.tsx                    # 首页：橡皮章手账风格，组件和样式在 components/home/；全站顶栏在首页让位给 HomeHeader
 ├── login/page.tsx              # 登录页
 ├── packets/
 │   ├── page.tsx                # 我的路线列表（CRUD + 分享管理 + 凭码解锁的他人路线，后者只能查看）
@@ -101,6 +101,10 @@ src/components/
 - 英文 Onest，中文苹方（苹果设备）/ 自托管思源黑体 Noto Sans SC（其他设备），都在 `src/app/layout.tsx` 用 next/font 加载，字体栈在 `tailwind.config.ts` 的 `fontFamily.sans`；不要在组件里写 `font-family` 或再引入字体
 - 标题字距用 `tracking-display` / `tracking-heading`（按页面语言切换），不要用 `tracking-tight`；11px 角标用 `text-micro`
 - 规则见根目录 `DESIGN.md` 的 Typography 一节
+- 首页（`components/home/`）另有三款字体，也在 `layout.tsx` 加载，在 `home.module.css` 里通过 CSS 变量使用：
+  - 标题：ZCOOL KuaiLe；
+  - 数字：Fredoka；
+  - 手写注释：霞鹜文楷 GB Screen。它是只含首页用字的子集文件，改了首页文案要按 `src/app/fonts/README.md` 重新裁一次。
 
 ---
 
@@ -109,6 +113,9 @@ src/components/
 - 规则见根目录 `DESIGN.md` 的 Motion 一节；时长和缓动 token 在 `src/app/globals.css`，Tailwind 用 `ease-out-expo`
 - 标签选中块滑动用 `lib/motion.ts` 的 `useSlidingIndicator`，地图新图钉落下用 `dropPin`，卡片列表加 `stagger-in`；不要再各写一套
 - 每个动画都要有 `prefers-reduced-motion` 的处理
+- 例外：首页（`components/home/`）的盖章、滚动入场和胶带视差是自己的一套，规则见 `DESIGN.md` 的 Motion 一节：
+  - 入场状态只在根节点加上 `.armed` 后生效，开启减少动态效果时不加；
+  - 页面在 `<main>` 里滚动，所以监听滚动要在 document 上用 capture 阶段，不要用 `window.scrollY`。
 
 ---
 
@@ -117,6 +124,7 @@ src/components/
 - 用 `brand-50` 到 `brand-950`，色值在 `src/app/globals.css`；不要再写 `purple-*`
 - 地图图层等读不到 CSS 变量的地方用 `lib/dayColors.ts` 的 `BRAND_HEX`
 - 地点类型（13 种，key 存在数据库里，不能改名）的名称、颜色、图标和 AI 别名都在 `lib/placeTypes.ts`；术语见根目录 `GLOSSARY.md`
+- 例外：首页（`components/home/`）不用 `brand-*`，颜色是 `home.module.css` 里 `.home` 上的 CSS 变量（切割垫、纸、墨、四种印泥），规则见 `DESIGN.md` 的 Colors 一节；其他页面迁移到新视觉之前继续用 `brand-*`
 
 ---
 
