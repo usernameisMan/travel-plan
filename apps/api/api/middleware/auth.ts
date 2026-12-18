@@ -21,10 +21,13 @@ declare global {
   }
 }
 
+// Issuer of the Auth0 tokens checkJwt accepts; also where /userinfo lives
+export const AUTH0_ISSUER = "https://dev-jm3p0fl7ukqun2o5.us.auth0.com/";
+
 // JWT verification middleware
 export const checkJwt = auth({
   audience: "https://travel-plan-api",
-  issuerBaseURL: "https://dev-jm3p0fl7ukqun2o5.us.auth0.com/",
+  issuerBaseURL: AUTH0_ISSUER,
   tokenSigningAlg: "RS256",
 });
 

@@ -1,0 +1,36 @@
+export function formatTime(value?: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("zh-CN", { hour12: false });
+}
+
+export const SHARE_TYPE_LABELS: Record<string, string> = {
+  private: "私密",
+  free: "免费",
+  code_gated: "凭码",
+};
+
+export const TX_TYPE_LABELS: Record<string, string> = {
+  admin_adjust: "管理员调整",
+  batch_code_mint: "生码",
+  credit_unification: "旧积分折算",
+  credit_pack_purchase: "购买积分",
+  ai_exchange: "兑换 AI 点数",
+};
+
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  credits_adjust: "调整积分",
+  route_disable: "下架路线",
+  route_enable: "解除下架",
+  admin_add: "添加管理员",
+  admin_remove: "删除管理员",
+};
+
+export interface Paged<T> {
+  success: boolean;
+  data: T[];
+  total?: number;
+  page: number;
+  pageSize: number;
+}

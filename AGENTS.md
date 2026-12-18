@@ -13,7 +13,8 @@ PlanPinGo（https://www.planpingo.site/）把旅行攻略做成地图上的逐�
 ```
 apps/
 ├── web/   Next.js 14（App Router）+ Tailwind + Mapbox GL + Auth0 + Zustand   → apps/web/AGENTS.md
-└── api/   Express 5 + TypeORM + PostgreSQL（Neon），Vercel serverless       → apps/api/AGENTS.md
+├── api/   Express 5 + TypeORM + PostgreSQL（Neon），Vercel serverless       → apps/api/AGENTS.md
+└── admin/ 管理后台：Vite + React 纯静态单页，只给管理员用                     → apps/admin/AGENTS.md
 docs/
 ├── adr/               架构决定（为什么这样做）
 └── ticket-watch.md    定时自动处理 Ticket 的规则
@@ -30,6 +31,7 @@ DESIGN.md    设计系统：颜色、字体、动效、组件规则（前端改�
 | 任何改文件的任务 | 本文件的「开发工作流」 |
 | 改前端页面或组件 | `apps/web/AGENTS.md`、`DESIGN.md` |
 | 改接口、数据库、计费 | `apps/api/AGENTS.md` |
+| 改管理后台 | `apps/admin/AGENTS.md`、`apps/api/AGENTS.md` 的「管理后台」 |
 | 拿不准一个词或概念 | `GLOSSARY.md` |
 | 产品取舍（该不该做、优先谁） | `PRODUCT.md` |
 | 想知道为什么是现在这样 | `docs/adr/` |
@@ -72,8 +74,9 @@ pnpm dev:api          # 后端 http://localhost:3331（端口可用 PORT 覆盖�
 
 ## 部署
 
-- 两个 Vercel 项目，分别以 `apps/web`、`apps/api` 为 Root Directory；`main` 合并后各自部署到 production。只改了一个应用时，另一个由各自 `vercel.json` 的 `ignoreCommand` 跳过。
-- 前端的 `/api/*` 由 `apps/web/vercel.json` rewrite 到后端 `travel-plan-server-less-node.vercel.app`。
+- 三个 Vercel 项目，分别以 `apps/web`、`apps/api`、`apps/admin` 为 Root Directory；`main` 合并后各自部署到 production。只改了一个应用时，其余的由各自 `vercel.json` 的 `ignoreCommand` 跳过。
+- 前端和管理后台的 `/api/*` 都由各自 `vercel.json` rewrite 到后端 `travel-plan-server-less-node.vercel.app`。
+- 管理后台是纯静态站点，不跑函数；它的域名要登记到 Auth0 应用的回调地址（见 `apps/admin/AGENTS.md`）。
 - 为什么是一个仓库两个部署，见 `docs/adr/0002-monorepo.md`。
 
 ## 项目 skill

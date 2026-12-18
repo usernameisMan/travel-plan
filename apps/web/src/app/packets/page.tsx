@@ -12,7 +12,7 @@ import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/Lo
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
-import { Plus, MapPin, Calendar, Clock, Copy as CopyIcon, Edit3, Trash2, Search, X, ListChecks, Map as MapIcon, SearchX, Ticket } from "lucide-react";
+import { Plus, MapPin, Calendar, Clock, Copy as CopyIcon, Edit3, Trash2, Search, X, ListChecks, Map as MapIcon, SearchX, Ticket, Ban } from "lucide-react";
 import { QuickPinsManager } from "@/components/QuickPinsManager";
 import { MySubscriptions } from "@/components/MySubscriptions";
 import { RedeemCodeButton } from "@/components/RedeemCodeButton";
@@ -60,6 +60,8 @@ interface Packet {
   creator?: CreatorRef | null;
   /** Set when this plan is a saved copy of someone else's route */
   copiedFrom?: { name: string; creator: CreatorRef | null } | null;
+  /** Set when an admin took the route down: it cannot be shared, and only an admin can lift it */
+  adminDisabledAt?: string | null;
 }
 
 const getViewHref = (packet: Packet) =>
@@ -378,6 +380,7 @@ const PacketsPage = () => {
             {visiblePackets.map((packet) => {
                 const mapCoverUrl = getStaticMapCoverUrl(packet.previewCoords, { padding: 36 });
                 const shareMode = getShareMode(packet);
+                const disabled = !packet.isRedeemed && Boolean(packet.adminDisabledAt);
                 const sourceCreator = packet.isRedeemed ? packet.creator : packet.copiedFrom?.creator;
                 return (
               <li
@@ -424,6 +427,11 @@ const PacketsPage = () => {
                           ? "已兑换"
                           : "Redeemed"}
                       </span>
+                    ) : disabled ? (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-code border-[1.5px] border-peach-deep/70 bg-peach/10 px-2 py-0.5 text-micro font-bold tracking-wide text-peach-deep">
+                        <Ban className="h-3 w-3" aria-hidden="true" />
+                        {t.routeDisabledBadge}
+                      </span>
                     ) : (
                       <ShareModeBadge
                         mode={shareMode}
@@ -448,6 +456,11 @@ const PacketsPage = () => {
                       {packet.description}
                     </p>
                   )}
+                  {disabled && (
+                    <p role="note" className="mt-2 rounded-control border-[1.5px] border-dashed border-peach-deep/60 bg-peach/10 px-2.5 py-1.5 text-xs leading-relaxed text-peach-deep">
+                      {t.routeDisabledNotice}
+                    </p>
+                  )}
                   {/* Whose route it was: redeemed routes and saved copies lead back to their creator */}
                   {sourceCreator?.id && (
                     <p className="mt-1.5 flex items-center gap-1 text-xs text-ink-muted min-w-0">
@@ -470,19 +483,19 @@ const PacketsPage = () => {
                         {packet.isRedeemed ? (isZh ? "兑换于" : "Redeemed on") : t.createdOn}{" "}
                         <span className="tabular-nums">{formatDate(packet.createdAt)}</span>
                       </span>
-                      {!packet.isRedeemed && shareMode !== "private" && (
+                      {!packet.isRedeemed && !disabled && shareMode !== "private" && (
                         <span>
                           {"· "}
                           <span className="font-round text-sm font-semibold tabular-nums text-ink">{packet.shareViews || 0}</span>
                           {isZh ? " 次浏览" : (packet.shareViews || 0) === 1 ? " view" : " views"}
                         </span>
                       )}
-                      {!packet.isRedeemed && shareMode === "code_gated" && (
+                      {!packet.isRedeemed && !disabled && shareMode === "code_gated" && (
                         <Link href={`/creator?guide=${packet.id}`} className={textLink}>
                           {isZh ? "生成分享码" : "Create codes"}
                         </Link>
                       )}
-                      {!packet.isRedeemed && shareMode === "private" && (
+                      {!packet.isRedeemed && !disabled && shareMode === "private" && (
                         <button type="button" onClick={() => setSharingId(packet.id)} className={textLink}>
                           {isZh ? "选分享方式" : "Choose sharing"}
                         </button>
@@ -497,13 +510,15 @@ const PacketsPage = () => {
                     </Link>
                     {!packet.isRedeemed && (
                       <>
-                        <JournalButton
-                          variant="paper"
-                          onClick={() => setSharingId(packet.id)}
-                          className="flex-1 px-2 text-sm"
-                        >
-                          {isZh ? "分享方式" : "Sharing"}
-                        </JournalButton>
+                        {!disabled && (
+                          <JournalButton
+                            variant="paper"
+                            onClick={() => setSharingId(packet.id)}
+                            className="flex-1 px-2 text-sm"
+                          >
+                            {isZh ? "分享方式" : "Sharing"}
+                          </JournalButton>
+                        )}
                         <Link
                           href={`/createTravelPlan?packetId=${packet.id}`}
                           title={t.edit}

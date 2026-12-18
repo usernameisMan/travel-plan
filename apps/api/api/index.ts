@@ -12,6 +12,7 @@ import uploadsRouter from "./uploads";
 import { marketplacePublicRouter, marketplaceAuthRouter } from "./marketplace";
 import { creatorPublicRouter, creatorAuthRouter } from "./creator";
 import grantsRouter from "./grants";
+import adminRouter from "./admin";
 import { trackUserAccount } from "../lib/user-accounts";
 import { initializeDatabase } from "../lib/data-source";
 import { ensureCreatorTables } from "../lib/creator-tables";
@@ -84,6 +85,10 @@ app.use("/api", ensureDbReady, creatorPublicRouter);
 
 // Register Gaode transit routing route
 app.use("/api/route", routeRouter);
+
+// Admin console: takes its own admin token (only POST /api/admin/session takes an Auth0 token),
+// so it is registered before the global checkJwt
+app.use("/api/admin", ensureDbReady, adminRouter);
 
 // Apply Auth0 middleware to authenticated routes
 app.use(checkJwt);

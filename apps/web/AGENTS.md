@@ -143,6 +143,7 @@ src/components/
 
 - `shareType: 'free'` — 已上线，任何人可通过链接查看
 - `shareType: 'code_gated'` — 凭码解锁；没有免费分享链接，旧链接会跳到 `/travelPlans/:id`
+- 被管理员强制下架的路线（`GET /api/packets` 返回的 `adminDisabledAt` 不为空）：「我的路线」卡片和 `/packets/[id]/view` 显示「已被官方停用，请联系客服」（`i18n.ts` 的 `routeDisabledBadge` / `routeDisabledNotice`），不给分享入口；后端也会拒绝改访问权限和开启分享（403 `ROUTE_DISABLED`）
 - 分享方式和分享链接统一在 `components/ShareManagerDialog.tsx`（仅自己可见 / 免费公开 / 凭码解锁；「链接分享」已取消，只有免费公开的路线有分享链接），判断用 `lib/access.ts` 的 `getShareMode`；不要只看 `shareCode`，私密路线（含旧的「链接分享」）也可能带着它，但链接已失效
 - 分享方式冷却：改成免费公开或凭码解锁后 2 小时内不能再改成另一种公开方式，改回仅自己可见随时可以；时间来自路线的 `shareModeChangedAt`，用 `lib/access.ts` 的 `getShareModeCooldownEnd`（后端拒绝时返回 429 `SHARE_MODE_COOLDOWN`）
 - 阅读订阅（`creator_month`）：一个码解锁某位创作者的全部公开路线 30 天，只能查看、不能保存副本；重复兑换顺延

@@ -54,9 +54,14 @@ export interface RouteAccess {
   expiredPassType: PassType | null;
 }
 
+/** An admin took the route down: nobody but its creator may open it, whatever pass they hold */
+export function isAdminDisabled(packet: { adminDisabledAt?: Date | string | null }): boolean {
+  return Boolean(packet.adminDisabledAt);
+}
+
 /** The only place that decides who may see or copy a route's stops. */
 export function resolveRouteAccess(
-  packet: Pick<Packet, "shareType" | "isPublic" | "cost" | "userId">,
+  packet: Pick<Packet, "shareType" | "isPublic" | "cost" | "userId"> & { adminDisabledAt?: Date | string | null },
   userId?: string | null,
   purchase?: PacketPurchase | null,
   /** End of the user's subscription to this route's creator, past or future */
@@ -64,6 +69,9 @@ export function resolveRouteAccess(
 ): RouteAccess {
   const open = { unlocked: true, canClone: true, passType: null, expiresAt: null, expiredPassType: null };
   if (userId && packet.userId === userId) return { ...open, isOwner: true };
+  if (isAdminDisabled(packet)) {
+    return { isOwner: false, unlocked: false, canClone: false, passType: null, expiresAt: null, expiredPassType: null };
+  }
 
   const codeActive = isPurchaseActive(purchase);
   if (codeActive && !purchase!.accessExpiresAt) return { ...open, isOwner: false, passType: "permanent" };
