@@ -29,7 +29,7 @@ api/
 ├── packets.ts            # /api/packets 路由
 ├── shared.ts             # /api/shared 路由（公开，无需认证）
 ├── marketplace.ts        # /api/marketplace 路由（精选路线列表、详情、收藏、保存副本）
-├── creator.ts            # 积分、Creem、生码、兑换、评价、创作者资料
+├── creator.ts            # 积分、Creem / 支付宝（虎皮椒）、生码、兑换、评价、创作者资料
 ├── grants.ts             # 用户名、好友、创作者直接授权（消耗未使用的卡密）
 ├── ai.ts                 # AI 对话（SSE）、AI 额度查询、积分兑换 AI 点数
 ├── uploads.ts            # 地点照片上传
@@ -47,6 +47,7 @@ lib/
 ├── contact.ts            # 创作者联系方式：保存时清洗（sanitizeContact），未登录不返回（visibleContact）
 ├── user-accounts.ts      # 用户名：首次请求时自动分配，可修改，按用户名精确查找
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
+├── xunhupay.ts           # 虎皮椒支付宝：签名、验签、发起付款、查询订单
 ├── gcj.ts                # WGS-84 与 GCJ-02（高德）坐标互转，route.ts 和 places.ts 共用
 ├── photo-storage.ts      # 图片存储：七牛云 Kodo 新加坡区域（as0），所有图片都存这里
 ├── creator-tables.ts     # 实体表 + 积分、解锁码、评价等表的建表语句（首次请求时执行）
@@ -117,8 +118,9 @@ lib/
   GET  /api/marketplace/creators/:creatorId # 创作者主页：名片和全部公开路线
   GET  /api/marketplace/:id/extras # 路线评价和创作者名片
   # 以上精选路线 / 创作者接口：联系方式（creatorContact / contactInfo）只返回给登录用户，未登录时为空并带 contactRequiresLogin: true
-  GET  /api/credits/packs          # 积分包、每种码消耗的积分、支付是否开通（missingConfig 列出缺少的变量）
+  GET  /api/credits/packs          # 积分包、每种码消耗的积分、支付是否开通（missingConfig 列出缺少的变量）；alipayEnabled / alipayMissingConfig 是虎皮椒支付宝
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
+  POST /api/payments/xunhupay/notify # 虎皮椒支付宝异步通知（表单），验签、核对 appid 和金额后发放积分，回纯文本 success；退款状态只记日志
   POST /api/route/transit          # 两点间公交路线（body: { origin: {lng, lat}, destination: {lng, lat} }，WGS-84），走高德，返回 WGS-84 折线；没配 AMAP_MAPS_API_KEY 返回 503
 
 认证路由（需 Bearer JWT）：
@@ -132,8 +134,10 @@ lib/
   DELETE /api/packets/:id/share    # 停止分享；不会把 code_gated 改回 private
   PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）；可带 name 顺便改标题（分享弹窗给副本改名用）
   GET    /api/credits/me                 # 积分余额和记录
-  POST   /api/credits/creem-checkout     # 购买积分包（body: { packId, locale: zh | en }），预填买家邮箱，结账页语言跟随 locale
-  POST   /api/credits/orders/:id/resume  # 继续支付本人待支付的积分订单（body: { locale }）：按同一积分包新建订单和结账页，旧订单标为 cancelled
+  POST   /api/credits/checkout         # 购买积分包（body: { packId, locale: zh | en }）：locale 是 zh 且配了虎皮椒时走支付宝（人民币，订单号 ALI-），否则走 Creem（美元，订单号 CRD-）。返回 provider: alipay | creem 和 url；支付宝另有 qrcodeUrl（电脑扫码用，url 只给手机用）
+  POST   /api/credits/creem-checkout     # 旧接口，只走 Creem（body: { packId, locale }），预填买家邮箱，结账页语言跟随 locale
+  POST   /api/credits/orders/:id/resume  # 继续支付本人待支付的积分订单（body: { locale }）：按同一积分包、按 locale 选渠道新建订单，返回同 /credits/checkout，旧订单标为 cancelled
+  POST   /api/credits/orders/:id/sync    # 本人支付宝订单向虎皮椒查询一次，已付款就发放积分；返回 { orderId, status }（扫码弹窗轮询、付款跳回时调用，兜底异步通知）
   DELETE /api/credits/orders/:id         # 删除本人待支付的积分订单：标为 cancelled（不物理删除），活动列表不再返回；之后若仍付款，webhook 照常发放积分
   GET    /api/creator/dashboard          # 解锁码管理页数据
   GET    /api/creator/guides/:id/codes   # 路线的解锁码
@@ -204,6 +208,10 @@ CREEM_API_KEY=         # 与 CREEM_WEBHOOK_SECRET 都配置后才开放购买
 CREEM_WEBHOOK_SECRET=  # webhook 验签密钥，积分由 webhook 发放
 CREEM_API_BASE_URL=    # 可选，覆盖 Creem 接口地址；默认按 key 前缀选 test-api / api
 CREEM_PRODUCT_CREDITS_5= # 可选，四个积分包（5/20/60/150）固定的 Creem 产品 ID；留空时首次结账自动创建
+XUNHUPAY_APPID=        # 虎皮椒 APPID；与 XUNHUPAY_APPSECRET 都配置后，中文页面买积分走支付宝
+XUNHUPAY_APPSECRET=    # 虎皮椒 APPSECRET，签名和验签用
+XUNHUPAY_API_BASE_URL= # 可选，默认 https://api.xunhupay.com（备用 https://api.dpweixin.com）
+XUNHUPAY_NOTIFY_URL=   # 可选，异步通知地址；默认按请求的 host 拼 /api/payments/xunhupay/notify
 CNY_TO_USD_RATE=7.2    # 只用于折算改价前旧订单的美元金额；积分包的人民币和美元价格都在 CREDIT_PACKS 里写死
 AI_PRICE_INPUT_PER_M=2        # AI 计费：模型高峰时段每百万 token 价格（元），默认是当前对话模型的官方价
 AI_PRICE_CACHE_HIT_PER_M=0.04 # 缓存命中的输入
@@ -236,6 +244,7 @@ pnpm start  # node dist/api/index.js
 - DTO 校验通过 `api/middleware/validation.ts` 中的 `validateDto` 工具函数触发
 - 积分只有一种：1 日码消耗 1 积分，永久卡和阅读订阅码各消耗 6 积分（`CODE_CREDIT_COST`）。余额存在 `day_credits` 列，旧的 `perm_credits` 在首次读取时按 1:6 折算
 - 平台只售卖积分；路线没有价格，不做分成、提现和收款码
+- 积分发放统一走 `grantCreditPackOrder`（Creem webhook、虎皮椒通知、订单同步共用，按订单加锁，只发一次）。虎皮椒退款暂无入口，在虎皮椒后台人工处理，积分不自动扣回
 - 凭码路线（`code_gated`）不能有免费分享链接；返回内容前先用 `lib/access.ts` 判断权限
 - 阅读订阅存在 `creator_subscriptions`，只覆盖该创作者的公开路线；订阅码的 `guide_redeem_codes.packet_id` 为空
 - 公开接口不要返回 Auth0 用户 ID，用 `getCreatorPublicId` 生成的 ID 代替

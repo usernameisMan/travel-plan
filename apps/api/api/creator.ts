@@ -15,6 +15,12 @@ import { PacketPurchase } from "../lib/entities/PacketPurchase";
 import { Orders } from "../lib/entities/Orders";
 import { EntityManager, In, IsNull, Not } from "typeorm";
 import { v4 as uuidV4 } from "uuid";
+import {
+  createXunhupayPayment,
+  getXunhupayConfig,
+  queryXunhupayOrder,
+  verifyXunhupayHash,
+} from "../lib/xunhupay";
 
 const publicRouter: ExpressRouter = Router();
 const authRouter: ExpressRouter = Router();
@@ -26,7 +32,7 @@ export const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent
 interface CreditPackDef {
   id: string;
   credits: number;
-  /** Price shown to Chinese visitors. Creem always charges priceUsdCents */
+  /** Price shown to Chinese visitors and charged by Alipay (Xunhupay). Creem always charges priceUsdCents */
   priceCny: number;
   priceUsdCents: number;
   /** Highlighted as the recommended pack */
@@ -275,12 +281,16 @@ function sanitizeReturnOrigin(rawOrigin: unknown): string {
 // ─── PUBLIC: GET /api/credits/packs — Official 1st-Party SaaS Credit Packs ──
 publicRouter.get("/credits/packs", async (_req: Request, res: Response) => {
   const creem = getCreemConfig();
+  const alipay = getXunhupayConfig();
   res.json({
     success: true,
     data: {
       creemEnabled: creem.enabled,
       // Variable names only, so a deployment can be checked without reading its logs
       missingConfig: creem.missingConfig,
+      // Chinese-language visitors pay with Alipay through Xunhupay when it is configured
+      alipayEnabled: alipay.enabled,
+      alipayMissingConfig: alipay.missingConfig,
       codeCosts: CODE_CREDIT_COST,
       packs: CREDIT_PACKS.map(formatPack),
     },
@@ -396,50 +406,8 @@ publicRouter.post("/payments/creem/webhook", async (req: Request, res: Response)
       }
 
       const orderIdNum = Number(orderIdRaw);
-      const duplicate = await AppDataSource.transaction(async (manager) => {
-        // Lock the order so concurrent webhook deliveries cannot grant credits twice
-        const [order] = await manager.query(
-          `SELECT id, buyer_id AS "buyerId", item_id AS "itemId", item_type AS "itemType", status
-           FROM orders
-           WHERE id = $1
-           FOR UPDATE`,
-          [orderIdNum]
-        );
-        if (!order || order.itemType !== "credit_pack") {
-          console.error(`[Creem Webhook] Order ${orderIdNum} is not a credit pack order — ignored`);
-          return false;
-        }
-        // A cancelled order was only hidden by the buyer; paying its old checkout still grants the credits
-        if (order.status !== "pending" && order.status !== "cancelled") return true;
-
-        const packId = String(order.itemId);
-        const credits = getPackCredits(packId);
-        if (credits === null) {
-          // Roll back and return 500 so a paid order is retried instead of silently dropped
-          throw new Error(`Unknown credit pack "${packId}" on order ${orderIdNum}`);
-        }
-
-        await manager.query(`UPDATE orders SET status = 'paid', updated_at = NOW() WHERE id = $1`, [
-          orderIdNum,
-        ]);
-
-        await manager.query(
-          `INSERT INTO user_code_credits (user_id, day_credits, total_day_purchased, updated_at)
-           VALUES ($1, $2, $2, NOW())
-           ON CONFLICT (user_id) DO UPDATE SET
-             day_credits = user_code_credits.day_credits + EXCLUDED.day_credits,
-             total_day_purchased = user_code_credits.total_day_purchased + EXCLUDED.total_day_purchased,
-             updated_at = NOW()`,
-          [order.buyerId, credits]
-        );
-        await manager.query(
-          `INSERT INTO credit_transactions (user_id, pass_type, delta, tx_type, order_id, note)
-           VALUES ($1, 'credit', $2, 'credit_pack_purchase', $3, $4)`,
-          [order.buyerId, credits, orderIdNum, `Creem ${packId} (${checkoutId})`]
-        );
-        return false;
-      });
-
+      const result = await grantCreditPackOrder(orderIdNum, (packId) => `Creem ${packId} (${checkoutId})`);
+      const duplicate = result === "duplicate";
       if (duplicate) return res.json({ received: true, duplicate: true });
     }
 
@@ -447,6 +415,114 @@ publicRouter.post("/payments/creem/webhook", async (req: Request, res: Response)
   } catch (error) {
     console.error("Creem webhook error:", error);
     res.status(500).json({ success: false, message: "Webhook error" });
+  }
+});
+
+
+type GrantResult = "granted" | "duplicate" | "ignored";
+
+/**
+ * Marks a paid credit-pack order as paid and adds its credits, once. Shared by the Creem webhook,
+ * the Xunhupay notify and the Xunhupay status sync, so whichever lands first grants the credits.
+ */
+async function grantCreditPackOrder(orderId: number, note: (packId: string) => string): Promise<GrantResult> {
+  return AppDataSource.transaction(async (manager) => {
+    // Lock the order so concurrent deliveries cannot grant credits twice
+    const [order] = await manager.query(
+      `SELECT id, buyer_id AS "buyerId", item_id AS "itemId", item_type AS "itemType", status
+       FROM orders
+       WHERE id = $1
+       FOR UPDATE`,
+      [orderId]
+    );
+    if (!order || order.itemType !== "credit_pack") {
+      console.error(`[Credits] Order ${orderId} is not a credit pack order — ignored`);
+      return "ignored";
+    }
+    // A cancelled order was only hidden by the buyer; paying its old checkout still grants the credits
+    if (order.status !== "pending" && order.status !== "cancelled") return "duplicate";
+
+    const packId = String(order.itemId);
+    const credits = getPackCredits(packId);
+    if (credits === null) {
+      // Roll back and return 500 so a paid order is retried instead of silently dropped
+      throw new Error(`Unknown credit pack "${packId}" on order ${orderId}`);
+    }
+
+    await manager.query(`UPDATE orders SET status = 'paid', updated_at = NOW() WHERE id = $1`, [orderId]);
+
+    await manager.query(
+      `INSERT INTO user_code_credits (user_id, day_credits, total_day_purchased, updated_at)
+       VALUES ($1, $2, $2, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         day_credits = user_code_credits.day_credits + EXCLUDED.day_credits,
+         total_day_purchased = user_code_credits.total_day_purchased + EXCLUDED.total_day_purchased,
+         updated_at = NOW()`,
+      [order.buyerId, credits]
+    );
+    await manager.query(
+      `INSERT INTO credit_transactions (user_id, pass_type, delta, tx_type, order_id, note)
+       VALUES ($1, 'credit', $2, 'credit_pack_purchase', $3, $4)`,
+      [order.buyerId, credits, orderId, note(packId)]
+    );
+    return "granted";
+  });
+}
+
+/** Alipay orders are numbered ALI-…; this prefix is also the trade_order_id sent to Xunhupay */
+const ALIPAY_ORDER_PREFIX = "ALI-";
+
+/** Order amounts are stored with 2 decimals; Xunhupay may send "89" or "89.00" */
+function sameCnyAmount(a: unknown, b: unknown): boolean {
+  const x = Math.round(parseFloat(String(a)) * 100);
+  const y = Math.round(parseFloat(String(b)) * 100);
+  return Number.isFinite(x) && x === y;
+}
+
+// ─── PUBLIC: POST /api/payments/xunhupay/notify — Alipay (Xunhupay) payment notification ─
+// Form-encoded. Xunhupay retries unless the body is exactly "success".
+publicRouter.post("/payments/xunhupay/notify", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const config = getXunhupayConfig();
+    if (!config.enabled) {
+      console.error("[Xunhupay Notify] XUNHUPAY_APPID / XUNHUPAY_APPSECRET not configured — rejecting");
+      return res.status(503).type("text/plain").send("not configured");
+    }
+    const body: Record<string, unknown> = req.body || {};
+    if (!verifyXunhupayHash(body, config.appSecret) || String(body.appid || "") !== config.appId) {
+      console.error("[Xunhupay Notify] Invalid signature or appid");
+      return res.status(401).type("text/plain").send("invalid sign");
+    }
+
+    const tradeOrderId = String(body.trade_order_id || "");
+    const status = String(body.status || "");
+    if (status !== "OD") {
+      // CD / RD / UD are refund states. Refunds are handled by hand in the Xunhupay dashboard for now
+      console.warn(`[Xunhupay Notify] Order ${tradeOrderId} status ${status} — logged only`);
+      return res.type("text/plain").send("success");
+    }
+
+    const order = await AppDataSource.getRepository(Orders).findOne({
+      where: { orderNumber: tradeOrderId, itemType: "credit_pack" },
+    });
+    if (!order || !tradeOrderId.startsWith(ALIPAY_ORDER_PREFIX)) {
+      console.error(`[Xunhupay Notify] Unknown order ${tradeOrderId} — ignored`);
+      return res.type("text/plain").send("success");
+    }
+    if (!sameCnyAmount(body.total_fee, order.totalPrice)) {
+      console.error(
+        `[Xunhupay Notify] Amount mismatch on ${tradeOrderId}: paid ${body.total_fee}, order ${order.totalPrice}`
+      );
+      return res.status(400).type("text/plain").send("amount mismatch");
+    }
+
+    const openOrderId = String(body.open_order_id || body.transaction_id || "");
+    await grantCreditPackOrder(order.id, (packId) => `Alipay ${packId} (${openOrderId})`);
+    res.type("text/plain").send("success");
+  } catch (error) {
+    console.error("Xunhupay notify error:", error);
+    res.status(500).type("text/plain").send("error");
   }
 });
 
@@ -613,6 +689,76 @@ async function createCreditCheckout(req: Request, userId: string, pack: CreditPa
   };
 }
 
+
+/** Xunhupay's notify URL must reach this backend; it can be pinned with XUNHUPAY_NOTIFY_URL */
+function getXunhupayNotifyUrl(req: Request): string {
+  const pinned = getXunhupayConfig().notifyUrl;
+  if (pinned) return pinned;
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+  const proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
+  return `${proto}://${host}/api/payments/xunhupay/notify`;
+}
+
+/** Creates a pending credit-pack order and a Xunhupay Alipay payment for it, charged in CNY */
+async function createAlipayCheckout(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
+  const orderRepo = AppDataSource.getRepository(Orders);
+  const pendingOrder = await orderRepo.save(
+    orderRepo.create({
+      // Also the trade_order_id at Xunhupay: max 32 chars, letters, digits and "-"
+      orderNumber: `${ALIPAY_ORDER_PREFIX}${Date.now()}-${crypto.randomInt(100, 999)}`,
+      buyerId: userId,
+      sellerId: "planpingo_saas",
+      itemId: pack.id,
+      itemType: "credit_pack",
+      quantity: pack.credits,
+      totalPrice: pack.priceCny.toFixed(2),
+      status: "pending",
+    })
+  );
+
+  const safeOrigin = sanitizeReturnOrigin(req.headers.origin);
+  const result = await createXunhupayPayment({
+    tradeOrderId: pendingOrder.orderNumber,
+    totalFeeCny: pack.priceCny.toFixed(2),
+    // No emoji or "%" allowed
+    title: `PlanPinGo ${pack.credits}积分`,
+    notifyUrl: getXunhupayNotifyUrl(req),
+    returnUrl: `${safeOrigin}/credits?paid=1&order=${pendingOrder.id}`,
+    callbackUrl: `${safeOrigin}/credits`,
+    attach: String(pendingOrder.id),
+  });
+  if (!result.ok) {
+    console.error("[Xunhupay] Payment creation error:", result.message);
+    await cancelPendingCreditOrder(pendingOrder.id);
+    return { ok: false, status: 502, body: { success: false, message: "支付宝订单创建失败，请稍后重试" } };
+  }
+
+  return {
+    ok: true,
+    data: {
+      provider: "alipay",
+      // Phones open this page; PCs show qrcodeUrl to scan with the Alipay app
+      url: result.payment.url,
+      qrcodeUrl: result.payment.qrcodeUrl,
+      orderId: pendingOrder.id,
+      priceCny: pack.priceCny.toFixed(2),
+    },
+  };
+}
+
+/** Chinese-language visitors pay with Alipay when it is configured; everyone else uses Creem */
+function createCheckoutForLocale(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
+  const rawLocale = req.body?.locale;
+  const lang = typeof rawLocale === "string" ? rawLocale.trim().toLowerCase().split(/[-_]/)[0] : "";
+  if (lang === "zh" && getXunhupayConfig().enabled) return createAlipayCheckout(req, userId, pack);
+  return createCreemCheckout(req, userId, pack);
+}
+
+async function createCreemCheckout(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
+  const result = await createCreditCheckout(req, userId, pack);
+  return result.ok ? { ok: true, data: { provider: "creem", ...result.data } } : result;
+}
+
 /** The signed-in user's own unpaid credit-pack order, or null */
 async function findOwnPendingCreditOrder(userId: string, rawId: string): Promise<Orders | null> {
   const orderId = parseId(rawId);
@@ -656,6 +802,61 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
   }
 });
 
+// ─── AUTH: POST /api/credits/checkout — Buy a credit pack with the payment method for the locale ─
+authRouter.post("/credits/checkout", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const packId = typeof req.body?.packId === "string" ? req.body.packId.trim() : "";
+    const pack = CREDIT_PACKS.find((p) => p.id === packId);
+    if (!pack) {
+      return res.status(400).json({ success: false, message: "无效的积分包选项" });
+    }
+
+    const result = await createCheckoutForLocale(req, userId, pack);
+    if (!result.ok) return res.status(result.status).json(result.body);
+    res.json({ success: true, data: result.data });
+  } catch (error) {
+    console.error("Error creating credit checkout:", error);
+    res.status(500).json({ success: false, message: "创建支付订单失败，请稍后重试" });
+  }
+});
+
+// ─── AUTH: POST /api/credits/orders/:id/sync — Ask Xunhupay whether an Alipay order was paid ─
+// A fallback for a late or lost notify: the QR dialog polls it and the return page calls it once.
+authRouter.post("/credits/orders/:id/sync", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const orderId = parseId(req.params.id);
+    const order =
+      orderId === null
+        ? null
+        : await AppDataSource.getRepository(Orders).findOne({
+            where: { id: orderId, buyerId: userId, itemType: "credit_pack" },
+          });
+    if (!order) return res.status(404).json({ success: false, message: "订单不存在" });
+
+    let status = order.status || "pending";
+    const isAlipay = (order.orderNumber || "").startsWith(ALIPAY_ORDER_PREFIX);
+    if (status !== "paid" && isAlipay && getXunhupayConfig().enabled) {
+      const remote = await queryXunhupayOrder(order.orderNumber);
+      if (remote?.status === "OD") {
+        await grantCreditPackOrder(order.id, (packId) => `Alipay ${packId} (${remote.openOrderId})`);
+        status = "paid";
+      }
+    }
+    res.json({ success: true, data: { orderId: order.id, status } });
+  } catch (error) {
+    console.error("Error syncing credit order:", error);
+    res.status(500).json({ success: false, message: "查询订单失败，请稍后重试" });
+  }
+});
+
 // ─── AUTH: POST /api/credits/orders/:id/resume — Pay an unpaid credit order again ─
 // Opens a fresh checkout for the same pack under a new order and hides the old one, so paying
 // both the old and the new checkout page still grants credits for each payment.
@@ -674,7 +875,7 @@ authRouter.post("/credits/orders/:id/resume", async (req: Request, res: Response
       return res.status(410).json({ success: false, message: "该积分包已下架，请重新选择积分包" });
     }
 
-    const result = await createCreditCheckout(req, userId, pack);
+    const result = await createCheckoutForLocale(req, userId, pack);
     if (!result.ok) return res.status(result.status).json(result.body);
     await cancelPendingCreditOrder(order.id);
     res.json({ success: true, data: result.data });
@@ -1675,6 +1876,8 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
             status: o.status || "pending",
             channel: o.orderNumber?.startsWith("CRD-")
               ? "creem"
+              : o.orderNumber?.startsWith(ALIPAY_ORDER_PREFIX)
+              ? "alipay"
               : o.orderNumber?.startsWith("RDM-")
               ? "redeem"
               : "online",
