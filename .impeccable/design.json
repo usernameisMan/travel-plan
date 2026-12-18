@@ -333,8 +333,8 @@
       },
       {
         "name": "squash",
-        "value": "260–300ms",
-        "purpose": "手持章按下时压扁。"
+        "value": "300ms",
+        "purpose": "卖路线四步里的手持章落到一步时压扁。"
       },
       {
         "name": "got",

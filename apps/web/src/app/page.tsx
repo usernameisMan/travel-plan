@@ -16,7 +16,8 @@ import type { RouteCardData } from "@/components/RouteCard";
 import { DaySample } from "@/components/home/DaySample";
 import { HomeHeader } from "@/components/home/HomeHeader";
 import { INK, InkDefs, PinMark } from "@/components/home/InkDefs";
-import { PointerStamp } from "@/components/home/PointerStamp";
+import { MakeRouteSteps } from "@/components/home/MakeRouteSteps";
+import { PaperStamp } from "@/components/home/PaperStamp";
 import { PriceCard } from "@/components/home/PriceCard";
 import { RealRoutes } from "@/components/home/RealRoutes";
 import { RedeemCard } from "@/components/home/RedeemCard";
@@ -203,9 +204,8 @@ export default function Home() {
               <ToolsStillLife />
               <p>
                 <span className={s.fineOnly}>
-                  {isZh ? "鼠标就是一枚小印章：" : "Your pointer is a little stamp: "}
-                  <b>{isZh ? "在纸上空白处点一下" : "click any blank bit of paper"}</b>
-                  {isZh ? "，盖个章试试。" : " to try it."}
+                  <b>{isZh ? "在纸上空白处点一下" : "Click any blank bit of paper"}</b>
+                  {isZh ? "，会盖下一个小章。" : " to press a little stamp."}
                 </span>
                 <span className={s.touchOnly}>
                   <b>{isZh ? "轻点纸面空白处" : "Tap blank paper"}</b>
@@ -219,26 +219,33 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── How selling works, with the code prices and the reader's redeem card beside it ── */}
+      {/* ── How a route gets made: three index cards on the mat ── */}
+      <MakeRouteSteps isZh={isZh} />
+
+      {/* ── How selling works: the copy stays put on the mat while the stamp walks the steps ── */}
       <section className={s.flow} aria-labelledby="flow-h">
-        <div data-paper className={cn(s.paper, s.sheet2)}>
-          <div data-imps className={s.imps} aria-hidden="true" />
-          <span className={cn(s.washi, s.mint, s.w1)} data-par=".06" aria-hidden="true" />
-          <span className={cn(s.washi, s.grid, s.w2)} data-par="-.05" aria-hidden="true" />
+        <div className={s.flowIntro}>
           <h2 id="flow-h">{isZh ? "拿手的路线，四步卖给读者" : "Sell the route you know best, in four steps"}</h2>
           <p className={s.lead}>
             {isZh
               ? "路线本身不标价。你用积分生成分享码，在自己的渠道卖，读者拿码来兑换。"
               : "Routes carry no price tag. You make share codes with credits, sell them where your readers are, and readers redeem them here."}
           </p>
+          <a className={s.flowLink} href="#pricing">
+            {isZh ? "先看看码型和价格" : "See codes and prices"}
+          </a>
+        </div>
+        <div data-paper className={cn(s.paper, s.sheet2)}>
+          <div data-imps className={s.imps} aria-hidden="true" />
+          <span className={cn(s.washi, s.mint, s.w1)} data-par=".06" aria-hidden="true" />
+          <span className={cn(s.washi, s.grid, s.w2)} data-par="-.05" aria-hidden="true" />
           <SellingSteps isZh={isZh} />
         </div>
-
-        <div className={s.side}>
-          <PriceCard isZh={isZh} store={store} failed={storeFailed} className={s.rv} />
-          <RedeemCard isZh={isZh} className={s.rv} />
-        </div>
       </section>
+
+      {/* ── Code types and credit packs, then the reader's way in ── */}
+      <PriceCard isZh={isZh} store={store} failed={storeFailed} />
+      <RedeemCard isZh={isZh} />
 
       <RealRoutes isZh={isZh} routes={routes} />
 
@@ -330,7 +337,7 @@ export default function Home() {
         <p>© {new Date().getFullYear()} PlanPinGo</p>
       </footer>
 
-      <PointerStamp />
+      <PaperStamp />
     </div>
   );
 }

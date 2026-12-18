@@ -5,7 +5,7 @@
 The license allows subsetted WOFF2 files for web delivery.
 
 The homepage uses it for hand-written notes. The full font is 26 MB, so this file keeps only the
-characters found in the homepage source (about 400 glyphs, about 100 KB). If you add new characters
+characters found in the homepage source (about 430 glyphs, about 105 KB). If you add new characters
 to that copy, cut the file again; until then, the missing characters fall back to the system Kaiti
 face.
 

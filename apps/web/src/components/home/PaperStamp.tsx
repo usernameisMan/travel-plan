@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { HandStamp, INK_FINE } from "./InkDefs";
+import { useEffect } from "react";
+import { INK_FINE } from "./InkDefs";
 import s from "./home.module.css";
 
 const INKS = ["#3FAF8F", "#F2836B", "#5B9BD5", "#D99A1E", "#F2836B"];
@@ -17,7 +17,6 @@ const MOTIFS = [
 
 // Blank paper only: never over text, links, controls or drawings
 const NOT_BLANK = "p, h1, h2, h3, li, label, a, button, input, form, svg, [data-nostamp]";
-const CURSOR_CLASS = "ppg-stamp-cursor";
 const MAX_IMPRESSIONS = 8;
 
 function blankPaperAt(target: EventTarget | null): HTMLElement | null {
@@ -28,23 +27,12 @@ function blankPaperAt(target: EventTarget | null): HTMLElement | null {
 }
 
 /**
- * The signature interaction: on a mouse the pointer becomes a small rubber stamp that presses an
- * ink motif wherever the visitor clicks blank paper; on touch a clean tap does the same (a scroll
- * never stamps). Impressions fade after a few seconds and at most eight stay on the page.
+ * A small surprise on the paper: a click (or a clean tap; a scroll never stamps) on blank paper
+ * leaves an ink motif. The pointer itself stays the normal pointer. Impressions fade after a few
+ * seconds and at most eight stay on the page.
  */
-export function PointerStamp() {
-  const toolRef = useRef<HTMLDivElement>(null);
-  const bodyRef = useRef<SVGSVGElement>(null);
-  const faceRef = useRef<SVGRectElement>(null);
-
+export function PaperStamp() {
   useEffect(() => {
-    const tool = toolRef.current;
-    const body = bodyRef.current;
-    const face = faceRef.current;
-    if (!tool || !body || !face) return;
-
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const later = (fn: () => void, ms: number) => {
       const t = setTimeout(() => {
@@ -56,7 +44,6 @@ export function PointerStamp() {
 
     let pressed = 0;
     const live: HTMLElement[] = [];
-    const setFace = () => face.setAttribute("fill", INKS[pressed % INKS.length]);
 
     const stampAt = (paper: HTMLElement, x: number, y: number) => {
       const layer = paper.querySelector<HTMLElement>("[data-imps]");
@@ -83,44 +70,7 @@ export function PointerStamp() {
         }, 1250);
       }, 6000);
       pressed++;
-      setFace();
     };
-
-    // Pointer stamp: eases toward the mouse and leans into the motion
-    const st = { x: -100, y: -100, tx: -100, ty: -100, tilt: 0, seen: false };
-    let raf = 0;
-    const frame = () => {
-      st.x += (st.tx - st.x) * 0.28;
-      st.y += (st.ty - st.y) * 0.28;
-      const vx = st.tx - st.x;
-      st.tilt += (Math.max(-22, Math.min(22, vx * 0.55)) - st.tilt) * 0.18;
-      tool.style.transform = `translate3d(${st.x.toFixed(1)}px,${st.y.toFixed(1)}px,0) rotate(${st.tilt.toFixed(2)}deg)`;
-      const moving = Math.abs(vx) > 0.15 || Math.abs(st.ty - st.y) > 0.15 || Math.abs(st.tilt) > 0.1;
-      raf = moving && !document.hidden ? requestAnimationFrame(frame) : 0;
-    };
-    const kick = () => {
-      if (!raf && !document.hidden) raf = requestAnimationFrame(frame);
-    };
-
-    const useCursor = fine && !reduce;
-    if (useCursor) {
-      document.documentElement.classList.add(CURSOR_CLASS);
-      setFace();
-    }
-
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      st.tx = e.clientX;
-      st.ty = e.clientY;
-      if (!st.seen) {
-        st.x = st.tx;
-        st.y = st.ty;
-        st.seen = true;
-      }
-      tool.classList.toggle(s.toolOn, Boolean(blankPaperAt(e.target)));
-      kick();
-    };
-    const hideTool = () => tool.classList.remove(s.toolOn);
 
     // Mouse stamps on press; touch and pen stamp on a clean tap
     let tapStart: { paper: HTMLElement; x: number; y: number; t: number; id: number } | null = null;
@@ -131,19 +81,8 @@ export function PointerStamp() {
         tapStart = null;
         return;
       }
-      if (e.pointerType === "mouse") {
-        if (useCursor) {
-          body.classList.remove(s.press);
-          void body.getBoundingClientRect();
-          body.classList.add(s.press);
-          const { clientX, clientY } = e;
-          later(() => stampAt(paper, clientX, clientY), 95);
-        } else {
-          stampAt(paper, e.clientX, e.clientY);
-        }
-      } else {
-        tapStart = { paper, x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
-      }
+      if (e.pointerType === "mouse") stampAt(paper, e.clientX, e.clientY);
+      else tapStart = { paper, x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
     };
     const onUp = (e: PointerEvent) => {
       const t = tapStart;
@@ -155,45 +94,19 @@ export function PointerStamp() {
     const onCancel = () => {
       tapStart = null;
     };
-    const onVisibility = () => {
-      if (document.hidden && raf) {
-        cancelAnimationFrame(raf);
-        raf = 0;
-      } else kick();
-    };
 
-    if (useCursor) {
-      window.addEventListener("pointermove", onMove, { passive: true });
-      document.addEventListener("pointerleave", hideTool);
-      // The site layout scrolls inside <main>, so catch scroll from any element (capture phase)
-      document.addEventListener("scroll", hideTool, { capture: true, passive: true });
-    }
     window.addEventListener("pointerdown", onDown, { passive: true });
     window.addEventListener("pointerup", onUp, { passive: true });
     window.addEventListener("pointercancel", onCancel, { passive: true });
-    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
-      document.documentElement.classList.remove(CURSOR_CLASS);
-      window.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerleave", hideTool);
-      document.removeEventListener("scroll", hideTool, { capture: true });
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
-      document.removeEventListener("visibilitychange", onVisibility);
-      if (raf) cancelAnimationFrame(raf);
       timers.forEach(clearTimeout);
       live.forEach((el) => el.remove());
     };
   }, []);
 
-  return (
-    <div ref={toolRef} className={s.tool} aria-hidden="true">
-      <svg ref={bodyRef} className={s.toolBody} viewBox="0 0 48 66">
-        <ellipse cx="24" cy="62" rx="15" ry="3" fill="rgba(58,53,50,.18)" />
-        <HandStamp faceFill={INKS[0]} faceRef={faceRef} />
-      </svg>
-    </div>
-  );
+  return null;
 }
