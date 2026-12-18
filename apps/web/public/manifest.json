@@ -1,7 +1,7 @@
 {
   "name": "PlanPinGo — AI 旅行地图攻略",
   "short_name": "PlanPinGo",
-  "description": "AI 智能旅行规划、精细地图攻略创作与实景导航",
+  "description": "把旅行攻略做成能跟着走的地图路线，给别人带路",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

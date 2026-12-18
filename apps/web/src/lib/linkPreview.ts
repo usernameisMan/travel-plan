@@ -5,7 +5,7 @@ import { parseMarkerDescription } from "@/lib/markerMeta";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL || "https://travel-plan-server-less-node.vercel.app";
 const DEFAULT_TITLE = "PlanPinGo — AI 旅行地图攻略";
-const DEFAULT_DESCRIPTION = "AI 智能旅行规划、精细地图攻略创作与实景导航";
+const DEFAULT_DESCRIPTION = "把旅行攻略做成能跟着走的地图路线，给别人带路";
 const DEFAULT_IMAGE = "/icons/icon-512.png";
 
 interface PreviewTrip {
