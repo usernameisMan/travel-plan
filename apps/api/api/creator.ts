@@ -3,7 +3,7 @@ import type { Router as ExpressRouter } from "express";
 import * as crypto from "crypto";
 import { AppDataSource } from "../lib/data-source";
 import { ensureCreatorTables } from "../lib/creator-tables";
-import { isCodeGatedPacket, isPurchaseActive, type PassType } from "../lib/access";
+import { isAdminDisabled, isCodeGatedPacket, isPurchaseActive, type PassType } from "../lib/access";
 import { getCreatorPublicId, loadCreatorRefs, loadSubscriptions } from "../lib/creators";
 import { Packet } from "../lib/entities/Packet";
 import { sanitizeContact, visibleContact } from "../lib/contact";
@@ -237,7 +237,7 @@ function listCreditTransactions(userId: string) {
   return AppDataSource.query(
     `SELECT id, pass_type AS "passType", delta, tx_type AS "txType", packet_id AS "packetId", note, created_at AS "createdAt"
      FROM credit_transactions
-     WHERE user_id = $1
+     WHERE user_id = $1 AND tx_type <> 'admin_adjust'
      ORDER BY created_at DESC, id DESC
      LIMIT 30`,
     [userId]
@@ -308,7 +308,7 @@ publicRouter.get("/marketplace/:id/extras", optionalAuth, async (req: Request, r
 
     const packetRepo = AppDataSource.getRepository(Packet);
     const packet = await packetRepo.findOne({ where: { id: packetId } });
-    if (!packet || !packet.isPublic) {
+    if (!packet || !packet.isPublic || isAdminDisabled(packet)) {
       return res.status(404).json({ success: false, message: "Route not found" });
     }
 
@@ -1107,6 +1107,9 @@ async function redeemInTransaction(
   if (!packet) {
     throw new RedeemError(404, "ROUTE_NOT_FOUND", "该兑换码对应的路线不存在");
   }
+  if (isAdminDisabled(packet)) {
+    throw new RedeemError(403, "ROUTE_DISABLED", "该路线已被官方停用，兑换码未被消耗");
+  }
   if (packet.userId === userId) {
     throw new RedeemError(409, "OWN_ROUTE", "这是你自己创作的路线，无需兑换，该兑换码未被消耗");
   }
@@ -1267,7 +1270,7 @@ authRouter.post("/marketplace/:id/reviews", async (req: Request, res: Response) 
     const purchase = await AppDataSource.getRepository(PacketPurchase).findOne({
       where: { userId, itemId: packetId.toString(), itemType: "packet" },
     });
-    if (!packet || (!packet.isPublic && !purchase)) {
+    if (!packet || (!packet.isPublic && !purchase) || isAdminDisabled(packet)) {
       return res.status(404).json({ success: false, message: "Route not found" });
     }
     // Expired passes may still review: the traveler did use the route
@@ -1674,6 +1677,11 @@ authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response)
 
     const packet = await AppDataSource.getRepository(Packet).findOne({ where: { id: packetId, userId } });
     if (!packet) return res.status(404).json({ success: false, message: "Route not found or access denied" });
+    if (isAdminDisabled(packet)) {
+      return res
+        .status(403)
+        .json({ success: false, code: "ROUTE_DISABLED", message: "该路线已被官方停用，请联系客服" });
+    }
 
     await handleMintCodes(req, res, req.body?.passType === "1day" ? "1day" : "permanent", packet);
   } catch (error) {
