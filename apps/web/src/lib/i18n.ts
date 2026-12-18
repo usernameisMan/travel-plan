@@ -192,6 +192,9 @@ export const translations = {
     aiPlannerPlaces: 'places',
     aiPlannerWelcome: 'Tell me where, how many days, and how you get around. I\'ll draft a route for you to edit.',
     aiPlannerConfigMissing: 'The AI planner is not available right now. Please try again later.',
+    aiPlannerHintTitle: 'Your line is waiting in the AI Planner',
+    aiPlannerHintBody: 'Tap here and AI drafts a route to edit. Or search the map and add places yourself.',
+    aiPlannerHintClose: 'Close tip',
 
     // Shared UI strings — view / shared / packets pages
     back: 'Back',
@@ -442,6 +445,9 @@ export const translations = {
     aiPlannerPlaces: '个地点',
     aiPlannerWelcome: '说说你想去哪、玩几天、怎么出行，我先排一版路线，你再改。',
     aiPlannerConfigMissing: 'AI 规划暂时不可用，请稍后再试。',
+    aiPlannerHintTitle: '你写的这句已放进 AI 规划',
+    aiPlannerHintBody: '点这里让 AI 先排一版路线再改；也可以直接在地图上搜索、添加地点。',
+    aiPlannerHintClose: '关闭提示',
 
     // 共用 UI 字符串
     back: '返回',

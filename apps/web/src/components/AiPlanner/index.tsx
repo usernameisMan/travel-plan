@@ -78,7 +78,10 @@ interface Props {
   currentItinerary?: DayTrack[];
   /** 是否默认展开（如从首页「体验 AI 规划」跳转而来） */
   defaultOpen?: boolean;
-  /** 从首页快速输入框带入的初始提示词 */
+  /**
+   * Prompt carried over from the homepage. It only pre-fills the input and shows a tip next to the
+   * button; the panel stays closed until the user opens it.
+   */
   initialPrompt?: string;
   /** 当前规划 ID（编辑已有计划时存在）；用于按规划隔离聊天记录 */
   packetId?: string | null;
@@ -271,6 +274,8 @@ const AiPlanner: React.FC<Props> = ({
     buildInitialMessages(storageKey, t.aiPlannerWelcome)
   );
   const [input, setInput] = useState(initialPrompt);
+  // Tip next to the button while a homepage prompt waits in the input; gone once the panel has been opened
+  const [showHint, setShowHint] = useState(Boolean(initialPrompt) && !defaultOpen);
   const [isLoading, setIsLoading] = useState(false);
   const [progressLog, setProgressLog] = useState<string[]>([]);
   const [pendingRoute, setPendingRoute] = useState<RouteSuggestion | null>(null);
@@ -357,11 +362,12 @@ const AiPlanner: React.FC<Props> = ({
 
   useEffect(() => {
     if (defaultOpen) setIsOpen(true);
-    if (initialPrompt) {
-      setIsOpen(true);
-      setInput(initialPrompt);
-    }
+    if (initialPrompt) setInput(initialPrompt);
   }, [defaultOpen, initialPrompt]);
+
+  useEffect(() => {
+    if (isOpen) setShowHint(false);
+  }, [isOpen]);
 
   useEffect(() => {
     return () => {
@@ -738,28 +744,71 @@ const AiPlanner: React.FC<Props> = ({
 
   return (
     <>
-      {/* Floating AI Button: a paper pill with a small peach stamp */}
-      <button
-        type="button"
+      {/* Floating AI Button: a paper pill with a small peach stamp; the wrapper carries the page's position overrides */}
+      <div
         data-nav-hide
-        onClick={() => setIsOpen(true)}
         className={cn(
-          "fixed z-40 inline-flex items-center gap-2 min-h-[44px] p-1 rounded-full",
-          "border-[1.5px] border-ink bg-paper text-ink shadow-card transition duration-200 ease-out-expo",
-          "hover:-translate-y-px hover:shadow-pill motion-reduce:hover:translate-y-0",
-          showButtonLabel ? "pr-4" : "sm:pr-4",
+          "fixed z-40 flex flex-col items-end transition duration-200 ease-out-expo",
           "bottom-6 right-4 md:right-6",
           buttonClassName,
           isOpen && "hidden"
         )}
-        title={t.aiPlannerTitle}
-        aria-label={t.aiPlannerTitle}
       >
-        <span className="w-9 h-9 rounded-full bg-peach border-[1.5px] border-ink flex items-center justify-center flex-shrink-0">
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <span className={cn("text-sm font-semibold", !showButtonLabel && "hidden sm:inline")}>{t.aiPlanner}</span>
-      </button>
+        {showHint && !isOpen && (
+          <div
+            role="note"
+            className={cn(
+              "relative mb-3 w-[17rem] max-w-[calc(100vw-2rem)] rounded-card border-[1.5px] border-ink bg-paper text-ink shadow-lift",
+              "motion-safe:animate-[rise-in_420ms_var(--ease-out)_both] motion-reduce:animate-[fade-in-plain_200ms_ease-out_both]"
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => setIsOpen(true)}
+              className="block w-full rounded-card py-3 pl-3.5 pr-10 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peach-deep"
+            >
+              <span className="block text-sm font-semibold leading-snug">{t.aiPlannerHintTitle}</span>
+              {initialPrompt && (
+                <span className="mt-1 block truncate text-xs text-ink-muted">
+                  {language === "zh" ? `「${initialPrompt}」` : `“${initialPrompt}”`}
+                </span>
+              )}
+              <span className="mt-1.5 block text-xs leading-relaxed text-ink-muted">{t.aiPlannerHintBody}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowHint(false)}
+              aria-label={t.aiPlannerHintClose}
+              title={t.aiPlannerHintClose}
+              className="absolute right-0.5 top-0.5 flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-butter/25 hover:text-ink"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+            {/* Tail pointing down at the button */}
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-[7px] right-6 h-3 w-3 rotate-45 border-b-[1.5px] border-r-[1.5px] border-ink bg-paper"
+            />
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setIsOpen(true)}
+          className={cn(
+            "inline-flex items-center gap-2 min-h-[44px] p-1 rounded-full",
+            "border-[1.5px] border-ink bg-paper text-ink shadow-card transition duration-200 ease-out-expo",
+            "hover:-translate-y-px hover:shadow-pill motion-reduce:hover:translate-y-0",
+            showButtonLabel ? "pr-4" : "sm:pr-4"
+          )}
+          title={t.aiPlannerTitle}
+          aria-label={t.aiPlannerTitle}
+        >
+          <span className="w-9 h-9 rounded-full bg-peach border-[1.5px] border-ink flex items-center justify-center flex-shrink-0">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className={cn("text-sm font-semibold", !showButtonLabel && "hidden sm:inline")}>{t.aiPlanner}</span>
+        </button>
+      </div>
 
       {/* AI Planner Panel: a sheet of paper taped over the map */}
       {isOpen && (

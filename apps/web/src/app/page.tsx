@@ -26,11 +26,12 @@ import { StartRouteForm, type ExampleChip } from "@/components/home/StartRouteFo
 import { useHomeMotion } from "@/components/home/useHomeMotion";
 import s from "@/components/home/home.module.css";
 
-const START_ROUTE_PATH = "/createTravelPlan?ai=true";
+const START_ROUTE_PATH = "/createTravelPlan";
 
+// The editor only pre-fills the AI box with the prompt and points at it; the user opens the panel
 const getStartRouteHref = (prompt?: string) => {
   const q = prompt?.trim();
-  return q ? `${START_ROUTE_PATH}&prompt=${encodeURIComponent(q)}` : START_ROUTE_PATH;
+  return q ? `${START_ROUTE_PATH}?prompt=${encodeURIComponent(q)}` : START_ROUTE_PATH;
 };
 
 const CHIPS: Record<"zh" | "en", ExampleChip[]> = {
