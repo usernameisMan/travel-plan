@@ -101,6 +101,8 @@ lib/
   PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）；可带 name 顺便改标题（分享弹窗给副本改名用）
   GET    /api/credits/me                 # 积分余额和记录
   POST   /api/credits/creem-checkout     # 购买积分包（body: { packId, locale: zh | en }），预填买家邮箱，结账页语言跟随 locale
+  POST   /api/credits/orders/:id/resume  # 继续支付本人待支付的积分订单（body: { locale }）：按同一积分包新建订单和结账页，旧订单标为 cancelled
+  DELETE /api/credits/orders/:id         # 删除本人待支付的积分订单：标为 cancelled（不物理删除），活动列表不再返回；之后若仍付款，webhook 照常发放积分
   GET    /api/creator/dashboard          # 解锁码管理页数据
   GET    /api/creator/guides/:id/codes   # 路线的解锁码
   POST   /api/creator/guides/:id/codes   # 批量生码 1–200 个，积分不足返回 402
