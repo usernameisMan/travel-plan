@@ -13,7 +13,7 @@ import { Marker } from "../lib/entities/Marker";
 import { PacketFavorites } from "../lib/entities/PacketFavorites";
 import { PacketPurchase } from "../lib/entities/PacketPurchase";
 import { Orders } from "../lib/entities/Orders";
-import { EntityManager, In } from "typeorm";
+import { EntityManager, In, IsNull, Not } from "typeorm";
 import { v4 as uuidV4 } from "uuid";
 
 const publicRouter: ExpressRouter = Router();
@@ -409,7 +409,8 @@ publicRouter.post("/payments/creem/webhook", async (req: Request, res: Response)
           console.error(`[Creem Webhook] Order ${orderIdNum} is not a credit pack order — ignored`);
           return false;
         }
-        if (order.status !== "pending") return true;
+        // A cancelled order was only hidden by the buyer; paying its old checkout still grants the credits
+        if (order.status !== "pending" && order.status !== "cancelled") return true;
 
         const packId = String(order.itemId);
         const credits = getPackCredits(packId);
@@ -465,6 +466,174 @@ authRouter.get("/credits/me", async (req: Request, res: Response) => {
   }
 });
 
+type CheckoutResult =
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; status: number; body: Record<string, unknown> };
+
+/** Creates a pending credit-pack order and a Creem checkout for it */
+async function createCreditCheckout(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
+  const creem = getCreemConfig();
+  if (!creem.enabled) {
+    return {
+      ok: false,
+      status: 503,
+      body: {
+        success: false,
+        creemEnabled: false,
+        missingConfig: creem.missingConfig,
+        message: `支付暂未开通，后端缺少环境变量：${creem.missingConfig.join("、")}`,
+      },
+    };
+  }
+
+  const priceCents = pack.priceUsdCents;
+  const currency = "USD";
+  const productName = getCreemProductName(pack);
+  await pruneStaleProductCache().catch((error) => {
+    console.warn("[Creem] Could not prune stale product cache:", error);
+  });
+
+  // Resolve fixed Creem product ID (env override first, else cached 1st-party SaaS product)
+  let creemProductId = (process.env[pack.envProductKey] || "").trim();
+  if (!creemProductId) {
+    const cached = await AppDataSource.query(
+      `SELECT creem_product_id AS "productId"
+       FROM creem_saas_product_cache
+       WHERE pack_id = $1 AND price_cents = $2 AND currency = $3 AND creem_mode = $4 AND product_name = $5
+       LIMIT 1`,
+      [pack.id, priceCents, currency, creem.mode, productName]
+    );
+    if (cached[0]?.productId) {
+      creemProductId = cached[0].productId;
+    }
+  }
+
+  if (!creemProductId) {
+    const prodResp = await fetch(`${creem.baseUrl}/products`, {
+      method: "POST",
+      headers: {
+        "x-api-key": creem.apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: productName,
+        description:
+          `${pack.credits} PlanPinGo credits for creating access codes to your own travel maps. ` +
+          `${pack.credits} 个 PlanPinGo 分享额度，用于为你的旅行路线生成分享码。`,
+        price: priceCents,
+        currency,
+        billing_type: "onetime",
+        tax_mode: "inclusive",
+        tax_category: "saas",
+      }),
+    });
+    const prodData = (await prodResp.json()) as any;
+    if (!prodResp.ok || !prodData?.id) {
+      console.error("[Creem] SaaS product creation error:", prodData);
+      return {
+        ok: false,
+        status: 502,
+        body: {
+          success: false,
+          message: prodData?.message || "Creem SaaS 商品初始化失败，请检查 CREEM_API_KEY",
+        },
+      };
+    }
+    creemProductId = String(prodData.id);
+
+    await AppDataSource.query(
+      `INSERT INTO creem_saas_product_cache (pack_id, price_cents, currency, creem_mode, creem_product_id, product_name)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (pack_id, price_cents, currency, creem_mode)
+       DO UPDATE SET creem_product_id = EXCLUDED.creem_product_id, product_name = EXCLUDED.product_name, created_at = NOW()`,
+      [pack.id, priceCents, currency, creem.mode, creemProductId, productName]
+    );
+  }
+
+  const orderRepo = AppDataSource.getRepository(Orders);
+  const pendingOrder = await orderRepo.save(
+    orderRepo.create({
+      orderNumber: `CRD-${Date.now()}-${crypto.randomInt(100, 999)}`,
+      buyerId: userId,
+      sellerId: "planpingo_saas",
+      itemId: pack.id,
+      itemType: "credit_pack",
+      quantity: pack.credits,
+      totalPrice: pack.priceCny.toFixed(2),
+      status: "pending",
+    })
+  );
+
+  const safeOrigin = sanitizeReturnOrigin(req.headers.origin);
+  const successUrl = `${safeOrigin}/credits?paid=1`;
+  const customer = await resolveCheckoutCustomer(req);
+
+  const checkoutResp = await fetch(`${creem.baseUrl}/checkouts`, {
+    method: "POST",
+    headers: {
+      "x-api-key": creem.apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      product_id: creemProductId,
+      request_id: String(pendingOrder.id),
+      success_url: successUrl,
+      ...(customer ? { customer } : {}),
+      metadata: {
+        orderId: String(pendingOrder.id),
+        packId: pack.id,
+        credits: String(pack.credits),
+        buyerId: userId,
+      },
+    }),
+  });
+
+  const checkoutData = (await checkoutResp.json()) as any;
+  if (!checkoutResp.ok || !checkoutData?.checkout_url) {
+    console.error("[Creem] Checkout creation error:", checkoutData);
+    return {
+      ok: false,
+      status: 502,
+      body: {
+        success: false,
+        message: checkoutData?.message || "Creem 结账会话创建失败，请稍后重试",
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      url: withCheckoutLocale(checkoutData.checkout_url, req.body?.locale),
+      checkoutId: checkoutData.id,
+      orderId: pendingOrder.id,
+      chargedUsd: (priceCents / 100).toFixed(2),
+      priceCny: pack.priceCny.toFixed(2),
+    },
+  };
+}
+
+/** The signed-in user's own unpaid credit-pack order, or null */
+async function findOwnPendingCreditOrder(userId: string, rawId: string): Promise<Orders | null> {
+  const orderId = parseId(rawId);
+  if (orderId === null) return null;
+  const order = await AppDataSource.getRepository(Orders).findOne({
+    where: { id: orderId, buyerId: userId, itemType: "credit_pack" },
+  });
+  return order && (order.status || "pending") === "pending" ? order : null;
+}
+
+/**
+ * Hides an unpaid order. Not a hard delete: if the buyer still pays its old checkout page,
+ * the webhook grants the credits and marks it paid again.
+ */
+async function cancelPendingCreditOrder(orderId: number): Promise<void> {
+  await AppDataSource.query(
+    `UPDATE orders SET status = 'cancelled', updated_at = NOW() WHERE id = $1 AND status = 'pending'`,
+    [orderId]
+  );
+}
+
 // ─── AUTH: POST /api/credits/creem-checkout — 1st-Party SaaS Code Credits ────
 authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) => {
   try {
@@ -478,136 +647,59 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
       return res.status(400).json({ success: false, message: "无效的积分包选项" });
     }
 
-    const creem = getCreemConfig();
-    if (!creem.enabled) {
-      return res.status(503).json({
-        success: false,
-        creemEnabled: false,
-        missingConfig: creem.missingConfig,
-        message: `支付暂未开通，后端缺少环境变量：${creem.missingConfig.join("、")}`,
-      });
-    }
-
-    const priceCents = pack.priceUsdCents;
-    const currency = "USD";
-    const productName = getCreemProductName(pack);
-    await pruneStaleProductCache().catch((error) => {
-      console.warn("[Creem] Could not prune stale product cache:", error);
-    });
-
-    // Resolve fixed Creem product ID (env override first, else cached 1st-party SaaS product)
-    let creemProductId = (process.env[pack.envProductKey] || "").trim();
-    if (!creemProductId) {
-      const cached = await AppDataSource.query(
-        `SELECT creem_product_id AS "productId"
-         FROM creem_saas_product_cache
-         WHERE pack_id = $1 AND price_cents = $2 AND currency = $3 AND creem_mode = $4 AND product_name = $5
-         LIMIT 1`,
-        [pack.id, priceCents, currency, creem.mode, productName]
-      );
-      if (cached[0]?.productId) {
-        creemProductId = cached[0].productId;
-      }
-    }
-
-    if (!creemProductId) {
-      const prodResp = await fetch(`${creem.baseUrl}/products`, {
-        method: "POST",
-        headers: {
-          "x-api-key": creem.apiKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name: productName,
-          description:
-            `${pack.credits} PlanPinGo credits for creating access codes to your own travel maps. ` +
-            `${pack.credits} 个 PlanPinGo 分享额度，用于为你的旅行路线生成分享码。`,
-          price: priceCents,
-          currency,
-          billing_type: "onetime",
-          tax_mode: "inclusive",
-          tax_category: "saas",
-        }),
-      });
-      const prodData = (await prodResp.json()) as any;
-      if (!prodResp.ok || !prodData?.id) {
-        console.error("[Creem] SaaS product creation error:", prodData);
-        return res.status(502).json({
-          success: false,
-          message: prodData?.message || "Creem SaaS 商品初始化失败，请检查 CREEM_API_KEY",
-        });
-      }
-      creemProductId = String(prodData.id);
-
-      await AppDataSource.query(
-        `INSERT INTO creem_saas_product_cache (pack_id, price_cents, currency, creem_mode, creem_product_id, product_name)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (pack_id, price_cents, currency, creem_mode)
-         DO UPDATE SET creem_product_id = EXCLUDED.creem_product_id, product_name = EXCLUDED.product_name, created_at = NOW()`,
-        [pack.id, priceCents, currency, creem.mode, creemProductId, productName]
-      );
-    }
-
-    const orderRepo = AppDataSource.getRepository(Orders);
-    const pendingOrder = await orderRepo.save(
-      orderRepo.create({
-        orderNumber: `CRD-${Date.now()}-${crypto.randomInt(100, 999)}`,
-        buyerId: userId,
-        sellerId: "planpingo_saas",
-        itemId: pack.id,
-        itemType: "credit_pack",
-        quantity: pack.credits,
-        totalPrice: pack.priceCny.toFixed(2),
-        status: "pending",
-      })
-    );
-
-    const safeOrigin = sanitizeReturnOrigin(req.headers.origin);
-    const successUrl = `${safeOrigin}/credits?paid=1`;
-    const customer = await resolveCheckoutCustomer(req);
-
-    const checkoutResp = await fetch(`${creem.baseUrl}/checkouts`, {
-      method: "POST",
-      headers: {
-        "x-api-key": creem.apiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        product_id: creemProductId,
-        request_id: String(pendingOrder.id),
-        success_url: successUrl,
-        ...(customer ? { customer } : {}),
-        metadata: {
-          orderId: String(pendingOrder.id),
-          packId: pack.id,
-          credits: String(pack.credits),
-          buyerId: userId,
-        },
-      }),
-    });
-
-    const checkoutData = (await checkoutResp.json()) as any;
-    if (!checkoutResp.ok || !checkoutData?.checkout_url) {
-      console.error("[Creem] Checkout creation error:", checkoutData);
-      return res.status(502).json({
-        success: false,
-        message: checkoutData?.message || "Creem 结账会话创建失败，请稍后重试",
-      });
-    }
-
-    res.json({
-      success: true,
-      data: {
-        url: withCheckoutLocale(checkoutData.checkout_url, req.body?.locale),
-        checkoutId: checkoutData.id,
-        orderId: pendingOrder.id,
-        chargedUsd: (priceCents / 100).toFixed(2),
-        priceCny: pack.priceCny.toFixed(2),
-      },
-    });
+    const result = await createCreditCheckout(req, userId, pack);
+    if (!result.ok) return res.status(result.status).json(result.body);
+    res.json({ success: true, data: result.data });
   } catch (error) {
     console.error("Error creating Creem SaaS checkout:", error);
     res.status(500).json({ success: false, message: "创建结账会话失败，请稍后重试" });
+  }
+});
+
+// ─── AUTH: POST /api/credits/orders/:id/resume — Pay an unpaid credit order again ─
+// Opens a fresh checkout for the same pack under a new order and hides the old one, so paying
+// both the old and the new checkout page still grants credits for each payment.
+authRouter.post("/credits/orders/:id/resume", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const order = await findOwnPendingCreditOrder(userId, req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: "订单不存在或已支付" });
+    }
+    const pack = CREDIT_PACKS.find((p) => p.id === String(order.itemId));
+    if (!pack) {
+      return res.status(410).json({ success: false, message: "该积分包已下架，请重新选择积分包" });
+    }
+
+    const result = await createCreditCheckout(req, userId, pack);
+    if (!result.ok) return res.status(result.status).json(result.body);
+    await cancelPendingCreditOrder(order.id);
+    res.json({ success: true, data: result.data });
+  } catch (error) {
+    console.error("Error resuming Creem checkout:", error);
+    res.status(500).json({ success: false, message: "创建结账会话失败，请稍后重试" });
+  }
+});
+
+// ─── AUTH: DELETE /api/credits/orders/:id — Remove an unpaid credit order from the list ─
+authRouter.delete("/credits/orders/:id", async (req: Request, res: Response) => {
+  try {
+    await ensureCreatorTables();
+    const userId = req.user?.sub;
+    if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
+
+    const order = await findOwnPendingCreditOrder(userId, req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: "订单不存在或已支付" });
+    }
+    await cancelPendingCreditOrder(order.id);
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Error cancelling credit order:", error);
+    res.status(500).json({ success: false, message: "删除订单失败，请稍后重试" });
   }
 });
 
@@ -1499,7 +1591,15 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
     const { cnyToUsdRate } = getCreemConfig();
 
     const [orders, purchases, favorites, myPacketsCount, cloneLogs] = await Promise.all([
-      orderRepo.find({ where: { buyerId: userId }, order: { createdAt: "DESC" }, take: 50 }),
+      // Cancelled orders were removed from the list by the buyer
+      orderRepo.find({
+        where: [
+          { buyerId: userId, status: Not("cancelled") },
+          { buyerId: userId, status: IsNull() },
+        ],
+        order: { createdAt: "DESC" },
+        take: 50,
+      }),
       purchaseRepo.find({
         where: { userId, itemType: "packet", revoked: false },
         order: { acquiredAt: "DESC" },
