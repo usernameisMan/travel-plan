@@ -4,15 +4,14 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
-import { BookOpen, KeyRound, Loader2, MapPin, MessageCircle, Pencil, UserRound } from "lucide-react";
+import { BookOpen, KeyRound, Loader2, MessageCircle, Pencil, UserRound } from "lucide-react";
 import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { RedeemCodeButton } from "@/components/RedeemCodeButton";
 import { RouteCard, isRouteLocked, type RouteCardData } from "@/components/RouteCard";
 import { RoutePreviewDialog } from "@/components/RoutePreviewDialog";
-import { Button } from "@/components/ui/button";
+import { Washi, journalButtonClass } from "@/components/journal";
 import { formatPassEnd, getCodeTypeName, isPassActive } from "@/lib/access";
-import { BRAND_HEX } from "@/lib/dayColors";
 import { getCreatorName } from "@/lib/creators";
 import { http } from "@/lib/http";
 import { plural } from "@/lib/plural";
@@ -20,6 +19,7 @@ import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { useToggleFavorite } from "@/lib/useToggleFavorite";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
+import { cn } from "@/lib/utils";
 
 interface CreatorPageData {
   id: string;
@@ -33,7 +33,8 @@ interface CreatorPageData {
   routes: RouteCardData[];
 }
 
-const PIN_HEX = BRAND_HEX.replace("#", "").toLowerCase();
+// Peach ink deep (--j-peach-deep): a static map URL cannot read CSS variables
+const PIN_HEX = "b4452e";
 
 /**
  * A wide map of where this creator's free routes start. Only free routes are drawn: code-gated
@@ -121,28 +122,27 @@ export default function CreatorPage() {
 
   if (ownUnpublished) {
     return (
-      <div className="w-full min-h-screen pb-16">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
-          <div className="rounded-3xl bg-white border border-brand-100 shadow-sm p-6 sm:p-8">
-            <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-700 flex items-center justify-center" aria-hidden="true">
+      <div className="j-mat w-full min-h-screen pb-16">
+        <div className="max-w-2xl mx-auto px-3 sm:px-6 py-12">
+          <div className="j-paper p-6 pt-9 sm:p-10">
+            <Washi pattern="stripe" className="-top-3.5 left-1/2 w-28 -translate-x-1/2 -rotate-3" />
+            <div className="w-14 h-14 rounded-full border-2 border-ink bg-butter/40 text-ink flex items-center justify-center" aria-hidden="true">
               <UserRound className="w-6 h-6" />
             </div>
-            <h1 className="text-2xl font-extrabold text-gray-900 mt-4">{isZh ? "你的主页还没上线" : "Your page is not live yet"}</h1>
-            <p className="text-sm text-gray-600 mt-2 leading-relaxed">
+            <h1 className="font-display text-[30px] leading-snug text-ink mt-4">{isZh ? "你的主页还没上线" : "Your page is not live yet"}</h1>
+            <p className="text-[15px] text-ink-soft mt-2 leading-relaxed">
               {isZh
                 ? "把一条路线设成「免费公开」或「凭码解锁」，读者就能在这里看到你的名片和全部公开路线。现在只有你能打开这个地址。"
                 : "Make a route public or code-gated and readers will find your profile and all your public routes here. Right now only you can open this address."}
             </p>
-            <div className="mt-6 flex flex-col sm:flex-row gap-2">
-              <Button asChild className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold">
-                <Link href="/packets">{isZh ? "去公开一条路线" : "Make a route public"}</Link>
-              </Button>
-              <Button asChild variant="outline" className="h-11 rounded-xl">
-                <Link href="/creator#profile-heading">
-                  <Pencil className="w-4 h-4 mr-1.5" aria-hidden="true" />
-                  {isZh ? "编辑名片" : "Edit profile"}
-                </Link>
-              </Button>
+            <div className="mt-7 flex flex-col sm:flex-row gap-2.5">
+              <Link href="/packets" className={journalButtonClass("primary")}>
+                {isZh ? "去公开一条路线" : "Make a route public"}
+              </Link>
+              <Link href="/creator#profile-heading" className={journalButtonClass("paper")}>
+                <Pencil className="w-4 h-4" aria-hidden="true" />
+                {isZh ? "编辑名片" : "Edit profile"}
+              </Link>
             </div>
           </div>
         </div>
@@ -162,7 +162,7 @@ export default function CreatorPage() {
             : "A creator page shows once they make at least one route public, or the address may be wrong. If this is your page, make a route public in My routes."
         }
       >
-        <Link href="/travelPlans" className="text-sm font-semibold text-brand-700 hover:underline">
+        <Link href="/travelPlans" className="text-sm font-semibold text-mint-deep underline-offset-2 hover:underline">
           {isZh ? "去看精选路线" : "Browse routes"}
         </Link>
       </LoadError>
@@ -171,7 +171,7 @@ export default function CreatorPage() {
   if (!creator) {
     return (
       <div role="status" aria-label={isZh ? "加载中" : "Loading"} className="min-h-[70vh] flex items-center justify-center">
-        <Loader2 className="w-9 h-9 text-brand-600 animate-spin" />
+        <Loader2 className="w-9 h-9 text-mint-deep animate-spin" aria-hidden="true" />
       </div>
     );
   }
@@ -190,80 +190,81 @@ export default function CreatorPage() {
     pageContact && route.creatorContact?.trim() === pageContact ? { ...route, creatorContact: undefined } : route;
 
   return (
-    <div className="w-full min-h-screen pb-16">
-      <div className="bg-white border-b border-brand-100">
-        {mapUrl && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+    <div className="j-mat w-full min-h-screen pb-16">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-8 sm:pt-12">
+        {/* The creator's card: one sheet taped to the mat */}
+        <div className="j-paper p-3 pb-6 sm:p-4 sm:pb-8 md:-rotate-[0.3deg]">
+          <Washi pattern="grid" className="-top-3.5 left-8 w-28 -rotate-6" />
+          <Washi pattern="dots" className="-top-3 right-10 w-24 rotate-3" />
+          {mapUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={mapUrl}
               alt={isZh ? `${name}的免费路线起点分布` : `Where ${name}'s free routes start`}
-              className="w-full h-24 sm:h-36 rounded-2xl object-cover bg-brand-50 border border-brand-100"
+              className="w-full h-24 sm:h-36 rounded-cover object-cover bg-mint/15"
               onError={() => setMapFailed(true)}
             />
-          </div>
-        )}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row md:items-start justify-between gap-5">
-          <div className="flex items-start gap-4 min-w-0">
-            <div
-              aria-hidden="true"
-              className="w-16 h-16 rounded-2xl bg-brand-600 text-white text-2xl font-extrabold flex items-center justify-center flex-shrink-0"
-            >
-              {Array.from(name)[0]?.toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 break-words">{name}</h1>
-              <p className="text-sm text-gray-600 mt-1">
-                {isZh
-                  ? `${freeCount} 条免费路线 · ${gatedCount} 条凭码解锁`
-                  : `${plural(freeCount, "free route")} · ${gatedCount} code-gated`}
-              </p>
-              {creator.bio && (
-                <p className="text-sm text-gray-700 mt-3 max-w-2xl leading-relaxed whitespace-pre-wrap break-words">
-                  {creator.bio}
+          )}
+          <div className={cn("px-2 sm:px-5 flex flex-col md:flex-row md:items-start justify-between gap-5", mapUrl ? "pt-6" : "pt-5")}>
+            <div className="flex items-start gap-4 min-w-0">
+              <div
+                aria-hidden="true"
+                className="w-16 h-16 rounded-full border-2 border-ink bg-butter/40 text-ink font-display text-[30px] flex items-center justify-center flex-shrink-0"
+              >
+                {Array.from(name)[0]?.toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <h1 className="font-display text-[28px] sm:text-[36px] leading-snug text-ink break-words">{name}</h1>
+                <p className="text-sm text-ink-muted mt-0.5 tabular-nums">
+                  {isZh
+                    ? `${freeCount} 条免费路线 · ${gatedCount} 条凭码解锁`
+                    : `${plural(freeCount, "free route")} · ${gatedCount} code-gated`}
                 </p>
-              )}
-              {creator.contactInfo && (
-                <p className="flex items-start gap-1.5 text-sm text-brand-800 mt-3">
-                  <MessageCircle className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
-                  <span className="sr-only">{isZh ? "联系方式：" : "Contact: "}</span>
-                  <span className="select-all break-all">{creator.contactInfo}</span>
-                </p>
-              )}
-              {!creator.contactInfo && !creator.isOwner && <ContactLoginPrompt className="text-sm mt-3" />}
+                {creator.bio && (
+                  <p className="text-[15px] text-ink-soft mt-3 max-w-2xl leading-relaxed whitespace-pre-wrap break-words">
+                    {creator.bio}
+                  </p>
+                )}
+                {creator.contactInfo && (
+                  <p className="flex items-start gap-1.5 text-sm text-ink mt-3">
+                    <MessageCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-mint-deep" aria-hidden="true" />
+                    <span className="sr-only">{isZh ? "联系方式：" : "Contact: "}</span>
+                    <span className="select-all break-all font-medium">{creator.contactInfo}</span>
+                  </p>
+                )}
+                {!creator.contactInfo && !creator.isOwner && <ContactLoginPrompt className="text-sm mt-2" />}
+              </div>
             </div>
-          </div>
-          {creator.isOwner ? (
-            <Button asChild variant="outline" className="flex-shrink-0 h-11 rounded-xl">
-              <Link href="/creator">
-                <Pencil className="w-4 h-4 mr-1.5" aria-hidden="true" />
+            {creator.isOwner ? (
+              <Link href="/creator" className={journalButtonClass("paper", "md", "flex-shrink-0")}>
+                <Pencil className="w-4 h-4" aria-hidden="true" />
                 {isZh ? "编辑名片与分享码" : "Edit profile and codes"}
               </Link>
-            </Button>
-          ) : (
-            gatedCount > 0 && <RedeemCodeButton onRedeemed={fetchCreator} />
-          )}
+            ) : (
+              gatedCount > 0 && <RedeemCodeButton onRedeemed={fetchCreator} />
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-10 space-y-10">
         {!creator.isOwner && gatedCount > 0 && (isSubscribed || !allGatedUnlocked) && (
-          <div className="rounded-2xl border border-brand-200 bg-brand-50 p-4 flex items-start gap-3 text-sm text-brand-900">
+          <div className="j-paper bg-paper-warm shadow-card rounded-card p-4 sm:p-5 flex items-start gap-3 text-sm text-ink-soft max-w-3xl">
             {isSubscribed ? (
-              <BookOpen className="w-5 h-5 mt-0.5 flex-shrink-0" aria-hidden="true" />
+              <BookOpen className="w-5 h-5 mt-0.5 flex-shrink-0 text-mint-deep" aria-hidden="true" />
             ) : (
-              <KeyRound className="w-5 h-5 mt-0.5 flex-shrink-0" aria-hidden="true" />
+              <KeyRound className="w-5 h-5 mt-0.5 flex-shrink-0 text-mint-deep" aria-hidden="true" />
             )}
-            <div className="leading-relaxed space-y-1">
+            <div className="leading-relaxed space-y-1.5">
               {isSubscribed ? (
                 <p>
                   {isZh ? "你已订阅，可查看下面全部路线，有效期至 " : "You are subscribed and can open every route below until "}
-                  <strong>{formatPassEnd(creator.subscriptionExpiresAt!, isZh)}</strong>
+                  <strong className="text-ink">{formatPassEnd(creator.subscriptionExpiresAt!, isZh)}</strong>
                 </p>
               ) : (
                 <>
                   {creator.subscriptionExpiresAt && (
-                    <p className="font-semibold">{isZh ? "你的阅读订阅已到期。" : "Your subscription has ended."}</p>
+                    <p className="font-semibold text-ink">{isZh ? "你的阅读订阅已到期。" : "Your subscription has ended."}</p>
                   )}
                   <p>
                     {isZh
@@ -275,7 +276,7 @@ export default function CreatorPage() {
                       ? `想看全部：${getCodeTypeName("creator_month", true)}在 30 天内解锁这位创作者的全部公开路线，包括期间新发布的，只能查看。`
                       : `For all of them: a ${getCodeTypeName("creator_month", false).toLowerCase()} opens every public route of this creator for 30 days, including new ones, view only.`}
                   </p>
-                  <p className="text-brand-800">
+                  <p className="text-ink">
                     {unlockedGatedCount > 0 &&
                       (isZh
                         ? `你已解锁其中 ${unlockedGatedCount} 条。`
@@ -295,12 +296,16 @@ export default function CreatorPage() {
         )}
 
         {routes.length === 0 ? (
-          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-brand-100">
-            <MapPin className="w-10 h-10 text-brand-600 mx-auto" aria-hidden="true" />
-            <h2 className="text-xl font-bold text-gray-800 mt-4">{isZh ? "还没有公开的路线" : "No public routes yet"}</h2>
+          <div className="j-paper mx-auto max-w-xl text-center px-5 py-12">
+            <svg viewBox="0 0 64 64" className="mx-auto h-14 w-14 text-mint" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="32" cy="32" r="27" />
+              <path d="M32 16c-6.6 0-11 4.6-11 10.4 0 7.8 11 17.6 11 17.6s11-9.8 11-17.6C43 20.6 38.6 16 32 16z" />
+              <circle cx="32" cy="26.5" r="3.4" fill="currentColor" stroke="none" />
+            </svg>
+            <h2 className="font-display text-[26px] text-ink mt-4">{isZh ? "还没有公开的路线" : "No public routes yet"}</h2>
           </div>
         ) : (
-          <div className="space-y-8">
+          <div className="space-y-12">
             {[
               { key: "free", list: routes.filter((r) => !r.isCodeGated), title: isZh ? "免费路线" : "Free routes" },
               { key: "gated", list: routes.filter((r) => r.isCodeGated), title: isZh ? "凭码解锁" : "Code-gated" },
@@ -308,11 +313,11 @@ export default function CreatorPage() {
               .filter((group) => group.list.length > 0)
               .map((group) => (
                 <section key={group.key} aria-labelledby={`routes-${group.key}`}>
-                  <h2 id={`routes-${group.key}`} className="text-lg font-bold text-gray-900 mb-3">
+                  <h2 id={`routes-${group.key}`} className="font-display text-[26px] sm:text-[30px] leading-snug text-ink mb-6">
                     {group.title}
-                    <span className="ml-2 text-sm font-medium text-gray-500 tabular-nums">{group.list.length}</span>
+                    <span className="ml-2.5 font-round text-lg font-semibold text-ink-muted tabular-nums">{group.list.length}</span>
                   </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 stagger-in">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-6 gap-y-10 lg:gap-x-8 stagger-in">
                     {group.list.map((route) => (
                       <RouteCard
                         key={route.id}
