@@ -26,7 +26,7 @@ export function ContactLoginPrompt({ className }: { className?: string }) {
       type="button"
       onClick={handleLogin}
       className={cn(
-        "relative z-20 inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline text-left",
+        "relative z-20 inline-flex min-h-11 items-center gap-1.5 rounded-sm font-semibold text-mint-deep underline-offset-2 hover:underline text-left focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep",
         className
       )}
     >

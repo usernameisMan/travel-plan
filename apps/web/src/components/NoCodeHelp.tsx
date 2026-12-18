@@ -33,19 +33,19 @@ export function NoCodeHelp({
 
   if (contact) {
     return (
-      <p className={cn("text-sm text-gray-600", textAlign, className)}>
+      <p className={cn("text-sm text-ink-soft", textAlign, className)}>
         {isZh ? "还没有码？联系创作者：" : "No code yet? Contact the creator: "}
         {/* Plain text on purpose: contact info is free text written by the creator */}
-        <span className="font-semibold text-gray-900 select-all break-all">{contact}</span>
+        <span className="font-semibold text-ink select-all break-all">{contact}</span>
       </p>
     );
   }
 
   return (
-    <p className={cn("text-sm text-gray-600", textAlign, className)}>
+    <p className={cn("text-sm text-ink-soft", textAlign, className)}>
       {isZh ? "创作者还没留联系方式。" : "The creator has not left a contact yet. "}
       {guide.creator?.id && (
-        <Link href={getCreatorHref(guide.creator)} className="font-semibold text-brand-700 hover:underline underline-offset-2">
+        <Link href={getCreatorHref(guide.creator)} className="font-semibold text-mint-deep hover:underline underline-offset-2">
           {isZh ? "去创作者主页看看免费路线" : "See their free routes"}
         </Link>
       )}

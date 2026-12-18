@@ -8,14 +8,18 @@ import { cn } from "@/lib/utils";
 import { useMapStore } from "@/app/store/mapStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
-import { Button } from "@/components/ui/button";
 import { getMarkerLabel } from "@/constant";
 import { markerCursor } from "@/lib/placeTypes";
 import { searchPlaces, type PlaceSearchResult } from "@/lib/placeSearch";
 import { getInitialEditorView, localizeMapLabels, saveEditorView } from "@/lib/mapLanguage";
 import { OPEN_ADD_MENU_EVENT } from "./events";
+import { tuneBasemap } from "./basemap";
 import { toast } from "@/components/ui/toaster";
 import { Plus, Layers, Search, X, HelpCircle, MapPin, LocateFixed, Check } from "lucide-react";
+
+/** Floating map controls are stationery on the map: paper, a 1.5px ink outline and a soft lift (DESIGN.md "地图") */
+const MAP_CONTROL =
+  "bg-paper border-[1.5px] border-ink text-ink shadow-card transition-colors duration-200 hover:bg-butter/20 focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep";
 
 const MAP_STYLES = [
   { id: "streets", labelEn: "Streets", labelZh: "标准", url: "mapbox://styles/mapbox/streets-v12" },
@@ -153,6 +157,8 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
     });
     map.current = createdMap;
     userMovedCameraRef.current = false;
+    // Every style load (the first one and each style switch) repaints the stock layers in journal tones
+    createdMap.on("style.load", () => tuneBasemap(createdMap));
 
     let resizeRaf: number | null = null;
     let resizeObserver: ResizeObserver | null = null;
@@ -618,7 +624,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
         {!readOnly && (
           <div className="pointer-events-auto flex-1 min-w-0 max-sm:static sm:relative sm:flex-none sm:w-52 md:w-60">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+              <Search className="w-3.5 h-3.5 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
                 type="text"
                 value={searchQuery}
@@ -627,13 +633,13 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                 onBlur={() => setSearchFocused(false)}
                 placeholder={language === "zh" ? "搜索地点…" : "Search place…"}
                 aria-label={language === "zh" ? "搜索地点" : "Search place"}
-                className="w-full h-10 md:h-8 pl-7 pr-8 md:pr-6 text-xs bg-white border border-brand-200/80 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-600 text-gray-800 placeholder:text-gray-500"
+                className="w-full h-10 md:h-8 pl-7 pr-8 md:pr-6 max-md:text-base md:text-xs bg-white border-[1.5px] border-ink rounded-control shadow-card caret-peach-deep focus:outline-none focus:border-peach-deep focus:ring-4 focus:ring-peach/20 text-ink placeholder:text-[#857B75]"
               />
               {searchQuery && (
                 <button
                   onClick={clearSearch}
                   aria-label={language === "zh" ? "清空搜索" : "Clear search"}
-                  className="absolute right-0 md:right-0.5 top-1/2 -translate-y-1/2 p-3 md:p-1.5 text-gray-500 hover:text-gray-700"
+                  className="absolute right-0 md:right-0.5 top-1/2 -translate-y-1/2 p-3 md:p-1.5 text-ink-muted hover:text-ink"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -644,14 +650,14 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                 role="listbox"
                 aria-label={language === "zh" ? "搜索结果" : "Search results"}
                 // Phones: full width of the top bar, while the page lowers its panel out of the way
-                className="mt-1.5 bg-white rounded-xl shadow-xl border border-brand-100 overflow-hidden max-h-72 overflow-y-auto max-sm:absolute max-sm:inset-x-0 max-sm:top-full sm:w-80"
+                className="mt-1.5 j-paper rounded-card border-[1.5px] border-ink shadow-lift overflow-hidden max-h-72 overflow-y-auto max-sm:absolute max-sm:inset-x-0 max-sm:top-full sm:w-80"
               >
                 {isSearching ? (
-                  <div className="px-3 py-2.5 text-xs text-gray-500" role="status">
+                  <div className="px-3 py-2.5 text-xs text-ink-muted" role="status">
                     {language === "zh" ? "搜索中…" : "Searching…"}
                   </div>
                 ) : searchResults.length === 0 ? (
-                  <div className="px-3 py-3 text-xs text-gray-600 leading-relaxed" role="status">
+                  <div className="px-3 py-3 text-xs text-ink-soft leading-relaxed" role="status">
                     {language === "zh"
                       ? `没找到「${searchedQuery}」。换个关键词，或用「+ 地点」在地图上手动落点。`
                       : `Nothing found for "${searchedQuery}". Try other words, or use + Place to drop it on the map.`}
@@ -663,10 +669,10 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                       role="option"
                       aria-selected={false}
                       onClick={() => handlePickSearchResult(item)}
-                      className="w-full text-left px-3 py-2.5 min-h-[44px] hover:bg-brand-50 transition-colors border-b border-gray-50 last:border-b-0"
+                      className="w-full text-left px-3 py-2.5 min-h-[44px] hover:bg-butter/20 transition-colors border-b border-dashed border-ink/20 last:border-b-0"
                     >
-                      <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
-                      {item.address && <p className="text-xs text-gray-500 truncate">{item.address}</p>}
+                      <p className="text-sm font-medium text-ink truncate">{item.name}</p>
+                      {item.address && <p className="text-xs text-ink-muted truncate">{item.address}</p>}
                     </button>
                   ))
                 )}
@@ -701,32 +707,31 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                   : "Go to my location"
               }
               className={cn(
-                "h-10 w-10 md:h-8 sm:w-auto sm:px-2.5 rounded-lg border shadow-sm flex items-center justify-center gap-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600",
-                locateState === "active"
-                  ? "bg-brand-50 border-brand-300 text-brand-700"
-                  : "bg-white border-brand-200/80 text-gray-700 hover:bg-brand-50",
-                locateState === "denied" && "text-gray-400"
+                "h-10 w-10 md:h-8 sm:w-auto sm:px-2.5 rounded-control flex items-center justify-center gap-1 text-xs font-medium",
+                MAP_CONTROL,
+                locateState === "active" && "bg-mint/25 hover:bg-mint/30",
+                locateState === "denied" && "text-ink-muted border-dashed"
               )}
             >
-              <LocateFixed className={cn("w-3.5 h-3.5 flex-shrink-0", locateState !== "denied" && "text-brand-600")} aria-hidden="true" />
+              <LocateFixed className={cn("w-3.5 h-3.5 flex-shrink-0", locateState === "active" && "text-mint-deep")} aria-hidden="true" />
               <span className="hidden sm:inline">{language === "zh" ? "我的位置" : "My location"}</span>
             </button>
           )}
           <div className="relative">
             <button
               onClick={() => setShowStyleMenu((v) => !v)}
-              className="h-10 w-10 md:h-8 sm:w-auto sm:px-2.5 rounded-lg bg-white border border-brand-200/80 shadow-sm hover:bg-brand-50 text-gray-700 flex items-center justify-center gap-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+              className={cn("h-10 w-10 md:h-8 sm:w-auto sm:px-2.5 rounded-control flex items-center justify-center gap-1 text-xs font-medium", MAP_CONTROL)}
               title={language === "zh" ? "地图图层" : "Map layers"}
               aria-label={language === "zh" ? "地图图层" : "Map layers"}
               aria-expanded={showStyleMenu}
             >
-              <Layers className="w-3.5 h-3.5 text-brand-600 flex-shrink-0" aria-hidden="true" />
+              <Layers className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">
                 {MAP_STYLES.find((s) => s.id === mapStyleId)?.[language === "zh" ? "labelZh" : "labelEn"]}
               </span>
             </button>
             {showStyleMenu && (
-              <div className="absolute right-0 mt-1.5 w-36 bg-white rounded-xl shadow-xl border border-brand-100 py-1 z-50">
+              <div className="absolute right-0 mt-1.5 w-36 j-paper rounded-card border-[1.5px] border-ink shadow-lift py-1 z-50">
                 {MAP_STYLES.map((style) => (
                   <button
                     key={style.id}
@@ -735,8 +740,8 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                     className={cn(
                       "w-full flex items-center justify-between gap-2 text-left px-3 max-md:h-11 md:py-1.5 text-xs transition-colors",
                       mapStyleId === style.id
-                        ? "bg-brand-50 text-brand-700 font-semibold"
-                        : "text-gray-700 hover:bg-gray-50"
+                        ? "bg-butter/30 text-ink font-semibold"
+                        : "text-ink-soft hover:bg-butter/15 hover:text-ink"
                     )}
                   >
                     {language === "zh" ? style.labelZh : style.labelEn}
@@ -750,9 +755,9 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                       setShowStyleMenu(false);
                       setShowGuide(true);
                     }}
-                    className="w-full flex items-center gap-1.5 border-t border-gray-100 mt-1 pt-1 text-left px-3 max-md:h-11 md:py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+                    className="w-full flex items-center gap-1.5 border-t border-dashed border-ink/25 mt-1 pt-1 text-left px-3 max-md:h-11 md:py-1.5 text-xs text-ink-soft hover:bg-butter/15 hover:text-ink"
                   >
-                    <HelpCircle className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
+                    <HelpCircle className="w-3.5 h-3.5 text-mint-deep" aria-hidden="true" />
                     {language === "zh" ? "操作说明" : "How it works"}
                   </button>
                 )}
@@ -761,10 +766,11 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
           </div>
 
           {!readOnly && (
-            <Button
+            <button
+              type="button"
               className={cn(
-                "max-md:hidden h-8 px-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-all duration-200 flex items-center justify-center gap-1",
-                isLongPressing && "scale-105 ring-4 ring-brand-300 ring-opacity-50"
+                "j-btn j-btn-paper max-md:hidden !min-h-0 h-8 !px-2.5 !rounded-control !border-ink shadow-card !font-semibold gap-1",
+                isLongPressing && "scale-105"
               )}
               onClick={() => setShowFloatingMenu((v) => !v)}
               title={t.addMarker}
@@ -772,8 +778,8 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
               aria-expanded={showFloatingMenu}
             >
               <Plus className={cn("h-3.5 w-3.5 transition-transform duration-200 flex-shrink-0", showFloatingMenu && "rotate-45")} aria-hidden="true" />
-              <span className="text-xs font-medium">{t.addMarker}</span>
-            </Button>
+              <span className="text-xs">{t.addMarker}</span>
+            </button>
           )}
         </div>
       </div>
@@ -783,8 +789,8 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
         <>
           {/* Step-2 Active Pin Placement Banner (positioned near top so Mobile Bottom Sheet never hides it!) */}
           {markerTypeSelected && !showFloatingMenu && (
-            <div className="absolute top-[112px] md:top-[88px] inset-x-3 mx-auto w-fit max-w-[92%] z-40 bg-brand-700 text-white text-xs font-semibold pl-3.5 pr-2 py-2 rounded-full shadow-lg flex items-center gap-2">
-              <MapPin className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+            <div className="absolute top-[112px] md:top-[88px] inset-x-3 mx-auto w-fit max-w-[92%] z-40 bg-paper text-ink border-[1.5px] border-ink text-xs font-semibold pl-3.5 pr-1.5 py-1.5 rounded-full shadow-lift flex items-center gap-2">
+              <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-peach-deep" aria-hidden="true" />
               <span>
                 {language === "zh"
                   ? `已选「${getMarkerLabel(selectedMarkerFile || "studio", language)}」· 点地图落点`
@@ -793,7 +799,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
               <button
                 type="button"
                 onClick={cancelMarkerSelection}
-                className="min-h-[36px] px-3 rounded-full bg-white/20 hover:bg-white/30 text-xs"
+                className="min-h-[36px] px-3 rounded-full border-[1.5px] border-dashed border-ink/50 hover:border-solid hover:border-ink hover:bg-butter/20 text-xs font-medium"
               >
                 {language === "zh" ? "取消" : "Cancel"}
               </button>
@@ -808,7 +814,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
             !props.hasPlaces &&
             !showGuide &&
             !searchActive && (
-            <div className="absolute top-[112px] md:top-[88px] inset-x-3 mx-auto w-fit max-w-[92%] z-30 bg-white text-gray-800 text-xs font-medium pl-3.5 pr-1 py-1 rounded-full shadow-md border border-brand-100 flex items-center gap-1.5">
+            <div className="absolute top-[112px] md:top-[88px] inset-x-3 mx-auto w-fit max-w-[92%] z-30 bg-paper text-ink text-xs font-medium pl-3.5 pr-1 py-1 rounded-full shadow-card border-[1.5px] border-dashed border-ink/50 flex items-center gap-1.5">
               <span>
                 {language === "zh"
                   ? "搜一个地点，或点「+ 地点」选类型后在地图上落点"
@@ -818,7 +824,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                 type="button"
                 onClick={dismissTutorial}
                 aria-label={language === "zh" ? "关闭提示" : "Dismiss tip"}
-                className="h-9 w-9 shrink-0 rounded-full flex items-center justify-center text-gray-500 hover:bg-gray-100"
+                className="h-9 w-9 shrink-0 rounded-full flex items-center justify-center text-ink-muted hover:text-ink hover:bg-butter/20"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -830,10 +836,10 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
             <div
               role="dialog"
               aria-label={language === "zh" ? "操作说明" : "How it works"}
-              className="absolute top-[60px] md:top-12 inset-x-3 mx-auto max-w-[340px] z-40 bg-white rounded-2xl shadow-lg border border-brand-100 p-4"
+              className="absolute top-[60px] md:top-12 inset-x-3 mx-auto max-w-[340px] z-40 j-paper rounded-sheet shadow-lift p-4"
             >
               <div className="flex items-start justify-between gap-2">
-                <p className="text-sm font-semibold text-gray-900">
+                <p className="font-display text-lg text-ink">
                   {language === "zh" ? "三步做好一条路线" : "A route in three steps"}
                 </p>
                 <button
@@ -841,12 +847,12 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                   autoFocus
                   onClick={() => setShowGuide(false)}
                   aria-label={language === "zh" ? "关闭操作说明" : "Close"}
-                  className="-mr-2 -mt-2 h-9 w-9 shrink-0 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100"
+                  className="-mr-2 -mt-2 h-11 w-11 shrink-0 rounded-control flex items-center justify-center text-ink-muted hover:text-ink hover:bg-butter/20"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
-              <ol className="mt-2 space-y-2.5 text-xs leading-relaxed text-gray-700">
+              <ol className="mt-2 space-y-2.5 text-xs leading-relaxed text-ink-soft">
                 {(language === "zh"
                   ? [
                       ["加地点", "在顶部搜地点名；或点「+ 地点」选类型后点地图，也可以直接长按地图。"],
@@ -860,11 +866,11 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
                     ]
                 ).map(([heading, text], i) => (
                   <li key={heading} className="flex gap-2">
-                    <span className="mt-px h-5 w-5 shrink-0 rounded-full bg-brand-600 text-white text-micro font-semibold flex items-center justify-center tabular-nums">
+                    <span className="mt-px h-5 w-5 shrink-0 rounded-full border-[1.5px] border-ink bg-peach font-round text-micro font-semibold text-ink flex items-center justify-center tabular-nums">
                       {i + 1}
                     </span>
                     <span>
-                      <span className="font-semibold text-gray-900">{heading}</span>
+                      <span className="font-semibold text-ink">{heading}</span>
                       <br />
                       {text}
                     </span>
@@ -877,7 +883,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
           {showFloatingMenu && (
             <>
               <div
-                className="fixed inset-0 bg-black/25 z-40"
+                className="fixed inset-0 bg-ink/25 z-40"
                 onClick={() => setShowFloatingMenu(false)}
               />
               <div
@@ -915,7 +921,7 @@ const MapboxMap: React.FC<Props> = React.memo(({ className, readOnly = false, au
       {!readOnly && contextMenu.lngLat && (
         <>
           <div
-            className="fixed inset-0 bg-black/20 z-40"
+            className="fixed inset-0 bg-ink/20 z-40"
             onClick={() => setContextMenu({ x: 0, y: 0, lngLat: null })}
           />
           <div

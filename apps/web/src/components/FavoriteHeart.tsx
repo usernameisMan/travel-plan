@@ -24,7 +24,7 @@ export function FavoriteHeart({ on, className }: { on: boolean; className?: stri
       aria-hidden="true"
       className={cn(
         className,
-        on ? "fill-brand-600 text-brand-600" : "text-gray-500",
+        on ? "fill-peach text-peach-deep" : "text-ink-muted",
         beat > 0 && on && "animate-heart-beat"
       )}
     />
