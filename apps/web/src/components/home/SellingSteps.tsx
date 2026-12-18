@@ -260,13 +260,14 @@ export function SellingSteps({ isZh }: { isZh: boolean }) {
       T.ready = false;
       kick();
     });
-    window.addEventListener("scroll", kick, { passive: true });
+    // The site layout scrolls inside <main>, so catch scroll from any element (capture phase)
+    document.addEventListener("scroll", kick, { capture: true, passive: true });
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", onVisibility);
     kick();
     return () => {
       alive = false;
-      window.removeEventListener("scroll", kick);
+      document.removeEventListener("scroll", kick, { capture: true });
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibility);
       clearTimeout(resizeTimer);

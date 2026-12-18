@@ -27,7 +27,7 @@ export function RedeemCard({ isZh, className }: { isZh: boolean; className?: str
   };
 
   return (
-    <section id="redeem" data-paper className={cn(s.paper, s.redeem, className)} aria-labelledby="redeem-h">
+    <section id="redeem" data-paper data-rv className={cn(s.paper, s.redeem, className)} aria-labelledby="redeem-h">
       <div data-imps className={s.imps} aria-hidden="true" />
       <span className={cn(s.washi, s.grid, s.w1)} data-par="-.05" aria-hidden="true" />
       <h3 id="redeem-h">{isZh ? "手里有分享码？" : "Have a share code?"}</h3>

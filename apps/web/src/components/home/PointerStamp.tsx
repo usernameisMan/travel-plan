@@ -165,7 +165,8 @@ export function PointerStamp() {
     if (useCursor) {
       window.addEventListener("pointermove", onMove, { passive: true });
       document.addEventListener("pointerleave", hideTool);
-      window.addEventListener("scroll", hideTool, { passive: true });
+      // The site layout scrolls inside <main>, so catch scroll from any element (capture phase)
+      document.addEventListener("scroll", hideTool, { capture: true, passive: true });
     }
     window.addEventListener("pointerdown", onDown, { passive: true });
     window.addEventListener("pointerup", onUp, { passive: true });
@@ -176,7 +177,7 @@ export function PointerStamp() {
       document.documentElement.classList.remove(CURSOR_CLASS);
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", hideTool);
-      window.removeEventListener("scroll", hideTool);
+      document.removeEventListener("scroll", hideTool, { capture: true });
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);

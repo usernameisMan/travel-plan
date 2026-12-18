@@ -50,7 +50,7 @@ export function PriceCard({ isZh, store, failed, className }: PriceCardProps) {
   const perCredit = store ? perCreditRange(store.packs, isZh) : null;
 
   return (
-    <section id="pricing" data-paper className={cn(s.paper, s.price, className)} aria-labelledby="pricing-h">
+    <section id="pricing" data-paper data-rv className={cn(s.paper, s.price, className)} aria-labelledby="pricing-h">
       <div data-imps className={s.imps} aria-hidden="true" />
       <span className={cn(s.washi, s.stripe, s.w1)} data-par=".05" aria-hidden="true" />
       <span className={cn(s.washi, s.dots, s.w2)} data-par="-.06" aria-hidden="true" />

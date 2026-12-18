@@ -48,10 +48,13 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement>, deps: unknown[]) 
     const frame = () => {
       raf = 0;
       const vh = window.innerHeight;
+      // How far the page has scrolled, read from the page itself: the site layout scrolls inside
+      // <main>, so window.scrollY stays 0
+      const scrolled = Math.max(0, -root.getBoundingClientRect().top);
       const m = window.innerWidth <= 760 ? 0.6 : 1;
       for (const p of pars) {
         let y: number;
-        if (p.hero) y = Math.max(-40, Math.min(40, -window.scrollY * p.f * m));
+        if (p.hero) y = Math.max(-40, Math.min(40, -scrolled * p.f * m));
         else {
           const r = p.el.getBoundingClientRect();
           if (r.bottom < -100 || r.top > vh + 100) continue;
@@ -63,13 +66,13 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement>, deps: unknown[]) 
     const kick = () => {
       if (!raf) raf = requestAnimationFrame(frame);
     };
-    window.addEventListener("scroll", kick, { passive: true });
+    document.addEventListener("scroll", kick, { capture: true, passive: true });
     window.addEventListener("resize", kick);
     kick();
 
     return () => {
       io?.disconnect();
-      window.removeEventListener("scroll", kick);
+      document.removeEventListener("scroll", kick, { capture: true });
       window.removeEventListener("resize", kick);
       if (raf) cancelAnimationFrame(raf);
     };
