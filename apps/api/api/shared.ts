@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { AppDataSource } from "../lib/data-source";
-import { isCodeGatedPacket } from "../lib/access";
+import { isCodeGatedPacket, isFreeSharePacket } from "../lib/access";
 import { loadCreatorRefs } from "../lib/creators";
 import { Packet } from "../lib/entities/Packet";
 import { ItineraryDay } from "../lib/entities/ItineraryDay";
@@ -59,8 +59,8 @@ router.get("/:shareCode", async (req: Request, res: Response) => {
       });
     }
 
-    // For free sharing, return complete content
-    if (packet.shareType === "free") {
+    // Only a public free route opens through its link; an unlisted (old link-only) route counts as private
+    if (isFreeSharePacket(packet)) {
       // Get complete itinerary data sorted properly (sortOrder, then numeric dayNumber)
       const itineraryDays = await itineraryDayRepository.find({
         where: { packetId: packet.id.toString() },
@@ -122,8 +122,8 @@ router.get("/:shareCode", async (req: Request, res: Response) => {
     }
 
     return res
-      .status(400)
-      .json(new ShareErrorResponseDto("Invalid share type"));
+      .status(404)
+      .json(new ShareErrorResponseDto("Shared content not found"));
   } catch (error) {
     console.error("Error accessing shared content:", error);
     res

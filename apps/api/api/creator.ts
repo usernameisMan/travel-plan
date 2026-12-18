@@ -1462,6 +1462,7 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
         isPublic: Boolean(p.isPublic),
         isCodeGated,
         shareType: p.shareType || "private",
+        shareModeChangedAt: p.shareModeChangedAt ?? null,
         creatorContact: contactMap.get(p.id) || "",
         views,
         favoritesCount,

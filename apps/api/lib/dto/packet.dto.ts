@@ -196,6 +196,8 @@ export class PacketResponseDto {
   shareCode?: string | null;
   shareType?: string;
   shareViews?: number;
+  /** Last time the route went out as free or code-gated (2-hour cooldown on access changes) */
+  shareModeChangedAt?: Date | null;
   previewCoords?: Array<[number, number]>;
   creatorContact?: string;
   /** Set on a saved copy of someone else's route: its source title and creator (list) */
@@ -220,6 +222,7 @@ export class PacketResponseDto {
     this.shareCode = packet.shareCode;
     this.shareType = packet.shareType;
     this.shareViews = packet.shareViews;
+    this.shareModeChangedAt = packet.shareModeChangedAt ?? null;
     this.previewCoords = packet.previewCoords;
     this.creatorContact = packet.creatorContact;
     // Only copied over when the route handler set them, so other responses stay unchanged

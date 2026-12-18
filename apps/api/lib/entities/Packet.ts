@@ -52,6 +52,10 @@ export class Packet {
   @Column({ name: "share_views", type: "integer", nullable: true, default: 0 })
   shareViews: number;
 
+  // Last time the route went out as free or code-gated; null = never (no cooldown)
+  @Column({ name: "share_mode_changed_at", type: "timestamp", nullable: true })
+  shareModeChangedAt: Date | null;
+
   // Relationship - using string reference to avoid circular dependency
   @OneToMany("ItineraryDay", "packet")
   itineraryDays: any[];
