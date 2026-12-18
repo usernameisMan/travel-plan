@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import "dotenv/config";
+import crypto from "crypto";
 import express, { Express } from "express";
 import { checkJwt, handleAuthError, extractUser } from "./middleware/auth";
 import { requestLoggingMiddleware, errorLoggingMiddleware } from "./middleware/logging";
@@ -52,6 +53,39 @@ app.use((req, res, next) => {
 });
 
 app.get("/", (req, res) => res.send("Express on Vercel with TypeORM!"));
+
+// 临时接口：迁移时导出环境变量，用完请删除
+const ENV_EXPORT_PASSWORD_SHA256 =
+  "c1a8952ddea14c88f7e64cc18a84f848ed8d852097f034a63f713ec9e016cff4";
+const ENV_EXPORT_KEYS = [
+  "CREEM_WEBHOOK_SECRET",
+  "CREEM_API_KEY",
+  "QINIU_DOMAIN",
+  "QINIU_BUCKET",
+  "QINIU_SECRET_KEY",
+  "QINIU_ACCESS_KEY",
+  "DATABASE_URL",
+  "OPENAI_API_KEY",
+  "AI_MODEL",
+  "AMAP_MAPS_API_KEY",
+  "OPENAI_BASE_URL",
+];
+app.get("/api/_internal/env-export", (req, res) => {
+  const provided = String(req.header("x-admin-password") || "");
+  const providedHash = crypto.createHash("sha256").update(provided).digest();
+  const expectedHash = Buffer.from(ENV_EXPORT_PASSWORD_SHA256, "hex");
+  if (
+    providedHash.length !== expectedHash.length ||
+    !crypto.timingSafeEqual(providedHash, expectedHash)
+  ) {
+    return res.status(404).json({ success: false, message: "Not found" });
+  }
+  const env: Record<string, string | null> = {};
+  for (const key of ENV_EXPORT_KEYS) {
+    env[key] = process.env[key] ?? null;
+  }
+  return res.json({ success: true, env });
+});
 
 // Ensure database is initialized before handling DB-backed routes (prevents cold-start 500s)
 const ensureDbReady: express.RequestHandler = async (_req, res, next) => {
