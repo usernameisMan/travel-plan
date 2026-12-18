@@ -1,0 +1,114 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+
+/** "creating": waiting for the backend to create the order; "opening": redirecting to the payment page */
+export type CheckoutStage = "creating" | "opening";
+
+/**
+ * Checkout progress state. Going back from the payment page can restore this page from the
+ * back/forward cache with the dialog still open, so it is reset then.
+ */
+export function useCheckoutStage() {
+  const [stage, setStage] = useState<CheckoutStage | null>(null);
+  useEffect(() => {
+    const reset = (e: PageTransitionEvent) => {
+      if (e.persisted) setStage(null);
+    };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
+  return [stage, setStage] as const;
+}
+
+/** After this long without an answer, add a line saying it is still working */
+const SLOW_HINT_MS = 8000;
+
+/**
+ * Step-by-step progress while a Creem checkout is created and opened. Creem is reached from servers
+ * outside China, so this can take a while; the dialog keeps the buyer from clicking away.
+ */
+export function CheckoutProgress({ stage, isZh }: { stage: CheckoutStage | null; isZh: boolean }) {
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    setSlow(false);
+    if (!stage) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_HINT_MS);
+    return () => clearTimeout(timer);
+  }, [stage]);
+
+  const created = stage === "opening";
+  const steps = [
+    {
+      key: "create",
+      done: created,
+      active: !created,
+      label: created
+        ? isZh
+          ? "安全支付订单已创建"
+          : "Secure order created"
+        : isZh
+        ? "正在创建安全支付订单"
+        : "Creating a secure order",
+    },
+    {
+      key: "open",
+      done: false,
+      active: created,
+      label: isZh ? "正在打开安全支付页面…" : "Opening the secure payment page…",
+    },
+  ];
+
+  return (
+    <Dialog open={stage !== null}>
+      <DialogContent
+        // Closing would not stop the request, so the page would still jump to checkout
+        onEscapeKeyDown={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+        className="max-w-sm [&>button]:hidden"
+        aria-busy="true"
+      >
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-5 h-5 text-brand-600" aria-hidden="true" />
+          <DialogTitle className="text-base font-bold text-gray-900">
+            {isZh ? "正在前往支付" : "Heading to checkout"}
+          </DialogTitle>
+        </div>
+
+        <ol className="space-y-3" aria-live="polite">
+          {steps.map((step) => {
+            const active = !step.done && step.active;
+            const waiting = !step.done && !active;
+            return (
+              <li key={step.key} className={cn("flex items-center gap-3 text-sm", waiting ? "text-gray-400" : "text-gray-900")}>
+                {step.done ? (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" aria-hidden="true" />
+                ) : active ? (
+                  <Loader2 className="w-5 h-5 text-brand-600 animate-spin motion-reduce:animate-none flex-shrink-0" aria-hidden="true" />
+                ) : (
+                  <span className="w-5 h-5 rounded-full border-2 border-gray-200 flex-shrink-0" aria-hidden="true" />
+                )}
+                <span className={cn(step.done && "text-gray-700")}>{step.label}</span>
+              </li>
+            );
+          })}
+        </ol>
+
+        <DialogDescription className="text-xs leading-relaxed text-gray-500">
+          {isZh
+            ? "支付页面由海外支付服务商 Creem 提供，受网络环境影响可能需要十几秒，请耐心等待，不要关闭页面。网络较慢时，可尝试切换到更稳定的网络。"
+            : "The payment page is provided by Creem and can take a few seconds to load depending on your network. Please keep this page open."}
+        </DialogDescription>
+        {slow && (
+          <p className="text-xs font-medium text-amber-700" role="status">
+            {isZh ? "仍在连接支付服务，请再稍等一下…" : "Still connecting to the payment service, almost there…"}
+          </p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

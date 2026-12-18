@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
-import { http } from "@/lib/http";
+import { http, HttpError } from "@/lib/http";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
@@ -17,6 +17,7 @@ import { formatPrice } from "@/lib/credits";
 import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators";
 import { MySubscriptions } from "@/components/MySubscriptions";
 import { MyUsername } from "@/components/MyUsername";
+import { CheckoutProgress, useCheckoutStage } from "@/components/CheckoutProgress";
 import {
   Receipt,
   BookmarkCheck,
@@ -28,6 +29,8 @@ import {
   CheckCircle2,
   Clock,
   Pencil,
+  CreditCard,
+  Trash2,
 } from "lucide-react";
 
 interface OrderItem {
@@ -64,6 +67,9 @@ interface CreatorSummary {
   subscription?: { unusedCodes?: number } | null;
 }
 
+/** How long the "click again to delete" state waits before it lets go */
+const CONFIRM_TIMEOUT_MS = 5000;
+
 // Older copies were saved with an English suffix
 const stripCopySuffix = (name: string) => name.replace(/\s*\(Copy\)\s*$/i, "");
 
@@ -91,6 +97,24 @@ export default function ProfilePage() {
   const [favoriteGuides, setFavoriteGuides] = useState<GuideItem[]>([]);
   const [cloneLogs, setCloneLogs] = useState<CloneLogItem[]>([]);
   const [creator, setCreator] = useState<CreatorSummary | null>(null);
+  /** Unpaid order whose payment is being reopened */
+  const [resumingId, setResumingId] = useState<number | null>(null);
+  /** Unpaid order waiting for its confirming second delete click */
+  const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [checkoutStage, setCheckoutStage] = useCheckoutStage();
+
+  // Coming back from the payment page closes the progress dialog; the order buttons follow it
+  useEffect(() => {
+    if (checkoutStage === null) setResumingId(null);
+  }, [checkoutStage]);
+
+  // A delete left armed would remove an order on a much later, unrelated click
+  useEffect(() => {
+    if (armedDeleteId === null) return;
+    const timer = setTimeout(() => setArmedDeleteId(null), CONFIRM_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [armedDeleteId]);
 
   const fetchActivity = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -130,6 +154,56 @@ export default function ProfilePage() {
       setLoading(false);
     }
   }, [isLoading, isAuthenticated, fetchActivity]);
+
+  const handleResumePayment = async (order: OrderItem) => {
+    setArmedDeleteId(null);
+    setResumingId(order.id);
+    setCheckoutStage("creating");
+    try {
+      // A fresh checkout under a new order; the old unpaid order is hidden by the backend
+      const res = await http.post<{ data?: { url?: string } }>(`/api/credits/orders/${order.id}/resume`, {
+        locale: language,
+      });
+      if (!res.data?.url) throw new Error("Checkout URL missing");
+      setCheckoutStage("opening");
+      window.location.href = res.data.url;
+    } catch (err) {
+      console.error("Failed to resume checkout:", err);
+      setCheckoutStage(null);
+      if (err instanceof HttpError && err.status === 404) {
+        toast.error(isZh ? "这笔订单已支付或已删除" : "This order was already paid or removed");
+        fetchActivity();
+      } else if (err instanceof HttpError && err.status === 410) {
+        toast.error(isZh ? "这个积分包已下架，请到购买积分页重新选择" : "This pack is no longer sold. Pick one on the credits page");
+      } else {
+        toast.error(isZh ? "无法打开支付页面，请稍后重试" : "Could not open checkout, please try again");
+      }
+    }
+  };
+
+  const handleDeleteOrder = async (order: OrderItem) => {
+    if (armedDeleteId !== order.id) {
+      setArmedDeleteId(order.id);
+      return;
+    }
+    setArmedDeleteId(null);
+    setDeletingId(order.id);
+    try {
+      await http.delete(`/api/credits/orders/${order.id}`);
+      setOrders((prev) => prev.filter((o) => o.id !== order.id));
+      toast.success(isZh ? "订单已删除" : "Order removed");
+    } catch (err) {
+      console.error("Failed to remove order:", err);
+      if (err instanceof HttpError && err.status === 404) {
+        toast.error(isZh ? "这笔订单已支付或已删除" : "This order was already paid or removed");
+        fetchActivity();
+      } else {
+        toast.error(isZh ? "删除失败，请稍后重试" : "Could not remove the order, please try again");
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const formatTime = (raw?: string) => {
     if (!raw) return "";
@@ -333,6 +407,8 @@ export default function ProfilePage() {
                 <div className="space-y-3 stagger-in">
                   {orders.map((order) => {
                     const isPaid = order.status === "paid";
+                    const canResume = order.status === "pending" && order.channel === "creem" && Boolean(order.credits);
+                    const busy = resumingId !== null || deletingId === order.id;
                     return (
                       <div
                         key={order.id}
@@ -374,10 +450,47 @@ export default function ProfilePage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3 flex-shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3 flex-shrink-0">
                           <span className="text-base font-extrabold text-gray-900 tabular-nums">
                             {formatPrice({ cny: order.totalPrice, usd: order.totalPriceUsd }, isZh)}
                           </span>
+                          {canResume && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className={cn(
+                                  "tap-area rounded-xl text-xs h-9",
+                                  armedDeleteId === order.id
+                                    ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800"
+                                    : "text-gray-600"
+                                )}
+                                disabled={busy}
+                                onClick={() => handleDeleteOrder(order)}
+                                aria-label={
+                                  armedDeleteId === order.id
+                                    ? isZh
+                                      ? `再点一次确认删除订单 ${order.orderNumber}`
+                                      : `Click again to remove order ${order.orderNumber}`
+                                    : isZh
+                                    ? `删除订单 ${order.orderNumber}`
+                                    : `Remove order ${order.orderNumber}`
+                                }
+                              >
+                                <Trash2 className="w-3 h-3 mr-1" aria-hidden="true" />
+                                {armedDeleteId === order.id ? (isZh ? "确认删除" : "Confirm") : isZh ? "删除" : "Remove"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                className="tap-area rounded-xl text-xs h-9"
+                                disabled={busy}
+                                onClick={() => handleResumePayment(order)}
+                              >
+                                <CreditCard className="w-3 h-3 mr-1" aria-hidden="true" />
+                                {isZh ? "继续支付" : "Pay now"}
+                              </Button>
+                            </>
+                          )}
                           {order.subscribedCreator && (
                             <Button asChild size="sm" variant="outline" className="tap-area rounded-xl text-xs h-9">
                               <Link href={getCreatorHref(order.subscribedCreator)}>
@@ -564,6 +677,7 @@ export default function ProfilePage() {
           </Card>
         )}
       </div>
+      <CheckoutProgress stage={checkoutStage} isZh={isZh} />
     </div>
   );
 }

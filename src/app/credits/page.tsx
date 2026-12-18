@@ -12,6 +12,7 @@ import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PageGuide } from "@/components/PageGuide";
+import { CheckoutProgress, useCheckoutStage } from "@/components/CheckoutProgress";
 import { KeyRound, Loader2, Sparkles } from "lucide-react";
 import { PASS_TYPES, PASS_TYPE_ICONS } from "@/lib/passTypeIcons";
 import { AI_QUOTA_CHANGED_EVENT, exchangeCreditsForAiPoints, fetchAiQuota, type AiQuota } from "@/lib/aiQuota";
@@ -35,6 +36,12 @@ export default function CreditsPage() {
   const [account, setAccount] = useState<CreditAccount | null>(null);
   const [accountFailed, setAccountFailed] = useState(false);
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [checkoutStage, setCheckoutStage] = useCheckoutStage();
+
+  // Coming back from the payment page closes the progress dialog; the pack buttons follow it
+  useEffect(() => {
+    if (checkoutStage === null) setBuyingPackId(null);
+  }, [checkoutStage]);
   const [aiQuota, setAiQuota] = useState<AiQuota | null>(null);
   const [exchanging, setExchanging] = useState<number | null>(null);
   /** Exchange amount waiting for its confirming second click */
@@ -161,6 +168,7 @@ export default function CreditsPage() {
       return;
     }
     setBuyingPackId(pack.id);
+    setCheckoutStage("creating");
     try {
       await ensureToken();
       // The backend prefills the buyer's email and opens Creem's checkout in this page's language
@@ -169,9 +177,11 @@ export default function CreditsPage() {
         locale: language,
       });
       if (!res.data?.url) throw new Error("Checkout URL missing");
+      setCheckoutStage("opening");
       window.location.href = res.data.url;
     } catch (err) {
       console.error("Failed to create checkout:", err);
+      setCheckoutStage(null);
       toast.error(isZh ? "无法创建订单，请稍后重试" : "Could not start checkout, please try again");
       setBuyingPackId(null);
     }
@@ -547,6 +557,7 @@ export default function CreditsPage() {
           </section>
         )}
       </div>
+      <CheckoutProgress stage={checkoutStage} isZh={isZh} />
     </div>
   );
 }
