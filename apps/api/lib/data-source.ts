@@ -12,11 +12,15 @@ import { SellerPayout } from "./entities/SellerPayout";
 import { User } from "./entities/User";
 import { PacketShareAccess } from "./entities/PacketShareAccess";
 
+const databaseUrl = process.env.DATABASE_URL?.trim();
+if (!databaseUrl) {
+  // Never fall back to a hardcoded connection string: this repo is public
+  throw new Error("DATABASE_URL is not set");
+}
+
 export const AppDataSource = new DataSource({
   type: "postgres",
-  url:
-    process.env.DATABASE_URL?.trim() ||
-    "postgresql://neondb_owner:***REMOVED***@ep-white-poetry-a88pnguq-pooler.eastus2.azure.neon.tech/travel-plan?sslmode=require",
+  url: databaseUrl,
   synchronize: false, // Set to false in production environment
   logging: process.env.NODE_ENV === "development",
   entities: [
