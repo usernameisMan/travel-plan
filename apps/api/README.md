@@ -14,7 +14,7 @@ A travel plan server based on TypeORM, providing user authentication and packet 
 ## 📁 Project Structure
 
 ```
-travel-plan-server-less-node/
+apps/api/
 ├── api/                    # API routes
 │   ├── middleware/         # Middleware
 │   │   ├── auth.ts        # Auth0 authentication middleware

@@ -1,0 +1,10 @@
+{
+  "name": "planpingo",
+  "private": true,
+  "scripts": {
+    "dev:web": "pnpm --filter travel-plan dev",
+    "dev:api": "pnpm --filter travel-plan-server-less-node dev",
+    "build:web": "pnpm --filter travel-plan build",
+    "build:api": "pnpm --filter travel-plan-server-less-node build"
+  }
+}
