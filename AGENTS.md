@@ -119,8 +119,8 @@ pnpm dev:api          # 后端 http://localhost:3331（端口可用 PORT 覆盖�
    - 有疑问（需求有歧义、涉及产品取舍）时，把疑问列在计划里，label 换成 `待确认`（`--add-label 待确认 --remove-label 进行中`），然后停下，告诉用户在等需求方回复；需求方回复后从本步重新读 Ticket。没有疑问就直接往下做。
 1. **建 worktree**（在改第一个文件之前）
    - `git fetch origin`，从 `origin/main` 拉分支；分支名 `<type>/<N>-<kebab-描述>`，N 是 Ticket 编号，type 用 feat / fix / chore / docs / refactor，例如 `feat/12-creator-page-share`。
-   - worktree 放在 `len-travel-plan/.worktrees/travel-plan/<分支名>`，在主仓库目录执行：
-     `git worktree add --no-track -b <分支> ../.worktrees/travel-plan/<分支> origin/main`
+   - worktree 放在仓库根目录下的 `.worktrees/<分支名>`（已被 `.gitignore` 忽略），在仓库根目录执行：
+     `git worktree add --no-track -b <分支> .worktrees/<分支> origin/main`
    - 当前会话已在基于最新 `origin/main` 的 worktree 里时，直接复用。
    - 同时改前后端：在同一个 worktree、同一个分支里改，最后只建一个 PR。
    - 之后所有编辑都在 worktree 里做。
@@ -134,13 +134,13 @@ pnpm dev:api          # 后端 http://localhost:3331（端口可用 PORT 覆盖�
 5. **在 Ticket 下汇报**（构建结束后）
    - `## 🛠 实施结果` 评论：改了什么，附上 PR 链接。
    - `## 🧪 测试结果` 评论：Vercel 构建结果（被拦截时写明）、自己验证了什么、给需求方的验收步骤（合并上线后在 Production 上怎么操作、看到什么算对）。
-6. **清理**：在主仓库目录执行 `git worktree remove ../.worktrees/travel-plan/<分支>` 和 `git branch -D <分支>`（只删本地分支，远端分支留给 PR）。
+6. **清理**：在仓库根目录执行 `git worktree remove .worktrees/<分支>` 和 `git branch -D <分支>`（只删本地分支，远端分支留给 PR）。
 
 完成标准：Ticket 下有计划、实施结果、测试结果三条评论，PR 已建好，Vercel 构建通过（被拦截时除外），worktree 和本地分支已删除，并把 Ticket 和 PR 链接发给用户。
 
 - **PR 合并后**：自动检测会把关联 PR 全部合并的 Ticket 改成 `待验收`；用户说「#N 合并了」时也可以立即改（`--add-label 待验收 --remove-label 进行中`）。不关闭 Ticket。
 - **验收没过**（需求方在 Ticket 下留言，Ticket 仍开着）：在同一个 Ticket 下继续，从第 0 步读新评论、发新的计划；原 PR 已合并就开新分支和新 PR，未合并就按下一条处理。Ticket 关闭后再提的修改，开新 Ticket，并在正文里链接原 Ticket。
-- **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> ../.worktrees/travel-plan/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–6 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 0 步开始。
+- **PR 建好后还要改**：PR 未合并时，`git fetch origin` 后用 `git worktree add -b <分支> .worktrees/<分支> origin/<分支>` 重建 worktree，提交后重走第 3–6 步，push 到同一分支，不新建 PR。PR 已合并或关闭时，按新任务从第 0 步开始。
 - **任务没做完**（被叫停，或在等用户 / 需求方回答）：保留 worktree，下次接着用；清理只在 PR 建好之后做。
 - `dev` 分支已停用（保留不删）；`main` 合并后立即部署到 production（https://www.planpingo.site/），线上测试都在 production 上做。Vercel Preview 只当构建检查，不用来看页面。
 
