@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { CircleAlert, RotateCw, WifiOff } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { JournalButton, Paper, Washi } from "@/components/journal";
+import { ShellStamp } from "@/components/ShellStamp";
 import { HttpError, isNetworkError } from "@/lib/http";
 import { useLanguageStore } from "@/store/languageStore";
 import { cn } from "@/lib/utils";
@@ -55,23 +56,21 @@ export function LoadError({ kind, notFoundTitle, notFoundText, onRetry, children
 
   return (
     <div role="alert" className={cn("w-full h-full flex items-center justify-center p-6", className)}>
-      <div className="w-full max-w-sm text-center bg-white rounded-2xl p-8 border border-gray-200">
-        <Icon className="w-9 h-9 mx-auto mb-4 text-gray-400" aria-hidden="true" />
-        <h2 className="text-lg font-bold text-gray-900">{title}</h2>
-        {text && <p className="text-sm text-gray-600 mt-1.5 leading-relaxed">{text}</p>}
+      <Paper className="w-full max-w-sm text-center px-7 pt-8 pb-7">
+        <Washi pattern={kind === "network" ? "dots" : "grid"} className="-top-3 left-1/2 w-24 -translate-x-1/2 -rotate-3" />
+        <ShellStamp icon={Icon} tone={kind === "network" ? "sky" : kind === "notFound" ? "butter" : "peach"} className="mx-auto mb-4" />
+        <h2 className="font-display font-normal text-2xl tracking-[0.03em] text-ink">{title}</h2>
+        {text && <p className="text-sm text-ink-soft mt-2 leading-relaxed">{text}</p>}
         <div className="mt-6 flex flex-col gap-2">
           {kind !== "notFound" && (
-            <Button
-              onClick={onRetry}
-              className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold"
-            >
-              <RotateCw className="w-4 h-4 mr-1.5" aria-hidden="true" />
+            <JournalButton variant="primary" onClick={onRetry}>
+              <RotateCw className="w-4 h-4" aria-hidden="true" />
               {isZh ? "重试" : "Try again"}
-            </Button>
+            </JournalButton>
           )}
           {children}
         </div>
-      </div>
+      </Paper>
     </div>
   );
 }

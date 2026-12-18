@@ -801,13 +801,13 @@ export const InAppNavigator: React.FC<Props> = ({
     : "Enable voice";
 
   return (
-    <div className="absolute top-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[440px] z-50 animate-in fade-in slide-in-from-top-3 duration-200">
+    <div className="absolute top-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[440px] z-50 animate-in fade-in slide-in-from-top-3 duration-200 motion-reduce:slide-in-from-top-0">
       {/* Main Turn-by-Turn HUD Banner */}
-      <div className="rounded-2xl bg-emerald-700 text-white shadow-xl overflow-hidden">
+      <div className="j-paper rounded-card border-2 border-ink text-ink shadow-lift overflow-hidden">
         <div className="p-3.5">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-3 min-w-0 flex-1">
-              <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
+              <div className="w-11 h-11 rounded-control bg-mint-button border-[1.5px] border-ink text-ink flex items-center justify-center flex-shrink-0">
                 {loading ? (
                   <Loader2 className="w-5 h-5 animate-spin" />
                 ) : arrived ? (
@@ -817,11 +817,11 @@ export const InAppNavigator: React.FC<Props> = ({
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-micro text-emerald-100 font-medium truncate">
+                <p className="text-micro text-ink-muted font-medium truncate">
                   {language === "zh" ? `导航前往：${destination.title}` : `To: ${destination.title}`}
                   {gpsStatus === "tracking" && (
-                    <span className="ml-1.5 inline-flex items-center gap-1 text-micro bg-white/20 px-1.5 py-0.5 rounded-full">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-200" aria-hidden="true" />
+                    <span className="ml-1.5 inline-flex items-center gap-1 text-micro bg-mint/15 text-mint-deep font-semibold px-1.5 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-mint-deep" aria-hidden="true" />
                       GPS
                     </span>
                   )}
@@ -844,7 +844,7 @@ export const InAppNavigator: React.FC<Props> = ({
             <div className="flex items-center gap-1 flex-shrink-0">
               <button
                 onClick={() => setVoiceEnabled((v) => !v)}
-                className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition"
+                className="w-11 h-11 sm:w-9 sm:h-9 rounded-card border-[1.5px] border-ink/25 bg-paper text-ink-soft hover:text-ink hover:bg-butter/25 flex items-center justify-center transition"
                 title={voiceLabel}
                 aria-label={voiceLabel}
               >
@@ -853,7 +853,7 @@ export const InAppNavigator: React.FC<Props> = ({
               <button
                 onClick={onClose}
                 aria-label={language === "zh" ? "退出导航" : "Exit navigation"}
-                className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl bg-white/15 hover:bg-red-500/80 flex items-center justify-center transition"
+                className="w-11 h-11 sm:w-9 sm:h-9 rounded-card border-[1.5px] border-ink/25 bg-paper text-ink-soft hover:text-peach-deep hover:border-peach-deep hover:bg-peach/10 flex items-center justify-center transition"
                 title={language === "zh" ? "退出导航" : "Exit navigation"}
               >
                 <X className="w-4 h-4" />
@@ -863,9 +863,9 @@ export const InAppNavigator: React.FC<Props> = ({
 
           {/* Full width, so distance and arrival time stay on one line */}
           {!loading && !arrived && (
-            <p className="text-xs text-emerald-100 mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 tabular-nums">
+            <p className="text-xs text-ink-soft mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 tabular-nums">
               {distanceToNext !== null && mode !== "transit" && (
-                <span className="font-bold text-white">{formatDist(distanceToNext, language)}</span>
+                <span className="font-round font-semibold text-sm text-ink">{formatDist(distanceToNext, language)}</span>
               )}
               {distanceToNext !== null && mode !== "transit" && <span aria-hidden="true">·</span>}
               <span>
@@ -875,13 +875,13 @@ export const InAppNavigator: React.FC<Props> = ({
               <span aria-hidden="true">·</span>
               <span>{formatEta(totalDuration, language)}</span>
               {speedKmh !== null && speedKmh > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-white/20 text-micro font-bold">{speedKmh} km/h</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-ink/[0.07] text-micro font-round font-semibold text-ink">{speedKmh} km/h</span>
               )}
             </p>
           )}
 
           {/* Mode Switcher + Reroute + Expand Steps */}
-          <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-white/15">
+          <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t-[1.5px] border-dashed border-ink/20">
             <div className="flex flex-1 min-w-0 items-center gap-1 sm:flex-none">
               {(
                 [
@@ -898,8 +898,8 @@ export const InAppNavigator: React.FC<Props> = ({
                   title={language === "zh" ? m.zh : m.en}
                   aria-pressed={mode === m.id}
                   className={cn(
-                    "flex-1 min-w-0 max-w-12 h-11 sm:flex-none sm:w-10 sm:h-9 inline-flex items-center justify-center rounded-lg transition",
-                    mode === m.id ? "bg-white text-emerald-700 shadow-sm" : "bg-white/15 hover:bg-white/25 text-white"
+                    "flex-1 min-w-0 max-w-12 h-11 sm:flex-none sm:w-10 sm:h-9 inline-flex items-center justify-center rounded-card border-[1.5px] transition",
+                    mode === m.id ? "border-ink bg-butter/40 text-ink" : "border-ink/25 bg-paper text-ink-soft hover:text-ink hover:bg-butter/20"
                   )}
                 >
                   <TravelModeIcon mode={m.id} className="w-4 h-4" />
@@ -910,7 +910,7 @@ export const InAppNavigator: React.FC<Props> = ({
             <div className="flex items-center gap-1.5 flex-shrink-0">
               <button
                 onClick={() => userPosRef.current && calculateRoute(userPosRef.current, mode)}
-                className="w-11 h-11 sm:w-auto sm:h-9 sm:px-2.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs flex items-center justify-center gap-1 transition"
+                className="w-11 h-11 sm:w-auto sm:h-9 sm:px-2.5 rounded-card border-[1.5px] border-ink/25 bg-paper text-ink-soft hover:text-ink hover:bg-butter/20 text-xs flex items-center justify-center gap-1 transition"
                 title={language === "zh" ? "重新规划" : "Reroute"}
                 aria-label={language === "zh" ? "重新规划" : "Reroute"}
               >
@@ -920,7 +920,7 @@ export const InAppNavigator: React.FC<Props> = ({
               <button
                 onClick={() => setShowSteps((v) => !v)}
                 aria-expanded={showSteps}
-                className="h-11 sm:h-9 px-2.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs flex items-center gap-1 transition"
+                className="h-11 sm:h-9 px-2.5 rounded-card border-[1.5px] border-ink/25 bg-paper text-ink-soft hover:text-ink hover:bg-butter/20 text-xs flex items-center gap-1 transition"
               >
                 <span>
                   {language === "zh" ? `步骤（${steps.length}）` : `Steps (${steps.length})`}
@@ -933,7 +933,7 @@ export const InAppNavigator: React.FC<Props> = ({
 
         {/* Expandable Turn-by-Turn Steps Drawer */}
         {showSteps && steps.length > 0 && (
-          <div className="bg-white text-gray-800 max-h-56 overflow-y-auto divide-y divide-gray-100">
+          <div className="bg-paper text-ink max-h-56 overflow-y-auto border-t-[1.5px] border-dashed border-ink/20 divide-y divide-dashed divide-ink/10">
             {steps.map((st, idx) => (
               <div
                 key={idx}
@@ -945,15 +945,15 @@ export const InAppNavigator: React.FC<Props> = ({
                 }}
                 className={cn(
                   "px-3.5 py-2.5 min-h-11 flex items-center gap-2.5 text-xs cursor-pointer transition",
-                  idx === currentStepIdx ? "bg-emerald-50 font-semibold text-emerald-900" : "hover:bg-gray-50"
+                  idx === currentStepIdx ? "bg-mint/10 font-semibold text-ink" : "text-ink-soft hover:bg-butter/15"
                 )}
               >
-                <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0 text-sm">
+                <span className="w-6 h-6 rounded-full bg-mint/15 text-mint-deep flex items-center justify-center flex-shrink-0 text-sm">
                   <ManeuverIcon step={st} className="w-3.5 h-3.5" />
                 </span>
                 <span className="flex-1 leading-snug">{st.instruction}</span>
                 {st.distance > 0 && (
-                  <span className="text-micro text-gray-500 flex-shrink-0">
+                  <span className="text-micro font-round text-ink-muted flex-shrink-0">
                     {formatDist(st.distance, language)}
                   </span>
                 )}
@@ -968,7 +968,7 @@ export const InAppNavigator: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleEnableCompass}
-            className="h-11 px-4 rounded-full bg-amber-400 hover:bg-amber-300 text-amber-950 font-semibold text-xs flex items-center gap-1.5 transition shadow-lg"
+            className="j-pill !min-h-11 !px-4 !text-xs !font-semibold shadow-lift"
           >
             <Compass className="w-4 h-4" />
             {language === "zh" ? "开启罗盘" : "Enable compass"}
@@ -987,9 +987,10 @@ export const InAppNavigator: React.FC<Props> = ({
                 updateUserPuck(userPosRef.current, headingRef.current, true);
               }
             }}
-            className="h-11 rounded-full bg-white/95 hover:bg-white text-emerald-700 border border-emerald-200 shadow-lg px-4 text-xs font-semibold"
+            variant="outline"
+            className="h-11 rounded-full shadow-lift px-4 text-xs font-semibold"
           >
-            <Navigation className="w-3.5 h-3.5 mr-1.5 fill-emerald-500 text-emerald-500" />
+            <Navigation className="w-3.5 h-3.5 mr-1.5 fill-mint text-mint-deep" />
             {language === "zh" ? "回到 3D 跟随视角" : "Recenter 3D View"}
           </Button>
         </div>
@@ -1001,7 +1002,7 @@ export const InAppNavigator: React.FC<Props> = ({
           <Button
             size="sm"
             onClick={onClose}
-            className="h-11 rounded-full bg-gray-900/90 text-white shadow-lg px-5 text-xs"
+            className="h-11 rounded-full px-5 text-xs"
           >
             <Navigation className="w-3.5 h-3.5 mr-1.5" />
             {language === "zh" ? "结束本次导航" : "Finish Navigation"}
