@@ -7,16 +7,11 @@ import {
   AlertTriangle,
   ArrowRight,
   Check,
-  CircleCheck,
   Coins,
   Copy,
   Eye,
-  Globe,
   ImagePlus,
   KeyRound,
-  Link2,
-  Loader2,
-  Lock,
   Share2,
   X,
 } from "lucide-react";
@@ -39,10 +34,8 @@ import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { JournalButton, journalButtonClass } from "@/components/journal";
+import { SHARE_MODE_INK } from "@/components/ShareModeBadge";
 import {
   Dialog,
   DialogContent,
@@ -219,28 +212,24 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, packet?.id, isListed, stopPhotos]);
 
-  const options: Array<{ mode: ShareMode; icon: typeof Lock; title: string; desc: string }> = [
+  const options: Array<{ mode: ShareMode; title: string; desc: string }> = [
     {
       mode: "private",
-      icon: Lock,
       title: isZh ? "仅自己可见" : "Only me",
       desc: isZh ? "不出现在精选路线，也没有分享链接" : "Not listed in Routes and no share link",
     },
     {
       mode: "link",
-      icon: Link2,
       title: isZh ? "链接分享" : "Anyone with the link",
       desc: isZh ? "拿到链接的人可免费看完整内容，不出现在精选路线" : "Full content for free, not listed in Routes",
     },
     {
       mode: "free",
-      icon: Globe,
       title: isZh ? "免费公开" : "Public and free",
       desc: isZh ? "展示在精选路线，所有人可看完整内容" : "Listed in Routes, full content open to everyone",
     },
     {
       mode: "code_gated",
-      icon: KeyRound,
       title: isZh ? "凭码解锁" : "Code-gated",
       desc: isZh
         ? "展示在精选路线，只能看到简介和评价；输入分享码后才能看地图和站点"
@@ -337,10 +326,10 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
 
   return (
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-md rounded-3xl max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="j-paper border-0 bg-paper rounded-sheet shadow-sheet sm:max-w-md max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-extrabold">
-            <Share2 className="w-5 h-5 text-brand-600" aria-hidden="true" />
+          <DialogTitle className="flex items-center gap-2 font-display text-2xl font-normal text-ink">
+            <Share2 className="w-5 h-5 text-mint-deep" aria-hidden="true" />
             {isZh ? "分享方式" : "Sharing"}
           </DialogTitle>
         </DialogHeader>
@@ -348,7 +337,8 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
         <div className="space-y-4 py-1">
           <div className="space-y-2" role="radiogroup" aria-label={isZh ? "谁可以看" : "Who can see it"}>
             {options.map((option) => {
-              const Icon = option.icon;
+              const ink = SHARE_MODE_INK[option.mode];
+              const Icon = ink.icon;
               const active = mode === option.mode;
               return (
                 <button
@@ -369,20 +359,32 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                     document.getElementById(`share-mode-${next}`)?.focus();
                   }}
                   className={cn(
-                    "w-full flex items-start gap-3 p-3 rounded-2xl border-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
-                    active ? "border-brand-500 bg-brand-50/50" : "border-gray-100 hover:border-gray-200"
+                    "w-full min-h-[44px] flex items-start gap-3 p-3 rounded-card text-left transition-colors",
+                    "focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-[3px] focus-visible:outline-sky-deep",
+                    active
+                      ? cn("border-2 border-ink shadow-card", ink.wash)
+                      : "border-[1.5px] border-dashed border-ink/35 bg-paper hover:border-solid hover:border-ink/70"
                   )}
                 >
-                  <Icon className={cn("w-4 h-4 mt-0.5 flex-shrink-0", active ? "text-brand-600" : "text-gray-400")} aria-hidden="true" />
+                  <Icon className={cn("w-4 h-4 mt-0.5 flex-shrink-0", active ? ink.text : "text-ink-muted")} aria-hidden="true" />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-bold text-gray-900">{option.title}</span>
-                    <span className="block text-xs text-gray-500 mt-0.5 leading-relaxed">{option.desc}</span>
+                    <span className="block text-sm font-bold text-ink">{option.title}</span>
+                    <span className="block text-xs text-ink-soft mt-0.5 leading-relaxed">{option.desc}</span>
                   </span>
                   {/* The choice is marked by shape as well as color */}
                   {active ? (
-                    <CircleCheck className="w-5 h-5 flex-shrink-0 text-brand-600" aria-hidden="true" />
+                    <span
+                      className={cn(
+                        "w-6 h-6 flex-shrink-0 rounded-full border-2 border-current flex items-center justify-center -rotate-12",
+                        "motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-150 motion-safe:duration-300",
+                        ink.text === "text-ink-muted" ? "text-ink" : ink.text
+                      )}
+                      aria-hidden="true"
+                    >
+                      <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                    </span>
                   ) : (
-                    <span className="w-5 h-5 flex-shrink-0 rounded-full border-2 border-gray-200" aria-hidden="true" />
+                    <span className="w-6 h-6 flex-shrink-0 rounded-full border-[1.5px] border-dashed border-ink/40" aria-hidden="true" />
                   )}
                 </button>
               );
@@ -391,22 +393,30 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
 
           {/* What code-gating costs, before saving: codes are paid with credits */}
           {mode === "code_gated" && codeCosts && (
-            <div className="rounded-2xl border border-brand-100 bg-brand-50/50 p-3 text-xs text-gray-700 space-y-1.5">
-              <p className="font-semibold text-gray-900 flex items-center gap-1.5">
-                <Coins className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
+            <div className="rounded-card border-[1.5px] border-dashed border-peach-deep/50 bg-peach/[0.07] p-3 text-xs text-ink-soft space-y-1.5">
+              <p className="font-bold text-ink flex items-center gap-1.5">
+                <Coins className="w-3.5 h-3.5 text-peach-deep" aria-hidden="true" />
                 {isZh ? "读者要用分享码解锁，生成分享码要花积分" : "Readers unlock it with codes, which cost credits"}
               </p>
               <p className="leading-relaxed">
-                {PASS_TYPES.map((type) => `${getPassLabel(type, isZh)} ${codeCosts[type]}`).join(isZh ? " · " : " · ")}
+                {PASS_TYPES.map((type, i) => (
+                  <React.Fragment key={type}>
+                    {i > 0 && " · "}
+                    {getPassLabel(type, isZh)}{" "}
+                    <span className="font-round text-sm font-semibold tabular-nums text-ink">{codeCosts[type]}</span>
+                  </React.Fragment>
+                ))}
                 {isZh ? " 积分 / 个" : " credits each"}
               </p>
               {balance !== null && (
-                <p className={cn("leading-relaxed", shortOfCredits && "text-amber-800")}>
-                  {isZh ? `你现在有 ${balance} 积分。` : `You have ${balance} ${balance === 1 ? "credit" : "credits"}.`}
+                <p className={cn("leading-relaxed", shortOfCredits && "text-peach-deep")}>
+                  {isZh ? "你现在有 " : "You have "}
+                  <span className="font-round text-sm font-semibold tabular-nums">{balance}</span>
+                  {isZh ? " 积分。" : ` ${balance === 1 ? "credit" : "credits"}.`}
                   {shortOfCredits && (
                     <>
                       {isZh ? "不够生成分享码，" : " Not enough for a code. "}
-                      <Link href="/credits" className="tap-area font-semibold text-brand-700 underline underline-offset-2">
+                      <Link href="/credits" className="tap-area font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2 hover:decoration-mint-deep">
                         {isZh ? "去购买积分" : "Buy credits"}
                       </Link>
                     </>
@@ -417,7 +427,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
           )}
 
           {endsFreeLink && (
-            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            <p className="text-xs text-ink bg-butter/20 border-[1.5px] border-butter-deep rounded-card px-3 py-2">
               {isZh
                 ? "保存后，之前发出的免费分享链接将无法再查看完整内容。"
                 : "After saving, the free share link you sent earlier will no longer show the full content."}
@@ -425,7 +435,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
           )}
 
           {unlistsGatedRoute && (
-            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            <p className="text-xs text-ink bg-butter/20 border-[1.5px] border-butter-deep rounded-card px-3 py-2">
               {isZh
                 ? "保存后，这条路线会从精选路线下架，用阅读订阅看它的读者也会看不到。已经兑换 1 日码（到期前）或永久卡的读者不受影响。"
                 : "After saving, this route leaves Routes and subscribers can no longer see it. Readers who redeemed a 1-day code (until it ends) or a permanent code keep access."}
@@ -433,7 +443,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
           )}
 
           {packet && mode !== "private" && mode !== savedMode && (
-            <p className="text-xs text-gray-600 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2">
+            <p className="text-xs text-ink-soft border-[1.5px] border-dashed border-ink/25 rounded-card px-3 py-2">
               {mode === "code_gated"
                 ? isZh
                   ? "保存后可以复制路线链接，再去生成分享码。"
@@ -445,62 +455,59 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
           )}
 
           {packet && mode === savedMode && shareUrl && (
-            <div className="space-y-2.5 rounded-2xl bg-gray-50 border border-gray-200 p-3">
-              <Label htmlFor="share-link" className="flex items-center justify-between text-xs font-bold text-gray-700">
+            <div className="space-y-2.5 rounded-card bg-mat/40 border-[1.5px] border-dashed border-ink/30 p-3">
+              <label htmlFor="share-link" className="flex items-center justify-between text-xs font-bold text-ink">
                 {isZh ? "分享链接" : "Share link"}
                 {Boolean(packet.shareViews) && (
-                  <span className="inline-flex items-center gap-1 font-medium text-gray-500">
+                  <span className="inline-flex items-center gap-1 font-medium text-ink-muted">
                     <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                    {isZh ? `${packet.shareViews} 次浏览` : `${packet.shareViews} views`}
+                    <span className="font-round text-sm font-semibold tabular-nums text-ink">{packet.shareViews}</span>
+                    {isZh ? " 次浏览" : " views"}
                   </span>
                 )}
-              </Label>
+              </label>
               <div className="flex gap-2">
-                <Input
+                <input
                   id="share-link"
                   value={shareUrl}
                   readOnly
-                  className="flex-1 min-w-0 h-10 rounded-xl bg-white font-mono text-xs"
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="j-field flex-1 min-w-0 min-h-[44px] text-base sm:text-xs"
                 />
-                <Button type="button" onClick={handleCopy} variant="outline" className="h-10 px-3 rounded-xl text-xs font-semibold bg-white">
-                  {copied ? <Check className="w-4 h-4 mr-1" aria-hidden="true" /> : <Copy className="w-4 h-4 mr-1" aria-hidden="true" />}
+                <JournalButton variant="paper" onClick={handleCopy} className="px-3 text-sm">
+                  {copied ? <Check className="w-4 h-4 text-mint-deep" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
                   {copied ? (isZh ? "已复制" : "Copied") : isZh ? "复制" : "Copy"}
-                </Button>
+                </JournalButton>
               </div>
               {canUseShareSheet() && (
-                <Button
-                  type="button"
-                  variant="outline"
+                <JournalButton
+                  variant="paper"
                   onClick={() => shareLink({ title: packet.title || packet.name, url: shareUrl })}
-                  className="w-full h-11 rounded-xl bg-white border-brand-200 text-brand-700"
+                  className="w-full"
                 >
-                  <Share2 className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                  <Share2 className="w-4 h-4" aria-hidden="true" />
                   {isZh ? "发送给朋友" : "Send to a friend"}
-                </Button>
+                </JournalButton>
               )}
               {mode === "code_gated" && (
                 <div className="space-y-2 pt-1">
-                  <p className="text-xs text-gray-600">
+                  <p className="text-xs text-ink-soft">
                     {isZh ? "对方打开后需要输入分享码。下一步：生成分享码，发给向你买码的读者。" : "People need a code after opening it. Next: create codes for readers who buy from you."}
                   </p>
                   {shortOfCredits ? (
-                    <Button asChild className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold">
-                      <Link href="/credits">
-                        <Coins className="w-4 h-4 mr-1.5" aria-hidden="true" />
-                        {isZh ? "先购买积分" : "Buy credits first"}
-                      </Link>
-                    </Button>
+                    <Link href="/credits" className={journalButtonClass("paper", "md", "w-full")}>
+                      <Coins className="w-4 h-4" aria-hidden="true" />
+                      {isZh ? "先购买积分" : "Buy credits first"}
+                    </Link>
                   ) : (
-                    <Button asChild className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold">
-                      <Link href={`/creator?guide=${packet.id}`}>
-                        <KeyRound className="w-4 h-4 mr-1.5" aria-hidden="true" />
-                        {isZh ? "去生成分享码" : "Create codes"}
-                        <ArrowRight className="w-4 h-4 ml-1.5" aria-hidden="true" />
-                      </Link>
-                    </Button>
+                    <Link href={`/creator?guide=${packet.id}`} className={journalButtonClass("paper", "md", "w-full")}>
+                      <KeyRound className="w-4 h-4" aria-hidden="true" />
+                      {isZh ? "去生成分享码" : "Create codes"}
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
                   )}
                   {shortOfCredits && (
-                    <Link href={`/creator?guide=${packet.id}`} className="tap-area block text-center text-xs font-semibold text-brand-700 hover:underline">
+                    <Link href={`/creator?guide=${packet.id}`} className="tap-area block text-center text-xs font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2">
                       {isZh ? "已经有积分？去生成分享码" : "Have credits? Create codes"}
                     </Link>
                   )}
@@ -512,18 +519,18 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
           {/* A saved copy keeps the original title; ask for one of the user's own before it goes out */}
           {askRename && (
             <div className="space-y-1.5">
-              <Label htmlFor="access-title" className="text-xs font-bold text-gray-700">
+              <label htmlFor="access-title" className="block text-xs font-bold text-ink">
                 {isZh ? "路线名称" : "Route name"}
-              </Label>
-              <Input
+              </label>
+              <input
                 id="access-title"
                 value={title}
                 maxLength={255}
                 onChange={(e) => setTitle(e.target.value)}
-                className="rounded-xl h-10 text-sm"
+                className="j-field text-base sm:text-sm"
               />
-              <p className="flex items-start gap-1.5 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" aria-hidden="true" />
+              <p className="flex items-start gap-1.5 text-xs text-ink bg-butter/20 border-[1.5px] border-butter-deep rounded-card px-3 py-2">
+                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-peach-deep" aria-hidden="true" />
                 <span>
                   {packet?.copiedFrom
                     ? isZh
@@ -538,14 +545,14 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
           )}
 
           {mode !== "private" && (
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-xl border border-gray-200 px-3 py-2">
-              <span className="text-xs text-gray-600">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-card border-[1.5px] border-dashed border-ink/25 px-3 py-2">
+              <span className="text-xs text-ink-soft">
                 {isZh ? "署名" : "Shown as"}{" "}
-                <span className="font-bold text-gray-900">
+                <span className="font-bold text-ink">
                   {card ? card.displayName || (isZh ? "旅行创作者" : "Travel creator") : "…"}
                 </span>
               </span>
-              <Link href={PROFILE_HREF} className="tap-area text-xs font-semibold text-brand-700 hover:underline">
+              <Link href={PROFILE_HREF} className="tap-area font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2 hover:decoration-mint-deep text-xs">
                 {isZh ? "在创作者名片里修改" : "Edit on your creator card"}
               </Link>
             </div>
@@ -554,10 +561,10 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
           {isListed && (
             <>
               <div className="space-y-1.5">
-                <Label htmlFor="access-contact" className="text-xs font-bold text-gray-700">
+                <label htmlFor="access-contact" className="block text-xs font-bold text-ink">
                   {isZh ? "这条路线的联系方式（选填）" : "Contact for this route (optional)"}
-                </Label>
-                <Input
+                </label>
+                <input
                   id="access-contact"
                   value={contact}
                   maxLength={160}
@@ -571,9 +578,9 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                       ? "例如：微信 planpingo / 小红书号"
                       : "e.g. WeChat, Instagram or email"
                   }
-                  className="rounded-xl h-10 text-sm"
+                  className="j-field text-base sm:text-sm"
                 />
-                <p className="text-xs text-gray-600 leading-relaxed">
+                <p className="text-xs text-ink-soft leading-relaxed">
                   {card?.contactInfo
                     ? isZh
                       ? "留空则用名片里的联系方式。"
@@ -581,11 +588,11 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                     : isZh
                     ? "留空则用名片里的联系方式，你的名片里还没有填。"
                     : "Left empty, the contact on your creator card is used; it is still empty."}{" "}
-                  <Link href={PROFILE_HREF} className="tap-area font-semibold text-brand-700 hover:underline">
+                  <Link href={PROFILE_HREF} className="tap-area font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2 hover:decoration-mint-deep">
                     {isZh ? "编辑名片" : "Edit card"}
                   </Link>
                 </p>
-                <p className="text-xs text-amber-800">
+                <p className="text-xs text-peach-deep">
                   {isZh
                     ? "显示在路线卡片和详情上，供读者联系你购买码；所有登录用户都能看到，不要填写身份证号、家庭住址等敏感信息。"
                     : "Shown on the route so readers can contact you for a code. Every signed-in user can see it, so don't enter ID numbers, home addresses or other sensitive details."}
@@ -593,29 +600,29 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="access-desc" className="text-xs font-bold text-gray-700">
+                <label htmlFor="access-desc" className="block text-xs font-bold text-ink">
                   {isZh ? "路线简介（未解锁也能看到）" : "Summary (visible before unlocking)"}
-                </Label>
-                <Textarea
+                </label>
+                <textarea
                   id="access-desc"
                   rows={3}
                   value={description}
                   maxLength={1000}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder={isZh ? "介绍路线亮点和适合人群" : "What makes this route worth following?"}
-                  className="rounded-xl text-sm"
+                  className="j-field text-base sm:text-sm"
                 />
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-bold text-gray-700">{isZh ? "封面（选填）" : "Cover (optional)"}</p>
+                <p className="text-xs font-bold text-ink">{isZh ? "封面（选填）" : "Cover (optional)"}</p>
                 {coverIsUrl ? (
                   <div className="relative">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={cover.trim()}
                       alt={isZh ? "封面预览" : "Cover preview"}
-                      className="h-28 w-full rounded-xl object-cover bg-gray-100 border border-gray-200"
+                      className="h-28 w-full rounded-cover object-cover bg-mat border-[1.5px] border-ink/20"
                     />
                     <button
                       type="button"
@@ -623,13 +630,13 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                       aria-label={isZh ? "移除封面" : "Remove cover"}
                       className="absolute top-0 right-0 w-11 h-11 flex items-start justify-end p-1.5"
                     >
-                      <span className="w-7 h-7 rounded-full bg-black/65 text-white flex items-center justify-center">
+                      <span className="w-7 h-7 rounded-full bg-ink/80 text-paper flex items-center justify-center">
                         <X className="w-4 h-4" aria-hidden="true" />
                       </span>
                     </button>
                   </div>
                 ) : (
-                  <p className="text-xs text-gray-600">
+                  <p className="text-xs text-ink-soft">
                     {isZh ? "不选会用路线地图做封面。" : "Without one, the route map is used as the cover."}
                   </p>
                 )}
@@ -637,7 +644,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                 {/* Photos already on the stops: one tap makes a cover */}
                 {stopPhotos && stopPhotos.length > 0 && (
                   <div role="group" aria-label={isZh ? "从站点照片里选" : "Pick from stop photos"}>
-                    <p className="text-xs text-gray-600 mb-1.5">{isZh ? "从站点照片里选" : "Pick from stop photos"}</p>
+                    <p className="text-xs text-ink-soft mb-1.5">{isZh ? "从站点照片里选" : "Pick from stop photos"}</p>
                     <div className="flex gap-2 overflow-x-auto pb-1">
                       {stopPhotos.map((url, i) => {
                         const chosen = cover.trim() === url;
@@ -649,15 +656,15 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                             aria-pressed={chosen}
                             aria-label={isZh ? `用第 ${i + 1} 张站点照片做封面` : `Use stop photo ${i + 1} as cover`}
                             className={cn(
-                              "relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1",
-                              chosen ? "border-brand-600" : "border-transparent"
+                              "relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-cover border-2 focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep",
+                              chosen ? "border-ink" : "border-transparent"
                             )}
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={url} alt="" loading="lazy" className="h-full w-full object-cover bg-gray-100" />
+                            <img src={url} alt="" loading="lazy" className="h-full w-full object-cover bg-mat" />
                             {chosen && (
-                              <span className="absolute inset-0 flex items-center justify-center bg-black/30">
-                                <Check className="w-5 h-5 text-white" aria-hidden="true" />
+                              <span className="absolute inset-0 flex items-center justify-center bg-ink/35">
+                                <Check className="w-5 h-5 text-paper" aria-hidden="true" />
                               </span>
                             )}
                           </button>
@@ -681,40 +688,36 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                           if (file) handleUpload(file);
                         }}
                       />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={uploading}
+                      <JournalButton
+                        variant="paper"
+                        size="sm"
+                        loading={uploading}
                         onClick={() => fileRef.current?.click()}
-                        className="h-10 rounded-xl text-xs font-semibold"
+                        className="min-h-[44px]"
                       >
-                        {uploading ? (
-                          <Loader2 className="w-4 h-4 mr-1.5 animate-spin" aria-hidden="true" />
-                        ) : (
-                          <ImagePlus className="w-4 h-4 mr-1.5" aria-hidden="true" />
-                        )}
+                        {!uploading && <ImagePlus className="w-4 h-4" aria-hidden="true" />}
                         {uploading ? (isZh ? "上传中…" : "Uploading…") : isZh ? "上传照片" : "Upload a photo"}
-                      </Button>
+                      </JournalButton>
                     </>
                   )}
                   {!showCoverUrl && (
                     <button
                       type="button"
                       onClick={() => setShowCoverUrl(true)}
-                      className="tap-area text-xs font-semibold text-brand-700 hover:underline"
+                      className="tap-area font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2 hover:decoration-mint-deep text-xs"
                     >
                       {isZh ? "粘贴图片链接" : "Paste an image address"}
                     </button>
                   )}
                 </div>
                 {showCoverUrl && (
-                  <Input
+                  <input
                     id="access-cover"
                     aria-label={isZh ? "封面图链接" : "Cover image address"}
                     value={cover}
                     onChange={(e) => setCover(e.target.value)}
                     placeholder="https://..."
-                    className="rounded-xl h-10 text-sm"
+                    className="j-field text-base sm:text-sm"
                   />
                 )}
               </div>
@@ -723,18 +726,13 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
         </div>
 
         <DialogFooter className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="rounded-xl">
+          <JournalButton variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
             {isZh ? "关闭" : "Close"}
-          </Button>
-          <Button
-            type="button"
-            onClick={handleSave}
-            disabled={saving || uploading}
-            className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" aria-hidden="true" /> : <Check className="w-4 h-4 mr-1.5" aria-hidden="true" />}
+          </JournalButton>
+          <JournalButton variant="primary" onClick={handleSave} disabled={uploading} loading={saving}>
+            {!saving && <Check className="w-4 h-4" aria-hidden="true" />}
             {isZh ? "保存设置" : "Save"}
-          </Button>
+          </JournalButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

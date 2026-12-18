@@ -3,8 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { JournalButton, Paper, Washi, journalButtonClass } from "@/components/journal";
+import { ShareModeBadge } from "@/components/ShareModeBadge";
 import { cn } from "@/lib/utils";
 import { http } from "@/lib/http";
 import { loadWithOfflineCopy } from "@/lib/offlineTrips";
@@ -12,13 +12,12 @@ import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/Lo
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
-import { Plus, MapPin, Calendar, Clock, Copy as CopyIcon, Edit3, Trash2, Search, X, KeyRound, Globe, Link2, ListChecks, Lock, Map as MapIcon, SearchX, Ticket } from "lucide-react";
+import { Plus, MapPin, Calendar, Clock, Copy as CopyIcon, Edit3, Trash2, Search, X, ListChecks, Map as MapIcon, SearchX, Ticket } from "lucide-react";
 import { QuickPinsManager } from "@/components/QuickPinsManager";
 import { MySubscriptions } from "@/components/MySubscriptions";
 import { RedeemCodeButton } from "@/components/RedeemCodeButton";
 import { ShareManagerDialog } from "@/components/ShareManagerDialog";
-import { getAccessLabel, getShareMode } from "@/lib/access";
-import { plural } from "@/lib/plural";
+import { getShareMode } from "@/lib/access";
 import {
   Dialog,
   DialogContent,
@@ -26,7 +25,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { PageGuide } from "@/components/PageGuide";
 import { getStaticMapCoverUrl } from "@/lib/staticMap";
 import { SignInGate } from "@/components/SignInGate";
@@ -246,8 +244,8 @@ const PacketsPage = () => {
   // A few cards in a wide grid leave most of the row empty, so keep them at a readable width
   const gridClass =
     visiblePackets.length <= 2
-      ? "grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 max-w-4xl stagger-in"
-      : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 stagger-in";
+      ? "grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6 max-w-4xl stagger-in"
+      : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 stagger-in";
   const deletingMode = deletingPacket ? getShareMode(deletingPacket) : "private";
 
   if (!isLoading && !isAuthenticated && packets.length === 0 && error !== "network") {
@@ -256,58 +254,61 @@ const PacketsPage = () => {
     );
   }
 
+  const isZh = language === "zh";
+  const iconButton =
+    "h-11 w-11 flex-shrink-0 flex items-center justify-center rounded-control transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep";
+  const textLink =
+    "tap-area font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2 hover:decoration-mint-deep";
+
   return (
-    <div className="w-full min-h-screen">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
-        {/* Header: the primary action stays on the first row on phones too */}
+    <div className="j-mat w-full min-h-screen">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
+        {/* Header on the mat: the primary action stays on the first row on phones too */}
         <div className="mb-6 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">{t.myTravelPlans}</h1>
-              <p className="text-sm text-gray-600 mt-1.5">{t.managePlansSubtitle}</p>
+              <h1 className="font-display text-3xl sm:text-4xl leading-tight text-ink [text-wrap:balance]">{t.myTravelPlans}</h1>
+              <p className="text-sm text-ink-soft mt-1.5">{t.managePlansSubtitle}</p>
             </div>
-            <Button asChild className="bg-brand-600 hover:bg-brand-700 text-white px-4 sm:px-5 h-11 rounded-xl font-semibold flex items-center gap-1.5 shrink-0">
-              <Link href="/createTravelPlan">
-                <Plus className="h-5 w-5" aria-hidden="true" />
-                {t.createNewPlan}
-              </Link>
-            </Button>
+            <Link href="/createTravelPlan" className={journalButtonClass("primary", "md", "shrink-0 px-4 sm:px-5")}>
+              <Plus className="h-5 w-5" aria-hidden="true" />
+              {t.createNewPlan}
+            </Link>
           </div>
           <div className="flex items-center gap-2">
             {packets.length > 0 && (
               <div className="relative flex-1 min-w-0 sm:max-w-xs">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <Input
+                <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label={language === "zh" ? "搜索路线" : "Search routes"}
-                  placeholder={language === "zh" ? "搜索路线…" : "Search routes…"}
-                  className="pl-9 pr-9 h-11 bg-white border-gray-300 rounded-xl"
+                  aria-label={isZh ? "搜索路线" : "Search routes"}
+                  placeholder={isZh ? "搜索路线…" : "Search routes…"}
+                  className="j-field min-h-[44px] pl-10 pr-11 text-base sm:text-sm"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
-                    aria-label={language === "zh" ? "清空搜索" : "Clear search"}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-500 hover:text-gray-800"
+                    aria-label={isZh ? "清空搜索" : "Clear search"}
+                    className={cn(iconButton, "absolute right-0.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink")}
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
               </div>
             )}
             <div className={cn("flex items-center gap-2 shrink-0", packets.length > 0 && "sm:ml-auto")}>
               {/* Secondary: icon only on phones, so the row fits beside the search box */}
-              <Button
-                type="button"
-                variant="outline"
+              <JournalButton
+                variant="paper"
                 onClick={() => setShowQuickPinsModal(true)}
-                aria-label={language === "zh" ? "快捷标记" : "Quick Pins"}
-                className="inline-flex items-center gap-1.5 rounded-xl border-gray-200 text-gray-700 bg-white hover:bg-brand-50 w-11 sm:w-auto px-0 sm:px-4 h-11 font-semibold shrink-0"
+                aria-label={isZh ? "快捷标记" : "Quick Pins"}
+                className="w-11 sm:w-auto px-0 sm:px-4 shrink-0"
               >
                 <ListChecks className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">{language === "zh" ? "快捷标记" : "Quick Pins"}</span>
-              </Button>
+                <span className="hidden sm:inline">{isZh ? "快捷标记" : "Quick Pins"}</span>
+              </JournalButton>
               <RedeemCodeButton onRedeemed={fetchPackets} />
             </div>
           </div>
@@ -320,12 +321,12 @@ const PacketsPage = () => {
 
         {/* Only redeemed routes: the empty state never shows, so offer making one here */}
         {!loading && !error && packets.length > 0 && packets.every((p) => p.isRedeemed) && (
-          <div className="mb-6 rounded-2xl border border-gray-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-700">
-            <span>{language === "zh" ? "下面都是兑换来的路线，你还没有自己做的路线。" : "Everything below is redeemed. You have not made a route of your own yet."}</span>
-            <Link href="/createTravelPlan" className="font-semibold text-brand-700 hover:underline">
-              {language === "zh" ? "做一条自己的路线" : "Make your own route"}
+          <Paper className="mb-6 px-4 py-3 shadow-card flex flex-wrap items-center justify-between gap-3 text-sm text-ink-soft">
+            <span>{isZh ? "下面都是兑换来的路线，你还没有自己做的路线。" : "Everything below is redeemed. You have not made a route of your own yet."}</span>
+            <Link href="/createTravelPlan" className={textLink}>
+              {isZh ? "做一条自己的路线" : "Make your own route"}
             </Link>
-          </div>
+          </Paper>
         )}
 
         {/* Content */}
@@ -336,12 +337,13 @@ const PacketsPage = () => {
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6"
           >
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="rounded-2xl bg-white border border-brand-100 overflow-hidden animate-pulse">
-                <div className="aspect-[30/13] bg-brand-100/60" />
+              <div key={n} className="j-paper rounded-card shadow-card overflow-hidden motion-safe:animate-pulse">
+                <div className="aspect-[30/13] bg-mat" />
                 <div className="p-4 space-y-3">
-                  <div className="h-5 bg-gray-200 rounded w-3/4" />
-                  <div className="h-3 bg-gray-100 rounded w-full" />
-                  <div className="h-9 bg-gray-100 rounded-xl w-full" />
+                  <div className="h-4 w-20 rounded-code border-[1.5px] border-dashed border-ink/20" />
+                  <div className="h-5 bg-ink/10 rounded w-3/4" />
+                  <div className="h-3 bg-ink/5 rounded w-full" />
+                  <div className="h-11 border-[1.5px] border-dashed border-ink/15 rounded-control w-full" />
                 </div>
               </div>
             ))}
@@ -349,48 +351,54 @@ const PacketsPage = () => {
         ) : error ? (
           <LoadError kind={error} onRetry={fetchPackets} className="h-auto py-10" />
         ) : packets.length === 0 ? (
-          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-brand-100">
-            <MapIcon className="w-10 h-10 text-brand-600 mx-auto mb-4" />
-            <h2 className="text-xl font-bold text-gray-900 mb-2">{t.noPlansYet}</h2>
-            <p className="text-sm text-gray-600 leading-relaxed mb-6 max-w-md mx-auto">
+          <Paper className="relative text-center px-5 pt-14 pb-12 sm:px-10 max-w-2xl mx-auto mt-4">
+            <Washi pattern="stripe" className="-top-4 left-1/2 w-32 -translate-x-1/2 -rotate-3" />
+            <MapIcon className="w-10 h-10 text-mint-deep mx-auto mb-4" aria-hidden="true" />
+            <h2 className="font-display text-2xl sm:text-3xl text-ink mb-2">{t.noPlansYet}</h2>
+            <p className="text-sm text-ink-soft leading-relaxed mb-6 max-w-md mx-auto">
               {t.noPlansMessage}
             </p>
-            <Button asChild className="bg-brand-600 hover:bg-brand-700 text-white px-6 h-11 rounded-xl font-semibold">
-              <Link href="/createTravelPlan">
-                <Plus className="h-4 w-4 mr-1.5" />
-                {t.createFirstPlan}
-              </Link>
-            </Button>
-          </div>
+            <Link href="/createTravelPlan" className={journalButtonClass("primary", "md", "px-6")}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t.createFirstPlan}
+            </Link>
+          </Paper>
         ) : visiblePackets.length === 0 ? (
-          <div className="text-center px-4 py-16 bg-white rounded-3xl border border-brand-100">
-            <SearchX className="w-10 h-10 text-gray-400 mx-auto mb-4" />
-            <h2 className="text-xl font-bold text-gray-900 mb-2 break-words">
-              {language === "zh" ? `没有找到「${searchQuery.trim()}」` : `No routes match "${searchQuery.trim()}"`}
+          <Paper className="text-center px-5 py-14 max-w-2xl mx-auto mt-4 shadow-card">
+            <SearchX className="w-10 h-10 text-ink-muted mx-auto mb-4" aria-hidden="true" />
+            <h2 className="font-display text-2xl text-ink mb-2 break-words">
+              {isZh ? `没有找到「${searchQuery.trim()}」` : `No routes match "${searchQuery.trim()}"`}
             </h2>
-            <Button variant="outline" onClick={() => setSearchQuery("")} className="mt-3 h-11 rounded-xl">
-              {language === "zh" ? "清空搜索" : "Clear search"}
-            </Button>
-          </div>
+            <JournalButton variant="paper" onClick={() => setSearchQuery("")} className="mt-3">
+              {isZh ? "清空搜索" : "Clear search"}
+            </JournalButton>
+          </Paper>
         ) : (
-          <div className={gridClass}>
+          <ul className={gridClass}>
             {visiblePackets.map((packet) => {
                 const mapCoverUrl = getStaticMapCoverUrl(packet.previewCoords, { padding: 36 });
                 const shareMode = getShareMode(packet);
                 const sourceCreator = packet.isRedeemed ? packet.creator : packet.copiedFrom?.creator;
                 return (
-              <Card
+              <li
                 key={packet.id}
-                className="group relative overflow-hidden bg-white shadow-sm hover:shadow-md hover:shadow-brand-500/10 transition-shadow duration-200 border border-brand-100 hover:border-brand-200 rounded-2xl flex flex-col"
+                className="group j-paper rounded-card shadow-card flex flex-col transition-shadow duration-300 ease-out-expo hover:shadow-lift"
               >
+                {/* Someone else's route, taped into this list: it reads differently from the user's own at a glance */}
+                {packet.isRedeemed && <Washi pattern="mint" className="-top-3 left-4 w-20 -rotate-6" />}
                 {/* Static map cover. Its box has the image's own ratio (600x260), so the Mapbox logo and
                     attribution in the corners are never cropped */}
-                <Link href={getViewHref(packet)} className="block relative aspect-[30/13] w-full overflow-hidden bg-brand-50">
+                <Link
+                  href={getViewHref(packet)}
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  className="block relative aspect-[30/13] w-full overflow-hidden rounded-t-card bg-mat"
+                >
                   {mapCoverUrl && !failedCovers[packet.id] ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={mapCoverUrl}
-                      alt={packet.title || t.untitledPlan}
+                      alt=""
                       className="w-full h-full object-cover"
                       loading="lazy"
                       onError={() =>
@@ -399,169 +407,128 @@ const PacketsPage = () => {
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <MapPin className="h-8 w-8 text-brand-300" aria-hidden="true" />
+                      <MapPin className="h-8 w-8 text-mint-deep/60" aria-hidden="true" />
                     </div>
                   )}
-                  {/* Status badges */}
-                  <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
-                    {packet.isRedeemed ? (
-                      <div className="px-2.5 py-1 bg-white/95 text-gray-800 text-micro font-bold rounded-full shadow flex items-center gap-1">
-                        {packet.accessExpiresAt ? <Clock className="h-3 w-3" /> : <Ticket className="h-3 w-3" />}
-                        {packet.accessExpiresAt
-                          ? `${language === "zh" ? "有效至" : "Until"} ${formatExpiry(packet.accessExpiresAt)}`
-                          : language === "zh"
-                          ? "已兑换"
-                          : "Redeemed"}
-                      </div>
-                    ) : (
-                      <div
-                        className={cn(
-                          "px-2.5 py-1 text-micro font-bold rounded-full shadow-sm flex items-center gap-1",
-                          shareMode === "code_gated" ? "bg-brand-700 text-white" : "bg-white text-gray-800"
-                        )}
-                      >
-                        {shareMode === "code_gated" ? (
-                          <KeyRound className="h-3 w-3" aria-hidden="true" />
-                        ) : shareMode === "link" ? (
-                          <Link2 className="h-3 w-3" aria-hidden="true" />
-                        ) : shareMode === "free" ? (
-                          <Globe className="h-3 w-3" aria-hidden="true" />
-                        ) : (
-                          <Lock className="h-3 w-3" aria-hidden="true" />
-                        )}
-                        {shareMode === "private"
-                          ? language === "zh"
-                            ? "还没分享"
-                            : "Not shared"
-                          : getAccessLabel(shareMode, language === "zh")}
-                      </div>
-                    )}
-                  </div>
-                  {/* Compact stats overlay on cover */}
-                  <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-xs font-semibold">
-                    <div className="flex items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-full bg-black/60">
-                        {dayCount(getDaysCount(packet), language === "zh")}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-black/60">
-                        {stopCount(getMarkersCount(packet), language === "zh")}
-                      </span>
-                    </div>
-                  </div>
                 </Link>
 
-                <CardHeader className="px-4 pb-2 pt-3.5 relative z-10">
-                  <CardTitle className="text-base font-bold text-gray-900 overflow-hidden">
+                <div className="px-4 pt-3.5 pb-2">
+                  {/* Status first, so a column of cards can be scanned by it */}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+                    {packet.isRedeemed ? (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-code border-[1.5px] border-peach-deep/70 bg-peach/10 px-2 py-0.5 text-micro font-bold tracking-wide text-peach-deep">
+                        {packet.accessExpiresAt ? <Clock className="h-3 w-3" aria-hidden="true" /> : <Ticket className="h-3 w-3" aria-hidden="true" />}
+                        {packet.accessExpiresAt
+                          ? `${isZh ? "有效至" : "Until"} ${formatExpiry(packet.accessExpiresAt)}`
+                          : isZh
+                          ? "已兑换"
+                          : "Redeemed"}
+                      </span>
+                    ) : (
+                      <ShareModeBadge
+                        mode={shareMode}
+                        isZh={isZh}
+                        label={shareMode === "private" ? (isZh ? "还没分享" : "Not shared") : undefined}
+                      />
+                    )}
+                    <span className="tabular-nums">{dayCount(getDaysCount(packet), isZh)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">{stopCount(getMarkersCount(packet), isZh)}</span>
+                  </div>
+                  <h2 className="mt-2 text-base font-bold text-ink overflow-hidden">
                     <Link
                       href={getViewHref(packet)}
-                      className="line-clamp-1 group-hover:text-brand-600 transition-colors duration-200"
+                      className="line-clamp-1 decoration-ink/40 underline-offset-2 group-hover:underline focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-sky-deep rounded-sm"
                     >
                       {packet.title || t.untitledPlan}
                     </Link>
-                  </CardTitle>
+                  </h2>
                   {packet.description && (
-                    <p className="text-xs text-gray-500 line-clamp-2 mt-1 leading-relaxed">
+                    <p className="text-xs text-ink-soft line-clamp-2 mt-1 leading-relaxed">
                       {packet.description}
                     </p>
                   )}
                   {/* Whose route it was: redeemed routes and saved copies lead back to their creator */}
                   {sourceCreator?.id && (
-                    <p className="mt-1.5 flex items-center gap-1 text-xs text-gray-500 min-w-0">
+                    <p className="mt-1.5 flex items-center gap-1 text-xs text-ink-muted min-w-0">
                       {!packet.isRedeemed && <CopyIcon className="w-3 h-3 shrink-0" aria-hidden="true" />}
                       <span className="shrink-0">
                         {packet.isRedeemed
-                          ? language === "zh" ? "创作者" : "By"
-                          : language === "zh" ? "保存自" : "Saved from"}
+                          ? isZh ? "创作者" : "By"
+                          : isZh ? "保存自" : "Saved from"}
                       </span>
                       <CreatorLink creator={sourceCreator} className="text-xs" />
                     </p>
                   )}
-                </CardHeader>
+                </div>
 
-                <CardContent className="px-4 pt-1 pb-3.5 relative z-10 flex-1 flex flex-col justify-end space-y-3">
+                <div className="px-4 pt-1 pb-3.5 flex-1 flex flex-col justify-end space-y-3">
                   {packet.createdAt && (
-                    <div className="text-xs text-gray-500 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <div className="text-xs text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="inline-flex items-center gap-1">
-                        <Calendar className="w-3 h-3" />
-                        {packet.isRedeemed ? (language === "zh" ? "兑换于" : "Redeemed on") : t.createdOn}{" "}
-                        {formatDate(packet.createdAt)}
+                        <Calendar className="w-3 h-3" aria-hidden="true" />
+                        {packet.isRedeemed ? (isZh ? "兑换于" : "Redeemed on") : t.createdOn}{" "}
+                        <span className="tabular-nums">{formatDate(packet.createdAt)}</span>
                       </span>
                       {!packet.isRedeemed && shareMode !== "private" && (
-                        <span className="tabular-nums">
-                          {language === "zh" ? `· ${packet.shareViews || 0} 次浏览` : `· ${plural(packet.shareViews || 0, "view")}`}
+                        <span>
+                          {"· "}
+                          <span className="font-round text-sm font-semibold tabular-nums text-ink">{packet.shareViews || 0}</span>
+                          {isZh ? " 次浏览" : (packet.shareViews || 0) === 1 ? " view" : " views"}
                         </span>
                       )}
                       {!packet.isRedeemed && shareMode === "code_gated" && (
-                        <Link href={`/creator?guide=${packet.id}`} className="tap-area font-semibold text-brand-700 hover:underline">
-                          {language === "zh" ? "生成分享码" : "Create codes"}
+                        <Link href={`/creator?guide=${packet.id}`} className={textLink}>
+                          {isZh ? "生成分享码" : "Create codes"}
                         </Link>
                       )}
                       {!packet.isRedeemed && shareMode === "private" && (
-                        <button
-                          type="button"
-                          onClick={() => setSharingId(packet.id)}
-                          className="tap-area font-semibold text-brand-700 hover:underline"
-                        >
-                          {language === "zh" ? "选分享方式" : "Choose sharing"}
+                        <button type="button" onClick={() => setSharingId(packet.id)} className={textLink}>
+                          {isZh ? "选分享方式" : "Choose sharing"}
                         </button>
                       )}
                     </div>
                   )}
 
-                  {/* Streamlined Action Bar: View + Sharing, then compact Edit/Delete */}
-                  <div className="flex items-center gap-1.5 pt-2.5 border-t border-gray-100">
-                    <Button asChild
-                        size="sm"
-                        className="flex-1 tap-area w-full h-9 px-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold text-xs"
-                      >
-                      <Link href={getViewHref(packet)}>
-                        {language === "zh" ? "查看路线" : t.view}
-                      </Link>
-                    </Button>
+                  {/* Action bar: View + Sharing, then compact Edit/Delete */}
+                  <div className="flex items-center gap-1.5 pt-3 border-t-[1.5px] border-dashed border-ink/20">
+                    <Link href={getViewHref(packet)} className={journalButtonClass("paper", "md", "flex-1 px-2 text-sm")}>
+                      {isZh ? "查看路线" : t.view}
+                    </Link>
                     {!packet.isRedeemed && (
                       <>
-                        <Button
-                          variant="outline"
-                          size="sm"
+                        <JournalButton
+                          variant="paper"
                           onClick={() => setSharingId(packet.id)}
-                          className={cn(
-                            "tap-area flex-1 h-9 px-2 rounded-xl font-semibold text-xs transition-colors",
-                            shareMode === "private"
-                              ? "border-gray-200 text-gray-700 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200"
-                              : "border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100"
-                          )}
+                          className="flex-1 px-2 text-sm"
                         >
-                          {language === "zh" ? "分享方式" : "Sharing"}
-                        </Button>
-                        <Button asChild
-                            variant="outline"
-                            size="icon"
-                            className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200 transition-colors"
-                            title={t.edit}
-                            aria-label={t.edit}
-                          >
-                          <Link href={`/createTravelPlan?packetId=${packet.id}`}>
-                            <Edit3 className="h-4 w-4" />
-                          </Link>
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="icon"
+                          {isZh ? "分享方式" : "Sharing"}
+                        </JournalButton>
+                        <Link
+                          href={`/createTravelPlan?packetId=${packet.id}`}
+                          title={t.edit}
+                          aria-label={t.edit}
+                          className={cn(iconButton, "text-ink-soft hover:text-ink hover:bg-butter/25")}
+                        >
+                          <Edit3 className="h-4 w-4" aria-hidden="true" />
+                        </Link>
+                        <button
+                          type="button"
                           onClick={() => setDeletingPacket(packet)}
-                          className="tap-area w-9 h-9 rounded-xl border-gray-200 text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
                           title={t.delete}
                           aria-label={t.delete}
+                          className={cn(iconButton, "text-ink-muted hover:text-peach-deep hover:bg-peach/10")}
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
                       </>
                     )}
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </li>
                 );
               })}
-          </div>
+          </ul>
         )}
       </div>
 
@@ -580,64 +547,58 @@ const PacketsPage = () => {
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={!!deletingPacket} onOpenChange={() => { if (deleteLoading) return; setDeletingPacket(null); setDeleteError(null); }}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="j-paper border-0 bg-paper rounded-sheet shadow-sheet sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>{t.confirmDeleteTitle}</DialogTitle>
+            <DialogTitle className="font-display text-2xl font-normal text-ink">{t.confirmDeleteTitle}</DialogTitle>
           </DialogHeader>
-          <div className="py-4 space-y-2">
-            <p className="text-sm text-gray-700">
-              {language === "zh" ? "将删除「" : "This deletes “"}
-              <span className="font-semibold break-words">{deletingPacket?.title || t.untitledPlan}</span>
-              {language === "zh" ? "」。" : "”. "}{t.confirmDeleteWarning}
+          <div className="py-2 space-y-2">
+            <p className="text-sm text-ink-soft">
+              {isZh ? "将删除「" : "This deletes “"}
+              <span className="font-bold text-ink break-words">{deletingPacket?.title || t.untitledPlan}</span>
+              {isZh ? "」。" : "”. "}{t.confirmDeleteWarning}
             </p>
             {/* What readers lose: the decision is about them, not only about this list */}
             {deletingMode !== "private" && (
-              <p className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2">
+              <p className="text-sm text-peach-deep bg-peach/10 border-[1.5px] border-peach-deep/40 rounded-card px-3 py-2">
                 {deletingMode === "code_gated"
-                  ? language === "zh"
+                  ? isZh
                     ? "它会从精选路线下架，路线链接打不开，还没用掉的分享码也无法再兑换；正在用 1 日码或阅读订阅看它的读者会立刻看不到。兑换过永久卡的读者手里的副本不受影响。"
                     : "It leaves Routes, its link stops working and unused codes can no longer be redeemed. Readers on a 1-day code or a subscription lose it at once. Copies saved with permanent codes are not affected."
                   : deletingMode === "free"
-                  ? language === "zh"
+                  ? isZh
                     ? "它会从精选路线下架，已经发出的链接打不开，收藏它的人也看不到了。"
                     : "It leaves Routes, links you sent stop working and people who saved it to favorites lose it."
-                  : language === "zh"
+                  : isZh
                   ? "已经发出的分享链接会打不开。"
                   : "Share links you sent will stop working."}
               </p>
             )}
             {deleteError && (
-              <p className="text-sm text-red-600 mt-3 bg-red-50 rounded-lg px-3 py-2">{deleteError}</p>
+              <p role="alert" className="text-sm text-peach-deep mt-3 bg-peach/10 rounded-card px-3 py-2">{deleteError}</p>
             )}
           </div>
           <DialogFooter className="flex gap-2 sm:flex-row flex-col">
-            <Button
-              variant="outline"
+            <JournalButton
+              variant="paper"
               onClick={() => { setDeletingPacket(null); setDeleteError(null); }}
               disabled={deleteLoading}
-              className="flex-1 min-h-[44px] rounded-xl"
+              className="flex-1"
             >
               {t.cancel}
-            </Button>
-            <Button
+            </JournalButton>
+            <JournalButton
+              variant="danger"
               onClick={() => deletingPacket && handleDeletePacket(deletingPacket)}
-              disabled={deleteLoading}
-              className="flex-1 min-h-[44px] rounded-xl bg-red-600 hover:bg-red-700 text-white"
+              loading={deleteLoading}
+              className="flex-1"
             >
-              {deleteLoading ? (
-                <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                  {t.deleting}
-                </>
-              ) : (
-                t.confirmDeleteBtn
-              )}
-            </Button>
+              {deleteLoading ? t.deleting : t.confirmDeleteBtn}
+            </JournalButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Floating GPS Quick Pin & Quick Pins List */}
+      {/* Quick Pins List */}
       <QuickPinsManager
         variant="fab"
         open={showQuickPinsModal}
@@ -647,4 +608,4 @@ const PacketsPage = () => {
   );
 };
 
-export default PacketsPage; 
+export default PacketsPage;

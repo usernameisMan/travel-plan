@@ -18,7 +18,25 @@ interface PassTypePickerProps {
   className?: string;
 }
 
-/** The one way to choose a code type: same cards, names and descriptions wherever codes are made or used */
+// Same ink per code type as the homepage's code tickets: a light band on top, the deep ink for the stamp
+const TYPE_INK: Record<PassType, { band: string; stamp: string }> = {
+  "1day": { band: "bg-sky", stamp: "text-sky-deep" },
+  permanent: { band: "bg-peach", stamp: "text-peach-deep" },
+  creator_month: { band: "bg-mint", stamp: "text-mint-deep" },
+};
+
+/** The small round "picked" stamp pressed onto the chosen ticket */
+function PickedStamp({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" aria-hidden="true" className={className}>
+      <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" strokeWidth="2.4" />
+      <circle cx="20" cy="20" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2.4 2" />
+      <path d="M13.5 20.5l4.2 4.2 8.8-9.4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** The one way to choose a code type: same tickets, names and descriptions wherever codes are made or used */
 export function PassTypePicker({ types, value, onChange, isZh, label, costs, notes, className }: PassTypePickerProps) {
   const groupId = useId();
   const optionId = (type: PassType) => `${groupId}-${type}`;
@@ -31,18 +49,19 @@ export function PassTypePicker({ types, value, onChange, isZh, label, costs, not
   };
 
   return (
-    <div className={cn("space-y-1.5", className)}>
-      <p id={`${groupId}-label`} className="text-sm font-medium text-gray-900">
+    <div className={cn("space-y-2", className)}>
+      <p id={`${groupId}-label`} className="text-sm font-bold text-ink">
         {label}
       </p>
       <div
         role="radiogroup"
         aria-labelledby={`${groupId}-label`}
-        className={cn("grid gap-2", types.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2")}
+        className={cn("grid gap-3", types.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2")}
       >
         {types.map((type) => {
           const active = value === type;
           const cost = costs?.[type];
+          const ink = TYPE_INK[type];
           return (
             <button
               key={type}
@@ -60,22 +79,34 @@ export function PassTypePicker({ types, value, onChange, isZh, label, costs, not
                 move(type, step);
               }}
               className={cn(
-                "min-h-[44px] rounded-2xl border-2 p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
-                active ? "border-brand-500 bg-brand-50" : "border-gray-200 bg-white hover:border-brand-200"
+                "relative min-h-[44px] overflow-hidden rounded-card bg-paper px-3.5 pb-3 pt-5 text-left transition-[transform,box-shadow,border-color] duration-200 ease-out-expo",
+                "focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-[3px] focus-visible:outline-sky-deep",
+                active
+                  ? "border-2 border-ink shadow-card"
+                  : "border-[1.5px] border-dashed border-ink/45 hover:-translate-y-px hover:border-solid hover:border-ink motion-reduce:hover:translate-y-0"
               )}
             >
-              <span className="flex items-baseline justify-between gap-2">
-                <span className="text-sm font-bold text-gray-900">{getCodeTypeName(type, isZh)}</span>
-                {cost !== undefined && (
-                  <span className="text-xs font-semibold text-brand-700 whitespace-nowrap tabular-nums">
-                    {isZh ? `${cost} 积分 / 个` : `${cost} ${cost === 1 ? "credit" : "credits"} each`}
-                  </span>
-                )}
-              </span>
-              <span className="block text-xs text-gray-600 mt-1 leading-snug">
+              <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-2", ink.band)} />
+              {active && (
+                <PickedStamp
+                  className={cn(
+                    "pointer-events-none absolute right-2 top-3.5 h-9 w-9 -rotate-12 opacity-90",
+                    "motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-150 motion-safe:duration-300",
+                    ink.stamp
+                  )}
+                />
+              )}
+              <span className={cn("block text-sm font-bold text-ink", active && "pr-9")}>{getCodeTypeName(type, isZh)}</span>
+              {cost !== undefined && (
+                <span className="mt-0.5 block whitespace-nowrap text-xs text-ink-soft">
+                  <span className="font-round text-base font-semibold tabular-nums text-ink">{cost}</span>{" "}
+                  {isZh ? "积分 / 个" : `${cost === 1 ? "credit" : "credits"} each`}
+                </span>
+              )}
+              <span className="mt-1.5 block border-t-[1.5px] border-dashed border-ink/20 pt-1.5 text-xs leading-snug text-ink-soft">
                 {getPassDescription(type, isZh, "creator")}
               </span>
-              {notes?.[type] && <span className="block text-xs text-gray-500 mt-1 tabular-nums">{notes[type]}</span>}
+              {notes?.[type] && <span className="mt-1 block text-xs tabular-nums text-ink-muted">{notes[type]}</span>}
             </button>
           );
         })}

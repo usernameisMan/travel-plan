@@ -5,12 +5,10 @@ import { http, HttpError } from "@/lib/http";
 import { getCodeTypeName, type PassType } from "@/lib/access";
 import { wasCodeHandedOut } from "@/lib/handedOutCodes";
 import { toast } from "@/components/ui/toaster";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { CodeTag, JournalButton } from "@/components/journal";
 import { PassTypePicker } from "@/components/PassTypePicker";
 import { cn } from "@/lib/utils";
-import { Loader2, UserCheck, UserPlus, X } from "lucide-react";
+import { UserCheck, UserPlus, X } from "lucide-react";
 
 export interface GrantRoute {
   id: number;
@@ -68,6 +66,11 @@ interface Props {
 
 const PASS_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
 const USERNAME_PATTERN = /^[A-Za-z0-9_一-龥]{2,20}$/;
+
+const SECTION = "j-paper p-5 sm:p-7 scroll-mt-20";
+const FIELD_LABEL = "block text-sm font-bold text-ink";
+const TEXT_LINK =
+  "tap-area font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2 hover:decoration-mint-deep";
 
 const cleanUsername = (raw: string) => raw.trim().replace(/^@/, "");
 
@@ -278,20 +281,20 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
 
   const renderGrants = () => (
     <div className="mt-6">
-      <h3 className="text-sm font-semibold text-gray-700">{isZh ? "最近授权" : "Recent grants"}</h3>
-      <ul className="mt-2 divide-y divide-gray-100 max-h-72 overflow-y-auto">
+      <h3 className="text-sm font-bold text-ink">{isZh ? "最近授权" : "Recent grants"}</h3>
+      <ul className="mt-2 divide-y-[1.5px] divide-dashed divide-ink/15 max-h-72 overflow-y-auto">
         {grants.map((grant) => (
           <li key={grant.id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
             <div className="min-w-0">
-              <p className="font-medium text-gray-900 truncate">
+              <p className="font-medium text-ink truncate">
                 @{grant.username || (isZh ? "已注销用户" : "deleted user")}
-                <span className="text-gray-500 font-normal">
+                <span className="text-ink-muted font-normal">
                   {" · "}
                   {getCodeTypeName(grant.passType, isZh)}
                   {grant.routeName ? ` · ${grant.routeName}` : ""}
                 </span>
               </p>
-              <p className="text-xs text-gray-500 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
                 {formatDate(grant.createdAt)}
                 {grant.expiresAt &&
                   (isZh ? ` · 到期 ${formatDate(grant.expiresAt)}` : ` · ends ${formatDate(grant.expiresAt)}`)}
@@ -305,12 +308,12 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
 
   if (routes.length === 0) {
     return (
-      <section aria-labelledby="grants-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 scroll-mt-20">
-        <h2 id="grants-heading" className="text-lg font-bold text-gray-900 flex items-center gap-2">
-          <UserCheck className="w-5 h-5 text-brand-600" aria-hidden="true" />
+      <section aria-labelledby="grants-heading" className={SECTION}>
+        <h2 id="grants-heading" className="font-display text-2xl text-ink flex items-center gap-2">
+          <UserCheck className="w-5 h-5 text-mint-deep" aria-hidden="true" />
           {isZh ? "授权用户" : "Grant access"}
         </h2>
-        <p className="text-sm text-gray-600 mt-1">
+        <p className="text-sm text-ink-soft mt-1.5 max-w-prose">
           {isZh
             ? "有了路线和分享码之后，可以在这里输入对方用户名直接授权。"
             : "Once you have a route and codes, you can grant access here by username."}
@@ -322,19 +325,19 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
   // Nothing to grant with yet: one line and the way forward instead of a form that cannot be used
   if (!hasAnyCode && !loadFailed) {
     return (
-      <section aria-labelledby="grants-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 scroll-mt-20">
-        <h2 id="grants-heading" className="text-lg font-bold text-gray-900 flex items-center gap-2">
-          <UserCheck className="w-5 h-5 text-brand-600" aria-hidden="true" />
+      <section aria-labelledby="grants-heading" className={SECTION}>
+        <h2 id="grants-heading" className="font-display text-2xl text-ink flex items-center gap-2">
+          <UserCheck className="w-5 h-5 text-mint-deep" aria-hidden="true" />
           {isZh ? "授权用户" : "Grant access"}
         </h2>
-        <p className="text-sm text-gray-600 mt-1">
+        <p className="text-sm text-ink-soft mt-1.5 max-w-prose">
           {isZh
             ? "输入对方用户名就能直接授权，每次用掉一个未使用的分享码。你现在还没有分享码。"
             : "You can grant access by username; each grant uses one unused code. You have no codes yet."}
         </p>
         <a
           href="#routes-heading"
-          className="tap-area mt-2 inline-flex items-center text-sm font-semibold text-brand-700 hover:underline underline-offset-2"
+          className={cn(TEXT_LINK, "mt-2 inline-flex items-center text-sm")}
         >
           {isZh ? "先为一条路线生成分享码" : "Generate codes for a route first"}
         </a>
@@ -344,21 +347,21 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
   }
 
   return (
-    <section aria-labelledby="grants-heading" className="rounded-3xl bg-white border border-brand-100 p-5 sm:p-6 scroll-mt-20">
-      <h2 id="grants-heading" className="text-lg font-bold text-gray-900 flex items-center gap-2">
-        <UserCheck className="w-5 h-5 text-brand-600" aria-hidden="true" />
+    <section aria-labelledby="grants-heading" className={SECTION}>
+      <h2 id="grants-heading" className="font-display text-2xl text-ink flex items-center gap-2">
+        <UserCheck className="w-5 h-5 text-mint-deep" aria-hidden="true" />
         {isZh ? "授权用户" : "Grant access"}
       </h2>
-      <p className="text-sm text-gray-600 mt-1">
+      <p className="text-sm text-ink-soft mt-1.5 max-w-prose">
         {isZh
           ? "输入对方的用户名直接授权，不需要加好友，也不用发码。每次授权消耗一个同类型的未使用分享码。"
           : "Enter someone's username to give them access directly. No friend request or code needed; each grant uses one unused code of that type."}
       </p>
 
       {loadFailed && (
-        <p className="text-sm text-amber-800 mt-3">
+        <p className="text-sm text-peach-deep mt-3">
           {isZh ? "授权记录加载失败。" : "Could not load your grants."}{" "}
-          <button type="button" onClick={load} className="font-semibold underline">
+          <button type="button" onClick={load} className="tap-area font-semibold underline underline-offset-2">
             {isZh ? "重试" : "Try again"}
           </button>
         </p>
@@ -366,35 +369,31 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
 
       <form onSubmit={handleCheck} className="mt-4 space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="grant-username">{isZh ? "对方用户名" : "Username"}</Label>
+          <label htmlFor="grant-username" className={FIELD_LABEL}>{isZh ? "对方用户名" : "Username"}</label>
           <div className="flex flex-col sm:flex-row gap-2">
-            <Input
+            <input
               id="grant-username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder={isZh ? "例如 xiaoming_2026" : "e.g. alex_travels"}
               maxLength={21}
               autoComplete="off"
-              className="rounded-xl"
+              className="j-field text-base sm:text-sm"
               aria-invalid={Boolean(target) && !isUsernameValid}
             />
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!isUsernameValid || addingFriend}
+            <JournalButton
+              variant="paper"
+              disabled={!isUsernameValid}
+              loading={addingFriend}
               onClick={handleAddFriend}
-              className="rounded-xl flex-shrink-0"
+              className="flex-shrink-0"
             >
-              {addingFriend ? (
-                <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-              ) : (
-                <UserPlus className="w-4 h-4 mr-1.5" aria-hidden="true" />
-              )}
+              {!addingFriend && <UserPlus className="w-4 h-4" aria-hidden="true" />}
               {isZh ? "加为好友" : "Add friend"}
-            </Button>
+            </JournalButton>
           </div>
           {Boolean(target) && !isUsernameValid && (
-            <p className="text-xs text-red-600">
+            <p className="text-xs text-peach-deep">
               {isZh ? "用户名为 2–20 位字母、数字、下划线或中文" : "2–20 letters, digits, underscores or Chinese characters"}
             </p>
           )}
@@ -404,28 +403,28 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
                 <span
                   key={friend.username}
                   className={cn(
-                    "inline-flex items-center rounded-full border text-xs",
+                    "inline-flex items-center rounded-full border-[1.5px] bg-paper text-xs text-ink",
                     friend.username.toLowerCase() === target.toLowerCase()
-                      ? "border-brand-400 bg-brand-50 text-brand-800"
-                      : "border-gray-200 text-gray-700"
+                      ? "border-solid border-ink bg-butter/25"
+                      : "border-dashed border-ink/45"
                   )}
                 >
                   <button
                     type="button"
                     onClick={() => setUsername(friend.username)}
-                    className="tap-area pl-3 pr-1.5 py-1 hover:text-brand-700"
+                    className="tap-area pl-3 pr-1.5 py-1 hover:text-ink"
                     title={friend.displayName || friend.username}
                   >
                     @{friend.username}
                     {friend.displayName && friend.displayName !== friend.username && (
-                      <span className="text-gray-400 ml-1">{friend.displayName}</span>
+                      <span className="text-ink-muted ml-1">{friend.displayName}</span>
                     )}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRemoveFriend(friend)}
                     aria-label={isZh ? `删除好友 ${friend.username}` : `Remove ${friend.username}`}
-                    className="tap-area w-9 h-9 -my-1 flex items-center justify-center text-gray-500 hover:text-red-600"
+                    className="tap-area w-9 h-9 -my-1 flex items-center justify-center text-ink-muted hover:text-peach-deep"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -445,15 +444,15 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
 
         {needsRoute && (
           <div className="space-y-1.5">
-            <Label htmlFor="grant-route">{isZh ? "路线" : "Route"}</Label>
+            <label htmlFor="grant-route" className={FIELD_LABEL}>{isZh ? "路线" : "Route"}</label>
             {routes.length === 0 ? (
-              <p className="text-sm text-gray-500">{isZh ? "还没有可以授权的路线。" : "You have no routes to grant yet."}</p>
+              <p className="text-sm text-ink-muted">{isZh ? "还没有可以授权的路线。" : "You have no routes to grant yet."}</p>
             ) : (
               <select
                 id="grant-route"
                 value={routeId ?? ""}
                 onChange={(e) => setRouteId(Number(e.target.value))}
-                className="w-full h-10 rounded-xl border border-input bg-background px-3 text-sm"
+                className="j-field text-base sm:text-sm"
               >
                 {routes.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -467,8 +466,8 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
 
         <div
           className={cn(
-            "rounded-xl px-3 py-2.5 text-sm flex flex-wrap items-center justify-between gap-2",
-            left === 0 ? "bg-amber-50 text-amber-900" : "bg-brand-50 text-brand-900"
+            "rounded-card border-[1.5px] px-3.5 py-2.5 text-sm text-ink flex flex-wrap items-center justify-between gap-2",
+            left === 0 ? "border-butter-deep bg-butter/20" : "border-dashed border-ink/25 bg-mat/50"
           )}
           aria-live="polite"
         >
@@ -478,14 +477,25 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
                 ? "正在查询未使用的码…"
                 : "Checking codes left…"
               : isZh
-              ? `${needsRoute && route ? `「${route.name}」的` : ""}${passLabel}还剩 ${left} 个未使用`
-              : `${left} unused: ${passLabel.toLowerCase()}${needsRoute && route ? ` for "${route.name}"` : ""}`}
+              ? (
+                  <>
+                    {`${needsRoute && route ? `「${route.name}」的` : ""}${passLabel}还剩 `}
+                    <span className="font-round text-lg font-semibold tabular-nums">{left}</span>
+                    {" 个未使用"}
+                  </>
+                )
+              : (
+                  <>
+                    <span className="font-round text-lg font-semibold tabular-nums">{left}</span>
+                    {` unused: ${passLabel.toLowerCase()}${needsRoute && route ? ` for "${route.name}"` : ""}`}
+                  </>
+                )}
           </span>
           {left === 0 && (needsRoute ? route : true) && (
             <button
               type="button"
               onClick={() => onGenerateCodes(needsRoute && route ? route : "subscription", { passType })}
-              className="tap-area font-semibold text-brand-700 hover:underline"
+              className={TEXT_LINK}
             >
               {isZh ? "去生成分享码" : "Generate codes"}
             </button>
@@ -495,13 +505,13 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
         {nextCode ? (
           <div
             className={cn(
-              "rounded-xl border px-3 py-2.5 text-xs leading-relaxed",
-              nextCodeHandedOut ? "border-amber-200 bg-amber-50 text-amber-900" : "border-gray-200 text-gray-600"
+              "rounded-card border-[1.5px] px-3.5 py-2.5 text-xs leading-relaxed",
+              nextCodeHandedOut ? "border-butter-deep bg-butter/20 text-ink" : "border-dashed border-ink/25 text-ink-soft"
             )}
           >
             <p>
               {isZh ? "这次授权会用掉最新生成的未使用码 " : "This grant uses your newest unused code "}
-              <code className="font-mono font-semibold text-gray-900">{nextCode.code}</code>
+              <CodeTag className="px-2 py-0.5 text-xs">{nextCode.code}</CodeTag>
               {nextCode.note && (isZh ? `（备注：${nextCode.note}）` : ` (note: ${nextCode.note})`)}
               {isZh ? "。" : "."}
             </p>
@@ -515,13 +525,13 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
             <button
               type="button"
               onClick={() => onGenerateCodes(needsRoute && route ? route : "subscription", { passType, forGrant: true })}
-              className="tap-area mt-1 font-semibold text-brand-700 hover:underline underline-offset-2"
+              className={cn(TEXT_LINK, "mt-1")}
             >
               {isZh ? "先生成 1 个授权专用码" : "Make 1 code just for this grant"}
             </button>
           </div>
         ) : (
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-ink-muted">
             {isZh
               ? "授权会用掉最新生成的那个未使用码。已经把码发出去的话，先生成 1 个授权专用码再授权。"
               : "A grant uses your newest unused code. If you have handed codes out, make one code just for the grant first."}
@@ -529,39 +539,34 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
         )}
 
         {confirming ? (
-          <div className="rounded-xl border border-brand-300 bg-white p-3 space-y-2.5" role="alertdialog" aria-live="polite">
-            <p className="text-sm text-gray-800">
+          <div className="rounded-card border-2 border-ink bg-paper p-3.5 space-y-3 shadow-card" role="alertdialog" aria-live="polite">
+            <p className="text-sm text-ink">
               {isZh ? "确认授权给 " : "Grant to "}
               <span className="font-bold">@{confirming.username}</span>
-              {confirming.displayName && <span className="text-gray-500">（{confirming.displayName}）</span>}
+              {confirming.displayName && <span className="text-ink-muted">（{confirming.displayName}）</span>}
               {isZh
                 ? `？将消耗 1 个 ${passLabel}${route ? `，路线「${route.name}」` : ""}，无法撤回。`
                 : `? This uses 1 ${passLabel.toLowerCase()}${route ? ` for "${route.name}"` : ""} and cannot be undone.`}
             </p>
             <div className="flex gap-2">
-              <Button
-                type="button"
-                onClick={handleGrant}
-                disabled={!canGrant}
-                className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
-              >
-                {granting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
+              <JournalButton variant="primary" onClick={handleGrant} disabled={!canGrant && !granting} loading={granting}>
                 {isZh ? "确认授权" : "Confirm"}
-              </Button>
-              <Button type="button" variant="outline" onClick={() => setConfirming(null)} className="rounded-xl">
+              </JournalButton>
+              <JournalButton variant="ghost" onClick={() => setConfirming(null)}>
                 {isZh ? "取消" : "Cancel"}
-              </Button>
+              </JournalButton>
             </div>
           </div>
         ) : (
-          <Button
+          <JournalButton
             type="submit"
-            disabled={!canGrant}
-            className="w-full sm:w-auto rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold"
+            variant="primary"
+            disabled={!canGrant && !granting}
+            loading={granting}
+            className="w-full sm:w-auto"
           >
-            {granting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
             {isZh ? `授权（消耗 1 个 ${passLabel}）` : `Grant (uses 1 ${passLabel.toLowerCase()})`}
-          </Button>
+          </JournalButton>
         )}
       </form>
 

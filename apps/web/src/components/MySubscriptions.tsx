@@ -55,8 +55,8 @@ export function MySubscriptions({ reloadKey, activeOnly = false, className }: My
 
   return (
     <section aria-labelledby="my-subscriptions" className={className}>
-      <h2 id="my-subscriptions" className="text-base font-bold text-gray-900 flex items-center gap-2">
-        <BookOpen className="w-4 h-4 text-brand-600" aria-hidden="true" />
+      <h2 id="my-subscriptions" className="font-display text-xl text-ink flex items-center gap-2">
+        <BookOpen className="w-5 h-5 text-mint-deep" aria-hidden="true" />
         {isZh ? "我的阅读订阅" : "My subscriptions"}
       </h2>
       <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 stagger-in">
@@ -66,11 +66,11 @@ export function MySubscriptions({ reloadKey, activeOnly = false, className }: My
             <li key={creator.id}>
               <Link
                 href={getCreatorHref(creator)}
-                className="rounded-2xl border border-brand-100 hover:border-brand-300 bg-white p-4 flex items-center justify-between gap-3 transition-colors"
+                className="j-paper rounded-card shadow-card p-4 min-h-[44px] flex items-center justify-between gap-3 transition-[transform,box-shadow] duration-300 ease-out-expo hover:-translate-y-0.5 hover:shadow-lift motion-reduce:hover:translate-y-0 focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-[3px] focus-visible:outline-sky-deep"
               >
                 <span className="min-w-0">
-                  <span className="block font-bold text-sm text-gray-900 truncate">{getCreatorName(creator, isZh)}</span>
-                  <span className={cn("block text-xs mt-0.5", active ? "text-gray-500" : "text-amber-700")}>
+                  <span className="block font-bold text-sm text-ink truncate">{getCreatorName(creator, isZh)}</span>
+                  <span className={cn("block text-xs mt-0.5", active ? "text-ink-muted tabular-nums" : "text-peach-deep")}>
                     {active
                       ? `${isZh ? "有效期至" : "Until"} ${formatPassEnd(expiresAt, isZh)}`
                       : isZh
@@ -78,7 +78,7 @@ export function MySubscriptions({ reloadKey, activeOnly = false, className }: My
                       : "Subscription ended"}
                   </span>
                 </span>
-                <ChevronRight className="w-4 h-4 text-brand-500 flex-shrink-0" aria-hidden="true" />
+                <ChevronRight className="w-4 h-4 text-ink-muted flex-shrink-0" aria-hidden="true" />
               </Link>
             </li>
           );
