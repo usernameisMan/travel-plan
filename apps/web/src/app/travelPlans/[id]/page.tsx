@@ -13,7 +13,7 @@ import type { CreatorRef } from "@/lib/creators";
 import { useAuthStore } from "@/store/authStore";
 import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
-import { Button } from "@/components/ui/button";
+import { JournalButton, journalButtonClass } from "@/components/journal";
 import { Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarTrigger } from "@/components/ui/menubar";
 import { CreatorLink } from "@/components/CreatorLink";
 import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
@@ -25,7 +25,7 @@ import { useToggleFavorite } from "@/lib/useToggleFavorite";
 import { guessTransportMode } from "@/lib/transportGuess";
 import { cn } from "@/lib/utils";
 import { RouteViewer } from "@/components/route-viewer/RouteViewer";
-import { AccessBadge, ViewerHeader } from "@/components/route-viewer/ViewerHeader";
+import { AccessBadge, ViewerHeader, headerButton, headerIconButton } from "@/components/route-viewer/ViewerHeader";
 import { SaveCopyDialog } from "@/components/route-viewer/SaveCopyDialog";
 import { normalizeDays, routeText } from "@/components/route-viewer/normalize";
 import { dayCount, formatShortEnd, stopCount } from "@/components/route-viewer/format";
@@ -270,9 +270,9 @@ export default function RouteDetailPage() {
         notFoundText={isZh ? "它可能已被作者删除，或改为私密。" : "The author may have deleted it or made it private."}
         onRetry={fetchGuide}
       >
-        <Button asChild className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
-          <Link href="/travelPlans">{isZh ? "返回精选路线" : "Back to routes"}</Link>
-        </Button>
+        <Link href="/travelPlans" className={journalButtonClass("primary")}>
+          {isZh ? "返回精选路线" : "Back to routes"}
+        </Link>
       </LoadError>
     );
   }
@@ -309,7 +309,7 @@ export default function RouteDetailPage() {
       <span className="hidden sm:inline-flex items-center gap-1 flex-shrink-0" title={isZh ? "浏览" : "Views"}>
         <Eye className="w-3 h-3" aria-hidden="true" />
         <span className="sr-only">{isZh ? "浏览" : "Views"}</span>
-        {guide.views}
+        <span className="font-round tabular-nums">{guide.views}</span>
       </span>
       {guide.isCodeGated && guide.redeemedCount > 0 && (
         <span className="hidden sm:inline-flex items-center gap-1 flex-shrink-0">
@@ -323,85 +323,83 @@ export default function RouteDetailPage() {
   const actions = (
     <>
       {guide.isOwner && guide.isCodeGated && (
-        <Button
-          variant="outline"
-          size="sm"
+        <button
+          type="button"
           onClick={() => setPreviewAsVisitor((v) => !v)}
+          aria-pressed={previewAsVisitor}
           className={cn(
-            "h-9 px-2.5 rounded-xl text-xs items-center gap-1.5",
+            headerButton,
+            "gap-1.5",
             // Phones get the toggle in the menu while unlocked, and as the header button while previewing
-            previewAsVisitor ? "flex border-brand-300 bg-brand-50 text-brand-800" : "hidden sm:flex text-gray-700"
+            previewAsVisitor ? "flex !bg-butter/[0.35]" : "hidden sm:flex"
           )}
         >
           <Lock className="w-3.5 h-3.5" aria-hidden="true" />
           {previewAsVisitor ? (isZh ? "退出访客视角" : "Exit preview") : isZh ? "预览访客视角" : "Visitor preview"}
-        </Button>
+        </button>
       )}
       {guide.isOwner && (
-        <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex h-9 px-2.5 rounded-xl text-xs items-center gap-1">
-          <Link href={`/createTravelPlan?packetId=${guide.id}`}>
-            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-            {isZh ? "编辑" : "Edit"}
-          </Link>
-        </Button>
+        <Link href={`/createTravelPlan?packetId=${guide.id}`} className={cn(headerButton, "hidden sm:inline-flex gap-1")}>
+          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+          {isZh ? "编辑" : "Edit"}
+        </Link>
       )}
-      <Button
-        variant="outline"
-        size="icon"
+      <button
+        type="button"
         onClick={handleShare}
-        className="tap-area w-9 h-9 rounded-xl text-gray-700"
+        className={headerIconButton}
         title={isZh ? "分享路线" : "Share route"}
         aria-label={isZh ? "分享路线" : "Share route"}
       >
         <Share2 className="w-4 h-4" aria-hidden="true" />
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
+      </button>
+      <button
+        type="button"
         onClick={handleToggleFavorite}
         aria-label={isZh ? "收藏" : "Save to favorites"}
         aria-pressed={guide.isFavorited}
-        className="tap-area h-9 px-2.5 rounded-xl"
+        className={cn(headerButton, "w-11 sm:w-auto !px-0 sm:!px-3 gap-1")}
       >
-        <FavoriteHeart on={guide.isFavorited} className="w-4 h-4 sm:mr-1" />
+        <FavoriteHeart on={guide.isFavorited} className="w-4 h-4" />
         <span className="hidden sm:inline text-xs">{guide.isFavorited ? (isZh ? "已收藏" : "Saved") : isZh ? "收藏" : "Favorite"}</span>
-      </Button>
+      </button>
       {unlocked && guide.canClone && (
-        <Button
+        <JournalButton
+          variant="primary"
           size="sm"
           onClick={() => setSaveOpen(true)}
-          className="hidden sm:inline-flex h-9 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 text-xs font-semibold"
+          className="hidden sm:inline-flex !min-h-0 h-10 !px-3 !rounded-card text-xs gap-1.5"
         >
-          <BookmarkPlus className="w-4 h-4 mr-1.5" aria-hidden="true" />
+          <BookmarkPlus className="w-4 h-4" aria-hidden="true" />
           {isZh ? "保存副本" : "Save a copy"}
-        </Button>
+        </JournalButton>
       )}
       {/* Phones: one menu keeps the title readable */}
       {unlocked && (guide.canClone || guide.isOwner) && (
-        <Menubar className="sm:hidden h-9 p-0 border-0 bg-transparent">
+        <Menubar className="sm:hidden h-11 p-0 border-0 bg-transparent">
           <MenubarMenu>
             <MenubarTrigger
               aria-label={isZh ? "更多操作" : "More actions"}
-              className="tap-area w-9 h-9 p-0 justify-center rounded-xl border border-input bg-background text-gray-700"
+              className={cn(headerIconButton, "focus:bg-paper data-[state=open]:bg-butter/[0.35] focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-sky-deep")}
             >
               <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
             </MenubarTrigger>
-            <MenubarContent align="end" className="rounded-xl">
+            <MenubarContent align="end" className="j-paper rounded-card border-[1.5px] border-ink/25 shadow-lift">
               {guide.canClone && (
                 <MenubarItem onSelect={() => setSaveOpen(true)} className="h-11 gap-2.5">
-                  <BookmarkPlus className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                  <BookmarkPlus className="w-4 h-4 text-peach-deep" aria-hidden="true" />
                   {isZh ? "保存副本" : "Save a copy"}
                 </MenubarItem>
               )}
               {guide.isOwner && (
                 <MenubarItem onSelect={() => router.push(`/createTravelPlan?packetId=${guide.id}`)} className="h-11 gap-2.5">
-                  <Pencil className="w-4 h-4 text-gray-500" aria-hidden="true" />
+                  <Pencil className="w-4 h-4 text-ink-muted" aria-hidden="true" />
                   {isZh ? "编辑" : "Edit"}
                 </MenubarItem>
               )}
               {guide.isOwner && guide.isCodeGated && (
                 <MenubarItem onSelect={() => setPreviewAsVisitor(true)} className="h-11 gap-2.5">
-                  <Lock className="w-4 h-4 text-gray-500" aria-hidden="true" />
+                  <Lock className="w-4 h-4 text-ink-muted" aria-hidden="true" />
                   {isZh ? "预览访客视角" : "Visitor preview"}
                 </MenubarItem>
               )}
@@ -469,13 +467,13 @@ export default function RouteDetailPage() {
     ),
     content: (
       <ReviewsPanel reviews={reviews} avgRating={avgRating} isZh={isZh} canReview={guide.isOwner ? null : canReview} onSubmit={handleSubmitReview}>
-        <div className="rounded-2xl bg-brand-50 border border-brand-100 p-3.5 space-y-1.5">
+        <div className="rounded-card bg-paper-warm border-[1.5px] border-dashed border-ink/25 p-3.5 space-y-1.5">
           <CreatorLink creator={guide.creator} className="text-sm" />
-          {creatorProfile?.bio && <p className="text-xs text-gray-700 leading-relaxed">{creatorProfile.bio}</p>}
+          {creatorProfile?.bio && <p className="text-xs text-ink-soft leading-relaxed">{creatorProfile.bio}</p>}
           {contact && (
-            <p className="text-xs text-gray-700">
+            <p className="text-xs text-ink-soft">
               {isZh ? "联系方式：" : "Contact: "}
-              <span className="font-semibold text-gray-900 select-all break-all">{contact}</span>
+              <span className="font-semibold text-ink select-all break-all">{contact}</span>
             </p>
           )}
           {!contact && !guide.isOwner && <ContactLoginPrompt className="text-xs" />}
@@ -486,10 +484,10 @@ export default function RouteDetailPage() {
 
   const footer =
     guide.canClone ? (
-      <Button onClick={() => setSaveOpen(true)} className="sm:hidden w-full h-11 mt-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
-        <BookmarkPlus className="w-4 h-4 mr-1.5" aria-hidden="true" />
+      <JournalButton variant="primary" onClick={() => setSaveOpen(true)} className="sm:hidden w-full mt-1">
+        <BookmarkPlus className="w-4 h-4" aria-hidden="true" />
         {isZh ? "保存副本" : "Save a copy"}
-      </Button>
+      </JournalButton>
     ) : undefined;
 
   return (

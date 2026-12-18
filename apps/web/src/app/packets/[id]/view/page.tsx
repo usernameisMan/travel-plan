@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
 import { Eye, KeyRound, Pencil, Share2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { journalButtonClass } from "@/components/journal";
 import { http } from "@/lib/http";
 import { loadWithOfflineCopy } from "@/lib/offlineTrips";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
@@ -21,7 +21,7 @@ import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { guessTransportMode } from "@/lib/transportGuess";
 import { cn } from "@/lib/utils";
 import { RouteViewer } from "@/components/route-viewer/RouteViewer";
-import { AccessBadge, ViewerHeader } from "@/components/route-viewer/ViewerHeader";
+import { AccessBadge, ViewerHeader, headerButton } from "@/components/route-viewer/ViewerHeader";
 import { normalizeDays, routeText } from "@/components/route-viewer/normalize";
 import { dayCount, stopCount } from "@/components/route-viewer/format";
 import type { TravelProfile } from "@/components/route-viewer/types";
@@ -119,12 +119,12 @@ const ViewPacketPage = () => {
         }
         onRetry={fetchPacket}
       >
-        <Button asChild className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
-          <Link href={`/travelPlans/${packetId}`}>{isZh ? "在精选路线中打开" : "Open in Routes"}</Link>
-        </Button>
-        <Button variant="outline" className="h-11 rounded-xl" onClick={() => router.push("/packets")}>
+        <Link href={`/travelPlans/${packetId}`} className={journalButtonClass("primary")}>
+          {isZh ? "在精选路线中打开" : "Open in Routes"}
+        </Link>
+        <button type="button" className={journalButtonClass("paper")} onClick={() => router.push("/packets")}>
           {isZh ? "回到我的路线" : "Back to my routes"}
-        </Button>
+        </button>
       </LoadError>
     );
   }
@@ -152,24 +152,18 @@ const ViewPacketPage = () => {
       }
       actions={
         <>
-          <Button asChild variant="outline" size="sm" className="tap-area h-9 px-2.5 rounded-xl text-gray-700">
-            <Link href={`/createTravelPlan?packetId=${packet.id}`}>
-              <Pencil className="h-4 w-4 mr-1" aria-hidden="true" />
-              <span className="text-xs">{isZh ? "编辑" : "Edit"}</span>
-            </Link>
-          </Button>
-          <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShareOpen(true)}
-              className={cn(
-                "tap-area h-9 px-2.5 rounded-xl font-medium",
-                mode !== "private" && "border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100"
-              )}
-            >
-              <Share2 className="h-4 w-4 mr-1" aria-hidden="true" />
-              <span className="text-xs">{isZh ? "分享" : "Share"}</span>
-            </Button>
+          <Link href={`/createTravelPlan?packetId=${packet.id}`} className={cn(headerButton, "gap-1")}>
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            {isZh ? "编辑" : "Edit"}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className={cn(headerButton, "gap-1", mode !== "private" && "!bg-mint/[0.14] !border-mint-deep text-mint-deep")}
+          >
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+            {isZh ? "分享" : "Share"}
+          </button>
         </>
       }
     />
@@ -177,19 +171,19 @@ const ViewPacketPage = () => {
 
   // What readers get, said where the owner looks at the route
   const intro = (
-    <div className="mx-3 mt-3 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs text-gray-700 space-y-1.5">
+    <div className="mx-3 mt-3 rounded-card border-[1.5px] border-dashed border-ink/25 bg-paper-warm px-3 py-2.5 text-xs text-ink-soft space-y-1.5">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold text-gray-900">
+        <span className="font-bold text-ink">
           {mode === "private" ? (isZh ? "只有你能看到" : "Only you can see it") : getAccessLabel(mode, isZh)}
         </span>
         {mode !== "private" && (
-          <span className="inline-flex items-center gap-1 text-gray-600">
+          <span className="inline-flex items-center gap-1 text-ink-muted">
             <Eye className="w-3 h-3" aria-hidden="true" />
             {isZh ? `${packet.shareViews || 0} 次浏览` : `${packet.shareViews || 0} views`}
           </span>
         )}
       </p>
-      <p className="text-gray-600 leading-relaxed">
+      <p className="text-ink-soft leading-relaxed">
         {mode === "private"
           ? isZh
             ? "分享出去后，读者可以在地图上看完整路线。"
@@ -207,11 +201,11 @@ const ViewPacketPage = () => {
           : "Everyone can find it in Routes."}
       </p>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
-        <button type="button" onClick={() => setShareOpen(true)} className="tap-area font-semibold text-brand-700 hover:underline underline-offset-2">
+        <button type="button" onClick={() => setShareOpen(true)} className="tap-area font-semibold text-mint-deep hover:underline underline-offset-2">
           {mode === "private" ? (isZh ? "分享这条路线" : "Share this route") : isZh ? "管理分享" : "Manage sharing"}
         </button>
         {mode === "code_gated" && (
-          <Link href="/creator" className="tap-area inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline underline-offset-2">
+          <Link href="/creator" className="tap-area inline-flex items-center gap-1 font-semibold text-mint-deep hover:underline underline-offset-2">
             <KeyRound className="w-3 h-3" aria-hidden="true" />
             {isZh ? "去生成分享码" : "Make share codes"}
           </Link>

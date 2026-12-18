@@ -5,7 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { BookmarkPlus, Check, Eye, Share2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { JournalButton, journalButtonClass } from "@/components/journal";
+import { cn } from "@/lib/utils";
 import { http, HttpError } from "@/lib/http";
 import { loadWithOfflineCopy } from "@/lib/offlineTrips";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
@@ -19,7 +20,7 @@ import { shareLink } from "@/lib/shareLink";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { guessTransportMode } from "@/lib/transportGuess";
 import { RouteViewer } from "@/components/route-viewer/RouteViewer";
-import { AccessBadge, ViewerHeader } from "@/components/route-viewer/ViewerHeader";
+import { AccessBadge, ViewerHeader, headerButton } from "@/components/route-viewer/ViewerHeader";
 import { SaveCopyDialog } from "@/components/route-viewer/SaveCopyDialog";
 import { normalizeDays, routeText } from "@/components/route-viewer/normalize";
 import type { TravelProfile } from "@/components/route-viewer/types";
@@ -127,9 +128,9 @@ const SharedPacketPage = () => {
         }
         onRetry={fetchSharedPacket}
       >
-        <Button asChild className="h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 font-semibold">
-          <Link href="/travelPlans">{isZh ? "去看精选路线" : "Explore routes"}</Link>
-        </Button>
+        <Link href="/travelPlans" className={journalButtonClass("primary")}>
+          {isZh ? "去看精选路线" : "Explore routes"}
+        </Link>
       </LoadError>
     );
   }
@@ -151,30 +152,30 @@ const SharedPacketPage = () => {
           <span className="inline-flex items-center gap-1 flex-shrink-0" title={isZh ? "浏览次数" : "Views"}>
             <Eye className="h-3 w-3" aria-hidden="true" />
             <span className="sr-only">{isZh ? "浏览次数" : "Views"}</span>
-            {packet.shareViews}
+            <span className="font-round tabular-nums">{packet.shareViews}</span>
           </span>
         </>
       }
       actions={
         <>
-          <Button
-            variant="outline"
-            size="sm"
+          <button
+            type="button"
             onClick={handleCopyShareLink}
-            className="tap-area h-9 px-2.5 rounded-xl text-gray-700"
+            className={cn(headerButton, "w-11 md:w-auto !px-0 md:!px-3 gap-1.5")}
             aria-label={isZh ? "分享链接" : "Share link"}
           >
-            {copiedLink ? <Check className="h-4 w-4 text-brand-600" aria-hidden="true" /> : <Share2 className="h-4 w-4" aria-hidden="true" />}
-            <span className="hidden md:inline ml-1.5 text-xs">{copiedLink ? (isZh ? "已复制" : "Copied") : isZh ? "分享" : "Share"}</span>
-          </Button>
-          <Button
+            {copiedLink ? <Check className="h-4 w-4 text-mint-deep" aria-hidden="true" /> : <Share2 className="h-4 w-4" aria-hidden="true" />}
+            <span className="hidden md:inline text-xs">{copiedLink ? (isZh ? "已复制" : "Copied") : isZh ? "分享" : "Share"}</span>
+          </button>
+          <JournalButton
+            variant="primary"
             size="sm"
             onClick={() => setSaveOpen(true)}
-            className="tap-area h-9 px-3 rounded-xl font-semibold bg-brand-600 hover:bg-brand-700 text-white border-0"
+            className="!min-h-0 h-11 sm:h-10 w-11 sm:w-auto !px-0 sm:!px-3 !rounded-card text-xs gap-1.5"
           >
-            <BookmarkPlus className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
-            <span className="sr-only sm:not-sr-only text-xs">{isZh ? "保存副本" : "Save a copy"}</span>
-          </Button>
+            <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">{isZh ? "保存副本" : "Save a copy"}</span>
+          </JournalButton>
         </>
       }
     />

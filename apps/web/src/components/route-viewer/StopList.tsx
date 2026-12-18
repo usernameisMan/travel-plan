@@ -23,7 +23,11 @@ interface Props {
   isZh: boolean;
 }
 
-const chip = "inline-flex items-center gap-1 text-micro text-gray-700 bg-gray-100 rounded-md px-1.5 py-0.5 max-w-full";
+const chip =
+  "inline-flex items-center gap-1 text-micro text-ink-soft bg-paper-warm border border-ink/15 rounded-md px-1.5 py-0.5 max-w-full";
+
+/** Keyboard focus in the journal world: a sky-deep ring */
+const focusRing = "focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep";
 
 function stepText(step: TransitStep, isZh: boolean): string {
   if (isZh && step.text) return step.text;
@@ -36,39 +40,40 @@ function stepText(step: TransitStep, isZh: boolean): string {
 function LegConnector({ leg, isZh }: { leg?: ViewerLeg; isZh: boolean }) {
   const [open, setOpen] = useState(false);
   if (!leg) {
-    return <div aria-hidden="true" className="ml-[11px] h-3 border-l-2 border-dashed border-gray-200" />;
+    return <div aria-hidden="true" className="ml-[26px] h-3 border-l-2 border-dashed border-ink/25" />;
   }
   const hasSteps = Boolean(leg.steps?.length);
   const content = (
     <>
       <TravelModeIcon mode={leg.mode} />
-      {leg.summary && <span className="font-semibold text-brand-700">{leg.summary}</span>}
-      <span className="font-medium text-gray-800">{formatDuration(leg.duration, isZh)}</span>
-      <span className="text-gray-400" aria-hidden="true">·</span>
+      {leg.summary && <span className="font-semibold text-sky-deep">{leg.summary}</span>}
+      <span className="font-semibold text-ink">{formatDuration(leg.duration, isZh)}</span>
+      <span className="text-ink/40" aria-hidden="true">·</span>
       <span>{formatDistance(leg.distance, isZh)}</span>
       {leg.cost ? (
         <>
-          <span className="text-gray-400" aria-hidden="true">·</span>
+          <span className="text-ink/40" aria-hidden="true">·</span>
           <span>¥{leg.cost}</span>
         </>
       ) : null}
-      {leg.fallback && <span className="text-gray-500">{isZh ? "（步行参考）" : "(walking reference)"}</span>}
+      {leg.fallback && <span className="text-ink-muted">{isZh ? "（步行参考）" : "(walking reference)"}</span>}
       {hasSteps && (
-        <span className="text-brand-700 font-medium ml-0.5">
+        <span className="text-mint-deep font-semibold ml-0.5">
           {open ? (isZh ? "收起" : "Hide") : isZh ? "换乘详情" : "Steps"}
         </span>
       )}
     </>
   );
-  const pill = "inline-flex flex-wrap items-center gap-1.5 text-micro text-gray-600 bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1 text-left";
+  const pill =
+    "inline-flex flex-wrap items-center gap-1.5 text-micro text-ink-soft bg-paper-warm border-[1.5px] border-dashed border-ink/25 rounded-card px-2.5 py-1 text-left";
   return (
-    <div className="ml-[11px] border-l-2 border-dashed border-gray-200 pl-3.5 py-1.5">
+    <div className="ml-[26px] border-l-2 border-dashed border-ink/25 pl-3.5 py-1.5">
       {hasSteps ? (
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className={cn(pill, "tap-area hover:bg-brand-50 hover:border-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600")}
+          className={cn(pill, "tap-area hover:border-solid hover:border-ink/60 hover:bg-butter/[0.18]", focusRing)}
         >
           {content}
         </button>
@@ -76,10 +81,10 @@ function LegConnector({ leg, isZh }: { leg?: ViewerLeg; isZh: boolean }) {
         <span className={pill}>{content}</span>
       )}
       {open && leg.steps && (
-        <div className="mt-1.5 p-2.5 rounded-xl bg-brand-50/60 border border-brand-100 space-y-1.5 text-micro text-gray-700">
+        <div className="mt-1.5 p-2.5 rounded-card bg-paper-warm border-[1.5px] border-ink/15 space-y-1.5 text-micro text-ink-soft">
           {leg.steps.map((st, i) => (
             <div key={i} className="flex items-start gap-1.5">
-              <TravelModeIcon mode={st.type} className="mt-0.5 text-brand-600" />
+              <TravelModeIcon mode={st.type} className="mt-0.5 text-ink" />
               <span className="leading-snug">{stepText(st, isZh)}</span>
             </div>
           ))}
@@ -98,7 +103,8 @@ function NavButton({ title, onClick, isZh, small }: { title: string; onClick: ()
         onClick();
       }}
       className={cn(
-        "tap-area rounded-lg text-brand-700 bg-brand-50 hover:bg-brand-100 flex items-center justify-center flex-shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600",
+        "tap-area rounded-card border-[1.5px] border-ink bg-paper text-ink hover:bg-butter/[0.3] flex items-center justify-center flex-shrink-0 transition-colors",
+        focusRing,
         small ? "w-8 h-8" : "w-9 h-9"
       )}
       title={isZh ? "导航前往" : "Navigate"}
@@ -119,25 +125,25 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
           const color = DAY_COLORS[dIdx % DAY_COLORS.length];
           const name = customDayName(day.name);
           return (
-            <section key={day.id || dIdx} className="rounded-2xl border border-gray-200 overflow-hidden">
+            <section key={day.id || dIdx} className="rounded-card border-[1.5px] border-ink/20 bg-paper overflow-hidden">
               <button
                 type="button"
                 onClick={() => onSelectDay(dIdx)}
-                className="w-full flex items-center justify-between gap-2 px-3.5 min-h-11 py-2 bg-white border-b border-gray-100 hover:bg-brand-50/50 transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
+                className="w-full flex items-center justify-between gap-2 px-3.5 min-h-11 py-2 border-b-[1.5px] border-dashed border-ink/20 hover:bg-butter/[0.18] transition-colors text-left focus-visible:outline focus-visible:outline-[2.5px] focus-visible:-outline-offset-2 focus-visible:outline-sky-deep"
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
-                  <span className="text-xs font-bold text-gray-900 truncate">
+                  <span aria-hidden="true" className="w-1.5 h-5 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
+                  <span className="text-sm font-bold text-ink truncate">
                     {dayTabLabel(dIdx, isZh)}
-                    {name && <span className="font-semibold text-gray-600"> · {name}</span>}
+                    {name && <span className="font-semibold text-ink-soft"> · {name}</span>}
                   </span>
                 </span>
-                <span className="inline-flex items-center gap-0.5 text-micro font-medium text-gray-600 flex-shrink-0">
+                <span className="inline-flex items-center gap-0.5 text-micro font-medium text-ink-muted flex-shrink-0">
                   {stopCount(day.stops.length, isZh)}
                   <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </span>
               </button>
-              {day.description && <p className="px-3.5 pt-2 text-micro text-gray-600 line-clamp-2">{day.description}</p>}
+              {day.description && <p className="px-3.5 pt-2 text-micro text-ink-muted line-clamp-2">{day.description}</p>}
               <ol className="p-2 space-y-1">
                 {day.stops.map((stop, sIdx) => {
                   const active = activeKey === `${dIdx}-${sIdx}`;
@@ -146,25 +152,25 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
                       key={stop.id}
                       onClick={() => onSelectStop(dIdx, sIdx)}
                       className={cn(
-                        "flex items-center gap-2.5 pl-2.5 pr-1.5 min-h-11 rounded-xl border cursor-pointer transition-colors",
-                        active ? "border-brand-400 bg-brand-50/50" : "border-transparent hover:bg-gray-50"
+                        "flex items-center gap-2.5 pl-2.5 pr-1.5 min-h-11 rounded-card border-[1.5px] cursor-pointer transition-colors",
+                        active ? "border-ink bg-butter/[0.22]" : "border-transparent hover:bg-paper-warm"
                       )}
                     >
                       <span
                         aria-hidden="true"
-                        className="w-5 h-5 rounded-full text-white text-micro font-bold flex items-center justify-center flex-shrink-0"
+                        className="w-6 h-6 rounded-full text-paper font-round text-xs font-semibold tabular-nums flex items-center justify-center flex-shrink-0"
                         style={{ backgroundColor: color }}
                       >
                         {sIdx + 1}
                       </span>
                       <button
                         type="button"
-                        className="text-xs font-medium text-gray-900 flex-1 min-w-0 text-left truncate rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                        className={cn("text-[13px] font-semibold text-ink flex-1 min-w-0 text-left truncate rounded", focusRing)}
                       >
                         {stop.title}
                       </button>
                       <PhotoCount count={parseMarkerDescription(stop.description).images?.length} />
-                      <span className="text-micro text-gray-600 flex-shrink-0">{getMarkerLabel(stop.type, isZh ? "zh" : "en")}</span>
+                      <span className="text-micro text-ink-muted flex-shrink-0">{getMarkerLabel(stop.type, isZh ? "zh" : "en")}</span>
                       <NavButton title={stop.title} onClick={() => onNavigate(dIdx, sIdx)} isZh={isZh} small />
                     </li>
                   );
@@ -180,8 +186,8 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
   const day = days[selectedDay];
   if (!day || day.stops.length === 0) {
     return (
-      <div className="text-center py-10 text-gray-500">
-        <MapPin className="w-8 h-8 mx-auto mb-2 text-gray-400" aria-hidden="true" />
+      <div className="text-center py-10 text-ink-muted">
+        <MapPin className="w-8 h-8 mx-auto mb-2 text-ink/35" aria-hidden="true" />
         <p className="text-xs">{isZh ? "这一天还没有站点" : "No stops on this day"}</p>
       </div>
     );
@@ -200,34 +206,36 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
             <div
               onClick={() => onSelectStop(selectedDay, idx)}
               className={cn(
-                "cursor-pointer rounded-xl border bg-white p-3 transition",
-                active ? "border-brand-400 ring-2 ring-brand-100 shadow-sm" : "border-gray-200 hover:border-brand-300 hover:shadow-sm"
+                "cursor-pointer rounded-card border-[1.5px] bg-paper p-3 transition-[border-color,box-shadow,background-color] duration-200",
+                active
+                  ? "border-ink bg-butter/[0.14] shadow-card"
+                  : "border-ink/20 hover:border-ink/60 hover:shadow-card"
               )}
             >
               <div className="flex items-start gap-2.5">
                 <span
                   aria-hidden="true"
-                  className="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5"
+                  className="w-7 h-7 rounded-full text-paper font-round text-sm font-semibold tabular-nums flex items-center justify-center flex-shrink-0"
                   style={{ backgroundColor: color }}
                 >
                   {idx + 1}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-semibold text-sm text-gray-900 min-w-0">
+                    <h3 className="font-bold text-[15px] leading-snug text-ink min-w-0 pt-0.5">
                       <button
                         type="button"
-                        className="max-w-full text-left line-clamp-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                        className={cn("max-w-full text-left line-clamp-2 rounded", focusRing)}
                       >
                         <span className="sr-only">{isZh ? `第 ${idx + 1} 站：` : `Stop ${idx + 1}: `}</span>
                         {stop.title}
                       </button>
                     </h3>
-                    <span className="text-micro font-medium text-brand-700 bg-brand-50 rounded-full px-2 py-0.5 flex-shrink-0">
+                    <span className="mt-0.5 text-micro font-medium text-ink-soft border border-dashed border-ink/35 rounded-full px-2 py-px flex-shrink-0">
                       {getMarkerLabel(stop.type, isZh ? "zh" : "en")}
                     </span>
                   </div>
-                  {meta.summary && <p className="text-xs text-gray-600 line-clamp-2 mt-1 leading-relaxed">{meta.summary}</p>}
+                  {meta.summary && <p className="text-xs text-ink-soft line-clamp-2 mt-1 leading-relaxed">{meta.summary}</p>}
                   {(meta.images?.length || meta.ticket || meta.duration || meta.entrance || meta.tips) && (
                     <div className="flex flex-wrap items-center gap-1 mt-1.5">
                       <PhotoCount count={meta.images?.length} className="mr-1" />
