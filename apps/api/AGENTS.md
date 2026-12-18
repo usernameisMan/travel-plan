@@ -75,7 +75,7 @@ lib/
 | `RefundLog` | `refund_log` | 退款日志 |
 | `SellerPayout` | `seller_payout` | 卖家结算 |
 
-**Packet 分享字段**：`shareCode`（唯一）、`shareType`（`'private'`/`'free'`/`'code_gated'`）、`shareViews`、`shareEnabledAt`
+**Packet 分享字段**：`shareCode`（唯一）、`shareType`（`'private'`/`'free'`/`'code_gated'`）、`shareViews`、`shareEnabledAt`、`shareModeChangedAt`（上次改成免费公开或凭码解锁的时间，用于 2 小时冷却；空 = 不受限制）
 
 **Packet 强制下架**：`adminDisabledAt`（实体里只有这一列，会返回给作者）；原因和操作人在 `admin_disabled_reason`、`admin_disabled_by`，只用原生 SQL 读，不返回给作者。判断统一用 `lib/access.ts` 的 `isAdminDisabled`。
 
@@ -119,7 +119,7 @@ lib/
 
 ```
 公开路由（无需认证）：
-  GET  /api/shared/:shareCode      # 访问公开分享的计划（凭码路线返回 403 CODE_GATED）
+  GET  /api/shared/:shareCode      # 访问公开分享的计划：只放行免费公开（isPublic 且非凭码）的路线；凭码路线返回 403 CODE_GATED，未公开的（含旧的「链接分享」）返回 404
   GET  /api/marketplace            # 精选路线列表
   GET  /api/marketplace/:id        # 路线详情（未解锁时不返回站点内容）
   GET  /api/marketplace/creators/:creatorId # 创作者主页：名片和全部公开路线
@@ -135,11 +135,11 @@ lib/
   POST   /api/packets              # 创建新计划；dayNumber 按数组顺序重写为 1..n，客户端传的 day 被忽略
   GET    /api/packets/:id          # 计划详情
   PUT    /api/packets/:id          # 更新计划：全量差异同步，带已有 id 的 day/marker 保留原 id，请求里没出现的 day/marker 会被删除
-  POST   /api/packets/clone/:shareCode # 从免费分享链接保存一份副本到自己的路线
+  POST   /api/packets/clone/:shareCode # 从免费分享链接保存一份副本到自己的路线（同样只限免费公开的路线）
   DELETE /api/packets/:id          # 删除计划
-  POST   /api/packets/:id/share    # 启用分享（body: { shareType: 'free' }，只接受 'free'）；已有分享码时沿用原码和浏览数
+  POST   /api/packets/:id/share    # 启用分享（body: { shareType: 'free' }，只接受 'free'）；只对免费公开的路线可用（私密路线返回 409，「链接分享」已取消）；已有分享码时沿用原码和浏览数
   DELETE /api/packets/:id/share    # 停止分享；不会把 code_gated 改回 private
-  PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）；可带 name 顺便改标题（分享弹窗给副本改名用）
+  PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）；可带 name 顺便改标题（分享弹窗给副本改名用）。改成免费公开或凭码解锁后 2 小时内不能再改成另一种公开方式（返回 429 { code: 'SHARE_MODE_COOLDOWN', retryAt }，整个请求不生效）；改回私密随时可以，但不重置冷却；访问方式不变时简介等照常保存
   GET    /api/credits/me                 # 积分余额和记录
   POST   /api/credits/checkout         # 购买积分包（body: { packId, locale: zh | en }）：locale 是 zh 且配了虎皮椒时走支付宝（人民币，订单号 ALI-），否则走 Creem（美元，订单号 CRD-）。返回 provider: alipay | creem 和 url；支付宝另有 qrcodeUrl（电脑扫码用，url 只给手机用）
   POST   /api/credits/creem-checkout     # 旧接口，只走 Creem（body: { packId, locale }），预填买家邮箱，结账页语言跟随 locale

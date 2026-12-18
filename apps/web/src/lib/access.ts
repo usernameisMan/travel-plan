@@ -1,6 +1,6 @@
 export type AccessMode = "private" | "free" | "code_gated";
-/** Everything the share dialog offers: "link" is an unlisted plan that anyone with its link can open */
-export type ShareMode = AccessMode | "link";
+/** Everything the share dialog offers. Link-only sharing was removed: only public free routes have a link */
+export type ShareMode = AccessMode;
 /** "creator_month" opens all public routes of one creator for 30 days; the others open a single route */
 export type PassType = "1day" | "permanent" | "creator_month";
 
@@ -23,21 +23,29 @@ interface ShareFields extends AccessFields {
   shareCode?: string | null;
 }
 
-/** A share code alone is not enough: making a plan private keeps the code but turns its link off */
+/** A share code alone is not enough: an unlisted plan keeps its code but the link is off (old link-only plans too) */
 export function getShareMode(packet?: ShareFields | null): ShareMode {
-  const mode = getAccessMode(packet);
-  return mode === "private" && packet?.shareCode && packet.shareType === "free" ? "link" : mode;
+  return getAccessMode(packet);
 }
 
 /** Where to send people so they can open the plan; null while only its owner can */
 export function getSharePath(packet?: ShareFields | null): string | null {
   const mode = getShareMode(packet);
   if (!packet || mode === "private") return null;
-  return mode === "link" ? `/shared/${packet.shareCode}` : `/travelPlans/${packet.id}`;
+  return `/travelPlans/${packet.id}`;
+}
+
+/** Mirrors SHARE_MODE_COOLDOWN_MS on the server: after going out as free or code-gated, access stays put this long */
+export const SHARE_MODE_COOLDOWN_MS = 2 * 60 * 60 * 1000;
+
+/** When the plan's access may next change to free or code-gated; null when it may now (or the server sent no time) */
+export function getShareModeCooldownEnd(changedAt?: string | null, now = Date.now()): Date | null {
+  if (!changedAt) return null;
+  const ends = new Date(changedAt).getTime() + SHARE_MODE_COOLDOWN_MS;
+  return Number.isFinite(ends) && ends > now ? new Date(ends) : null;
 }
 
 export function getAccessLabel(mode: ShareMode, isZh: boolean): string {
-  if (mode === "link") return isZh ? "链接分享" : "Link only";
   if (mode === "code_gated") return isZh ? "凭码解锁" : "Code-gated";
   if (mode === "free") return isZh ? "免费公开" : "Public";
   return isZh ? "私密" : "Private";

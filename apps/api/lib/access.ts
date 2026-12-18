@@ -12,6 +12,29 @@ export function isCodeGatedPacket(packet: Pick<Packet, "shareType" | "isPublic" 
   );
 }
 
+export type AccessMode = "private" | "free" | "code_gated";
+
+/** Mirrors getAccessMode on the client */
+export function getAccessMode(packet: Pick<Packet, "shareType" | "isPublic" | "cost">): AccessMode {
+  if (isCodeGatedPacket(packet)) return "code_gated";
+  return packet.isPublic ? "free" : "private";
+}
+
+/** A share link opens only a route that is listed and free for everyone */
+export function isFreeSharePacket(packet: Pick<Packet, "shareType" | "isPublic" | "cost" | "shareCode">): boolean {
+  return Boolean(packet.shareCode) && getAccessMode(packet) === "free";
+}
+
+/** After a route goes out as free or code-gated, its access cannot change again for this long (back to private is always allowed) */
+export const SHARE_MODE_COOLDOWN_MS = 2 * 60 * 60 * 1000;
+
+/** When the route's access may next change to free or code-gated; null when it may now */
+export function shareModeCooldownEndsAt(packet: Pick<Packet, "shareModeChangedAt">, now = Date.now()): Date | null {
+  if (!packet.shareModeChangedAt) return null;
+  const ends = new Date(packet.shareModeChangedAt).getTime() + SHARE_MODE_COOLDOWN_MS;
+  return ends > now ? new Date(ends) : null;
+}
+
 export function isPurchaseActive(purchase?: PacketPurchase | null): boolean {
   if (!purchase || purchase.revoked) return false;
   if (!purchase.accessExpiresAt) return true;

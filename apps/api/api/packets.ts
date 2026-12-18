@@ -27,7 +27,14 @@ import { PacketShareAccess } from "../lib/entities/PacketShareAccess";
 import { recordCloneLog } from "./creator";
 import { ensureCreatorTables } from "../lib/creator-tables";
 import { loadCreatorRefs, type CreatorRef } from "../lib/creators";
-import { isAdminDisabled, isCodeGatedPacket } from "../lib/access";
+import {
+  getAccessMode,
+  isAdminDisabled,
+  isCodeGatedPacket,
+  isFreeSharePacket,
+  shareModeCooldownEndsAt,
+  type AccessMode,
+} from "../lib/access";
 
 // An admin took the route down: the creator may still edit it, but cannot publish or share it again
 const ROUTE_DISABLED_BODY = {
@@ -537,7 +544,8 @@ router.post("/clone/:shareCode", async (req: Request, res: Response) => {
     });
 
     // Share links only ever expose free routes: Code-Gated content requires redeeming a code
-    if (!sourcePacket || sourcePacket.shareType !== "free" || isCodeGatedPacket(sourcePacket)) {
+    // An unlisted route's old link-only share no longer opens: only routes that are public and free do
+    if (!sourcePacket || !isFreeSharePacket(sourcePacket)) {
       return res
         .status(404)
         .json(new PacketErrorResponseDto("Shared plan not found"));
@@ -878,6 +886,30 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
     }
     if (isAdminDisabled(packet) && (publishMode !== undefined || typeof isPublic === "boolean")) {
       return res.status(403).json(ROUTE_DISABLED_BODY);
+    }
+
+    // Work out the access this request asks for, so the cooldown can be checked before anything changes
+    let targetMode: AccessMode | null = null;
+    if (publishMode === "code_gated" || publishMode === "free" || publishMode === "private") {
+      targetMode = publishMode;
+    } else if (typeof isPublic === "boolean") {
+      const wasLocked =
+        packet.shareType === "code_gated" || Number(packet.cost) > 0 || Number(cost) > 0;
+      targetMode = !isPublic ? "private" : wasLocked ? "code_gated" : "free";
+    }
+    const accessChanges = targetMode !== null && targetMode !== getAccessMode(packet);
+    // Going back to private is always allowed; any other change waits out the cooldown
+    if (accessChanges && targetMode !== "private") {
+      const retryAt = shareModeCooldownEndsAt(packet);
+      if (retryAt) {
+        return res.status(429).json({
+          success: false,
+          code: "SHARE_MODE_COOLDOWN",
+          retryAt: retryAt.toISOString(),
+          message: "Sharing settings can be changed again later",
+        });
+      }
+      packet.shareModeChangedAt = new Date();
     }
 
     if (publishMode === "code_gated") {
@@ -1285,6 +1317,13 @@ router.post(
         return res
           .status(409)
           .json(new ShareErrorResponseDto("Code-Gated routes cannot have a free share link"));
+      }
+
+      // Link-only sharing is gone: a private route has no share link, publish it as free first
+      if (!packet.isPublic) {
+        return res
+          .status(409)
+          .json(new ShareErrorResponseDto("Only public free routes can have a share link"));
       }
 
       // Preserve existing shareCode & shareViews if already shared

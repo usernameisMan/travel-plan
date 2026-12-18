@@ -52,6 +52,10 @@ export class Packet {
   @Column({ name: "share_views", type: "integer", nullable: true, default: 0 })
   shareViews: number;
 
+  // Last time the route went out as free or code-gated; null = never (no cooldown)
+  @Column({ name: "share_mode_changed_at", type: "timestamp", nullable: true })
+  shareModeChangedAt: Date | null;
+
   // Set when an admin forcibly takes the route down; only an admin can clear it.
   // The reason and the admin are kept in raw-SQL columns so they never reach the creator.
   @Column({ name: "admin_disabled_at", type: "timestamptz", nullable: true })

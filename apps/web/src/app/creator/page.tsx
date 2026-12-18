@@ -71,6 +71,8 @@ interface StudioRoute {
   name: string;
   description?: string;
   shareType?: string;
+  /** Last time it went out as free or code-gated (2-hour cooldown on access changes) */
+  shareModeChangedAt?: string | null;
   /** The route's own contact; empty means the profile contact is shown */
   creatorContact?: string;
   isPublic: boolean;
@@ -454,6 +456,7 @@ export default function AccessCodesPage() {
     const own = ownPackets[String(route.id)];
     return {
       shareType: route.shareType,
+      shareModeChangedAt: route.shareModeChangedAt,
       description: route.description,
       creatorContact: route.creatorContact,
       ...own,

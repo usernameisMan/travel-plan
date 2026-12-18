@@ -1,4 +1,4 @@
-import { Globe, KeyRound, Link2, Lock, type LucideIcon } from "lucide-react";
+import { Globe, KeyRound, Lock, type LucideIcon } from "lucide-react";
 import { getAccessLabel, type ShareMode } from "@/lib/access";
 import { cn } from "@/lib/utils";
 
@@ -8,12 +8,11 @@ import { cn } from "@/lib/utils";
  */
 export const SHARE_MODE_INK: Record<ShareMode, { icon: LucideIcon; text: string; border: string; wash: string }> = {
   private: { icon: Lock, text: "text-ink-muted", border: "border-ink/40 border-dashed", wash: "bg-paper" },
-  link: { icon: Link2, text: "text-sky-deep", border: "border-sky-deep/70", wash: "bg-sky/10" },
   free: { icon: Globe, text: "text-mint-deep", border: "border-mint-deep/70", wash: "bg-mint/10" },
   code_gated: { icon: KeyRound, text: "text-peach-deep", border: "border-peach-deep/70", wash: "bg-peach/10" },
 };
 
-/** A small stamped label saying who can open a route: 私密 / 链接分享 / 免费公开 / 凭码解锁 */
+/** A small stamped label saying who can open a route: 私密 / 免费公开 / 凭码解锁 */
 export function ShareModeBadge({
   mode,
   isZh,

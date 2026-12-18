@@ -23,8 +23,12 @@ export async function ensureCreatorTables(): Promise<void> {
         share_code TEXT UNIQUE,
         share_type TEXT DEFAULT 'private',
         share_enabled_at TIMESTAMP,
-        share_views INTEGER DEFAULT 0
+        share_views INTEGER DEFAULT 0,
+        share_mode_changed_at TIMESTAMP
       );
+    `);
+    await AppDataSource.query(`
+      ALTER TABLE packet ADD COLUMN IF NOT EXISTS share_mode_changed_at TIMESTAMP;
     `);
     await AppDataSource.query(`
       CREATE TABLE IF NOT EXISTS itinerary_day (
