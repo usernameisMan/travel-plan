@@ -2,10 +2,159 @@ import { AppDataSource } from "./data-source";
 
 let tablesReadyPromise: Promise<void> | null = null;
 
-// Idempotently create the tables/columns that are not covered by TypeORM entities
+// Idempotently create every table/column: the TypeORM entity tables (TypeORM never synchronizes)
+// plus the tables that have no entity and are read/written with raw SQL
 export async function ensureCreatorTables(): Promise<void> {
   if (tablesReadyPromise) return tablesReadyPromise;
   tablesReadyPromise = (async () => {
+    // Entity tables — keep in sync with lib/entities/*.ts
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS packet (
+        id SERIAL PRIMARY KEY,
+        name TEXT,
+        user_id TEXT,
+        is_public BOOLEAN DEFAULT FALSE,
+        cover_img_url TEXT,
+        description TEXT,
+        cost NUMERIC(10, 2),
+        currency_code TEXT DEFAULT 'USD',
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW(),
+        share_code TEXT UNIQUE,
+        share_type TEXT DEFAULT 'private',
+        share_enabled_at TIMESTAMP,
+        share_views INTEGER DEFAULT 0
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS itinerary_day (
+        id TEXT PRIMARY KEY,
+        name TEXT,
+        packet_id TEXT,
+        day_number TEXT,
+        description TEXT,
+        sort_order INTEGER,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS marker (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        title TEXT,
+        lng TEXT,
+        lat TEXT,
+        packet_id TEXT,
+        user_id TEXT,
+        description TEXT,
+        day_id TEXT,
+        type TEXT,
+        sort_order INTEGER,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS orders (
+        id SERIAL PRIMARY KEY,
+        order_number TEXT,
+        buyer_id TEXT,
+        seller_id TEXT,
+        item_id TEXT,
+        item_type TEXT,
+        quantity INTEGER,
+        total_price NUMERIC(10, 2),
+        status TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS "user" (
+        id SERIAL PRIMARY KEY,
+        family_name TEXT,
+        country TEXT,
+        city TEXT,
+        gender TEXT,
+        age TEXT,
+        auth0_id TEXT,
+        auth0_email TEXT,
+        auth0_login_connection TEXT,
+        email TEXT,
+        given_name TEXT,
+        avatar_url TEXT,
+        language_code TEXT,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS packet_favorites (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT,
+        packet_id TEXT,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS packet_purchase (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT,
+        item_id TEXT,
+        item_type TEXT,
+        order_id INTEGER,
+        acquired_at TIMESTAMPTZ,
+        access_expires_at TIMESTAMPTZ,
+        revoked BOOLEAN
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS packet_share_access (
+        id SERIAL PRIMARY KEY,
+        packet_id INTEGER NOT NULL,
+        share_code TEXT NOT NULL,
+        visitor_ip INET,
+        visitor_user_id TEXT,
+        access_type TEXT,
+        user_agent TEXT,
+        accessed_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS payment_log (
+        id SERIAL PRIMARY KEY,
+        order_id TEXT,
+        buyer_id TEXT,
+        seller_id TEXT,
+        total_amount NUMERIC(10, 2),
+        platform_fee NUMERIC(10, 2),
+        seller_amount NUMERIC(10, 2),
+        stripe_payment_intent TEXT,
+        paid_at TIMESTAMPTZ,
+        status TEXT
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS refund_log (
+        id SERIAL PRIMARY KEY,
+        payment_log_id INTEGER,
+        refund_amount NUMERIC(10, 2),
+        stripe_refund_id TEXT,
+        refunded_at TIMESTAMPTZ,
+        status TEXT
+      );
+    `);
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS seller_payout (
+        id SERIAL PRIMARY KEY,
+        seller_id TEXT,
+        payment_log_id INTEGER,
+        amount NUMERIC(10, 2),
+        stripe_transfer_id TEXT,
+        transferred_at TIMESTAMPTZ,
+        status TEXT
+      );
+    `);
     await AppDataSource.query(`
       CREATE TABLE IF NOT EXISTS guide_redeem_codes (
         id SERIAL PRIMARY KEY,
