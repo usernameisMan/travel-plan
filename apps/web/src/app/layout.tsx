@@ -1,5 +1,6 @@
 "use client";
-import { Noto_Sans_SC, Onest } from "next/font/google";
+import { Fredoka, Noto_Sans_SC, Onest, ZCOOL_KuaiLe } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { usePathname } from "next/navigation";
 import {
@@ -46,6 +47,39 @@ const onest = Onest({
 const notoSansSC = Noto_Sans_SC({
   preload: false,
   variable: "--font-cjk",
+  display: "swap",
+  adjustFontFallback: false,
+  fallback: [],
+});
+
+// Homepage faces (DESIGN.md, Typography). None is preloaded: a page downloads them only when its
+// text uses them, so the other pages never fetch these files.
+// Display: ZCOOL KuaiLe, a rounded hand-cut Chinese face, served in unicode-range slices like Noto Sans SC
+const zcoolKuaiLe = ZCOOL_KuaiLe({
+  weight: "400",
+  preload: false,
+  variable: "--font-zcool",
+  display: "swap",
+  adjustFontFallback: false,
+  fallback: [],
+});
+
+// Numerals, codes and the wordmark
+const fredoka = Fredoka({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  preload: false,
+  variable: "--font-fredoka",
+  display: "swap",
+});
+
+// Hand-written notes: LXGW WenKai GB Screen (SIL OFL 1.1), cut down to the characters the homepage
+// uses (see fonts/README.md for how to cut it again after changing that copy)
+const wenkai = localFont({
+  src: "./fonts/lxgw-wenkai-gb-screen-home.woff2",
+  weight: "400",
+  preload: false,
+  variable: "--font-wenkai",
   display: "swap",
   adjustFontFallback: false,
   fallback: [],
@@ -104,6 +138,9 @@ function NavigationBar() {
 
   // The sign-in hand-off has its own way back (fallback and error buttons); a full bar only distracts
   if (passName === "/login" || passName?.startsWith("/login/")) return null;
+
+  // The homepage draws its own bar on the cutting mat (components/home/HomeHeader)
+  if (passName === "/") return null;
 
   if (isEditor) {
     return (
@@ -296,7 +333,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN" suppressHydrationWarning className={cn("w-full", onest.variable, notoSansSC.variable)}>
+    <html lang="zh-CN" suppressHydrationWarning className={cn("w-full", onest.variable, notoSansSC.variable, zcoolKuaiLe.variable, fredoka.variable, wenkai.variable)}>
       <head>
         {/* Must run before the app router starts listening; see lib/leaveGuard */}
         <script dangerouslySetInnerHTML={{ __html: LEAVE_GUARD_SCRIPT }} />

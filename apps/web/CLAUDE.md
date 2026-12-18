@@ -26,7 +26,7 @@ monorepo 的 `apps/web`；后端在 `../api/`。仓库级规则（开发工作�
 
 ```
 src/app/
-├── page.tsx                    # 落地页（PlanPinGo 品牌介绍）
+├── page.tsx                    # 首页：橡皮章手账风格，组件和样式在 components/home/；全站顶栏在首页让位给 HomeHeader
 ├── login/page.tsx              # 登录页
 ├── packets/
 │   ├── page.tsx                # 我的路线列表（CRUD + 分享管理 + 凭码解锁的他人路线，后者只能查看）
@@ -101,6 +101,10 @@ src/components/
 - 英文 Onest，中文苹方（苹果设备）/ 自托管思源黑体 Noto Sans SC（其他设备），都在 `src/app/layout.tsx` 用 next/font 加载，字体栈在 `tailwind.config.ts` 的 `fontFamily.sans`；不要在组件里写 `font-family` 或再引入字体
 - 标题字距用 `tracking-display` / `tracking-heading`（按页面语言切换），不要用 `tracking-tight`；11px 角标用 `text-micro`
 - 规则见根目录 `DESIGN.md` 的 Typography 一节
+- 首页（`components/home/`）另有三款字体，也在 `layout.tsx` 加载，在 `home.module.css` 里通过 CSS 变量使用：
+  - 标题：ZCOOL KuaiLe；
+  - 数字：Fredoka；
+  - 手写注释：霞鹜文楷 GB Screen。它是只含首页用字的子集文件，改了首页文案要按 `src/app/fonts/README.md` 重新裁一次。
 
 ---
 
