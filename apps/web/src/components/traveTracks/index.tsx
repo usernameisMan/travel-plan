@@ -71,6 +71,17 @@ import { getAccessLabel, getShareMode } from "@/lib/access";
 
 export { DAY_COLORS };
 
+/** Keyboard focus in the journal world: a sky-deep ring */
+const focusRing = "focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep";
+
+/** Small paper tool button with an ink line (route, reorder, the route menu arrow) */
+const toolButton =
+  "border-[1.5px] border-ink bg-paper text-ink font-medium hover:bg-butter/[0.22] hover:translate-y-0 hover:shadow-none";
+
+/** Quiet facts about the day (places, distance, time) */
+const factChip =
+  "inline-flex items-center gap-1 text-micro font-medium px-2 py-0.5 rounded-full bg-paper-warm border border-ink/15 text-ink-soft";
+
 export interface TransitStep {
   type: "walk" | "subway" | "bus" | "railway";
   line?: string;
@@ -596,15 +607,18 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   const shareMode = getShareMode(currentPacket);
 
   return (
-    <div className="w-full md:w-[400px] h-full flex flex-col bg-white border-r border-gray-200">
+    <div className="w-full md:w-[400px] h-full flex flex-col text-ink">
       {/* Desktop-Only Header (Compact text-sized title + compact Save & Publish buttons on one clean row) */}
-      <div className="hidden md:flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
+      <div className="hidden md:flex items-center justify-between gap-2 px-4 py-3 border-b-[1.5px] border-dashed border-ink/20">
         {/* The editor's own way out (the site navigation may be hidden here); unsaved edits are guarded */}
         <Link
           href="/packets"
           aria-label={language === "zh" ? "返回我的路线" : "Back to my routes"}
           title={language === "zh" ? "返回我的路线" : "Back to my routes"}
-          className="-ml-2 h-9 w-9 flex-shrink-0 flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+          className={cn(
+            "tap-area -ml-2 h-9 w-9 flex-shrink-0 flex items-center justify-center rounded-card text-ink-soft hover:bg-butter/[0.22] hover:text-ink transition-colors",
+            focusRing
+          )}
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </Link>
@@ -616,16 +630,19 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
               setTempPacketDescription(packetDescription);
               setIsEditingPacket(true);
             }}
-            className="group inline-flex items-center gap-1.5 max-w-full text-left rounded-lg px-1.5 py-0.5 -ml-1.5 hover:bg-brand-50 transition"
+            className={cn(
+              "group inline-flex items-center gap-1.5 max-w-full text-left rounded-card px-1.5 py-0.5 -ml-1.5 hover:bg-butter/[0.22] transition-colors",
+              focusRing
+            )}
             title={t.editPlanName}
           >
-            <h2 className="text-base font-bold text-gray-900 truncate group-hover:text-brand-700 transition-colors">
-              {packetName || <span className="text-gray-500">{t.myTravelPlan}</span>}
+            <h2 className="text-base font-bold text-ink truncate">
+              {packetName || <span className="text-ink-muted">{t.myTravelPlan}</span>}
             </h2>
-            <Pencil className="h-3.5 w-3.5 text-brand-500 opacity-75 group-hover:opacity-100 flex-shrink-0" />
+            <Pencil className="h-3.5 w-3.5 text-ink-soft group-hover:text-ink flex-shrink-0" aria-hidden="true" />
           </button>
           <SaveStatus unsaved={Boolean(hasUnsavedChanges)} savedAt={lastSavedAt} isZh={language === "zh"} />
-          <p className="text-xs text-gray-500 truncate mt-0.5">
+          <p className="text-xs text-ink-muted truncate mt-0.5">
             {packetDescription || (language === "zh" ? "点名称添加简介" : "Tap the name to add a summary")}
           </p>
         </div>
@@ -639,13 +656,12 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             disabled={isSaving}
             onClick={handleOpenPublishDialog}
             className={cn(
-              "h-9 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors",
-              shareMode !== "private"
-                ? "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"
-                : "border-gray-200 text-gray-700 hover:bg-brand-50 hover:text-brand-700"
+              "h-9 px-3 rounded-full text-xs font-semibold flex items-center gap-1 hover:bg-butter/[0.22]",
+              // Shared: a solid ink line and a deep mint icon; private: a dashed line, like an unstamped page
+              shareMode !== "private" ? "border-ink" : "border-dashed border-ink/50"
             )}
           >
-            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <Share2 className={cn("h-3.5 w-3.5", shareMode !== "private" && "text-mint-deep")} aria-hidden="true" />
             <span>
               {shareMode === "private"
                 ? language === "zh"
@@ -660,16 +676,17 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             size="sm"
             disabled={isSaving}
             onClick={() => requestSave()}
-            className="h-9 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold border-0 flex items-center gap-1"
+            // The panel's one primary action: Button's default is the peach key with the press
+            className="h-9 px-3 rounded-full text-xs font-bold flex items-center gap-1 disabled:cursor-progress"
           >
-            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" aria-hidden="true" />}
+            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Save className="h-3.5 w-3.5" aria-hidden="true" />}
             <span>{isSaving ? (language === "zh" ? "保存中" : "Saving") : t.save}</span>
           </Button>
         </div>
       </div>
 
       {/* Compact Single-Row Horizontal Day Pills + "+ 新一天" (Clean on both Mobile & Desktop!) */}
-      <div className="px-3 max-md:h-12 md:py-2 border-b border-gray-100 bg-white flex items-center gap-1.5 overflow-x-auto scrollbar-hide flex-shrink-0">
+      <div className="px-3 max-md:h-12 md:py-2 border-b-[1.5px] border-dashed border-ink/20 flex items-center gap-1.5 overflow-x-auto scrollbar-hide flex-shrink-0">
         {Array.isArray(tracks) &&
           tracks.map((dayTrack, idx) => {
             const active = idx === safeDayIndex;
@@ -694,25 +711,27 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       : `${dayNumberLabel}${customTitle ? `: ${customTitle}` : ""}, ${plural(stopCount, "place")}. On phones, tap again to edit the day`
                     : undefined
                 }
+                // Same pill as the route viewer's day tabs: butter highlighter in an ink line when selected
                 className={cn(
                   "tap-area px-3 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 flex-shrink-0",
+                  focusRing,
                   active
-                    ? "bg-brand-600 text-white shadow-sm"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200/80"
+                    ? "border-2 border-ink bg-butter/[0.5] text-ink"
+                    : "border-[1.5px] border-dashed border-ink/40 bg-paper text-ink-soft hover:border-solid hover:border-ink hover:text-ink"
                 )}
               >
-                <span className="h-2 w-2 rounded-full ring-1 ring-white/70" style={{ backgroundColor: c }} aria-hidden="true" />
+                {/* The day's colour as a small stamp dot, ringed in ink so it shows on the highlighter too */}
+                <span
+                  className="h-2.5 w-2.5 rounded-full ring-[1.5px] ring-ink/70 ring-offset-1 ring-offset-paper"
+                  style={{ backgroundColor: c }}
+                  aria-hidden="true"
+                />
                 <span>{dayNumberLabel}</span>
                 {active && customTitle && (
                   <span className="md:hidden max-w-[7.5rem] truncate font-medium">· {customTitle}</span>
                 )}
-                {active && <Pencil className="md:hidden h-3 w-3 opacity-80" aria-hidden="true" />}
-                <span
-                  className={cn(
-                    "text-micro px-1.5 rounded-full tabular-nums",
-                    active ? "bg-black/20 text-white" : "bg-white text-gray-600"
-                  )}
-                >
+                {active && <Pencil className="md:hidden h-3 w-3 text-ink-soft" aria-hidden="true" />}
+                <span className={cn("font-round font-semibold tabular-nums", active ? "text-ink" : "text-ink-muted")}>
                   {stopCount}
                 </span>
               </button>
@@ -722,9 +741,12 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
         <button
           type="button"
           onClick={addNewDay}
-          className="tap-area px-2.5 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border border-dashed border-brand-300 text-brand-600 hover:bg-brand-50 transition-all flex items-center gap-1 flex-shrink-0"
+          className={cn(
+            "tap-area px-2.5 max-md:h-9 md:py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border-[1.5px] border-dashed border-ink/50 text-ink-soft hover:border-solid hover:border-ink hover:text-ink hover:bg-butter/[0.22] transition-colors flex items-center gap-1 flex-shrink-0",
+            focusRing
+          )}
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{language === "zh" ? "新一天" : "Add Day"}</span>
         </button>
       </div>
@@ -734,15 +756,16 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
         {currentDay && (
           <div className="flex-1 overflow-y-auto pb-20 md:pb-0">
             {/* Current Day Info (desktop; on phones the selected day pill carries it) */}
-            <div className="hidden md:block p-4 border-b border-gray-100 bg-gray-50/50">
+            <div className="hidden md:block p-4 border-b-[1.5px] border-dashed border-ink/20">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                        aria-hidden="true"
+                        className="w-1.5 h-5 rounded-full flex-shrink-0"
                         style={{ backgroundColor: dayColor }}
                       />
-                      <h3 className="text-base font-semibold text-gray-900 truncate">
+                      <h3 className="text-base font-bold text-ink truncate">
                         {isDefaultDayLabel(currentDay.dayText)
                           ? language === "zh"
                             ? `第 ${safeDayIndex + 1} 天`
@@ -756,9 +779,9 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                         variant="ghost"
                         onClick={() => startEditingDay(safeDayIndex)}
                         aria-label={language === "zh" ? "编辑这一天的标题和说明" : "Edit the day's title and notes"}
-                        className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-lg text-gray-500 hover:text-brand-600 hover:bg-brand-50"
+                        className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-card"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       </Button>
                       {tracks.length > 1 && (
                         <Button
@@ -766,33 +789,33 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                           variant="ghost"
                           onClick={() => setDayPendingDelete(safeDayIndex)}
                           aria-label={language === "zh" ? "删除这一天" : "Delete this day"}
-                          className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-50"
+                          className="tap-area w-10 h-9 md:w-8 md:h-8 rounded-card hover:text-peach-deep hover:bg-peach/10"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
                       )}
                     </div>
                   </div>
                   {currentDay.description && (
-                    <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
+                    <p className="text-xs text-ink-soft mt-1.5 leading-relaxed">
                       {currentDay.description}
                     </p>
                   )}
 
                   {/* Daily Route Summary Pills */}
                   <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                    <span className="inline-flex items-center gap-1 text-micro font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
-                      <MapIcon className="w-3 h-3 text-brand-500" />
+                    <span className={factChip}>
+                      <MapIcon className="w-3 h-3" aria-hidden="true" />
                       {language === "zh" ? `${markersCount} 个地点` : plural(markersCount, "place")}
                     </span>
                     {hasDayRouteStats && (
                       <>
-                        <span className="inline-flex items-center gap-1 text-micro font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
-                          <Route className="w-3 h-3 text-brand-500" aria-hidden="true" />
+                        <span className={factChip}>
+                          <Route className="w-3 h-3" aria-hidden="true" />
                           {formatDistance(dayTotalDistance, language)}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-micro font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">
-                          <Clock className="w-3 h-3 text-brand-500" aria-hidden="true" />
+                        <span className={factChip}>
+                          <Clock className="w-3 h-3" aria-hidden="true" />
                           {formatDuration(dayTotalDuration, language)}
                         </span>
                       </>
@@ -808,7 +831,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   value={transportMode}
                   onValueChange={(v) => onTransportModeChange?.(v)}
                 >
-                  <SelectTrigger className="tap-area w-[105px] h-9 rounded-xl text-xs">
+                  <SelectTrigger className="tap-area w-[105px] h-9 rounded-card border-[1.5px] text-xs">
                     <SelectValue placeholder={t.transportMode} />
                   </SelectTrigger>
                   <SelectContent>
@@ -826,14 +849,15 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     disabled={isRouting}
                     onClick={() => createTracksPath?.(transportMode)}
                     className={cn(
-                      "tap-area flex-1 min-w-0 h-9 text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300",
-                      tracks.length > 1 ? "rounded-l-xl rounded-r-none" : "rounded-xl"
+                      "tap-area flex-1 min-w-0 h-9 text-xs flex items-center justify-center gap-1.5",
+                      toolButton,
+                      tracks.length > 1 ? "rounded-l-card rounded-r-none" : "rounded-card"
                     )}
                   >
                     {isRouting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Navigation className="h-3.5 w-3.5 text-brand-500" aria-hidden="true" />
+                      <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
                     <span className="truncate">{language === "zh" ? "生成路线" : "Route"}</span>
                   </Button>
@@ -846,7 +870,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       aria-haspopup="menu"
                       aria-expanded={routeMenuOpen}
                       aria-label={language === "zh" ? "选择生成哪几天的路线" : "Choose which days to route"}
-                      className="tap-area h-9 w-9 px-0 -ml-px rounded-l-none rounded-r-xl hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300"
+                      className={cn("tap-area h-9 w-9 px-0 -ml-[1.5px] rounded-l-none rounded-r-card", toolButton)}
                     >
                       <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
@@ -854,7 +878,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   {routeMenuOpen && (
                     <div
                       role="menu"
-                      className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
+                      className="j-paper absolute right-0 top-full z-30 mt-1 w-56 !rounded-card border-[1.5px] border-ink py-1 !shadow-lift"
                     >
                       <button
                         type="button"
@@ -863,7 +887,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                           setRouteMenuOpen(false);
                           createTracksPath?.(transportMode);
                         }}
-                        className="w-full text-left px-3 min-h-11 md:min-h-9 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700"
+                        className="w-full text-left px-3 min-h-11 md:min-h-9 text-sm text-ink-soft hover:bg-butter/[0.22] hover:text-ink focus-visible:outline focus-visible:outline-[2.5px] focus-visible:-outline-offset-2 focus-visible:outline-sky-deep"
                       >
                         {language === "zh" ? `只生成第 ${safeDayIndex + 1} 天` : `Day ${safeDayIndex + 1} only`}
                       </button>
@@ -874,7 +898,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                           setRouteMenuOpen(false);
                           createAllTracksPath?.(transportMode);
                         }}
-                        className="w-full text-left px-3 min-h-11 md:min-h-9 text-sm text-gray-700 hover:bg-brand-50 hover:text-brand-700"
+                        className="w-full text-left px-3 min-h-11 md:min-h-9 text-sm text-ink-soft hover:bg-butter/[0.22] hover:text-ink focus-visible:outline focus-visible:outline-[2.5px] focus-visible:-outline-offset-2 focus-visible:outline-sky-deep"
                       >
                         {language === "zh" ? `为全部 ${tracks.length} 天生成路线` : `All ${tracks.length} days`}
                       </button>
@@ -887,10 +911,10 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                     size="sm"
                     disabled={isRouting}
                     onClick={() => onOptimizeDay(safeDayIndex)}
-                    className="tap-area h-9 px-2.5 rounded-xl text-xs font-medium text-gray-700 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 flex items-center gap-1"
+                    className={cn("tap-area h-9 px-2.5 rounded-card text-xs flex items-center gap-1", toolButton)}
                     title={language === "zh" ? "按距离重新排当天的顺序，少走回头路" : "Reorder the day's stops to cut backtracking"}
                   >
-                    <Route className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
+                    <Route className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{language === "zh" ? "排顺序" : "Reorder"}</span>
                   </Button>
                 )}
@@ -898,7 +922,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
 
               {/* Phones: the day's totals and notes in one line, since the day header is folded into the pill */}
               {(hasDayRouteStats || currentDay.description) && (
-                <p className="md:hidden -mt-0.5 mb-2 text-xs text-gray-600 truncate">
+                <p className="md:hidden -mt-0.5 mb-2 text-xs text-ink-soft truncate">
                   {[
                     hasDayRouteStats && formatDistance(dayTotalDistance, language),
                     hasDayRouteStats && formatDuration(dayTotalDuration, language),
@@ -946,7 +970,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                             {index < currentDay.markers.length - 1 && (
                               <div className="pl-10 py-1">
                                 <div className="flex items-start gap-2">
-                                  <div className="w-0.5 self-stretch min-h-[20px] bg-brand-200 rounded-full mt-0.5" />
+                                  <div aria-hidden="true" className="self-stretch min-h-[20px] border-l-2 border-dashed border-ink/25 mt-0.5" />
                                   {legStat ? (
                                     <div className="flex-1 min-w-0">
                                       <button
@@ -962,36 +986,35 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                         aria-expanded={
                                           legStat.transitSteps?.length ? !!expandedTransitLegs[key] : undefined
                                         }
-                                        className={`tap-area inline-flex flex-wrap items-center gap-1.5 text-micro text-gray-600 bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1 text-left transition ${
+                                        className={cn(
+                                          "tap-area inline-flex flex-wrap items-center gap-1.5 text-micro text-ink-soft bg-paper-warm border-[1.5px] border-dashed border-ink/25 rounded-card px-2.5 py-1 text-left transition-colors",
+                                          focusRing,
                                           legStat.transitSteps?.length
-                                            ? "hover:bg-brand-50 hover:border-brand-200 cursor-pointer"
+                                            ? "hover:border-solid hover:border-ink/60 hover:bg-butter/[0.18] cursor-pointer"
                                             : "cursor-default"
-                                        }`}
+                                        )}
                                       >
-                                        <TravelModeIcon
-                                          mode={legStat.mode || transportMode}
-                                          className="text-brand-600"
-                                        />
+                                        <TravelModeIcon mode={legStat.mode || transportMode} />
                                         {legStat.transitSummary && (
-                                          <span className="font-semibold text-brand-700">
+                                          <span className="font-semibold text-sky-deep">
                                             {legStat.transitSummary}
                                           </span>
                                         )}
-                                        <span className="font-medium text-gray-800">
+                                        <span className="font-semibold text-ink">
                                           {formatDuration(legStat.duration, language)}
                                         </span>
-                                        <span className="text-gray-400" aria-hidden="true">·</span>
+                                        <span className="text-ink/40" aria-hidden="true">·</span>
                                         <span>{formatDistance(legStat.distance, language)}</span>
                                         {legStat.transitCost ? (
                                           <>
-                                            <span className="text-gray-400" aria-hidden="true">·</span>
-                                            <span className="font-semibold text-gray-800">
+                                            <span className="text-ink/40" aria-hidden="true">·</span>
+                                            <span className="font-semibold text-ink">
                                               ¥{legStat.transitCost}
                                             </span>
                                           </>
                                         ) : null}
                                         {legStat.transitSteps && legStat.transitSteps.length > 0 && (
-                                          <span className="inline-flex items-center gap-0.5 text-micro text-brand-700 ml-0.5">
+                                          <span className="inline-flex items-center gap-0.5 text-micro font-semibold text-mint-deep ml-0.5">
                                             {expandedTransitLegs[key]
                                               ? language === "zh"
                                                 ? "收起"
@@ -1011,10 +1034,10 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                       {expandedTransitLegs[key] &&
                                         legStat.transitSteps &&
                                         legStat.transitSteps.length > 0 && (
-                                          <div className="mt-1.5 p-2.5 rounded-xl bg-brand-50/70 border border-brand-100 space-y-1.5 text-micro text-gray-700">
+                                          <div className="mt-1.5 p-2.5 rounded-card bg-paper-warm border-[1.5px] border-ink/15 space-y-1.5 text-micro text-ink-soft">
                                             {legStat.transitSteps.map((st, sIdx) => (
                                               <div key={sIdx} className="flex items-start gap-1.5">
-                                                <TravelModeIcon mode={st.type} className="mt-0.5 text-brand-600" />
+                                                <TravelModeIcon mode={st.type} className="mt-0.5 text-ink" />
                                                 <span className="leading-snug">{st.text}</span>
                                               </div>
                                             ))}
@@ -1022,7 +1045,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                                         )}
                                     </div>
                                   ) : (
-                                    <ArrowDown className="w-3 h-3 mt-1 text-gray-400" aria-hidden="true" />
+                                    <ArrowDown className="w-3 h-3 mt-1 text-ink/40" aria-hidden="true" />
                                   )}
                                 </div>
                               </div>
@@ -1035,20 +1058,20 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                 </DndContext>
               ) : (
                 safeDayIndex > 0 ? (
-                  <p className="rounded-2xl border border-dashed border-gray-200 px-4 py-3 text-sm text-gray-600 leading-relaxed">
+                  <p className="rounded-card border-[1.5px] border-dashed border-ink/25 px-4 py-3 text-sm text-ink-soft leading-relaxed">
                     {language === "zh"
                       ? "这一天还没有地点。在地图上继续加，或在别的天的地点上点「⋯」，选「移到另一天」。"
                       : "No places on this day yet. Add some on the map, or open “⋯” on a place from another day and move it here."}
                   </p>
                 ) : (
-                <div className="rounded-2xl border border-dashed border-brand-200 bg-brand-50/40 p-4 space-y-2.5">
-                  <p className="text-sm font-semibold text-gray-900">
+                <div className="rounded-card border-[1.5px] border-dashed border-ink/30 bg-paper-warm p-4 space-y-2.5">
+                  <p className="text-sm font-bold text-ink">
                     {language === "zh" ? "还没有地点，可以这样开始：" : "No places yet. Start any of these ways:"}
                   </p>
                   {/* Text steps are padded like the bordered quick-pin button, so all four numbers line up */}
-                  <ol className="grid grid-cols-1 gap-1.5 text-sm leading-relaxed text-gray-700">
+                  <ol className="grid grid-cols-1 gap-1.5 text-sm leading-relaxed text-ink-soft">
                     <li className="flex items-start gap-2 px-[11px]">
-                      <span className="font-semibold tabular-nums text-brand-700">1</span>
+                      <span className="font-round font-semibold tabular-nums text-ink">1</span>
                       <span>
                         {language === "zh"
                           ? "在地图顶部的搜索框搜景点、餐厅或酒店"
@@ -1056,7 +1079,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       </span>
                     </li>
                     <li className="flex items-start gap-2 px-[11px]">
-                      <span className="font-semibold tabular-nums text-brand-700">2</span>
+                      <span className="font-round font-semibold tabular-nums text-ink">2</span>
                       <span>
                         {language === "zh"
                           ? "点「+ 地点」（电脑上是地图右上角的「添加地点」），选类型后点地图落点，也可以直接长按地图"
@@ -1067,9 +1090,12 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onOpenQuickPins?.()}
-                        className="w-full min-h-[44px] text-left flex items-center gap-2 bg-white hover:bg-brand-50 rounded-xl px-2.5 py-2 border border-brand-200 transition-colors"
+                        className={cn(
+                          "w-full min-h-[44px] text-left flex items-center gap-2 bg-paper text-ink hover:bg-butter/[0.22] rounded-card px-2.5 py-2 border-[1.5px] border-ink transition-colors",
+                          focusRing
+                        )}
                       >
-                        <span className="font-semibold tabular-nums text-brand-700">3</span>
+                        <span className="font-round font-semibold tabular-nums text-ink">3</span>
                         <span className="flex-1">
                           {language === "zh"
                             ? "从快捷标记添加：用你在路上记下的地点，或现在记下当前位置"
@@ -1078,7 +1104,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                       </button>
                     </li>
                     <li className="flex items-start gap-2 px-[11px]">
-                      <span className="font-semibold tabular-nums text-brand-700">4</span>
+                      <span className="font-round font-semibold tabular-nums text-ink">4</span>
                       <span>
                         {language === "zh"
                           ? "点「AI 规划」，说说去哪、玩几天"
@@ -1130,10 +1156,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
               {t.cancel}
             </Button>
             {/* Only changes the editor; the toolbar's Save writes it to the server */}
-            <Button
-              onClick={handleSavePacketEdit}
-              className="bg-brand-600 hover:bg-brand-700 text-white border-0"
-            >
+            <Button onClick={handleSavePacketEdit}>
               {language === "zh" ? "完成" : "Done"}
             </Button>
           </DialogFooter>
@@ -1185,7 +1208,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   setEditingDay(null);
                   setDayPendingDelete(idx);
                 }}
-                className="sm:mr-auto text-red-600 hover:text-red-700 hover:bg-red-50"
+                className="sm:mr-auto text-peach-deep hover:text-peach-deep hover:bg-peach/10"
               >
                 <Trash2 className="h-4 w-4 mr-1.5" aria-hidden="true" />
                 {language === "zh" ? "删除这一天" : "Delete day"}
@@ -1194,7 +1217,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             <Button variant="outline" onClick={() => setEditingDay(null)}>
               {t.cancel}
             </Button>
-            <Button onClick={saveDayEdit} className="bg-brand-600 hover:bg-brand-700 text-white border-0">
+            <Button onClick={saveDayEdit}>
               {language === "zh" ? "完成" : "Done"}
             </Button>
           </DialogFooter>
@@ -1246,7 +1269,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
                   aria-describedby={preSaveError ? "pre-save-name-error" : undefined}
                 />
                 {preSaveError && (
-                  <p id="pre-save-name-error" className="text-xs text-red-600">
+                  <p id="pre-save-name-error" className="text-xs text-peach-deep">
                     {preSaveError}
                   </p>
                 )}
@@ -1256,7 +1279,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
               <Button type="button" variant="outline" disabled={isSaving} onClick={() => closePreSave(null)}>
                 {t.cancel}
               </Button>
-              <Button type="submit" disabled={isSaving} autoFocus={!preSave?.needName} className="bg-brand-600 hover:bg-brand-700 text-white border-0">
+              <Button type="submit" disabled={isSaving} autoFocus={!preSave?.needName}>
                 {isSaving && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" aria-hidden="true" />}
                 {preSave?.reason === "share"
                   ? language === "zh"
@@ -1288,11 +1311,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
             <Button variant="outline" onClick={() => setDayPendingDelete(null)}>
               {t.cancel}
             </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmDeleteDay}
-              className="bg-red-600 hover:bg-red-700 text-white"
-            >
+            <Button variant="destructive" onClick={confirmDeleteDay}>
               {t.delete}
             </Button>
           </DialogFooter>
@@ -1317,10 +1336,10 @@ const TravelTracksLoading: React.FC = () => {
   const t = useTranslation(language);
 
   return (
-    <div className="w-full md:w-[400px] h-full flex items-center justify-center bg-white border-r border-gray-200">
+    <div className="w-full md:w-[400px] h-full flex items-center justify-center" role="status">
       <div className="text-center">
-        <Loader2 className="w-6 h-6 mx-auto mb-2 text-brand-600 animate-spin" aria-hidden="true" />
-        <p className="text-sm text-gray-600">{t.loading}</p>
+        <Loader2 className="w-6 h-6 mx-auto mb-2 text-peach-deep animate-spin" aria-hidden="true" />
+        <p className="text-sm text-ink-soft">{t.loading}</p>
       </div>
     </div>
   );
@@ -1340,15 +1359,17 @@ export default TravelTracks;
 function SaveStatus({ unsaved, savedAt, isZh }: { unsaved: boolean; savedAt: Date | null; isZh: boolean }) {
   if (unsaved) {
     return (
-      <p className="text-xs text-amber-800 mt-0.5" role="status">
-        {isZh ? "未保存 · 修改已暂存在这台设备上" : "Not saved · changes kept on this device"}
+      // Not saved is a caution, not an error: ink on a butter highlighter, not red
+      <p className="text-xs text-ink-soft mt-0.5" role="status">
+        <span className="font-semibold text-ink bg-butter/[0.4] rounded-sm px-1">{isZh ? "未保存" : "Not saved"}</span>
+        {isZh ? " · 修改已暂存在这台设备上" : " · changes kept on this device"}
       </p>
     );
   }
   if (savedAt) {
     const time = savedAt.toLocaleTimeString(isZh ? "zh-CN" : "en-US", { hour: "2-digit", minute: "2-digit" });
     return (
-      <p className="text-xs text-gray-500 mt-0.5" role="status">
+      <p className="text-xs text-mint-deep mt-0.5" role="status">
         {isZh ? `已保存 ${time}` : `Saved ${time}`}
       </p>
     );
