@@ -9,8 +9,8 @@
 
 ```bash
 pnpm install        # installs both apps
-pnpm dev:web        # http://localhost:3000
-pnpm dev:api
+pnpm dev:web        # http://localhost:3330
+pnpm dev:api        # http://localhost:3331
 ```
 
-开发约定见 `CLAUDE.md`，架构决定见 `docs/adr/`。
+项目说明和开发约定见 `AGENTS.md`（所有 AI agent 共用），架构决定见 `docs/adr/`。
