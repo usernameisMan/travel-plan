@@ -277,7 +277,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: APP_LOADING_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: VIEWPORT_LOCK_SCRIPT }} />
         <title>PlanPinGo — AI 旅行地图攻略</title>
-        <meta name="description" content="AI 智能旅行规划、精细地图攻略创作与实景导航" />
+        <meta name="description" content="把旅行攻略做成能跟着走的地图路线，给别人带路" />
         <meta property="og:site_name" content="PlanPinGo" />
         <link rel="dns-prefetch" href="https://api.mapbox.com" />
         <link rel="manifest" href="/manifest.json" />
