@@ -54,15 +54,15 @@ export function PlaceTypePicker({ value, onSelect, language, className }: Props)
         aria-pressed={value !== undefined ? selected : undefined}
         title={name}
         className={cn(
-          "flex min-h-[64px] min-w-0 flex-col items-center justify-start gap-1 rounded-xl border px-1.5 py-2 transition-colors duration-150",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
+          "flex min-h-[64px] min-w-0 flex-col items-center justify-start gap-1 rounded-card border-[1.5px] px-1.5 py-2 transition-colors duration-200",
+          "focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep",
           selected
-            ? "border-brand-600 bg-brand-50"
-            : "border-gray-200 bg-white hover:border-brand-300 hover:bg-brand-50/60"
+            ? "border-ink bg-butter/30"
+            : "border-dashed border-ink/30 bg-paper hover:border-solid hover:border-ink hover:bg-butter/15"
         )}
       >
         <PlaceTypeIcon type={type.key} size={28} />
-        <span className="w-full break-words text-center text-micro font-medium leading-tight text-gray-700 line-clamp-2">
+        <span className="w-full break-words text-center text-micro font-medium leading-tight text-ink-soft line-clamp-2">
           <PlaceTypeName name={name} />
         </span>
       </button>
@@ -76,7 +76,7 @@ export function PlaceTypePicker({ value, onSelect, language, className }: Props)
 
       {lifted.length > 0 && (
         <div>
-          <p className="px-1 pb-1.5 text-xs font-medium text-gray-500">{isZh ? "最近用过" : "Recently used"}</p>
+          <p className="px-1 pb-1.5 text-xs font-medium text-ink-muted">{isZh ? "最近用过" : "Recently used"}</p>
           <div className="grid grid-cols-3 gap-1.5">{lifted.map(cell)}</div>
         </div>
       )}
@@ -87,7 +87,7 @@ export function PlaceTypePicker({ value, onSelect, language, className }: Props)
             type="button"
             onClick={() => setShowMore((v) => !v)}
             aria-expanded={showMore}
-            className="flex min-h-[40px] w-full items-center justify-between rounded-lg px-1 text-xs font-medium text-gray-600 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            className="flex min-h-[44px] w-full items-center justify-between rounded-control px-1 text-xs font-medium text-ink-soft hover:text-ink focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-sky-deep"
           >
             <span>{isZh ? `更多类型（${folded.length}）` : `More types (${folded.length})`}</span>
             <ChevronDown className={cn("h-4 w-4 transition-transform", showMore && "rotate-180")} aria-hidden="true" />
