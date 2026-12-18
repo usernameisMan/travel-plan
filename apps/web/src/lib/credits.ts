@@ -66,17 +66,15 @@ export type CheckoutResult =
   | { provider: "alipay"; url: string; qrcodeUrl: string; orderId: number; priceCny?: string };
 
 function toCheckoutResult(data: Record<string, unknown> | undefined): CheckoutResult {
-  if (data?.provider === "alipay" && typeof data.orderId === "number" && (data.url || data.qrcodeUrl)) {
-    return {
-      provider: "alipay",
-      url: String(data.url || ""),
-      qrcodeUrl: String(data.qrcodeUrl || ""),
-      orderId: data.orderId,
-      priceCny: typeof data.priceCny === "string" ? data.priceCny : undefined,
-    };
+  const url = typeof data?.url === "string" ? data.url : "";
+  const qrcodeUrl = typeof data?.qrcodeUrl === "string" ? data.qrcodeUrl : "";
+  const orderId = typeof data?.orderId === "number" ? data.orderId : undefined;
+  if (data?.provider === "alipay" && orderId !== undefined && (url || qrcodeUrl)) {
+    const priceCny = typeof data.priceCny === "string" ? data.priceCny : undefined;
+    return { provider: "alipay", url, qrcodeUrl, orderId, priceCny };
   }
-  if (typeof data?.url !== "string" || !data.url) throw new Error("Checkout URL missing");
-  return { provider: "creem", url: data.url, orderId: typeof data.orderId === "number" ? data.orderId : undefined };
+  if (!url) throw new Error("Checkout URL missing");
+  return { provider: "creem", url, orderId };
 }
 
 /**

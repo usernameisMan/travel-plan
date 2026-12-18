@@ -418,7 +418,6 @@ publicRouter.post("/payments/creem/webhook", async (req: Request, res: Response)
   }
 });
 
-
 type GrantResult = "granted" | "duplicate" | "ignored";
 
 /**
@@ -426,7 +425,7 @@ type GrantResult = "granted" | "duplicate" | "ignored";
  * the Xunhupay notify and the Xunhupay status sync, so whichever lands first grants the credits.
  */
 async function grantCreditPackOrder(orderId: number, note: (packId: string) => string): Promise<GrantResult> {
-  return AppDataSource.transaction(async (manager) => {
+  return AppDataSource.transaction<GrantResult>(async (manager) => {
     // Lock the order so concurrent deliveries cannot grant credits twice
     const [order] = await manager.query(
       `SELECT id, buyer_id AS "buyerId", item_id AS "itemId", item_type AS "itemType", status
