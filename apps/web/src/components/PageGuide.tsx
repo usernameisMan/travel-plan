@@ -4,6 +4,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, ChevronRight, Coins, HelpCircle, KeyRound, Map as MapIcon, X } from "lucide-react";
 import { useLanguageStore } from "@/store/languageStore";
+import { http } from "@/lib/http";
+import type { PassType } from "@/lib/access";
+import type { CreditStore } from "@/lib/credits";
+import { Washi } from "@/components/journal";
 import { cn } from "@/lib/utils";
 
 /** The three pages a creator moves between: make a route, turn it into codes, top up credits for codes */
@@ -87,12 +91,12 @@ const CONTENT: Record<GuidePage, GuideContent> = {
     },
     steps: [
       {
-        zh: "路线码：选一条路线，生成 1 日码（1 积分）或永久卡（6 积分）。生成后，这条路线会设为凭码解锁",
-        en: "Route codes: pick a route and create 1-day codes (1 credit) or permanent codes (6). The route becomes code-gated",
+        zh: "路线码：选一条路线，生成 1 日码[[（{1day} 积分）]]或永久卡[[（{permanent} 积分）]]。生成后，这条路线会设为凭码解锁",
+        en: "Route codes: pick a route and create 1-day codes[[ ({1day} {1day.unit})]] or permanent codes[[ ({permanent})]]. The route becomes code-gated",
       },
       {
-        zh: "阅读订阅码（6 积分）不用选路线：读者兑换后 30 天内能看你的全部公开路线",
-        en: "Reader passes (6 credits) are not tied to one route: for 30 days they open all your public routes",
+        zh: "阅读订阅码[[（{creator_month} 积分）]]不用选路线：读者兑换后 30 天内能看你的全部公开路线",
+        en: "Reader passes[[ ({creator_month} {creator_month.unit})]] are not tied to one route: for 30 days they open all your public routes",
       },
       {
         zh: "复制或导出分享码，发给向你买码的读者",
@@ -120,13 +124,42 @@ const CONTENT: Record<GuidePage, GuideContent> = {
       },
     ],
     money: {
-      zh: "1 日码 1 积分，永久卡和阅读订阅码各 6 积分。分享码卖给读者的钱归你，平台不抽成。",
-      en: "A 1-day code costs 1 credit; permanent codes and reader passes cost 6. Money from selling codes is yours, with no cut.",
+      zh: "[[1 日码 {1day} 积分，永久卡 {permanent} 积分，阅读订阅码 {creator_month} 积分。]]分享码卖给读者的钱归你，平台不抽成。",
+      en: "[[A 1-day code costs {1day} {1day.unit}; a permanent code costs {permanent} and a reader pass {creator_month}. ]]Money from selling codes is yours, with no cut.",
     },
   },
 };
 
 const storageKey = (page: GuidePage) => `planpingo:page-guide:${page}`;
+
+type CodeCosts = Record<PassType, number>;
+
+/**
+ * Fills code costs into guide copy. Costs live only on the backend (GET /api/credits/packs):
+ * "{type}" is the credits one code of that type uses, "{type.unit}" the matching "credit(s)", and a
+ * "[[...]]" part is dropped while the costs are unknown, so no number is ever made up here.
+ */
+function fillCosts(text: string, costs: CodeCosts | null): string {
+  if (!costs) return text.replace(/\[\[[^\]]*\]\]/g, "");
+  return text
+    .replace(/\[\[|\]\]/g, "")
+    .replace(/\{(1day|permanent|creator_month)(\.unit)?\}/g, (_, type: PassType, unit?: string) =>
+      unit ? (costs[type] === 1 ? "credit" : "credits") : String(costs[type])
+    );
+}
+
+// One request per page load, shared by every guide on the page
+let costsRequest: Promise<CodeCosts | null> | null = null;
+function loadCodeCosts(): Promise<CodeCosts | null> {
+  costsRequest ??= http
+    .get<{ data?: CreditStore }>("/api/credits/packs", { requiresAuth: false })
+    .then((res) => res?.data?.codeCosts ?? null)
+    .catch(() => {
+      costsRequest = null;
+      return null;
+    });
+  return costsRequest;
+}
 
 interface PageGuideProps {
   page: GuidePage;
@@ -141,7 +174,8 @@ interface PageGuideProps {
 export function PageGuide({ page, className, progress, compact = false }: PageGuideProps) {
   const { language } = useLanguageStore();
   const isZh = language === "zh";
-  const pick = (copy: Copy) => (isZh ? copy.zh : copy.en);
+  const [costs, setCosts] = useState<CodeCosts | null>(null);
+  const pick = (copy: Copy) => fillCosts(isZh ? copy.zh : copy.en, costs);
   // Start hidden so the card does not flash before localStorage is read
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -155,6 +189,16 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
     }
     setReady(true);
   }, [page]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadCodeCosts().then((loaded) => {
+      if (!cancelled && loaded) setCosts(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const close = () => {
     setOpen(false);
@@ -180,7 +224,7 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
         type="button"
         onClick={reopen}
         className={cn(
-          "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm font-medium text-brand-700 hover:bg-brand-50 transition-colors",
+          "j-btn j-btn-ghost j-btn-sm min-h-[44px] text-mint-deep",
           className
         )}
       >
@@ -200,20 +244,23 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
       <section
         aria-labelledby={`page-guide-${page}`}
         className={cn(
-          "relative flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-brand-100 bg-white py-2 pl-4 pr-12 shadow-sm",
+          "j-paper relative flex flex-wrap items-center gap-x-4 gap-y-2 bg-paper-warm py-2 pl-4 pr-12 shadow-card",
           className
         )}
       >
-        <h2 id={`page-guide-${page}`} className="text-sm font-bold text-gray-900 tabular-nums">
-          {isZh
-            ? `完成 ${doneCount}/${content.steps.length}`
-            : `${doneCount} of ${content.steps.length} done`}
+        <Washi pattern="stripe" className="-left-3 -top-3 w-16 -rotate-[30deg] scale-75" />
+        <h2 id={`page-guide-${page}`} className="text-sm font-bold text-ink">
+          {isZh ? "完成 " : ""}
+          <span className="font-round text-base font-semibold tabular-nums">
+            {isZh ? `${doneCount}/${content.steps.length}` : `${doneCount} of ${content.steps.length}`}
+          </span>
+          {isZh ? "" : " done"}
         </h2>
         <ol className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {content.steps.map((step, i) => (
             <li
               key={i}
-              className={cn("inline-flex items-center gap-1.5 text-sm", isDone(i) ? "text-gray-600" : "text-gray-900 font-medium")}
+              className={cn("inline-flex items-center gap-1.5 text-sm", isDone(i) ? "text-ink-muted" : "text-ink font-medium")}
             >
               <StepMark index={i} done={isDone(i)} small />
               {pick(step.short || step)}
@@ -225,7 +272,7 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
           type="button"
           onClick={() => setExpanded(true)}
           aria-expanded={false}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-xl px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50 transition-colors"
+          className="j-btn j-btn-ghost j-btn-sm min-h-[44px] px-2 text-mint-deep"
         >
           {isZh ? "查看说明" : "Show guide"}
           <ChevronDown className="w-4 h-4" aria-hidden="true" />
@@ -238,22 +285,23 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
   return (
     <section
       aria-labelledby={`page-guide-${page}`}
-      className={cn("relative rounded-2xl border border-brand-100 bg-white p-4 sm:p-5 shadow-sm", className)}
+      className={cn("j-paper relative bg-paper-warm px-4 pb-4 pt-6 sm:px-6 sm:pb-5 sm:pt-7 shadow-card sm:-rotate-[0.3deg]", className)}
     >
+      <Washi pattern="stripe" className="-top-4 left-1/2 w-28 -translate-x-1/2 -rotate-3" />
       <CloseButton onClick={close} isZh={isZh} />
 
       <div className="pr-10">
-        <h2 id={`page-guide-${page}`} className="text-base sm:text-lg font-bold text-gray-900">
+        <h2 id={`page-guide-${page}`} className="font-display text-xl sm:text-2xl text-ink">
           {pick(content.title)}
         </h2>
-        {content.intro && <p className="mt-1 text-sm text-gray-600 leading-relaxed">{pick(content.intro)}</p>}
+        {content.intro && <p className="mt-1 text-sm text-ink-soft leading-relaxed">{pick(content.intro)}</p>}
       </div>
 
       <ol className="mt-4 space-y-2.5">
         {content.steps.map((step, i) => (
           <li key={i} className="flex items-start gap-3">
             <StepMark index={i} done={isDone(i)} />
-            <p className={cn("text-sm leading-relaxed", isDone(i) ? "text-gray-600" : "text-gray-800")}>
+            <p className={cn("text-sm leading-relaxed", isDone(i) ? "text-ink-muted" : "text-ink")}>
               {pick(step)}
               {isDone(i) && <span className="sr-only">{isZh ? "（已完成）" : "(done)"}</span>}
             </p>
@@ -261,7 +309,9 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
         ))}
       </ol>
 
-      <p className="mt-4 rounded-xl bg-brand-50 px-3 py-2.5 text-sm text-brand-900 leading-relaxed">{pick(content.money)}</p>
+      <p className="mt-4 text-sm text-ink leading-relaxed">
+        <span className="j-mark">{pick(content.money)}</span>
+      </p>
 
       <nav aria-label={isZh ? "创作者相关页面" : "Creator pages"} className="mt-4">
         <ol className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-1">
@@ -269,11 +319,10 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
             const isHere = item.page === page;
             const inner = (
               <>
-                <span className={isHere ? "text-brand-700" : "text-gray-500"}>{item.icon}</span>
+                <span className={isHere ? "text-peach-deep" : "text-ink-muted"}>{item.icon}</span>
                 <span className="leading-tight">
                   <span className="block text-sm font-semibold">{pick(item.name)}</span>
-                  {/* gray-600: gray-500 on the brand-50 "you are here" tile is under 4.5:1 */}
-                  <span className="block text-xs text-gray-600">{pick(item.role)}</span>
+                  <span className="block text-xs text-ink-soft">{pick(item.role)}</span>
                 </span>
               </>
             );
@@ -282,20 +331,20 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
                 {isHere ? (
                   <span
                     aria-current="page"
-                    className="flex flex-1 items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-brand-900"
+                    className="flex min-h-[44px] flex-1 items-center gap-2 rounded-card border-2 border-ink bg-paper px-3 py-2 text-ink"
                   >
                     {inner}
                   </span>
                 ) : (
                   <Link
                     href={item.href}
-                    className="flex flex-1 items-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-gray-800 hover:border-brand-200 hover:bg-brand-50 transition-colors"
+                    className="flex min-h-[44px] flex-1 items-center gap-2 rounded-card border-[1.5px] border-dashed border-ink/45 bg-paper px-3 py-2 text-ink hover:border-solid hover:border-ink hover:bg-butter/20 transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-[3px] focus-visible:outline-sky-deep"
                   >
                     {inner}
                   </Link>
                 )}
                 {i < FLOW.length - 1 && (
-                  <ChevronRight className="hidden sm:block w-4 h-4 shrink-0 text-gray-300" aria-hidden="true" />
+                  <ChevronRight className="hidden sm:block w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
                 )}
               </li>
             );
@@ -309,7 +358,7 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
             type="button"
             onClick={() => setExpanded(false)}
             aria-expanded={true}
-            className="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors"
+            className="j-btn j-btn-ghost"
           >
             {isZh ? "收起" : "Collapse"}
           </button>
@@ -317,7 +366,7 @@ export function PageGuide({ page, className, progress, compact = false }: PageGu
         <button
           type="button"
           onClick={close}
-          className="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-brand-700 hover:bg-brand-50 transition-colors"
+          className="j-btn j-btn-paper"
         >
           {isZh ? "知道了" : "Got it"}
         </button>
@@ -331,9 +380,9 @@ function StepMark({ index, done, small = false }: { index: number; done: boolean
     <span
       aria-hidden="true"
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums",
+        "flex shrink-0 items-center justify-center rounded-full border-[1.5px] font-round text-xs font-semibold tabular-nums",
         small ? "h-5 w-5" : "mt-0.5 h-6 w-6",
-        done ? "bg-brand-600 text-white" : "bg-brand-50 text-brand-700"
+        done ? "border-mint-deep bg-mint-deep text-paper" : "border-ink bg-paper text-ink"
       )}
     >
       {done ? <Check className={small ? "w-3 h-3" : "w-3.5 h-3.5"} strokeWidth={3} /> : index + 1}
@@ -347,7 +396,7 @@ function CloseButton({ onClick, isZh }: { onClick: () => void; isZh: boolean }) 
       type="button"
       onClick={onClick}
       aria-label={isZh ? "关闭说明" : "Close guide"}
-      className="absolute right-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-800 transition-colors"
+      className="absolute right-1.5 top-1.5 z-10 flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-butter/25 hover:text-ink transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-sky-deep"
     >
       <X className="w-4 h-4" aria-hidden="true" />
     </button>

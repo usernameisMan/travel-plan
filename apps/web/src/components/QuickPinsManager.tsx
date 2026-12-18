@@ -11,8 +11,7 @@ import { reverseGeocode } from "@/lib/reverseGeocode";
 import { getMarkerLabel } from "@/constant";
 import PlaceTypeIcon from "@/components/PlaceTypeIcon";
 import CreateMarkerDialog from "@/components/dialogs/createMarkerDialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { JournalButton } from "@/components/journal";
 import {
   Dialog,
   DialogContent,
@@ -21,7 +20,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 import {
   Crosshair,
   Loader2,
@@ -262,14 +260,14 @@ export const QuickPinsManager: React.FC<Props> = ({
     <>
       {/* Quick Pins List & Picker Modal */}
       <Dialog open={listOpen} onOpenChange={setListOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh] flex flex-col rounded-3xl p-0 overflow-hidden">
-          <DialogHeader className="px-5 pt-5 pb-3 border-b border-gray-100 flex-shrink-0">
+        <DialogContent className="j-paper border-0 bg-paper rounded-sheet shadow-sheet sm:max-w-xl max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="px-5 pt-5 pb-3 border-b-[1.5px] border-dashed border-ink/20 flex-shrink-0">
             <div className="flex items-center justify-between gap-3 pr-6">
               <div className="min-w-0">
-                <DialogTitle className="text-base sm:text-lg font-bold text-gray-900 leading-snug">
+                <DialogTitle className="font-display text-xl sm:text-2xl font-normal text-ink leading-snug">
                   {isZh ? "快捷标记" : "Quick pins"}
                 </DialogTitle>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-ink-muted mt-1">
                   {variant === "picker"
                     ? isZh
                       ? `选一个加入${targetDayLabel || "当前这一天"}，或先记下你现在的位置。`
@@ -280,39 +278,38 @@ export const QuickPinsManager: React.FC<Props> = ({
                 </p>
               </div>
 
-              <Button
-                type="button"
-                size="sm"
+              <JournalButton
+                variant={variant === "picker" ? "paper" : "primary"}
                 disabled={locatingGps}
                 onClick={handleTriggerGpsQuickPin}
-                className="rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 text-sm h-11 px-3.5 flex-shrink-0"
+                className="text-sm px-3.5 flex-shrink-0"
               >
                 {locatingGps ? (
-                  <Loader2 className="w-4 h-4 animate-spin mr-1.5" aria-hidden="true" />
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                 ) : (
-                  <Crosshair className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                  <Crosshair className="w-4 h-4" aria-hidden="true" />
                 )}
                 {locatingGps ? (isZh ? "定位中…" : "Locating…") : isZh ? "记下当前位置" : "Pin my location"}
-              </Button>
+              </JournalButton>
             </div>
 
             {/* Search Input */}
             <div className="relative mt-3">
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <Input
+              <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+              <input
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 aria-label={isZh ? "搜索快捷标记" : "Search quick pins"}
                 placeholder={
                   isZh ? "搜名称、贴士或地址…" : "Search by name, notes or address…"
                 }
-                className="pl-8 pr-10 h-10 text-sm rounded-xl bg-gray-50 border-gray-200"
+                className="j-field pl-10 pr-11 text-base sm:text-sm"
               />
               {searchText && (
                 <button
                   type="button"
                   onClick={() => setSearchText("")}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 p-3 text-gray-500 hover:text-gray-700"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center text-ink-muted hover:text-ink"
                   aria-label={isZh ? "清空搜索" : "Clear search"}
                 >
                   <X className="w-3.5 h-3.5" />
@@ -325,19 +322,19 @@ export const QuickPinsManager: React.FC<Props> = ({
           <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5">
             {loadingPins ? (
               <div role="status" aria-label={isZh ? "加载中" : "Loading"} className="py-12 flex justify-center">
-                <Loader2 className="w-7 h-7 text-brand-600 animate-spin" aria-hidden="true" />
+                <Loader2 className="w-7 h-7 text-mint-deep animate-spin" aria-hidden="true" />
               </div>
             ) : pinsFailed && pins.length === 0 ? (
               <div role="alert" className="text-center py-12 px-4 space-y-3">
-                <p className="text-sm text-gray-600">{isZh ? "快捷标记没加载出来。" : "Could not load your quick pins."}</p>
-                <Button variant="outline" className="h-11 rounded-xl" onClick={() => fetchQuickPins()}>
-                  <RotateCw className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                <p className="text-sm text-ink-soft">{isZh ? "快捷标记没加载出来。" : "Could not load your quick pins."}</p>
+                <JournalButton variant="paper" onClick={() => fetchQuickPins()}>
+                  <RotateCw className="w-4 h-4" aria-hidden="true" />
                   {isZh ? "重试" : "Try again"}
-                </Button>
+                </JournalButton>
               </div>
             ) : filteredPins.length === 0 ? (
               <div className="text-center py-12 px-4 space-y-2">
-                <p className="text-sm font-semibold text-gray-800">
+                <p className="text-sm font-bold text-ink">
                   {searchText.trim()
                     ? isZh
                       ? `没有找到「${searchText.trim()}」`
@@ -347,7 +344,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                     : "No quick pins yet"}
                 </p>
                 {!searchText.trim() && (
-                  <p className="text-xs text-gray-500 max-w-xs mx-auto leading-relaxed">
+                  <p className="text-xs text-ink-muted max-w-xs mx-auto leading-relaxed">
                     {isZh
                       ? "走到一个想记的地方时，点上面的「记下当前位置」，写上名字和贴士。做路线时可以把它加进任意一天。"
                       : "When you reach a place worth keeping, tap Pin my location above and add a name and tips. You can add it to any day of a route later."}
@@ -361,24 +358,24 @@ export const QuickPinsManager: React.FC<Props> = ({
                 return (
                   <div
                     key={pin.id}
-                    className="rounded-2xl border border-gray-100 hover:border-brand-200 bg-white p-3.5 shadow-sm transition-all flex items-start gap-3"
+                    className="rounded-card border-[1.5px] border-ink/15 hover:border-ink/45 bg-paper p-3.5 transition-colors flex items-start gap-3"
                   >
                     {/* Marker Category Icon */}
-                    <div className="w-10 h-10 rounded-xl bg-brand-50/70 border border-brand-100 flex items-center justify-center flex-shrink-0">
+                    <div className="w-10 h-10 rounded-card bg-mat/60 border-[1.5px] border-dashed border-ink/25 flex items-center justify-center flex-shrink-0">
                       <PlaceTypeIcon type={pin.type} size={30} />
                     </div>
 
                     {/* Content */}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-sm font-bold text-gray-900 truncate">{pin.title}</h4>
-                        <span className="text-micro px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
+                        <h4 className="text-sm font-bold text-ink truncate">{pin.title}</h4>
+                        <span className="text-micro px-2 py-0.5 rounded-full border border-ink/25 text-ink-soft font-medium">
                           {getMarkerLabel(pin.type, language)}
                         </span>
                       </div>
 
                       {meta.summary && (
-                        <p className="text-xs text-gray-600 mt-1 line-clamp-2 leading-relaxed">
+                        <p className="text-xs text-ink-soft mt-1 line-clamp-2 leading-relaxed">
                           {meta.summary}
                         </p>
                       )}
@@ -387,25 +384,25 @@ export const QuickPinsManager: React.FC<Props> = ({
                       {(meta.ticket || meta.duration || photoCount > 0 || (meta.tags && meta.tags.length > 0)) && (
                         <div className="flex flex-wrap items-center gap-1.5 mt-2 text-micro">
                           {meta.ticket && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-gray-700">
-                              <Ticket className="w-3 h-3 text-brand-600" aria-hidden="true" /> {meta.ticket}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed border-ink/30 text-ink-soft">
+                              <Ticket className="w-3 h-3 text-mint-deep" aria-hidden="true" /> {meta.ticket}
                             </span>
                           )}
                           {meta.duration && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-gray-700">
-                              <Clock className="w-3 h-3 text-brand-600" aria-hidden="true" /> {meta.duration}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed border-ink/30 text-ink-soft">
+                              <Clock className="w-3 h-3 text-mint-deep" aria-hidden="true" /> {meta.duration}
                             </span>
                           )}
                           {photoCount > 0 && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-gray-700">
-                              <ImageIcon className="w-3 h-3 text-brand-600" aria-hidden="true" />
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed border-ink/30 text-ink-soft">
+                              <ImageIcon className="w-3 h-3 text-mint-deep" aria-hidden="true" />
                               {isZh ? `${photoCount} 张照片` : `${photoCount} photo${photoCount > 1 ? "s" : ""}`}
                             </span>
                           )}
                           {meta.tags?.slice(0, 3).map((tg) => (
                             <span
                               key={tg}
-                              className="px-1.5 py-0.5 rounded-md bg-gray-100 text-gray-600"
+                              className="px-1.5 py-0.5 rounded-md bg-butter/25 text-ink-soft"
                             >
                               #{tg}
                             </span>
@@ -414,7 +411,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                       )}
 
                       {/* The address is the readable location; raw coordinates mean nothing to people */}
-                      <div className="text-micro text-gray-500 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <div className="text-micro text-ink-muted mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         {pin.address && <span className="truncate max-w-[240px]">{pin.address}</span>}
                         {pin.address && <span aria-hidden="true">·</span>}
                         <span>{isZh ? `记于 ${formatDate(pin.createdAt)}` : `Pinned ${formatDate(pin.createdAt)}`}</span>
@@ -424,15 +421,15 @@ export const QuickPinsManager: React.FC<Props> = ({
                     {/* Actions */}
                     <div className="flex items-center gap-1.5 flex-shrink-0">
                       {onPickMarker && (
-                        <Button
-                          type="button"
+                        <JournalButton
+                          variant="primary"
                           size="sm"
                           onClick={() => {
                             onPickMarker(pin);
                           }}
-                          className="h-10 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white border-0 text-xs font-semibold"
+                          className="min-h-[44px] px-3 text-xs"
                         >
-                          <Plus className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                           {targetDayLabel
                             ? isZh
                               ? `加入${targetDayLabel}`
@@ -440,7 +437,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                             : isZh
                             ? "使用"
                             : "Use"}
-                        </Button>
+                        </JournalButton>
                       )}
 
                       <button
@@ -450,7 +447,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                           setDialogMode("edit");
                           setMarkerDialogOpen(true);
                         }}
-                        className="tap-area h-10 w-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-brand-600 hover:bg-brand-50 transition-colors"
+                        className="h-11 w-11 flex items-center justify-center rounded-control text-ink-muted hover:text-ink hover:bg-butter/25 transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-sky-deep"
                         title={isZh ? "编辑" : "Edit"}
                         aria-label={isZh ? `编辑「${pin.title}」` : `Edit "${pin.title}"`}
                       >
@@ -463,7 +460,7 @@ export const QuickPinsManager: React.FC<Props> = ({
                           setPinToDelete(pin);
                           setConfirmDeleteOpen(true);
                         }}
-                        className="tap-area h-10 w-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        className="h-11 w-11 flex items-center justify-center rounded-control text-ink-muted hover:text-peach-deep hover:bg-peach/10 transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-sky-deep"
                         title={isZh ? "删除" : "Delete"}
                         aria-label={isZh ? `删除「${pin.title}」` : `Delete "${pin.title}"`}
                       >
@@ -483,10 +480,10 @@ export const QuickPinsManager: React.FC<Props> = ({
         open={confirmDeleteOpen}
         onOpenChange={(next) => !next && !deleting && setConfirmDeleteOpen(false)}
       >
-        <DialogContent className="sm:max-w-[380px]">
+        <DialogContent className="j-paper border-0 bg-paper rounded-sheet shadow-sheet sm:max-w-[380px]">
           <DialogHeader>
-            <DialogTitle>{isZh ? "删除这个快捷标记？" : "Delete this quick pin?"}</DialogTitle>
-            <DialogDescription className="break-words">
+            <DialogTitle className="font-display text-xl font-normal text-ink">{isZh ? "删除这个快捷标记？" : "Delete this quick pin?"}</DialogTitle>
+            <DialogDescription className="break-words text-ink-soft">
               {isZh
                 ? `「${pinToDelete?.title ?? ""}」删除后无法恢复。`
                 : `"${pinToDelete?.title ?? ""}" cannot be restored after deletion.`}
@@ -494,17 +491,16 @@ export const QuickPinsManager: React.FC<Props> = ({
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">
             {/* Focused first, so Enter never deletes */}
-            <Button variant="outline" autoFocus disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            <JournalButton variant="paper" autoFocus disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
               {isZh ? "取消" : "Cancel"}
-            </Button>
-            <Button
-              disabled={deleting}
+            </JournalButton>
+            <JournalButton
+              variant="danger"
+              loading={deleting}
               onClick={() => pinToDelete && handleDeletePin(pinToDelete.id)}
-              className="bg-red-600 hover:bg-red-700 text-white border-0"
             >
-              {deleting && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" aria-hidden="true" />}
               {isZh ? "删除" : "Delete"}
-            </Button>
+            </JournalButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
