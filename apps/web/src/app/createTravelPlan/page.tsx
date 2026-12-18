@@ -53,6 +53,7 @@ import { toast } from "@/components/ui/toaster";
 import { OPEN_ADD_MENU_EVENT } from "@/components/mapbox/events";
 import { Plus, Maximize2, ChevronUp, ChevronDown, Save, Share2, Pencil, Loader2, ArrowLeft } from "lucide-react";
 import { SignInGate } from "@/components/SignInGate";
+import { journalButtonClass } from "@/components/journal";
 
 // Note icon for markers that carry guide details (markers are plain DOM, outside React)
 const GUIDE_ICON_SVG = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="${MAP_INK}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>`;
@@ -121,11 +122,21 @@ function optimizeStopsOrder<T extends { location: { lng: string; lat: string } }
   return route;
 }
 
+// The page sits on the site's cutting mat (body), so loading needs no background of its own
 const EditorLoading = ({ label }: { label: string }) => (
-  <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#f8fafc]" role="status">
-    <Loader2 className="w-7 h-7 text-brand-600 animate-spin" aria-hidden="true" />
-    <p className="text-sm font-medium text-gray-600">{label}</p>
+  <div className="w-full h-full flex flex-col items-center justify-center gap-3" role="status">
+    <Loader2 className="w-7 h-7 text-peach-deep animate-spin" aria-hidden="true" />
+    <p className="text-sm font-medium text-ink-soft">{label}</p>
   </div>
+);
+
+/** Keyboard focus in the journal world: a sky-deep ring */
+const focusRing = "focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep";
+
+/** A control floating on the map (DESIGN.md "地图"): paper, a 1.5px ink line, butter wash on hover */
+const mapControl = cn(
+  "border-[1.5px] border-ink bg-paper text-ink shadow-card hover:bg-butter/[0.22] transition-colors",
+  focusRing
 );
 
 // Height of the sheet when only its handle and title row show; matches h-[78px] below
@@ -1605,11 +1616,11 @@ const TravelPlanWithSearchParams = () => {
         onRetry={() => setLoadError(null)}
       >
         {loadError === "network" && readOfflineCopy(`packet:${packetId}`) && (
-          <Button asChild variant="outline" className="h-11 rounded-xl">
+          <Button asChild variant="outline" className="h-11">
             <Link href={viewHref}>{language === "zh" ? "查看上次保存的内容" : "View the saved copy"}</Link>
           </Button>
         )}
-        <Button asChild variant="outline" className="h-11 rounded-xl">
+        <Button asChild variant="outline" className="h-11">
           <Link href="/packets">{t.myTravelPlans}</Link>
         </Button>
       </LoadError>
@@ -1638,9 +1649,11 @@ const TravelPlanWithSearchParams = () => {
         <div
           ref={sheetRef}
           data-nav-hide
+          style={{ backgroundImage: "var(--j-paper-grain)" }}
           className={cn(
-            "md:static md:block md:flex-shrink-0 md:h-full md:w-[400px] md:rounded-none md:shadow-none md:z-auto",
-            "absolute bottom-0 inset-x-0 z-30 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.14)] border-t border-brand-100 md:border-t-0 flex flex-col overflow-hidden transition-[height] duration-300 ease-out",
+            // A sheet of paper: a bottom sheet with a rounded top edge on phones, the left column on wider screens
+            "md:static md:block md:flex-shrink-0 md:h-full md:w-[400px] md:rounded-none md:shadow-[8px_0_24px_-16px_rgba(36,80,64,0.45)] md:z-auto",
+            "absolute bottom-0 inset-x-0 z-30 bg-paper text-ink rounded-t-[18px] shadow-sheet flex flex-col overflow-hidden transition-[height] duration-300 ease-out-expo motion-reduce:transition-none",
             mobileSheetSnap === "peek" && "h-[78px]",
             mobileSheetSnap === "half" && "h-[56%]",
             mobileSheetSnap === "full" && "h-[88%]"
@@ -1648,14 +1661,14 @@ const TravelPlanWithSearchParams = () => {
         >
           {/* Mobile Bottom Sheet Drag Handle Bar (Clickable Editable Title + Publish + Save + Snap Toggle) */}
           <div
-            className="md:hidden flex flex-col items-center pt-1.5 pb-2 px-3 border-b border-gray-100 bg-white flex-shrink-0 select-none touch-none cursor-grab active:cursor-grabbing"
+            className="md:hidden flex flex-col items-center pt-1.5 pb-2 px-3 border-b-[1.5px] border-dashed border-ink/20 flex-shrink-0 select-none touch-none cursor-grab active:cursor-grabbing"
             onTouchStart={handleSheetTouchStart}
             onTouchMove={handleSheetTouchMove}
             onTouchEnd={handleSheetTouchEnd}
             onTouchCancel={handleSheetTouchEnd}
             onClick={cycleSheetSnap}
           >
-            <div className="w-10 h-1 rounded-full bg-gray-300 mb-1.5" />
+            <div className="w-9 h-1 rounded-full bg-ink/30 mb-1.5" />
             <div className="w-full flex items-center justify-between gap-1.5">
               {/* Left: Compact Text-Sized Editable Title */}
               <button
@@ -1664,20 +1677,23 @@ const TravelPlanWithSearchParams = () => {
                   e.stopPropagation();
                   tracksActionsRef.current?.openEditPlanInfo();
                 }}
-                className="flex flex-col items-start tap-area min-w-0 flex-1 px-1.5 py-0.5 -ml-1 rounded-lg hover:bg-brand-50 text-left transition active:scale-95"
+                className={cn(
+                  "flex flex-col items-start tap-area min-w-0 flex-1 px-1.5 py-0.5 -ml-1 rounded-card hover:bg-butter/[0.22] text-left transition-colors",
+                  focusRing
+                )}
                 title={language === "zh" ? "修改路线名称和简介" : "Rename the route"}
               >
                 <span className="flex max-w-full items-center gap-1">
-                  <span className={cn("font-bold text-sm truncate", packetName ? "text-gray-900" : "text-gray-500")}>
+                  <span className={cn("font-bold text-sm truncate", packetName ? "text-ink" : "text-ink-muted")}>
                     {packetName || t.myTravelPlan}
                   </span>
-                  <Pencil className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" aria-hidden="true" />
+                  <Pencil className="w-3.5 h-3.5 text-ink-soft flex-shrink-0" aria-hidden="true" />
                 </span>
                 {/* Save state and the current day side by side (F8): the day stays visible when unsaved */}
-                <span className="max-w-full truncate text-micro text-gray-500" role="status">
+                <span className="max-w-full truncate text-micro text-ink-muted" role="status">
                   {hasUnsavedChanges && (
                     <span
-                      className="text-amber-800"
+                      className="font-semibold text-peach-deep"
                       title={language === "zh" ? "修改已暂存在这台设备上" : "Changes are kept on this device"}
                     >
                       {language === "zh" ? "未保存 · " : "Not saved · "}
@@ -1698,13 +1714,16 @@ const TravelPlanWithSearchParams = () => {
                     tracksActionsRef.current?.openPublish();
                   }}
                   className={cn(
-                    "tap-area h-9 px-2.5 rounded-full text-xs font-semibold flex items-center gap-1 border transition active:scale-95",
-                    getShareMode(currentPacket) !== "private"
-                      ? "bg-brand-50 border-brand-200 text-brand-800"
-                      : "bg-white border-gray-200 text-gray-700 hover:bg-brand-50"
+                    "tap-area h-9 px-2.5 rounded-full text-xs font-semibold flex items-center gap-1 border-[1.5px] bg-paper text-ink hover:bg-butter/[0.22] transition-colors",
+                    focusRing,
+                    // Shared: a solid ink line and a deep mint icon; private: a dashed line, like an unstamped page
+                    getShareMode(currentPacket) !== "private" ? "border-ink" : "border-dashed border-ink/50"
                   )}
                 >
-                  <Share2 className="w-3.5 h-3.5" />
+                  <Share2
+                    className={cn("w-3.5 h-3.5", getShareMode(currentPacket) !== "private" && "text-mint-deep")}
+                    aria-hidden="true"
+                  />
                   <span>
                     {getShareMode(currentPacket) !== "private"
                       ? getAccessLabel(getShareMode(currentPacket), language === "zh")
@@ -1721,7 +1740,8 @@ const TravelPlanWithSearchParams = () => {
                     e.stopPropagation();
                     tracksActionsRef.current?.save();
                   }}
-                  className="tap-area h-9 px-3 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1 transition active:scale-95 disabled:opacity-60"
+                  // The sheet's one primary action: peach with the key press, sinks when pressed
+                  className={journalButtonClass("primary", "sm", "tap-area !min-h-0 h-9 !px-3 !gap-1 !rounded-full !text-xs")}
                 >
                   {isChildSaving ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1732,7 +1752,7 @@ const TravelPlanWithSearchParams = () => {
                 </button>
 
                 {/* The whole bar toggles the height; the arrow shows which way it goes */}
-                <span className="flex items-center text-gray-500 pl-0.5" aria-hidden="true">
+                <span className="flex items-center text-ink-muted pl-0.5" aria-hidden="true">
                   {mobileSheetSnap === "full" ? (
                     <ChevronDown className="w-4 h-4" />
                   ) : (
@@ -1847,7 +1867,7 @@ const TravelPlanWithSearchParams = () => {
               <Link
                 href="/packets"
                 aria-label={language === "zh" ? "返回我的路线" : "Back to my routes"}
-                className="md:hidden h-10 px-2.5 rounded-lg bg-white border border-brand-200/80 shadow-sm text-gray-700 hover:bg-brand-50 flex items-center gap-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                className={cn("md:hidden h-10 px-2.5 rounded-control flex items-center gap-1 text-xs font-medium", mapControl)}
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                 <span>{language === "zh" ? "返回" : "Back"}</span>
@@ -1894,7 +1914,7 @@ const TravelPlanWithSearchParams = () => {
             )}
           >
             {tracks.length > 1 && (
-              <div className="flex items-center bg-white rounded-full p-0.5 shadow-md border border-brand-100 text-micro sm:text-xs font-medium">
+              <div className="flex items-center bg-paper rounded-full p-0.5 shadow-card border-[1.5px] border-ink text-micro sm:text-xs font-medium">
                 <button
                   onClick={() => {
                     setShowAllDaysOnMap(false);
@@ -1903,9 +1923,10 @@ const TravelPlanWithSearchParams = () => {
                   aria-pressed={!showAllDaysOnMap}
                   className={cn(
                     "tap-area px-3 max-md:h-9 md:py-1 rounded-full transition-colors",
+                    focusRing,
                     !showAllDaysOnMap
-                      ? "bg-brand-600 text-white"
-                      : "text-gray-600 hover:text-gray-900"
+                      ? "bg-butter/[0.5] text-ink font-semibold"
+                      : "text-ink-soft hover:text-ink hover:bg-butter/[0.18]"
                   )}
                 >
                   {language === "zh" ? `只看第 ${currentDayIndex + 1} 天` : `Day ${currentDayIndex + 1} only`}
@@ -1918,9 +1939,10 @@ const TravelPlanWithSearchParams = () => {
                   aria-pressed={showAllDaysOnMap}
                   className={cn(
                     "tap-area px-3 max-md:h-9 md:py-1 rounded-full transition-colors",
+                    focusRing,
                     showAllDaysOnMap
-                      ? "bg-brand-600 text-white"
-                      : "text-gray-600 hover:text-gray-900"
+                      ? "bg-butter/[0.5] text-ink font-semibold"
+                      : "text-ink-soft hover:text-ink hover:bg-butter/[0.18]"
                   )}
                 >
                   {language === "zh" ? `全部 ${tracks.length} 天` : `All ${tracks.length} days`}
@@ -1930,10 +1952,10 @@ const TravelPlanWithSearchParams = () => {
             {tracks.some((d) => (d.markers?.length || 0) > 0) && (
               <button
                 onClick={handleFitView}
-                className="tap-area h-10 md:h-8 px-3 md:px-2.5 rounded-full bg-white shadow-md border border-brand-100 text-gray-700 hover:text-brand-700 hover:bg-brand-50 flex items-center gap-1 text-micro sm:text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                className={cn("tap-area h-10 md:h-8 px-3 md:px-2.5 rounded-full flex items-center gap-1 text-micro sm:text-xs font-medium", mapControl)}
                 title={language === "zh" ? "把显示的地点都放进视野" : "Fit the shown places in view"}
               >
-                <Maximize2 className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
+                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{language === "zh" ? "看全部地点" : "Fit places"}</span>
               </button>
             )}
@@ -2000,7 +2022,8 @@ const TravelPlanWithSearchParams = () => {
           onClick={() => window.dispatchEvent(new Event(OPEN_ADD_MENU_EVENT))}
           aria-label={language === "zh" ? "添加地点" : "Add a place"}
           className={cn(
-            "md:hidden fixed left-3 z-40 h-12 px-4 rounded-full bg-white border border-brand-200 shadow-lg text-sm font-semibold text-brand-700 flex items-center gap-1.5 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
+            "md:hidden fixed left-3 z-40 h-12 px-4 rounded-full border-2 border-ink bg-paper text-sm font-bold text-ink shadow-card hover:bg-butter/[0.22] flex items-center gap-1.5 transition-[opacity,background-color]",
+            focusRing,
             (isSheetDragging || mapOverlayOpen) && "opacity-0 pointer-events-none",
             mobileSheetSnap === "peek" && "bottom-[94px]",
             mobileSheetSnap === "half" && "bottom-[calc(56vh-1.25rem)] supports-[height:1dvh]:bottom-[calc(56dvh-1.25rem)]",
