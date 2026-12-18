@@ -17,9 +17,10 @@ import {
 } from "lucide-react";
 import { http, HttpError, isNetworkError } from "@/lib/http";
 import {
-  getAccessMode,
+  formatPassEnd,
   getPassLabel,
   getShareMode,
+  getShareModeCooldownEnd,
   getSharePath,
   type AccessMode,
   type PassType,
@@ -52,6 +53,8 @@ export interface ShareManagerPacket {
   shareType?: string;
   shareCode?: string | null;
   shareViews?: number;
+  /** Last time it went out as free or code-gated; older servers do not send it (no cooldown shown) */
+  shareModeChangedAt?: string | null;
   cost?: string | null;
   description?: string;
   coverImgUrl?: string | null;
@@ -68,6 +71,7 @@ export interface ShareManagerUpdate {
   description: string;
   coverImgUrl?: string;
   creatorContact: string;
+  shareModeChangedAt?: string | null;
   /** New title, only when it was changed here */
   name?: string;
 }
@@ -116,6 +120,8 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
   const [stopPhotos, setStopPhotos] = useState<string[] | null>(null);
   const [canUpload, setCanUpload] = useState(false);
   const [uploading, setUploading] = useState(false);
+  // Set from a cooldown refusal, for when the plan passed in has no time (older list data)
+  const [refusedUntil, setRefusedUntil] = useState<Date | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // Load the saved settings each time the dialog opens, not while the user is editing
@@ -129,6 +135,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
     setShowCoverUrl(false);
     setStopPhotos(null);
     setCopied(false);
+    setRefusedUntil(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, packet?.id]);
 
@@ -177,10 +184,16 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
   const sharePath = getSharePath(packet);
   const shareUrl = sharePath && typeof window !== "undefined" ? `${window.location.origin}${sharePath}` : "";
   const isListed = mode === "free" || mode === "code_gated";
-  const hasLiveFreeLink = Boolean(packet?.shareCode) && packet?.shareType === "free";
+  const hasLiveFreeLink = Boolean(packet?.shareCode) && savedMode === "free";
   const endsFreeLink = hasLiveFreeLink && (mode === "private" || mode === "code_gated");
   // Taking a code-gated route off the list ends subscriptions to it; passes already redeemed stay (backend resolveRouteAccess)
-  const unlistsGatedRoute = savedMode === "code_gated" && (mode === "private" || mode === "link");
+  const unlistsGatedRoute = savedMode === "code_gated" && mode === "private";
+  // After going out as free or code-gated, access cannot change for 2 hours, except back to private (backend publish)
+  const savedCooldownEnd = getShareModeCooldownEnd(packet?.shareModeChangedAt);
+  const cooldownEnd =
+    refusedUntil && refusedUntil.getTime() > Date.now() ? refusedUntil : savedCooldownEnd;
+  const isLockedOut = (option: ShareMode) =>
+    Boolean(cooldownEnd) && option !== "private" && option !== savedMode;
   const askRename = isCopy(packet) && mode !== "private";
   const cheapestCode = codeCosts ? Math.min(...PASS_TYPES.map((type) => codeCosts[type])) : null;
   const shortOfCredits = balance !== null && cheapestCode !== null && balance < cheapestCode;
@@ -217,11 +230,6 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
       mode: "private",
       title: isZh ? "仅自己可见" : "Only me",
       desc: isZh ? "不出现在精选路线，也没有分享链接" : "Not listed in Routes and no share link",
-    },
-    {
-      mode: "link",
-      title: isZh ? "链接分享" : "Anyone with the link",
-      desc: isZh ? "拿到链接的人可免费看完整内容，不出现在精选路线" : "Full content for free, not listed in Routes",
     },
     {
       mode: "free",
@@ -263,31 +271,25 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
       await ensureToken();
       const newTitle = title.trim();
       const renamed = Boolean(newTitle) && newTitle !== getTitle(packet);
-      // A link-only plan is an unlisted one, so a listed plan has to be taken down first.
-      // Publishing as "private" also turns the link off, so it is skipped when nothing is listed.
-      const publishMode: AccessMode | undefined =
-        mode !== "link" ? mode : getAccessMode(packet) !== "private" ? "private" : undefined;
-      await http.patch(`/api/packets/${packet.id}/publish`, {
-        ...(publishMode ? { publishMode } : {}),
-        ...(renamed ? { name: newTitle } : {}),
-        description,
-        coverImgUrl: cover.trim(),
-        creatorContact: contact.trim(),
-      });
-
-      let shareCode = packet.shareCode || undefined;
-      if (mode === "link" && savedMode !== "link") {
-        const res = await http.post<{ data?: { shareCode?: string } }>(`/api/packets/${packet.id}/share`, {
-          shareType: "free",
-        });
-        if (!res?.data?.shareCode) throw new Error("Sharing returned no code");
-        shareCode = res.data.shareCode;
-      }
+      const publishMode: AccessMode = mode;
+      const res = await http.patch<{ data?: { shareModeChangedAt?: string | null } }>(
+        `/api/packets/${packet.id}/publish`,
+        {
+          publishMode,
+          ...(renamed ? { name: newTitle } : {}),
+          description,
+          coverImgUrl: cover.trim(),
+          creatorContact: contact.trim(),
+        }
+      );
+      const changedAt = res?.data?.shareModeChangedAt;
 
       onSaved({
         isPublic: isListed,
-        shareType: mode === "link" ? "free" : mode,
-        shareCode,
+        shareType: mode,
+        shareCode: packet.shareCode || undefined,
+        // Older servers do not send it: keep what the plan had
+        ...(changedAt !== undefined ? { shareModeChangedAt: changedAt } : {}),
         cost: "0.00",
         description,
         coverImgUrl: cover.trim() || undefined,
@@ -299,11 +301,23 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
       if (mode === "private" || mode === savedMode) onOpenChange(false);
     } catch (err) {
       console.error("Failed to save sharing settings:", err);
+      const cooldownRefused = err instanceof HttpError && err.body?.code === "SHARE_MODE_COOLDOWN";
+      if (cooldownRefused && err instanceof HttpError) {
+        const retryAt = err.body?.retryAt;
+        const until = typeof retryAt === "string" ? new Date(retryAt) : null;
+        if (until && !Number.isNaN(until.getTime())) setRefusedUntil(until);
+        // Back to the saved choice, so the other fields can still be saved
+        setMode(savedMode);
+      }
       toast.error(
         isNetworkError(err)
           ? isZh ? "网络不稳定，没有保存，请重试" : "Connection lost. Nothing was saved, please try again"
           : err instanceof HttpError && err.status === 404
           ? isZh ? "找不到这条路线，可能已经删除，请刷新页面" : "This route was not found. It may have been deleted, so refresh the page"
+          : cooldownRefused
+          ? isZh
+            ? "分享方式 2 小时内只能设置一次，没有保存，请稍后再改"
+            : "Sharing can be set once every 2 hours. Nothing was saved, try again later"
           : err instanceof HttpError && err.status === 401
           ? isZh ? "登录已过期，请重新登录后再保存" : "Your session expired. Sign in again, then save"
           : isZh ? "保存失败，请稍后重试" : "Could not save. Try again later"
@@ -340,6 +354,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
               const ink = SHARE_MODE_INK[option.mode];
               const Icon = ink.icon;
               const active = mode === option.mode;
+              const locked = isLockedOut(option.mode);
               return (
                 <button
                   key={option.mode}
@@ -347,14 +362,18 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  aria-disabled={locked || undefined}
+                  aria-describedby={locked ? "share-mode-cooldown" : undefined}
                   tabIndex={active ? 0 : -1}
-                  onClick={() => setMode(option.mode)}
+                  onClick={() => !locked && setMode(option.mode)}
                   onKeyDown={(e) => {
                     const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
                     if (!step) return;
                     e.preventDefault();
-                    const i = options.findIndex((o) => o.mode === option.mode);
-                    const next = options[(i + step + options.length) % options.length].mode;
+                    const choices = options.filter((o) => !isLockedOut(o.mode));
+                    const i = choices.findIndex((o) => o.mode === option.mode);
+                    if (i < 0) return;
+                    const next = choices[(i + step + choices.length) % choices.length].mode;
                     setMode(next);
                     document.getElementById(`share-mode-${next}`)?.focus();
                   }}
@@ -363,6 +382,8 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                     "focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-[3px] focus-visible:outline-sky-deep",
                     active
                       ? cn("border-2 border-ink shadow-card", ink.wash)
+                      : locked
+                      ? "border-[1.5px] border-dashed border-ink/25 bg-paper opacity-55 cursor-not-allowed"
                       : "border-[1.5px] border-dashed border-ink/35 bg-paper hover:border-solid hover:border-ink/70"
                   )}
                 >
@@ -390,6 +411,18 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
               );
             })}
           </div>
+
+          {/* Shown only while another public choice is locked; going back to private is always open */}
+          {cooldownEnd && (
+            <p
+              id="share-mode-cooldown"
+              className="text-xs text-ink-soft border-[1.5px] border-dashed border-ink/25 rounded-card px-3 py-2 leading-relaxed"
+            >
+              {isZh
+                ? `分享方式设置后 2 小时内不能改成其他公开方式，${formatPassEnd(cooldownEnd.toISOString(), true)} 后可再修改。改为「仅自己可见」随时可以；简介、封面和联系方式照常能改。`
+                : `Sharing can change to another public option after ${formatPassEnd(cooldownEnd.toISOString(), false)} (2 hours after it was set). Only me is always available, and the summary, cover and contact can still be edited.`}
+            </p>
+          )}
 
           {/* What code-gating costs, before saving: codes are paid with credits */}
           {mode === "code_gated" && codeCosts && (

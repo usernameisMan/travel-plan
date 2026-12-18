@@ -192,10 +192,6 @@ const ViewPacketPage = () => {
           ? isZh
             ? "读者兑换分享码后才能看到站点。"
             : "Readers see the stops after redeeming a code."
-          : mode === "link"
-          ? isZh
-            ? "拿到链接的人都能打开，不会出现在精选路线里。"
-            : "Anyone with the link can open it; it is not listed in Routes."
           : isZh
           ? "所有人都能在精选路线里看到它。"
           : "Everyone can find it in Routes."}
