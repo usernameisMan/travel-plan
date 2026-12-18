@@ -4,15 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import { getMapboxLib } from "@/components/mapbox/lazy";
 import { fetchMapboxRoute, fetchTransitRoute, warmMapboxLegs } from "@/components/mapbox/directions";
-import { createMarkerIconElement } from "@/lib/placeTypes";
+import { createMarkerIconElement, pressMarker, setMarkerSelected } from "@/lib/placeTypes";
 import { getMarkerLabel } from "@/constant";
-import { DAY_COLORS } from "@/lib/dayColors";
+import { MAP_INK, MAP_PAPER, dayColor, dayInk } from "@/lib/dayColors";
 import { dropPin, prefersReducedMotion } from "@/lib/motion";
 import { OVERVIEW, type TravelProfile, type ViewerDay, type ViewerLeg, type ViewerStop } from "./types";
 
 const PIN = 40;
 const LABEL_H = 18;
 const EDGE = 4;
+/** The ink casing under every leg; a walking reference keeps it solid so its dashes sit on an ink line */
+const CASING_OPACITY = 0.88;
 
 function safeGetStyle(map: mapboxgl.Map | null) {
   if (!map) return null;
@@ -40,6 +42,8 @@ interface PinEntry {
   lngLat: [number, number];
   marker: mapboxgl.Marker;
   el: HTMLElement;
+  /** The stamp itself (from createMarkerIconElement): selection colour and the press animation go here */
+  icon: HTMLElement;
   label: HTMLElement;
   width: number;
 }
@@ -66,7 +70,9 @@ interface Options {
 }
 
 /**
- * Draws one route on the shared Mapbox map: numbered place-type pins, day-coloured legs and leg stats.
+ * Draws one route on the shared Mapbox map: numbered place-type stamps, day-coloured legs and leg stats.
+ * Legs are an ink-pad line over a warm ink casing (DESIGN.md "地图"), so they read on the light base map
+ * and on satellite imagery alike. The open stop's stamp is pressed onto the map and keeps an inked face.
  * Pin labels never overlap each other or other pins: a label that would collide is hidden (the pin
  * keeps its accessible name and shows the label on hover or focus), and labels near the edge slide in.
  *
@@ -168,6 +174,17 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
     layoutLabels();
   }, [activeKey, layoutLabels]);
 
+  // The open stop's stamp is pressed down and keeps an inked face; reduced motion keeps only the colour
+  const pressedKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    pinsRef.current.forEach((p) => setMarkerSelected(p.icon, p.key === activeKey));
+    if (activeKey && activeKey !== pressedKeyRef.current) {
+      const pin = pinsRef.current.find((p) => p.key === activeKey);
+      if (pin) pressMarker(pin.icon);
+    }
+    pressedKeyRef.current = activeKey;
+  }, [activeKey]);
+
   const visibleStops = useCallback((): ViewerStop[] => {
     if (isOverview) return days.flatMap((d) => d.stops);
     return days[selectedDay]?.stops || [];
@@ -242,7 +259,8 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
     const addPin = (stop: ViewerStop, dIdx: number, sIdx: number, color: string) => {
       const zh = isZhRef.current;
       const el = document.createElement("div");
-      el.className = "rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
+      el.className =
+        "rounded-full focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep";
       el.style.cursor = "pointer";
       el.style.zIndex = "10";
       el.tabIndex = 0;
@@ -261,12 +279,15 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
       iconWrap.style.width = `${PIN}px`;
       iconWrap.style.height = `${PIN}px`;
       iconWrap.style.transition = "transform 160ms ease";
-      iconWrap.appendChild(createMarkerIconElement(stop.type, PIN));
+      const icon = createMarkerIconElement(stop.type, PIN);
+      if (activeKeyRef.current === `${dIdx}-${sIdx}`) setMarkerSelected(icon, true);
+      iconWrap.appendChild(icon);
 
+      // Day-coloured number in Fredoka; paper on the deep shade keeps 4.5:1
       const badge = document.createElement("span");
       badge.textContent = number;
       badge.setAttribute("aria-hidden", "true");
-      badge.style.cssText = `position:absolute;top:-4px;right:${isOverview ? "-12px" : "-6px"};min-width:20px;height:20px;padding:0 5px;border-radius:9999px;background:${color};color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 3px rgba(15,23,42,0.28);`;
+      badge.style.cssText = `position:absolute;top:-4px;right:${isOverview ? "-12px" : "-6px"};min-width:20px;height:20px;padding:0 5px;border-radius:9999px;background:${color};color:${MAP_PAPER};font-family:var(--j-font-round);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center;border:1.5px solid ${MAP_INK};box-shadow:0 2px 3px -1px rgba(58,53,50,0.35);`;
       iconWrap.appendChild(badge);
 
       // Positioned below the pin, so the pin's tip (the anchor) stays on the exact place
@@ -274,7 +295,8 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
       label.textContent = stop.title;
       label.setAttribute("aria-hidden", "true");
       label.style.cssText =
-        "position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 7px;border-radius:9999px;background:rgba(17,24,39,0.86);color:#fff;font-size:11px;font-weight:600;line-height:14px;pointer-events:none;";
+        // A paper name tag with an ink outline: readable on the light base map and on satellite imagery
+        `position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 7px;border-radius:6px;background:${MAP_PAPER};color:${MAP_INK};border:1.5px solid ${MAP_INK};font-size:11px;font-weight:600;line-height:13px;box-shadow:0 3px 6px -3px rgba(58,53,50,0.45);pointer-events:none;`;
 
       el.appendChild(iconWrap);
       el.appendChild(label);
@@ -308,7 +330,7 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
         // The label only fades: its transform belongs to the collision layout
         label.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: delay + 160, fill: "backwards" });
       }
-      pinsRef.current.push({ key: `${dIdx}-${sIdx}`, lngLat: [stop.lng, stop.lat], marker, el, label, width: 0 });
+      pinsRef.current.push({ key: `${dIdx}-${sIdx}`, lngLat: [stop.lng, stop.lat], marker, el, icon, label, width: 0 });
     };
 
     /**
@@ -322,7 +344,7 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
       penFreeAt = start + legDuration;
       const finish = () => {
         try {
-          if (dashed) lineIds.forEach((id, i) => map.setPaintProperty(id, "line-opacity", i === 0 ? 0.75 : 0.92));
+          if (dashed) lineIds.forEach((id, i) => map.setPaintProperty(id, "line-opacity", i === 0 ? CASING_OPACITY : 1));
           map.setPaintProperty(arrowId, "text-opacity", 1);
         } catch {}
       };
@@ -346,7 +368,8 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
       frames.add(requestAnimationFrame(step));
     };
 
-    const drawLeg = (srcId: string, geometry: any, color: string, dashed: boolean) => {
+    /** An ink-pad line over a warm ink casing, like a route traced with a felt pen and outlined in ink */
+    const drawLeg = (srcId: string, geometry: any, ink: string, dashed: boolean) => {
       if (!geometry || !safeGetStyle(map) || map.getSource(srcId)) return;
       // Hidden at first when it is about to be drawn on
       const hidden = motion
@@ -365,7 +388,12 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
           type: "line",
           source: srcId,
           layout: { "line-join": "round", "line-cap": "round" },
-          paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.75, ...hidden } as any,
+          paint: {
+            "line-color": MAP_INK,
+            "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5.5, 14, 7.5],
+            "line-opacity": CASING_OPACITY,
+            ...hidden,
+          } as any,
         });
         map.addLayer({
           id: `${srcId}-line`,
@@ -373,10 +401,10 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
           source: srcId,
           layout: { "line-join": "round", "line-cap": "round" },
           paint: {
-            "line-color": color,
-            "line-width": 4.5,
-            "line-opacity": 0.92,
-            ...(dashed ? { "line-dasharray": [2, 1.5] } : {}),
+            "line-color": ink,
+            "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 14, 4.5],
+            "line-opacity": 1,
+            ...(dashed ? { "line-dasharray": [2.4, 1.8] } : {}),
             ...hidden,
           } as any,
         });
@@ -392,8 +420,8 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
             "text-keep-upright": false,
           },
           paint: {
-            "text-color": "#ffffff",
-            "text-halo-color": color,
+            "text-color": MAP_PAPER,
+            "text-halo-color": MAP_INK,
             "text-halo-width": 1.5,
             ...(motion ? { "text-opacity": 0, "text-opacity-transition": { duration: 200, delay: 0 } } : {}),
           } as any,
@@ -409,7 +437,7 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
 
       const dayIndices = isOverview ? days.map((_, i) => i) : days[selectedDay] ? [selectedDay] : [];
       dayIndices.forEach((dIdx) => {
-        const color = DAY_COLORS[dIdx % DAY_COLORS.length];
+        const color = dayColor(dIdx);
         days[dIdx].stops.forEach((s, sIdx) => addPin(s, dIdx, sIdx, color));
       });
       fitViewRef.current();
@@ -433,7 +461,7 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
 
         for (const dIdx of dayIndices) {
           const stops = days[dIdx].stops;
-          const color = DAY_COLORS[dIdx % DAY_COLORS.length];
+          const ink = dayInk(dIdx);
           if (stops.length < 2) continue;
 
           // Overview: one request per day is enough for the line and the totals
@@ -441,7 +469,7 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
             const route = await fetchMapboxRoute(profile, stops.map((s): [number, number] => [s.lng, s.lat]));
             if (aborted()) return;
             if (route?.geometry) {
-              drawLeg(`${prefix}-day-${dIdx}`, route.geometry, color, false);
+              drawLeg(`${prefix}-day-${dIdx}`, route.geometry, ink, false);
               next.push({ dayIndex: dIdx, fromIndex: -1, distance: route.distance, duration: route.duration, mode: profile });
             }
             continue;
@@ -497,7 +525,7 @@ export function useRouteMap({ map, days, selectedDay, profile, activeKey, onSele
             }
 
             if (!leg) continue;
-            drawLeg(`${prefix}-seg-${dIdx}-${i}`, geometry, color, Boolean(leg.fallback));
+            drawLeg(`${prefix}-seg-${dIdx}-${i}`, geometry, ink, Boolean(leg.fallback));
             next.push(leg);
           }
         }
