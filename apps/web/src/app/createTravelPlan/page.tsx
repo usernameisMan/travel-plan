@@ -1692,11 +1692,12 @@ const TravelPlanWithSearchParams = () => {
                 {/* Save state and the current day side by side (F8): the day stays visible when unsaved */}
                 <span className="max-w-full truncate text-micro text-ink-muted" role="status">
                   {hasUnsavedChanges && (
-                    <span
-                      className="font-semibold text-peach-deep"
-                      title={language === "zh" ? "修改已暂存在这台设备上" : "Changes are kept on this device"}
-                    >
-                      {language === "zh" ? "未保存 · " : "Not saved · "}
+                    // A caution, not an error: ink on a butter highlighter, as in the desktop header
+                    <span title={language === "zh" ? "修改已暂存在这台设备上" : "Changes are kept on this device"}>
+                      <span className="font-semibold text-ink bg-butter/[0.4] rounded-sm px-1">
+                        {language === "zh" ? "未保存" : "Not saved"}
+                      </span>
+                      {" · "}
                     </span>
                   )}
                   {language === "zh"
@@ -1867,7 +1868,7 @@ const TravelPlanWithSearchParams = () => {
               <Link
                 href="/packets"
                 aria-label={language === "zh" ? "返回我的路线" : "Back to my routes"}
-                className={cn("md:hidden h-10 px-2.5 rounded-control flex items-center gap-1 text-xs font-medium", mapControl)}
+                className={cn("tap-area md:hidden h-10 px-2.5 rounded-control flex items-center gap-1 text-xs font-medium", mapControl)}
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                 <span>{language === "zh" ? "返回" : "Back"}</span>
