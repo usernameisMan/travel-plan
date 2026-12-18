@@ -33,7 +33,7 @@ export function SpotPhotoGallery({ photos, title }: GalleryProps) {
 
   return (
     <>
-      <div className="flex gap-1.5 overflow-x-auto bg-gray-100 p-1.5 snap-x">
+      <div className="flex gap-1.5 overflow-x-auto bg-paper-warm p-1.5 snap-x border-b-[1.5px] border-dashed border-ink/20">
         {photos.map((src, index) => (
           <button
             key={`${index}-${src}`}
@@ -41,12 +41,12 @@ export function SpotPhotoGallery({ photos, title }: GalleryProps) {
             onClick={() => setOpenIndex(index)}
             aria-label={isZh ? `放大查看${photoLabel(index)}` : `View ${photoLabel(index)}`}
             className={cn(
-              "h-28 md:h-36 rounded-xl overflow-hidden snap-center flex-shrink-0 bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "h-28 md:h-36 rounded-cover overflow-hidden snap-center flex-shrink-0 bg-mat focus-visible:outline focus-visible:outline-[2.5px] focus-visible:-outline-offset-2 focus-visible:outline-sky-deep",
               count === 1 ? "w-full" : "w-56"
             )}
           >
             {failed[src] ? (
-              <span className="w-full h-full flex flex-col items-center justify-center gap-1 text-xs text-gray-600">
+              <span className="w-full h-full flex flex-col items-center justify-center gap-1 text-xs text-ink-soft">
                 <ImageOff className="w-5 h-5" aria-hidden="true" />
                 {isZh ? "照片加载失败" : "Photo could not be loaded"}
               </span>
@@ -65,7 +65,7 @@ export function SpotPhotoGallery({ photos, title }: GalleryProps) {
 
       <DialogPrimitive.Root open={Boolean(current)} onOpenChange={(open) => !open && setOpenIndex(null)}>
         <DialogPortal>
-          <DialogOverlay className="bg-black/90" />
+          <DialogOverlay className="bg-[rgba(30,28,26,0.92)]" />
           <DialogPrimitive.Content
             aria-describedby={undefined}
             onKeyDown={(e) => {
@@ -79,13 +79,13 @@ export function SpotPhotoGallery({ photos, title }: GalleryProps) {
             <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
             {current &&
               (failed[current] ? (
-                <div className="text-center text-sm text-white space-y-3 px-6">
+                <div className="text-center text-sm text-paper space-y-3 px-6">
                   <ImageOff className="w-8 h-8 mx-auto" aria-hidden="true" />
                   <p>{isZh ? "照片加载失败" : "Photo could not be loaded"}</p>
                   <button
                     type="button"
                     onClick={() => setFailed((prev) => ({ ...prev, [current]: false }))}
-                    className="h-11 px-5 rounded-xl bg-white text-gray-900 font-semibold"
+                    className="j-btn j-btn-paper"
                   >
                     {isZh ? "重试" : "Try again"}
                   </button>
@@ -103,7 +103,7 @@ export function SpotPhotoGallery({ photos, title }: GalleryProps) {
 
             <DialogPrimitive.Close
               aria-label={isZh ? "关闭" : "Close"}
-              className="absolute right-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center"
+              className="absolute right-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] w-11 h-11 rounded-full border-2 border-ink bg-paper text-ink hover:bg-butter flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky"
             >
               <X className="w-5 h-5" />
             </DialogPrimitive.Close>
@@ -114,7 +114,7 @@ export function SpotPhotoGallery({ photos, title }: GalleryProps) {
                   type="button"
                   onClick={() => step(-1)}
                   aria-label={isZh ? "上一张" : "Previous photo"}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full border-2 border-ink bg-paper text-ink hover:bg-butter flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky"
                 >
                   <ChevronLeft className="w-6 h-6" />
                 </button>
@@ -122,13 +122,13 @@ export function SpotPhotoGallery({ photos, title }: GalleryProps) {
                   type="button"
                   onClick={() => step(1)}
                   aria-label={isZh ? "下一张" : "Next photo"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full border-2 border-ink bg-paper text-ink hover:bg-butter flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky"
                 >
                   <ChevronRight className="w-6 h-6" />
                 </button>
                 <p
                   aria-live="polite"
-                  className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white tabular-nums"
+                  className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 rounded-full border-[1.5px] border-ink bg-paper px-3 py-1 font-round text-sm font-semibold text-ink tabular-nums"
                 >
                   {(openIndex ?? 0) + 1} / {count}
                 </p>
@@ -147,7 +147,7 @@ export function PhotoCount({ count, className }: { count?: number; className?: s
   if (!count) return null;
   return (
     <span
-      className={cn("inline-flex items-center gap-1 text-micro font-medium text-brand-700 flex-shrink-0", className)}
+      className={cn("inline-flex items-center gap-1 text-micro font-semibold text-sky-deep flex-shrink-0", className)}
     >
       <Camera className="w-3 h-3" aria-hidden="true" />
       {language === "zh" ? `${count} 张` : count}

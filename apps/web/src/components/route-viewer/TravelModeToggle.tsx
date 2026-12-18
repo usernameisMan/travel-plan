@@ -31,7 +31,7 @@ export function TravelModeToggle({
   isZh: boolean;
 }) {
   return (
-    <div role="group" aria-label={isZh ? "出行方式" : "Travel mode"} className="inline-flex bg-gray-100 p-0.5 rounded-xl flex-shrink-0">
+    <div role="group" aria-label={isZh ? "出行方式" : "Travel mode"} className="inline-flex p-0.5 rounded-control border-[1.5px] border-dashed border-ink/35 bg-paper-warm flex-shrink-0">
       {MODES.map((mode) => {
         const active = value === mode.id;
         const label = isZh ? mode.zh : mode.en;
@@ -44,8 +44,10 @@ export function TravelModeToggle({
             aria-label={label}
             title={label}
             className={cn(
-              "tap-area inline-flex items-center justify-center gap-1 h-8 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600",
-              active ? "bg-white text-brand-700 shadow-sm px-2.5" : "text-gray-600 hover:text-gray-900 px-2 sm:px-2.5"
+              "tap-area inline-flex items-center justify-center gap-1 h-8 rounded-card border-[1.5px] text-xs transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep",
+              active
+                ? "border-ink bg-paper text-ink font-bold px-2.5"
+                : "border-transparent text-ink-muted font-medium hover:text-ink hover:bg-butter/[0.22] px-2 sm:px-2.5"
             )}
           >
             <TravelModeIcon mode={mode.id} />

@@ -18,7 +18,8 @@ interface Props {
 
 /**
  * Overview + one tab per day, the same on every route page. A single-day route has nothing to switch,
- * so it shows no tabs at all. The blue selection slides from day to day, so the switch reads as one move.
+ * so it shows no tabs at all. The selection is a strip of butter highlighter outlined in ink; it slides
+ * from day to day, so the switch reads as one move.
  */
 export function DayTabs(props: Props) {
   if (props.days.length < 2) return null;
@@ -54,10 +55,14 @@ function DayTabList({ days, selected, onSelect, isZh, panelId }: Props) {
       role="tablist"
       aria-label={isZh ? "按天查看" : "Days"}
       onKeyDown={handleKeyDown}
-      // isolate: the sliding block sits above the grey pills it passes over, and below every label
-      className="relative isolate flex min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-hide px-3 py-1.5"
+      // isolate: the sliding block sits above the dashed pills it passes over, and below every label
+      className="relative isolate flex min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-hide px-3 py-2"
     >
-      <span ref={indicatorRef} aria-hidden="true" className={cn(indicatorClass, "z-[1] rounded-full bg-brand-600 shadow-sm")} />
+      <span
+        ref={indicatorRef}
+        aria-hidden="true"
+        className={cn(indicatorClass, "z-[1] rounded-full border-2 border-ink bg-butter/[0.5]")}
+      />
       {options.map((day) => {
         const active = day === selected;
         const count = day === OVERVIEW ? totalStops : days[day].stops.length;
@@ -73,21 +78,23 @@ function DayTabList({ days, selected, onSelect, isZh, panelId }: Props) {
             tabIndex={active ? 0 : -1}
             onClick={() => onSelect(day)}
             className={cn(
-              "tap-area relative h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-300 ease-out-expo inline-flex items-center flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
-              active ? "text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              "tap-area relative h-9 px-3 rounded-full border-[1.5px] text-xs font-semibold whitespace-nowrap transition-colors duration-300 ease-out-expo inline-flex items-center flex-shrink-0 focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep",
+              active
+                ? "border-transparent text-ink"
+                : "border-dashed border-ink/40 bg-paper text-ink-soft hover:border-solid hover:border-ink hover:text-ink"
             )}
           >
             <span className="relative z-[2] inline-flex items-center gap-1.5">
-              {/* The day's trail colour with a white ring, so day 1's blue still shows on the blue tab */}
+              {/* The day's ink as a small stamp dot, ringed in ink so it shows on the highlighter too */}
               {day !== OVERVIEW && (
                 <span
                   aria-hidden="true"
-                  className="h-2.5 w-2.5 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(15,23,42,0.15)]"
+                  className="h-2.5 w-2.5 rounded-full ring-[1.5px] ring-ink/70 ring-offset-1 ring-offset-paper"
                   style={{ backgroundColor: DAY_COLORS[day % DAY_COLORS.length] }}
                 />
               )}
               {day === OVERVIEW ? (isZh ? "总览" : "All days") : dayTabLabel(day, isZh)}
-              <span className={cn("tabular-nums", active ? "text-white/85" : "text-gray-600")}>{count}</span>
+              <span className={cn("font-round font-semibold tabular-nums", active ? "text-ink" : "text-ink-muted")}>{count}</span>
             </span>
           </button>
         );
