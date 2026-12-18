@@ -83,8 +83,8 @@ export function CheckoutProgress({
         aria-busy="true"
       >
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-5 h-5 text-brand-600" aria-hidden="true" />
-          <DialogTitle className="text-base font-bold text-gray-900">
+          <ShieldCheck className="w-5 h-5 text-mint-deep flex-shrink-0" aria-hidden="true" />
+          <DialogTitle className="font-display font-normal text-xl tracking-[0.03em] text-ink">
             {isZh ? "正在前往支付" : "Heading to checkout"}
           </DialogTitle>
         </div>
@@ -94,21 +94,21 @@ export function CheckoutProgress({
             const active = !step.done && step.active;
             const waiting = !step.done && !active;
             return (
-              <li key={step.key} className={cn("flex items-center gap-3 text-sm", waiting ? "text-gray-400" : "text-gray-900")}>
+              <li key={step.key} className={cn("flex items-center gap-3 text-sm", waiting ? "text-ink-muted" : "text-ink")}>
                 {step.done ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" aria-hidden="true" />
+                  <CheckCircle2 className="w-5 h-5 text-mint-deep flex-shrink-0" aria-hidden="true" />
                 ) : active ? (
-                  <Loader2 className="w-5 h-5 text-brand-600 animate-spin motion-reduce:animate-none flex-shrink-0" aria-hidden="true" />
+                  <Loader2 className="w-5 h-5 text-peach-deep animate-spin motion-reduce:animate-none flex-shrink-0" aria-hidden="true" />
                 ) : (
-                  <span className="w-5 h-5 rounded-full border-2 border-gray-200 flex-shrink-0" aria-hidden="true" />
+                  <span className="w-5 h-5 rounded-full border-[1.5px] border-dashed border-ink/40 flex-shrink-0" aria-hidden="true" />
                 )}
-                <span className={cn(step.done && "text-gray-700")}>{step.label}</span>
+                <span className={cn(step.done && "text-ink-soft", active && "font-semibold")}>{step.label}</span>
               </li>
             );
           })}
         </ol>
 
-        <DialogDescription className="text-xs leading-relaxed text-gray-500">
+        <DialogDescription className="text-xs leading-relaxed text-ink-muted">
           {provider === null
             ? isZh
               ? "正在连接支付服务，可能需要十几秒，请不要关闭页面。"
@@ -122,7 +122,8 @@ export function CheckoutProgress({
             : "The payment page is provided by Creem and can take a few seconds to load depending on your network. Please keep this page open."}
         </DialogDescription>
         {slow && (
-          <p className="text-xs font-medium text-amber-700" role="status">
+          // Warning: butter-deep line on a butter wash, written in ink (light inks never carry text)
+          <p className="rounded-card border-[1.5px] border-butter-deep bg-butter/25 px-3 py-2 text-xs font-medium text-ink" role="status">
             {isZh ? "仍在连接支付服务，请再稍等一下…" : "Still connecting to the payment service, almost there…"}
           </p>
         )}

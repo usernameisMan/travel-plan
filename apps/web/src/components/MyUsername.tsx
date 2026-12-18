@@ -4,7 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import { http, HttpError } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/components/ui/toaster";
+import { cn } from "@/lib/utils";
 import { Check, Copy, Loader2, Pencil, RotateCw, X } from "lucide-react";
+
+/** 36px icon button; tap-area stretches its touch target to 44px */
+const ICON_BUTTON =
+  "tap-area w-9 h-9 rounded-card flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_一-龥]{2,20}$/;
 // Quiet retries before showing the failure, so a cold server start does not hide the row
@@ -56,12 +61,12 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
   if (!username) {
     if (loadFailed) {
       return (
-        <div className="mt-1.5 flex items-center gap-1 text-sm text-gray-500">
+        <div className="mt-1.5 flex items-center gap-1 text-sm text-ink-muted">
           <span>{isZh ? "用户名没加载出来。" : "Couldn't load your username."}</span>
           <button
             type="button"
             onClick={() => load()}
-            className="tap-area inline-flex items-center gap-1 h-9 px-2 rounded-lg font-medium text-brand-700 hover:bg-brand-50"
+            className="tap-area inline-flex items-center gap-1 h-9 px-2 rounded-card font-semibold text-mint-deep hover:bg-butter/25 focus-visible:outline focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-sky-deep"
           >
             <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
             {isZh ? "重试" : "Retry"}
@@ -72,7 +77,7 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
     // Hold the row's height so the header does not jump when the name arrives
     return (
       <div role="status" aria-label={isZh ? "正在加载用户名" : "Loading username"} className="mt-1.5 h-9 flex items-center">
-        <span className="h-4 w-28 rounded bg-gray-100 animate-pulse motion-reduce:animate-none" />
+        <span className="h-4 w-28 rounded bg-ink/10 animate-pulse motion-reduce:animate-none" />
       </div>
     );
   }
@@ -114,7 +119,7 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
   if (editing) {
     return (
       <form onSubmit={save} className="mt-1.5 flex items-center gap-2">
-        <span className="text-sm text-gray-500">@</span>
+        <span className="font-round font-semibold text-ink-muted">@</span>
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -122,38 +127,40 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
           autoFocus
           aria-label={isZh ? "新用户名" : "New username"}
           aria-invalid={!valid}
-          className="h-9 w-40 rounded-lg bg-white border border-gray-300 px-2 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-400"
+          // 16px on phones so iOS Safari does not zoom into the field
+          className="j-field min-h-0 h-10 w-44 rounded-card px-3 font-round font-semibold text-base sm:text-sm"
         />
         <button
           type="submit"
           disabled={!valid || saving}
           aria-label={isZh ? "保存用户名" : "Save username"}
-          className="tap-area w-9 h-9 rounded-lg flex items-center justify-center bg-brand-600 text-white disabled:opacity-40"
+          className={cn(ICON_BUTTON, "border-[1.5px] border-ink bg-paper text-mint-deep hover:bg-butter/25 disabled:opacity-50 disabled:cursor-not-allowed")}
         >
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Check className="w-4 h-4" aria-hidden="true" />}
         </button>
         <button
           type="button"
           onClick={() => setEditing(false)}
           aria-label={isZh ? "取消" : "Cancel"}
-          className="tap-area w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100"
+          className={cn(ICON_BUTTON, "text-ink-muted hover:text-ink hover:bg-butter/25")}
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </button>
       </form>
     );
   }
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-gray-700">
-      <span className="font-semibold">@{username}</span>
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+      {/* Something to copy and send on, so it is written like a code */}
+      <span className="font-round font-semibold text-base text-ink" translate="no">@{username}</span>
       <button
         type="button"
         onClick={copy}
         aria-label={isZh ? "复制用户名" : "Copy username"}
-        className="tap-area w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
+        className={cn(ICON_BUTTON, copied ? "text-mint-deep" : "text-ink-muted hover:text-ink hover:bg-butter/25")}
       >
-        {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+        {copied ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
       </button>
       <button
         type="button"
@@ -162,11 +169,11 @@ export function MyUsername({ isZh }: { isZh: boolean }) {
           setEditing(true);
         }}
         aria-label={isZh ? "修改用户名" : "Edit username"}
-        className="tap-area w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:text-brand-700 hover:bg-brand-50"
+        className={cn(ICON_BUTTON, "text-ink-muted hover:text-ink hover:bg-butter/25")}
       >
-        <Pencil className="w-3.5 h-3.5" />
+        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
-      <span className="basis-full text-xs text-gray-500">
+      <span className="basis-full text-xs text-ink-muted">
         {isZh
           ? "把用户名发给创作者，对方可以直接授权路线给你，不用发码。"
           : "Send this to a creator and they can grant you a route directly, no code needed."}
