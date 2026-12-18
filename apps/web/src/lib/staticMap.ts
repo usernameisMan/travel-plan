@@ -1,10 +1,11 @@
-import { BRAND_HEX } from "@/lib/dayColors";
+import { dayColor } from "@/lib/dayColors";
 
 const STYLE = "https://api.mapbox.com/styles/v1/mapbox/streets-v12/static";
-const PIN_HEX = BRAND_HEX.replace("#", "");
+// Day 1's deep peach: the cover pins stay readable on the streets base map
+const PIN_HEX = dayColor(0).replace("#", "");
 
 /**
- * Static Mapbox cover for route cards. Pins use the brand blue (One Blue Rule).
+ * Static Mapbox cover for route cards. Pins are the first day's deep ink, like the map's first day.
  * Locked routes never draw pins: only a coarse city backdrop.
  */
 export function getStaticMapCoverUrl(

@@ -41,9 +41,3 @@ export const MAP_PAPER = "#FFFDF9";
 
 export const dayColor = (dayIndex: number) => DAY_COLORS[((dayIndex % DAY_COLORS.length) + DAY_COLORS.length) % DAY_COLORS.length];
 export const dayInk = (dayIndex: number) => DAY_INKS[((dayIndex % DAY_INKS.length) + DAY_INKS.length) % DAY_INKS.length];
-
-/**
- * The site's accent for places that cannot read CSS variables (static map pins, default accents):
- * peach deep, the first day's colour. The name is kept from the old brand colour so callers keep working.
- */
-export const BRAND_HEX = DAY_COLORS[0];
