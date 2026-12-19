@@ -16,7 +16,9 @@ import { parseId, recordCloneLog, redeemCode, RedeemError } from "./creator";
 const router: ExpressRouter = Router();
 
 const MAX_FRIENDS = 500;
-const GRANT_PASS_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
+// A grant uses up a code the creator already has. Only "7day" codes can still be made, but unused
+// codes of the retired types are kept rights and can still be handed out
+const GRANT_PASS_TYPES: PassType[] = ["7day", "1day", "permanent", "creator_month"];
 
 // What the creator sees when a grant is refused. Nothing is used up in any of these cases.
 const GRANT_ERROR_MESSAGES: Record<string, string> = {
@@ -150,7 +152,7 @@ interface RemainingCodes {
   /** Unused reading-subscription codes */
   subscription: number;
   /** Route id → unused codes of each type */
-  routes: Record<string, { "1day": number; permanent: number }>;
+  routes: Record<string, { "7day": number; "1day": number; permanent: number }>;
 }
 
 async function loadRemainingCodes(creatorId: string): Promise<RemainingCodes> {
@@ -167,8 +169,10 @@ async function loadRemainingCodes(creatorId: string): Promise<RemainingCodes> {
       remaining.subscription += row.count;
     } else if (row.packetId !== null) {
       const key = String(row.packetId);
-      remaining.routes[key] ||= { "1day": 0, permanent: 0 };
-      remaining.routes[key][row.passType === "1day" ? "1day" : "permanent"] += row.count;
+      remaining.routes[key] ||= { "7day": 0, "1day": 0, permanent: 0 };
+      const type: "7day" | "1day" | "permanent" =
+        row.passType === "7day" || row.passType === "1day" ? row.passType : "permanent";
+      remaining.routes[key][type] += row.count;
     }
   }
   return remaining;

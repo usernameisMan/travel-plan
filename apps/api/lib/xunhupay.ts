@@ -73,10 +73,16 @@ export interface XunhupayPayment {
   qrcodeUrl: string;
 }
 
+/**
+ * The only product title sent to Xunhupay, for every order. Payment requests must not carry words
+ * about credits, points, top-ups, codes or cards, so no caller gets to choose the title.
+ * No emoji or "%" allowed.
+ */
+const XUNHUPAY_ORDER_TITLE = "PlanPinGo 行程规划工具服务";
+
 export async function createXunhupayPayment(input: {
   tradeOrderId: string;
   totalFeeCny: string;
-  title: string;
   notifyUrl: string;
   returnUrl: string;
   callbackUrl: string;
@@ -90,7 +96,7 @@ export async function createXunhupayPayment(input: {
       appid: config.appId,
       trade_order_id: input.tradeOrderId,
       total_fee: input.totalFeeCny,
-      title: input.title,
+      title: XUNHUPAY_ORDER_TITLE,
       notify_url: input.notifyUrl,
       return_url: input.returnUrl,
       callback_url: input.callbackUrl,
