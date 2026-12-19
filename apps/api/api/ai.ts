@@ -1289,15 +1289,17 @@ router.post("/chat", async (req: Request, res: Response) => {
 
     // Later turns must see the coordinates of earlier results. Otherwise every small change makes
     // the model look up the whole trip again, which is what made follow-up messages so slow.
-    let systemContent = SYSTEM_PROMPT;
+    // This changes every turn, so it goes in its own message after the history: the fixed system
+    // prompt and the history before it stay a stable prefix the provider can serve from its cache.
+    let tripContext = "";
     if (hasStops(currentItinerary)) {
-      systemContent += `\n\n【用户当前画布上的已有行程】\n${describeDays(currentItinerary)}`;
+      tripContext += `\n\n【用户当前画布上的已有行程】\n${describeDays(currentItinerary)}`;
     }
     if (hasStops(lastRoute?.days)) {
-      systemContent += `\n\n【你在本次对话中最近提交的路线（用户可能还没有应用到画布）】\n${describeDays(lastRoute!.days!)}`;
+      tripContext += `\n\n【你在本次对话中最近提交的路线（用户可能还没有应用到画布）】\n${describeDays(lastRoute!.days!)}`;
     }
-    if (hasStops(currentItinerary) || hasStops(lastRoute?.days)) {
-      systemContent +=
+    if (tripContext) {
+      tripContext +=
         "\n\n如果用户要求修改、优化、替换或补充行程，请在上述行程基础上局部调整：" +
         "保留未修改的天和地点，直接使用上面给出的坐标（与 geocode_place 返回的坐标等效，不要重新查询），" +
         "只对新增或更换的地点调用 geocode_place，只对相邻关系有变化的路段调用 plan_direction，" +
@@ -1319,8 +1321,9 @@ router.post("/chat", async (req: Request, res: Response) => {
       .filter((m) => m.text);
 
     const langchainMessages: BaseMessage[] = [
-      new SystemMessage(systemContent),
+      new SystemMessage(SYSTEM_PROMPT),
       ...history.map((m) => (m.role === "user" ? new HumanMessage(m.text) : new AIMessage(m.text))),
+      ...(tripContext ? [new SystemMessage(tripContext.trim())] : []),
       new HumanMessage(latestText),
     ];
 

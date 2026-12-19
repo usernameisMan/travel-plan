@@ -1,8 +1,21 @@
 import type { Packet } from "./entities/Packet";
 import type { PacketPurchase } from "./entities/PacketPurchase";
 
-/** "creator_month" opens every public route of one creator; the others open a single route */
-export type PassType = "1day" | "permanent" | "creator_month";
+/**
+ * "7day" is the only pass that can still be created. "1day", "permanent" and "creator_month" are retired:
+ * codes and access made before stay valid, but no new ones are made.
+ * "creator_month" opens every public route of one creator; the others open a single route.
+ */
+export type PassType = "7day" | "1day" | "permanent" | "creator_month";
+
+/** The pass types a creator can still create codes of */
+export const MINTABLE_PASS_TYPES: PassType[] = ["7day"];
+
+/** How long a time-limited route pass lasts, counted from when the reader redeems it */
+export const ROUTE_PASS_DURATION_MS: Partial<Record<PassType, number>> = {
+  "7day": 7 * 24 * 60 * 60 * 1000,
+  "1day": 24 * 60 * 60 * 1000,
+};
 
 // A route is Code-Gated when explicitly marked, or when it is a legacy listing that still carries a price
 export function isCodeGatedPacket(packet: Pick<Packet, "shareType" | "isPublic" | "cost">): boolean {
@@ -79,7 +92,8 @@ export function resolveRouteAccess(
 
   const passes: Array<{ passType: PassType; expiresAt: Date }> = [];
   if (purchase && !purchase.revoked && purchase.accessExpiresAt) {
-    passes.push({ passType: "1day", expiresAt: new Date(purchase.accessExpiresAt) });
+    // The purchase does not keep which timed pass made it; every pass created now is "7day"
+    passes.push({ passType: "7day", expiresAt: new Date(purchase.accessExpiresAt) });
   }
   // A route the creator took down is no longer part of the subscription
   if (packet.isPublic && subscriptionEndsAt) {

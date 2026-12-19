@@ -3,7 +3,14 @@ import type { Router as ExpressRouter } from "express";
 import * as crypto from "crypto";
 import { AppDataSource } from "../lib/data-source";
 import { ensureCreatorTables } from "../lib/creator-tables";
-import { isAdminDisabled, isCodeGatedPacket, isPurchaseActive, type PassType } from "../lib/access";
+import {
+  isAdminDisabled,
+  isCodeGatedPacket,
+  isPurchaseActive,
+  MINTABLE_PASS_TYPES,
+  ROUTE_PASS_DURATION_MS,
+  type PassType,
+} from "../lib/access";
 import { getCreatorPublicId, loadCreatorRefs, loadSubscriptions } from "../lib/creators";
 import { Packet } from "../lib/entities/Packet";
 import { sanitizeContact, visibleContact } from "../lib/contact";
@@ -25,9 +32,10 @@ import {
 const publicRouter: ExpressRouter = Router();
 const authRouter: ExpressRouter = Router();
 
-// There is one kind of credit. Code types only differ in how many credits one code uses.
-// Credits cost ¥3.06–¥5.80 each depending on the pack (see CREDIT_PACKS).
-export const CODE_CREDIT_COST: Record<PassType, number> = { "1day": 1, permanent: 6, creator_month: 6 };
+// There is one kind of credit: 1 credit = one 7-day pass, about ¥3 (see CREDIT_PACKS).
+// Only "7day" can still be created (MINTABLE_PASS_TYPES). The retired types keep their old cost here
+// because legacy balances are converted with it and older clients still read every key.
+export const CODE_CREDIT_COST: Record<PassType, number> = { "7day": 1, "1day": 1, permanent: 6, creator_month: 6 };
 
 interface CreditPackDef {
   id: string;
@@ -40,23 +48,22 @@ interface CreditPackDef {
   envProductKey: string;
 }
 
-// Tiered pricing: bigger packs cost less per credit. Both currencies are set by hand, not converted
+// Anchored at about ¥3 / $3 per credit, bigger packs a little cheaper. Both currencies are set by hand,
+// not converted: running costs differ in and outside China. New ids, so no cached Creem product
+// with an old price is reused.
 const CREDIT_PACKS: CreditPackDef[] = [
-  { id: "credits_5", credits: 5, priceCny: 29, priceUsdCents: 399, envProductKey: "CREEM_PRODUCT_CREDITS_5" },
-  {
-    id: "credits_20",
-    credits: 20,
-    priceCny: 89,
-    priceUsdCents: 1299,
-    featured: true,
-    envProductKey: "CREEM_PRODUCT_CREDITS_20",
-  },
-  { id: "credits_60", credits: 60, priceCny: 219, priceUsdCents: 2999, envProductKey: "CREEM_PRODUCT_CREDITS_60" },
-  { id: "credits_150", credits: 150, priceCny: 459, priceUsdCents: 6499, envProductKey: "CREEM_PRODUCT_CREDITS_150" },
+  { id: "pack_5", credits: 5, priceCny: 15, priceUsdCents: 1500, envProductKey: "CREEM_PRODUCT_PACK_5" },
+  { id: "pack_10", credits: 10, priceCny: 29, priceUsdCents: 2900, featured: true, envProductKey: "CREEM_PRODUCT_PACK_10" },
+  { id: "pack_20", credits: 20, priceCny: 56, priceUsdCents: 5600, envProductKey: "CREEM_PRODUCT_PACK_20" },
+  { id: "pack_50", credits: 50, priceCny: 135, priceUsdCents: 13500, envProductKey: "CREEM_PRODUCT_PACK_50" },
 ];
 
 // Packs no longer for sale. A pending order may still be paid, and old orders still show their credits
 const LEGACY_PACK_CREDITS: Record<string, number> = {
+  credits_5: 5,
+  credits_20: 20,
+  credits_60: 60,
+  credits_150: 150,
   credits_2: 2,
   credits_10: 10,
   credits_30: 30,
@@ -292,6 +299,7 @@ publicRouter.get("/credits/packs", async (_req: Request, res: Response) => {
       alipayEnabled: alipay.enabled,
       alipayMissingConfig: alipay.missingConfig,
       codeCosts: CODE_CREDIT_COST,
+      mintablePassTypes: MINTABLE_PASS_TYPES,
       packs: CREDIT_PACKS.map(formatPack),
     },
   });
@@ -719,8 +727,6 @@ async function createAlipayCheckout(req: Request, userId: string, pack: CreditPa
   const result = await createXunhupayPayment({
     tradeOrderId: pendingOrder.orderNumber,
     totalFeeCny: pack.priceCny.toFixed(2),
-    // No emoji or "%" allowed
-    title: `PlanPinGo ${pack.credits}积分`,
     notifyUrl: getXunhupayNotifyUrl(req),
     returnUrl: `${safeOrigin}/credits?paid=1&order=${pendingOrder.id}`,
     callbackUrl: `${safeOrigin}/credits`,
@@ -981,7 +987,6 @@ export class RedeemError extends Error {
   }
 }
 
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const SUBSCRIPTION_HOURS = 30 * 24;
 
 async function hasCodeGatedRoute(manager: EntityManager, creatorId: string): Promise<boolean> {
@@ -1101,7 +1106,9 @@ async function redeemInTransaction(
   if (!codeRow || codeRow.usedBy || (expectedPacketId && packetId !== expectedPacketId)) {
     throw new RedeemError(400, "INVALID_CODE", "兑换码无效或已被使用，请核对后重试");
   }
-  const passType: PassType = codeRow.passType === "1day" ? "1day" : "permanent";
+  const passType: PassType =
+    codeRow.passType === "7day" || codeRow.passType === "1day" ? codeRow.passType : "permanent";
+  const passDuration = ROUTE_PASS_DURATION_MS[passType] ?? null;
 
   const packet = await manager.getRepository(Packet).findOne({ where: { id: packetId } });
   if (!packet) {
@@ -1126,16 +1133,17 @@ async function redeemInTransaction(
     throw new RedeemError(409, "ALREADY_UNLOCKED", "你已永久解锁该路线，该兑换码未被消耗");
   }
 
-  // A second 1-day code extends the remaining time instead of overwriting it
+  // Counted from when the reader redeems, not when the code was made.
+  // A second timed code extends the remaining time instead of overwriting it
   let accessExpiresAt: Date | null = null;
-  if (passType === "1day") {
+  if (passDuration) {
     const start =
       hasActivePass && existing!.accessExpiresAt
         ? new Date(existing!.accessExpiresAt).getTime()
         : Date.now();
-    accessExpiresAt = new Date(start + ONE_DAY_MS);
+    accessExpiresAt = new Date(start + passDuration);
 
-    // The day would pass unnoticed inside a longer subscription
+    // The pass would run out unnoticed inside a longer subscription
     const [subscription] = await manager.query(
       `SELECT 1 FROM creator_subscriptions WHERE user_id = $1 AND creator_id = $2 AND expires_at >= $3`,
       [userId, packet.userId, accessExpiresAt]
@@ -1215,6 +1223,8 @@ async function handleRedeemCode(req: Request, res: Response, expectedPacketId?: 
       message:
         passType === "creator_month"
           ? "兑换成功！30 天内可查看该创作者的全部公开路线"
+          : passType === "7day"
+          ? `兑换成功！已开启「${packet?.name}」7 天查看与导航权限`
           : passType === "1day"
           ? `兑换成功！已开启「${packet?.name}」24 小时访问权限`
           : `兑换成功！已永久绑定「${packet?.name}」至你的账号`,
@@ -1364,8 +1374,8 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
           ? AppDataSource.query(
               `SELECT packet_id AS "packetId",
                       COUNT(*) FILTER (WHERE used_by IS NULL)::int AS "unusedCodes",
-                      COUNT(*) FILTER (WHERE used_by IS NULL AND pass_type = '1day')::int AS "unusedDayCodes",
-                      COUNT(*) FILTER (WHERE used_by IS NULL AND pass_type <> '1day')::int AS "unusedPermCodes",
+                      COUNT(*) FILTER (WHERE used_by IS NULL AND pass_type IN ('7day', '1day'))::int AS "unusedDayCodes",
+                      COUNT(*) FILTER (WHERE used_by IS NULL AND pass_type NOT IN ('7day', '1day'))::int AS "unusedPermCodes",
                       COUNT(*) FILTER (WHERE used_by IS NOT NULL)::int AS "usedCodes",
                       COUNT(DISTINCT used_by)::int AS "redeemers"
                FROM guide_redeem_codes WHERE packet_id = ANY($1::int[]) GROUP BY packet_id`,
@@ -1494,6 +1504,7 @@ authRouter.get("/creator/dashboard", async (req: Request, res: Response) => {
         subscription: subscriptionStats,
         balance: credits.balance,
         codeCosts: CODE_CREDIT_COST,
+        mintablePassTypes: MINTABLE_PASS_TYPES,
         summary: {
           totalGuides: guides.length,
           codeGatedGuides: guides.filter((g) => g.isCodeGated).length,
@@ -1563,6 +1574,7 @@ authRouter.put("/creator/profile", async (req: Request, res: Response) => {
 });
 
 const PASS_NAMES: Record<PassType, string> = {
+  "7day": "7 天权限",
   "1day": "1 日码",
   permanent: "永久卡",
   creator_month: "阅读订阅码",
@@ -1644,6 +1656,15 @@ async function mintCodes(params: {
   return { codes, cost };
 }
 
+/** Permanent codes and subscription codes are no longer made; only the 7-day pass is */
+function sendPassTypeRetired(res: Response) {
+  res.status(410).json({
+    success: false,
+    code: "PASS_TYPE_RETIRED",
+    message: "该类型已下架，目前只能开通 7 天私密访问权限",
+  });
+}
+
 async function handleMintCodes(req: Request, res: Response, passType: PassType, packet: Packet | null) {
   const count = Math.min(200, Math.max(1, parseInt(String(req.body?.count || 10), 10) || 10));
   const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 100) : "";
@@ -1684,7 +1705,10 @@ authRouter.post("/creator/guides/:id/codes", async (req: Request, res: Response)
         .json({ success: false, code: "ROUTE_DISABLED", message: "该路线已被官方停用，请联系客服" });
     }
 
-    await handleMintCodes(req, res, req.body?.passType === "1day" ? "1day" : "permanent", packet);
+    // Older clients still send "1day"; it now makes the 7-day pass that replaced it
+    const requested = req.body?.passType === "1day" ? "7day" : req.body?.passType;
+    if (!MINTABLE_PASS_TYPES.includes(requested)) return sendPassTypeRetired(res);
+    await handleMintCodes(req, res, requested, packet);
   } catch (error) {
     console.error("Error generating redeem codes:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
@@ -1698,14 +1722,8 @@ authRouter.post("/creator/subscription-codes", async (req: Request, res: Respons
     const userId = req.user?.sub;
     if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
 
-    if (!(await hasCodeGatedRoute(AppDataSource.manager, userId))) {
-      return res.status(409).json({
-        success: false,
-        code: "NO_CODE_GATED_ROUTE",
-        message: "请先发布至少一条凭码解锁的路线，再生成阅读订阅码",
-      });
-    }
-    await handleMintCodes(req, res, "creator_month", null);
+    // Retired: codes made before still work, but no new ones are made
+    sendPassTypeRetired(res);
   } catch (error) {
     console.error("Error generating subscription codes:", error);
     res.status(500).json({ success: false, message: "Internal server error" });

@@ -29,6 +29,7 @@ function perCreditRange(packs: CreditPack[], isZh: boolean): string | null {
 }
 
 const READER_GETS: Record<PassType, [string, string]> = {
+  "7day": ["读者激活后 7 天内可查看并导航这条路线", "Readers can view and navigate the route for 7 days after activating"],
   "1day": ["读者 24 小时内可看这条路线", "Readers can view the route for 24 hours"],
   permanent: ["读者一直可看，还能保存一份副本", "Readers keep access and can save a copy"],
   creator_month: ["30 天内可看你的全部公开路线，只能看不能保存", "All your public routes for 30 days, view only"],
@@ -36,6 +37,7 @@ const READER_GETS: Record<PassType, [string, string]> = {
 
 // Each code type gets its own ticket colour
 const TICKET_INK: Record<PassType, string> = {
+  "7day": "#5B9BD5",
   "1day": "#5B9BD5",
   permanent: "#F2836B",
   creator_month: "#3FAF8F",

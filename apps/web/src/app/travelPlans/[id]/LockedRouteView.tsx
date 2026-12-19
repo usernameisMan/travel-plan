@@ -94,8 +94,8 @@ export function LockedRouteView({ header, guide, ownerPreview, contact, creatorB
               <h2 id="gate-title" className="font-display text-[24px] leading-snug text-ink sm:text-[28px] text-balance">
                 {guide.passExpired
                   ? isZh
-                    ? `你的${getPassLabel(guide.expiredPassType || "1day", true)}已到期`
-                    : `Your ${getPassLabel(guide.expiredPassType || "1day", false).toLowerCase()} access has ended`
+                    ? `你的${getPassLabel(guide.expiredPassType || "7day", true)}已到期`
+                    : `Your ${getPassLabel(guide.expiredPassType || "7day", false).toLowerCase()} access has ended`
                   : isZh
                   ? "兑换分享码后查看这条路线"
                   : "Redeem a code to open this route"}

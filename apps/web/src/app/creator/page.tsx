@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAuth0 } from "@auth0/auth0-react";
 import { http, HttpError } from "@/lib/http";
 import { getCreatorHref } from "@/lib/creators";
-import { getCodeTypeName, getPassDescription, getShareMode, type PassType } from "@/lib/access";
+import { getCodeTypeName, getPassDescription, getShareMode, MINTABLE_PASS_TYPES, type PassType } from "@/lib/access";
 import { getRedeemEntryHref } from "@/lib/redeem";
 import { getStaticMapCoverUrl } from "@/lib/staticMap";
 import { markCodesHandedOut } from "@/lib/handedOutCodes";
@@ -116,6 +116,8 @@ interface Dashboard {
   balance: number;
   /** Credits used by one code of each type */
   codeCosts: Record<PassType, number>;
+  /** The types that can still be created; a backend from before the 7-day pass does not send it */
+  mintablePassTypes?: PassType[];
   summary: {
     totalRedeemed: number;
     totalUnusedCodes: number;
@@ -137,8 +139,9 @@ interface UnlockCode {
 const getPassDescriptionForSubscription = (isZh: boolean) => getPassDescription("creator_month", isZh, "creator");
 
 const MAX_CODES_PER_BATCH = 200;
-const ROUTE_PASS_TYPES: PassType[] = ["1day", "permanent"];
-/** Small default batch: a permanent card costs 6 credits each, so 10 would quietly spend 60 */
+/** Only the 7-day pass can still be created; codes of retired types made before still show and work */
+const ROUTE_PASS_TYPES: PassType[] = MINTABLE_PASS_TYPES;
+/** Small default batch, so a first try does not quietly spend 10 credits */
 const DEFAULT_BATCH = 3;
 /** Spends this large ask for a second click */
 const BIG_SPEND = 20;
@@ -181,7 +184,7 @@ export default function AccessCodesPage() {
   const [codesLoading, setCodesLoading] = useState(false);
   /** A failed load is not "no codes yet": it gets its own message and a retry */
   const [codesFailed, setCodesFailed] = useState(false);
-  const [routePassType, setRoutePassType] = useState<PassType>("1day");
+  const [routePassType, setRoutePassType] = useState<PassType>("7day");
   const [count, setCount] = useState(String(DEFAULT_BATCH));
   const [gateAcknowledged, setGateAcknowledged] = useState(false);
   const [confirmSpend, setConfirmSpend] = useState(false);
@@ -255,7 +258,7 @@ export default function AccessCodesPage() {
 
   const openCodes = useCallback(
     (codeTarget: CodeTarget, preset?: GenerateCodesPreset, data?: Dashboard | null) => {
-      const type = codeTarget === "subscription" ? "creator_month" : preset?.passType ?? "1day";
+      const type = codeTarget === "subscription" ? "creator_month" : preset?.passType ?? "7day";
       if (codeTarget !== "subscription") setRoutePassType(type);
       setTarget(codeTarget);
       setCodes([]);
@@ -290,16 +293,17 @@ export default function AccessCodesPage() {
   const passType = target === "subscription" ? "creator_month" : routePassType;
   const dialogTitle = activeRoute
     ? isZh
-      ? `为「${activeRoute.name}」生成分享码`
-      : `Generate codes for “${activeRoute.name}”`
+      ? `为「${activeRoute.name}」开通 7 天私密访问权限`
+      : `Open 7-day private passes for “${activeRoute.name}”`
     : isZh
-    ? "生成阅读订阅码"
-    : "Generate subscription codes";
+    ? "阅读订阅码"
+    : "Subscription codes";
   const balance = dashboard?.balance ?? 0;
   const parsedCount = Number(count);
   const isCountValid =
     Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= MAX_CODES_PER_BATCH;
-  const cost = dashboard && isCountValid ? parsedCount * dashboard.codeCosts[passType] : 0;
+  // A backend from before the 7-day pass sends no cost for it; it replaced the 1-credit 1-day code
+  const cost = dashboard && isCountValid ? parsedCount * (dashboard.codeCosts[passType] ?? 1) : 0;
   const isShort = isCountValid && cost > balance;
   const needsGateAck = Boolean(activeRoute && !activeRoute.isCodeGated);
   const profileDirty =
@@ -346,11 +350,13 @@ export default function AccessCodesPage() {
     try {
       await ensureToken();
       const res = await http.post<{ data: UnlockCode[] }>(getCodesPath(target), {
-        passType,
+        // A backend from before the 7-day pass would read "7day" as a 6-credit permanent card;
+        // "1day" is the 1-credit code the 7-day pass replaced, and the new backend maps it to "7day"
+        passType: passType === "7day" && !dashboard?.mintablePassTypes ? "1day" : passType,
         count: parsedCount,
         note: note.trim(),
       });
-      toast.success(isZh ? `已生成 ${res.data.length} 个分享码` : `Generated ${res.data.length} codes`);
+      toast.success(isZh ? `已开通 ${res.data.length} 个 7 天私密访问权限` : `Opened ${res.data.length} 7-day passes`);
       setNote("");
       if (activeRoute) setTarget({ ...activeRoute, isCodeGated: true, isPublic: true });
       setCodesVersion((v) => v + 1);
@@ -447,7 +453,8 @@ export default function AccessCodesPage() {
   }
 
   const { codeCosts, creatorId, guides, subscription, summary } = dashboard;
-  const canSellSubscription = guides.some((route) => route.isCodeGated && route.isPublic);
+  // Subscription codes are retired: the section stays only for creators who already made some
+  const hasSubscriptionCodes = subscription.unusedCodes + subscription.usedCodes > 0;
   const totalViews = guides.reduce((sum, route) => sum + (route.views || 0), 0);
   const hasPublicRoute = guides.some((route) => route.isPublic);
 
@@ -542,7 +549,7 @@ export default function AccessCodesPage() {
   const sectionLinks = [
     { href: "#routes-heading", label: isZh ? "路线和分享码" : "Routes and codes" },
     { href: "#grants-heading", label: isZh ? "授权用户" : "Grant access" },
-    { href: "#subscription-heading", label: isZh ? "阅读订阅" : "Subscriptions" },
+    ...(hasSubscriptionCodes ? [{ href: "#subscription-heading", label: isZh ? "阅读订阅" : "Subscriptions" }] : []),
     { href: "#profile-heading", label: isZh ? "创作者名片" : "Profile" },
   ];
 
@@ -716,6 +723,7 @@ export default function AccessCodesPage() {
           }}
         />
 
+        {hasSubscriptionCodes && (
         <section
           aria-labelledby="subscription-heading"
           className="j-paper shadow-card px-5 py-4 sm:px-7 flex flex-col sm:flex-row sm:items-center justify-between gap-3 scroll-mt-20"
@@ -744,24 +752,22 @@ export default function AccessCodesPage() {
                 }
               />
             </p>
-            {!canSellSubscription && (
-              <p className="text-xs text-ink mt-1.5 inline-block rounded-md bg-butter/25 px-2 py-0.5">
-                {isZh
-                  ? "需要先有一条公开的「凭码解锁」路线，才能生成阅读订阅码。"
-                  : "Publish a code-gated route first to create subscription codes."}
-              </p>
-            )}
+            <p className="text-xs text-ink mt-1.5 inline-block rounded-md bg-butter/25 px-2 py-0.5">
+              {isZh
+                ? "阅读订阅码已停止生成，已生成的码仍可发给读者使用。"
+                : "Subscription codes are no longer made; the ones you have still work."}
+            </p>
           </div>
           <JournalButton
             variant="paper"
             onClick={() => openCodes("subscription")}
-            disabled={!canSellSubscription && subscription.unusedCodes + subscription.usedCodes === 0}
             className="flex-shrink-0 text-sm"
           >
             <KeyRound className="w-4 h-4 text-mint-deep" aria-hidden="true" />
-            {isZh ? "管理阅读订阅码" : "Manage subscription codes"}
+            {isZh ? "查看阅读订阅码" : "View subscription codes"}
           </JournalButton>
         </section>
+        )}
 
         <section aria-labelledby="profile-heading" className="j-paper p-5 sm:p-7 scroll-mt-20">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -812,8 +818,8 @@ export default function AccessCodesPage() {
               />
               <p className={FIELD_HINT}>
                 {isZh
-                  ? "读者通过它联系你购买分享码。每条路线也可以在「分享方式」里单独填写；留空的路线都用这一项。"
-                  : "Readers use it to ask you for codes. A route can have its own contact in Sharing; routes left empty use this one."}
+                  ? "读者通过它联系你。每条路线也可以在「分享方式」里单独填写；留空的路线都用这一项。"
+                  : "Readers use it to contact you. A route can have its own contact in Sharing; routes left empty use this one."}
               </p>
               {guides.some((g) => g.creatorContact?.trim()) && (
                 <p className={FIELD_HINT}>
@@ -879,26 +885,23 @@ export default function AccessCodesPage() {
             <DialogTitle className="font-display text-xl sm:text-2xl font-normal leading-snug text-ink pr-6 break-words">{dialogTitle}</DialogTitle>
           </DialogHeader>
 
+          {!activeRoute && (
+            <p className="text-sm text-ink-soft leading-relaxed">
+              {isZh
+                ? `${getPassDescriptionForSubscription(true)}。阅读订阅码已停止生成，下面是已生成的码，仍可发给读者使用。`
+                : `${getPassDescriptionForSubscription(false)}. Subscription codes are no longer made; the ones below still work.`}
+            </p>
+          )}
+          {activeRoute && (
           <form onSubmit={handleMint} className="space-y-4">
-            {!activeRoute && (
-              <p className="text-sm text-ink-soft leading-relaxed">
-                {isZh ? "每个码 " : ""}
-                <Num className="text-base">{codeCosts.creator_month}</Num>
-                {isZh
-                  ? ` 积分。${getPassDescriptionForSubscription(true)}；再兑换一个会在剩余时间上顺延 30 天。`
-                  : ` credits per code. ${getPassDescriptionForSubscription(false)}. Another code adds 30 days.`}
-              </p>
-            )}
-            {activeRoute && (
-              <PassTypePicker
-                types={ROUTE_PASS_TYPES}
-                value={routePassType}
-                onChange={handleRoutePassTypeChange}
-                isZh={isZh}
-                label={isZh ? "分享码类型" : "Code type"}
-                costs={codeCosts}
-              />
-            )}
+            <PassTypePicker
+              types={ROUTE_PASS_TYPES}
+              value={routePassType}
+              onChange={handleRoutePassTypeChange}
+              isZh={isZh}
+              label={isZh ? "权限类型" : "Pass type"}
+              costs={codeCosts}
+            />
 
             <div className="grid grid-cols-[110px_1fr] gap-3">
               <div className="space-y-1.5">
@@ -1027,7 +1030,6 @@ export default function AccessCodesPage() {
                 disabled={
                   !isCountValid ||
                   isShort ||
-                  (!activeRoute && !canSellSubscription) ||
                   (needsGateAck && !gateAcknowledged)
                 }
               >
@@ -1037,11 +1039,12 @@ export default function AccessCodesPage() {
                     ? `确认扣除 ${cost} 积分`
                     : `Confirm: use ${cost} credits`
                   : isZh
-                  ? "生成分享码"
-                  : "Generate codes"}
+                  ? "开通 7 天私密访问权限"
+                  : "Open 7-day passes"}
               </JournalButton>
             </div>
           </form>
+          )}
 
           <div className="border-t-[1.5px] border-dashed border-ink/20 pt-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1084,11 +1087,15 @@ export default function AccessCodesPage() {
                       unusedCodes.map((c) => c.code)
                     )
                   }
-                  title={isZh ? "每个码一条兑换链接，读者点开即可兑换" : "One redeem link per code; readers open it to redeem"}
+                  title={
+                    isZh
+                      ? "每个码一条一次性专属邀请链接，读者点开登录即可自动解锁"
+                      : "One single-use invite link per code; readers open it and sign in to unlock"
+                  }
                   className="tap-area"
                 >
                   {copied === "all-links" ? <Check className="w-4 h-4 text-mint-deep" aria-hidden="true" /> : <Link2 className="w-4 h-4" aria-hidden="true" />}
-                  {isZh ? "复制兑换链接" : "Copy redeem links"}
+                  {isZh ? "复制邀请链接" : "Copy invite links"}
                 </JournalButton>
                 <JournalButton
                   variant="paper"
@@ -1171,8 +1178,8 @@ export default function AccessCodesPage() {
                         <button
                           type="button"
                           onClick={() => handleCopy(redeemLink(c.code), `link-${c.code}`, [c.code])}
-                          aria-label={isZh ? `复制 ${c.code} 的兑换链接` : `Copy redeem link for ${c.code}`}
-                          title={isZh ? "复制兑换链接" : "Copy redeem link"}
+                          aria-label={isZh ? `复制 ${c.code} 的邀请链接` : `Copy invite link for ${c.code}`}
+                          title={isZh ? "复制邀请链接" : "Copy invite link"}
                           className={cn(ICON_BUTTON, "text-ink-soft hover:text-ink hover:bg-butter/25")}
                         >
                           {copied === `link-${c.code}` ? (

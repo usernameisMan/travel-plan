@@ -4,12 +4,13 @@ import React from "react";
 import { JournalButton, Washi } from "@/components/journal";
 import { useLanguageStore } from "@/store/languageStore";
 import { cn } from "@/lib/utils";
-import { getCodeTypeName, getPassDescription, type PassType } from "@/lib/access";
+import { getCodeTypeName, getPassDescription, MINTABLE_PASS_TYPES } from "@/lib/access";
 
-const CODE_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
+// Only the pass made today is explained; codes of retired types still redeem as before
+const CODE_TYPES = MINTABLE_PASS_TYPES;
 
 /**
- * The three code types, worded by lib/access so every page says the same; shown wherever a reader types a code.
+ * The code types readers get today, worded by lib/access so every page says the same; shown wherever a reader types a code.
  * A small slip of paper taped under the form.
  */
 export function CodeTypeList({ className }: { className?: string }) {

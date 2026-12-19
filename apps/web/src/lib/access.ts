@@ -1,8 +1,15 @@
 export type AccessMode = "private" | "free" | "code_gated";
 /** Everything the share dialog offers. Link-only sharing was removed: only public free routes have a link */
 export type ShareMode = AccessMode;
-/** "creator_month" opens all public routes of one creator for 30 days; the others open a single route */
-export type PassType = "1day" | "permanent" | "creator_month";
+/**
+ * Mirrors PassType on the server. "7day" is the only pass that can still be created; "1day", "permanent"
+ * and "creator_month" are retired, but codes and access made before keep working.
+ * "creator_month" opens all public routes of one creator for 30 days; the others open a single route.
+ */
+export type PassType = "7day" | "1day" | "permanent" | "creator_month";
+
+/** Mirrors MINTABLE_PASS_TYPES on the server: the passes a creator can still create */
+export const MINTABLE_PASS_TYPES: PassType[] = ["7day"];
 
 interface AccessFields {
   isPublic?: boolean;
@@ -53,6 +60,7 @@ export function getAccessLabel(mode: ShareMode, isZh: boolean): string {
 
 /** Short name of the access a pass gives, e.g. for a badge ("阅读订阅" access, not the code itself) */
 export function getPassLabel(passType: PassType, isZh: boolean): string {
+  if (passType === "7day") return isZh ? "7 天权限" : "7-Day";
   if (passType === "1day") return isZh ? "1 日码" : "1-Day";
   if (passType === "creator_month") return isZh ? "阅读订阅" : "Subscription";
   return isZh ? "永久卡" : "Permanent";
@@ -60,6 +68,7 @@ export function getPassLabel(passType: PassType, isZh: boolean): string {
 
 /** The code as a thing you make, sell or redeem, in the words GLOSSARY.md uses */
 export function getCodeTypeName(passType: PassType, isZh: boolean): string {
+  if (passType === "7day") return isZh ? "7 天私密访问权限" : "7-day private pass";
   if (passType === "1day") return isZh ? "1 日码" : "1-day code";
   if (passType === "creator_month") return isZh ? "阅读订阅码" : "Subscription code";
   return isZh ? "永久卡" : "Permanent code";
@@ -78,6 +87,16 @@ export function getPassDescription(
   audience: "reader" | "creator" = "reader"
 ): string {
   const forCreator = audience === "creator";
+  if (passType === "7day") {
+    if (forCreator) {
+      return isZh
+        ? "读者激活后 7 天内可随时查看并导航这条路线，到期自动失效"
+        : "Readers can view and navigate this route for 7 days from when they activate it; then it expires";
+    }
+    return isZh
+      ? "激活后 7 天内可随时查看并导航码对应的路线，到期自动失效"
+      : "Opens the code's route to view and navigate for 7 days from activation; then it expires";
+  }
   if (passType === "1day") {
     if (forCreator) {
       return isZh ? "读者兑换后 24 小时内可查看这条路线，只能查看" : "Readers can view this route for 24 hours, view only";

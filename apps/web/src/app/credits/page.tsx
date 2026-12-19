@@ -59,6 +59,8 @@ export default function CreditsPage() {
   const [checkoutStage, setCheckoutStage] = useCheckoutStage();
   const [alipayQr, setAlipayQr] = useState<AlipayQrPayment | null>(null);
   const payWithAlipay = paysWithAlipay(store, isZh);
+  // Credits one 7-day pass uses; a backend from before the 7-day pass does not send it
+  const passCost = store?.codeCosts["7day"] || 1;
   const canBuy = Boolean(store?.creemEnabled) || payWithAlipay;
 
   // Coming back from the payment page closes the progress dialog; the pack buttons follow it
@@ -236,7 +238,7 @@ export default function CreditsPage() {
     if (tx.txType === "ai_exchange") return isZh ? "兑换 AI 点数" : "AI points added";
     if (tx.txType === "batch_code_mint") {
       const pass = getCodeTypeName(tx.passType as PassType, isZh);
-      return isZh ? `生成分享码 · ${pass}` : `Codes generated · ${pass}`;
+      return isZh ? `开通访问权限 · ${pass}` : `Passes created · ${pass}`;
     }
     // Grants, refunds and admin top-ups have no label of their own yet
     return tx.delta > 0 ? (isZh ? "积分调整（增加）" : "Credit adjustment (added)") : isZh ? "积分调整（扣除）" : "Credit adjustment (used)";
@@ -253,7 +255,9 @@ export default function CreditsPage() {
           <div>
             <h1 className="font-display text-3xl sm:text-4xl leading-tight text-ink">{isZh ? "购买积分" : "Buy credits"}</h1>
             <p className="text-sm text-ink-soft mt-1">
-              {isZh ? "积分一次购买，永不过期。" : "Credits never expire."}
+              {isZh
+                ? "自用免费，私密分享与 AI 额度按需使用。积分一次购买，永不过期。"
+                : "Free for your own trips; pay only for private sharing and AI, as you need them. Credits never expire."}
             </p>
           </div>
           <Link href="/creator" className={cn(TEXT_LINK, "inline-flex items-center gap-1.5 text-sm")}>
@@ -359,7 +363,12 @@ export default function CreditsPage() {
                       {pack.featured && <Washi pattern="stripe" className="-top-3 left-1/2 w-16 -translate-x-1/2 -rotate-3" />}
                       {copy && (
                         <div className="mb-3">
-                          <p className="text-sm font-bold text-ink">{copy.name}</p>
+                          <p className="text-sm font-bold text-ink">
+                            {copy.name}
+                            {pack.featured && (
+                              <span className="ml-1.5 text-xs font-semibold text-peach-deep">{isZh ? "推荐" : "Recommended"}</span>
+                            )}
+                          </p>
                           <p
                             className={cn(
                               "mt-1.5 inline-block rounded-code border-[1.5px] px-2 py-0.5 text-xs font-semibold",
@@ -387,16 +396,8 @@ export default function CreditsPage() {
                       )}
                       <p className="text-xs text-ink-muted mt-1.5 mb-4 leading-relaxed">
                         {isZh
-                          ? `可生成 ${Math.floor(pack.credits / store.codeCosts["1day"])} 个 1 日码${
-                              pack.credits >= store.codeCosts.permanent
-                                ? `，或 ${Math.floor(pack.credits / store.codeCosts.permanent)} 张永久卡`
-                                : ""
-                            }`
-                          : `Makes ${Math.floor(pack.credits / store.codeCosts["1day"])} 1-day codes${
-                              pack.credits >= store.codeCosts.permanent
-                                ? ` or ${Math.floor(pack.credits / store.codeCosts.permanent)} permanent codes`
-                                : ""
-                            }`}
+                          ? `可开通 ${Math.floor(pack.credits / passCost)} 次 7 天私密访问权限，也可兑换 AI 点数`
+                          : `Opens ${Math.floor(pack.credits / passCost)} 7-day private passes, or buys AI points`}
                       </p>
                       {/* The featured pack carries the page's one pressed key; the others are paper buttons */}
                       <JournalButton
@@ -464,7 +465,7 @@ export default function CreditsPage() {
             <Paper className="shadow-card p-5 sm:p-6">
               <h3 className="font-bold text-ink flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-peach-deep" aria-hidden="true" />
-                {isZh ? "生成分享码" : "Make access codes"}
+                {isZh ? "开通 7 天私密访问权限" : "Open a 7-day private pass"}
               </h3>
               <ul className="mt-2 divide-y-[1.5px] divide-dashed divide-ink/15">
                 {PASS_TYPES.map((type) => {
@@ -493,8 +494,8 @@ export default function CreditsPage() {
               </ul>
               <p className="mt-2 text-xs text-ink-soft leading-relaxed">
                 {isZh
-                  ? "生成的码可以发给读者，也可以在分享码管理里输入对方用户名直接授权，每次用掉一个同类型的码。"
-                  : "Send codes to readers, or grant access by username in Access codes; each grant uses one code of that type."}{" "}
+                  ? "点击生成「一次性专属邀请链接」发给读者，对方点开登录即可自动解锁 7 天查看与导航权限；也可在权限管理中按用户名直接添加。"
+                  : "Create a one-time invite link and send it to a reader: they open it, sign in, and get 7 days to view and navigate the route. You can also add people by username under access management."}{" "}
                 <Link href="/creator#grants-heading" className={TEXT_LINK}>
                   {isZh ? "去授权" : "Grant access"}
                 </Link>
@@ -516,8 +517,8 @@ export default function CreditsPage() {
               </div>
               <p className="text-sm text-ink-soft mt-1.5 leading-relaxed">
                 {isZh
-                  ? `每天 ${aiQuota?.freeDaily ?? 3} 次免费对话，当天有效、不累计。用完后按每次对话的实际用量扣 AI 点数，简单问答通常只要几个点。`
-                  : `${aiQuota?.freeDaily ?? 3} free chats every day; unused ones do not carry over. After that each chat uses AI points based on how much it does; a simple question usually takes a few points.`}
+                  ? `每天 ${aiQuota?.freeDaily ?? 3} 次免费对话，当天有效、不累计。用完后按每次对话的实际用量扣 AI 点数，1 积分可生成多份完整路线。`
+                  : `${aiQuota?.freeDaily ?? 3} free chats every day; unused ones do not carry over. After that each chat uses AI points based on how much it actually does; 1 credit makes several complete routes.`}
               </p>
               <div className="flex flex-wrap items-center gap-2 mt-4">
                 {AI_EXCHANGE_OPTIONS.map((credits) => (

@@ -125,7 +125,7 @@ lib/
   GET  /api/marketplace/creators/:creatorId # 创作者主页：名片和全部公开路线
   GET  /api/marketplace/:id/extras # 路线评价和创作者名片
   # 以上精选路线 / 创作者接口：联系方式（creatorContact / contactInfo）只返回给登录用户，未登录时为空并带 contactRequiresLogin: true
-  GET  /api/credits/packs          # 积分包、每种码消耗的积分、支付是否开通（missingConfig 列出缺少的变量）；alipayEnabled / alipayMissingConfig 是虎皮椒支付宝
+  GET  /api/credits/packs          # 积分包、每种码消耗的积分（codeCosts，含已下架的码型）、还能生成的码型（mintablePassTypes，目前只有 7day）、支付是否开通（missingConfig 列出缺少的变量）；alipayEnabled / alipayMissingConfig 是虎皮椒支付宝
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
   POST /api/payments/xunhupay/notify # 虎皮椒支付宝异步通知（表单），验签、核对 appid 和金额后发放积分，回纯文本 success；退款状态只记日志
   POST /api/route/transit          # 两点间公交路线（body: { origin: {lng, lat}, destination: {lng, lat} }，WGS-84），走高德，返回 WGS-84 折线；没配 AMAP_MAPS_API_KEY 返回 503
@@ -148,9 +148,9 @@ lib/
   DELETE /api/credits/orders/:id         # 删除本人待支付的积分订单：标为 cancelled（不物理删除），活动列表不再返回；之后若仍付款，webhook 照常发放积分
   GET    /api/creator/dashboard          # 解锁码管理页数据
   GET    /api/creator/guides/:id/codes   # 路线的解锁码
-  POST   /api/creator/guides/:id/codes   # 批量生码 1–200 个，积分不足返回 402
+  POST   /api/creator/guides/:id/codes   # 批量开通 7 天权限码 1–200 个（body: { passType: "7day", count, note }；旧前端传的 "1day" 按 7day 处理），permanent 等已下架码型返回 410 PASS_TYPE_RETIRED，积分不足返回 402
   GET    /api/creator/subscription-codes # 阅读订阅码
-  POST   /api/creator/subscription-codes # 批量生成阅读订阅码，没有公开的凭码路线时返回 409
+  POST   /api/creator/subscription-codes # 已下架，一律返回 410 PASS_TYPE_RETIRED；已生成的阅读订阅码照常可兑换
   GET    /api/creator/profile            # 创作者名片
   GET    /api/marketplace/my/subscriptions # 我订阅的创作者和到期时间
   POST   /api/redeem                     # 兑换解锁码（单事务）
@@ -162,7 +162,7 @@ lib/
   POST   /api/friends                    # 加好友（body: { username }）
   DELETE /api/friends/:username          # 删除好友
   GET    /api/creator/grants             # 授权记录 + 余卡（每条路线、每种类型的未使用卡密数）
-  POST   /api/creator/grants             # 直接授权（body: { username, passType, packetId? }），消耗一张未使用的卡密，没有余卡返回 409 NO_CODES_LEFT
+  POST   /api/creator/grants             # 直接授权（body: { username, passType, packetId? }），消耗一张未使用的卡密（7day，或存量的 1day / permanent / creator_month），没有余卡返回 409 NO_CODES_LEFT
   POST   /api/ai/chat                    # AI 对话（SSE）；额度用完返回 error 事件 402 AI_QUOTA_EXHAUSTED，成功时 done 前有 usage 事件
   GET    /api/ai/quota                   # 今日免费剩余次数、AI 点数、积分余额
   POST   /api/ai/exchange                # 积分兑换 AI 点数（body: { credits }，1 积分 = 1000 点）
@@ -230,7 +230,7 @@ QINIU_DOMAIN=          # 空间绑定的访问域名，必须支持 HTTPS
 CREEM_API_KEY=         # 与 CREEM_WEBHOOK_SECRET 都配置后才开放购买
 CREEM_WEBHOOK_SECRET=  # webhook 验签密钥，积分由 webhook 发放
 CREEM_API_BASE_URL=    # 可选，覆盖 Creem 接口地址；默认按 key 前缀选 test-api / api
-CREEM_PRODUCT_CREDITS_5= # 可选，四个积分包（5/20/60/150）固定的 Creem 产品 ID；留空时首次结账自动创建
+CREEM_PRODUCT_PACK_5=   # 可选，四个积分包（5/10/20/50，变量 CREEM_PRODUCT_PACK_5/10/20/50）固定的 Creem 产品 ID；留空时首次结账自动创建。旧的 CREEM_PRODUCT_CREDITS_* 不再读取
 XUNHUPAY_APPID=        # 虎皮椒 APPID；与 XUNHUPAY_APPSECRET 都配置后，中文页面买积分走支付宝
 XUNHUPAY_APPSECRET=    # 虎皮椒 APPSECRET，签名和验签用
 XUNHUPAY_API_BASE_URL= # 可选，默认 https://api.xunhupay.com（备用 https://api.dpweixin.com）
@@ -242,8 +242,11 @@ AI_PRICE_OUTPUT_PER_M=8       # 输出
 AI_VISION_PRICE_INPUT_PER_M=     # 识图模型的价格，三项都留空时沿用对话模型
 AI_VISION_PRICE_CACHE_HIT_PER_M=
 AI_VISION_PRICE_OUTPUT_PER_M=
-AI_BILLING_MARKUP=0.15        # 在 token 成本上加的比例，只在后端，不能返回给前端
-AI_CNY_PER_CREDIT=3.06        # 换算 AI 点数时 1 积分算多少元；取最便宜积分包的单价，保证任何买家都至少有这个加价
+AI_POINTS_PER_INPUT_TOKEN=0.01        # AI 扣点：未命中缓存的输入每 token 多少点
+AI_POINTS_PER_CACHED_INPUT_TOKEN=0.001 # 命中缓存的输入
+AI_POINTS_PER_OUTPUT_TOKEN=0.04       # 输出
+AI_BILLING_MARKUP=1           # 成本保底的加价比例：每轮至少扣 成本 ×（1 + 它），只在后端，不能返回给前端
+AI_CNY_PER_CREDIT=2.7         # 换算成本保底时 1 积分算多少元；取最便宜积分包的单价（50 积分 ¥135）
 ADMIN_TOKEN_SECRET=    # 管理后台 token 的签名密钥，至少 32 个字符；没配时管理后台不可用
 ADMIN_SUPER_EMAILS=    # 超级管理员邮箱，逗号分隔；只放在 Vercel 环境变量里，不写进代码
 ```
@@ -267,14 +270,16 @@ pnpm start  # node dist/api/index.js
 - 使用 **pnpm**，不要用 npm/yarn
 - 新增实体后需在 `lib/data-source.ts` 的 `entities` 数组中注册
 - DTO 校验通过 `api/middleware/validation.ts` 中的 `validateDto` 工具函数触发
-- 积分只有一种：1 日码消耗 1 积分，永久卡和阅读订阅码各消耗 6 积分（`CODE_CREDIT_COST`）。余额存在 `day_credits` 列，旧的 `perm_credits` 在首次读取时按 1:6 折算
+- 积分只有一种，锚定 1 积分 = 1 次 7 天权限 ≈ ¥3 / $3：积分包 5/¥15、10/¥29（推荐）、20/¥56、50/¥135，美元价 $15/$29/$56/$135（单独定，不按汇率换算），见 `CREDIT_PACKS`。旧积分包 id（credits_5/20/60/150 等）在 `LEGACY_PACK_CREDITS`，改价前的待支付订单付款后仍按原积分数发放。老用户已有的积分不折算，同样 1 积分 = 1 次 7 天权限
+- 码型：只能新生成 `7day`（1 积分，`MINTABLE_PASS_TYPES`），读者兑换（激活）时起算 7 天，再兑换一个在剩余时间上顺延，只能查看和导航。`1day`、`permanent`、`creator_month` 已下架：生码接口返回 410，但存量码照常兑换、已获得的访问照常有效，`CODE_CREDIT_COST` 里仍保留它们的消耗（旧前端读取、旧余额折算用）。余额存在 `day_credits` 列，旧的 `perm_credits` 在首次读取时按 1:6 折算
+- 虎皮椒下单的商品标题固定为「PlanPinGo 行程规划工具服务」（`lib/xunhupay.ts` 的 `XUNHUPAY_ORDER_TITLE`，调用方不能传标题）；发给虎皮椒的参数里不能出现积分、点数、充值、码、卡等字眼
 - 平台只售卖积分；路线没有价格，不做分成、提现和收款码
 - 积分发放统一走 `grantCreditPackOrder`（Creem webhook、虎皮椒通知、订单同步共用，按订单加锁，只发一次）。虎皮椒退款暂无入口，在虎皮椒后台人工处理，积分不自动扣回
 - 凭码路线（`code_gated`）不能有免费分享链接；返回内容前先用 `lib/access.ts` 判断权限
 - 阅读订阅存在 `creator_subscriptions`，只覆盖该创作者的公开路线；订阅码的 `guide_redeem_codes.packet_id` 为空
 - 公开接口不要返回 Auth0 用户 ID，用 `getCreatorPublicId` 生成的 ID 代替
 - 直接授权不另扣积分，而是消耗创作者一张未使用的同类卡密，走和兑换完全相同的 `redeemCode`；所以对方的「已兑换路线」和阅读订阅照常出现
-- AI 对话：每人每天（北京时间）3 次免费，不累计；之后每轮按实际 token 成本 ×（1 + `AI_BILLING_MARKUP`）换算成 AI 点数扣除，空闲时段按官方半价计算。付费轮开始时先预扣最多 300 点，结束时多退少补（余额扣到 0 为止），防止并发请求绕过余额检查。出错且用户什么都没收到（回复、路线、识图文字都没有）的一轮不计次、不扣点。成本明细记在 `ai_usage_logs`
+- AI 对话：每人每天（北京时间）3 次免费，不累计；之后每轮按 token 扣点（`pointsForRound`）：`ceil(未命中缓存输入 × 0.01 + 命中缓存输入 × 0.001 + 输出 × 0.04)`，最少 10 点、最多 600 点（一份完整攻略多轮查地点和路线，按 600 封顶）；另有成本保底，每轮至少扣 实际成本 ×（1 + `AI_BILLING_MARKUP`）换算的点数（空闲时段成本按官方半价），保底高于 600 时按保底扣。系统提示词固定放在最前、不含时间等动态内容，画布行程和最近路线单独放在历史消息之后，方便命中上下文缓存。付费轮开始时先预扣最多 600 点，结束时多退少补（余额扣到 0 为止），防止并发请求绕过余额检查。出错且用户什么都没收到（回复、路线、识图文字都没有）的一轮不计次、不扣点。成本明细记在 `ai_usage_logs`
 - 不要在任何返回给前端的内容里出现模型名、厂商、token 单价或加价比例；系统提示词也要求模型不透露身份
 
 ## 管理后台

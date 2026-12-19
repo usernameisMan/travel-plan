@@ -43,7 +43,7 @@ DESIGN.md    设计系统：颜色、字体、动效、组件规则（前端改�
 | 内容 | 前端 | 后端 |
 |------|------|------|
 | 访问方式判断（私密 / 免费 / 凭码，含旧数据里带价格的路线） | `apps/web/src/lib/access.ts` 的 `getAccessMode` | `apps/api/lib/access.ts` 的 `isCodeGatedPacket` |
-| 码型 `PassType`：`1day` / `permanent` / `creator_month` | `apps/web/src/lib/access.ts` | `apps/api/lib/access.ts` |
+| 码型 `PassType`：`7day`（唯一能新生成的）/ 已下架的 `1day` / `permanent` / `creator_month`，以及 `MINTABLE_PASS_TYPES` | `apps/web/src/lib/access.ts` | `apps/api/lib/access.ts` |
 | 地点类型的 key（13 种，存在数据库里，不能改名）和 AI 别名 | `apps/web/src/lib/placeTypes.ts` | `apps/api/api/ai.ts`（AI 返回的类型） |
 | WGS-84 ↔ GCJ-02 坐标换算 | `apps/web/src/lib/mapUtils.ts` | `apps/api/lib/gcj.ts` |
 | 接口的请求和返回字段 | `apps/web/src/lib/*.ts` 里的类型 | `apps/api/AGENTS.md` 的「API 路由」 |

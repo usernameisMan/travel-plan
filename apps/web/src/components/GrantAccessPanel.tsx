@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { http, HttpError } from "@/lib/http";
-import { getCodeTypeName, type PassType } from "@/lib/access";
+import { getCodeTypeName, MINTABLE_PASS_TYPES, type PassType } from "@/lib/access";
 import { wasCodeHandedOut } from "@/lib/handedOutCodes";
 import { toast } from "@/components/ui/toaster";
 import { CodeTag, JournalButton } from "@/components/journal";
@@ -32,7 +32,8 @@ interface GrantRecord {
 
 interface RemainingCodes {
   subscription: number;
-  routes: Record<string, { "1day": number; permanent: number }>;
+  /** "7day" is missing from a backend that predates the 7-day pass */
+  routes: Record<string, { "7day"?: number; "1day": number; permanent: number }>;
 }
 
 /** The fields of a code this panel needs to say which one a grant will use */
@@ -64,7 +65,8 @@ interface Props {
   codesVersion: number;
 }
 
-const PASS_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
+// Only the pass that can still be created is offered; unused codes of retired types stay usable as codes
+const PASS_TYPES: PassType[] = MINTABLE_PASS_TYPES;
 const USERNAME_PATTERN = /^[A-Za-z0-9_一-龥]{2,20}$/;
 
 const SECTION = "j-paper p-5 sm:p-7 scroll-mt-20";
@@ -76,7 +78,7 @@ const cleanUsername = (raw: string) => raw.trim().replace(/^@/, "");
 
 export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerateCodes, onGranted, codesVersion }: Props) {
   const [username, setUsername] = useState("");
-  const [passType, setPassType] = useState<PassType>("1day");
+  const [passType, setPassType] = useState<PassType>("7day");
   const [routeId, setRouteId] = useState<number | null>(routes[0]?.id ?? null);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [grants, setGrants] = useState<GrantRecord[]>([]);
@@ -121,7 +123,10 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
     if (!remaining) return null;
     if (passType === "creator_month") return remaining.subscription;
     if (!route) return 0;
-    return remaining.routes[String(route.id)]?.[passType === "1day" ? "1day" : "permanent"] ?? 0;
+    const counts = remaining.routes[String(route.id)];
+    if (!counts) return 0;
+    if (passType === "7day" || passType === "1day") return counts[passType] ?? 0;
+    return counts.permanent;
   }, [remaining, passType, route]);
 
   // Anything changed after the check needs a new check
@@ -164,7 +169,7 @@ export default function GrantAccessPanel({ routes, isZh, ensureToken, onGenerate
   const hasAnyCode =
     remaining === null ||
     remaining.subscription > 0 ||
-    Object.values(remaining.routes).some((counts) => counts["1day"] > 0 || counts.permanent > 0);
+    Object.values(remaining.routes).some((counts) => (counts["7day"] ?? 0) > 0);
 
   const errorMessage = (err: unknown, fallback: string) =>
     err instanceof HttpError && typeof err.body?.message === "string" ? err.body.message : fallback;

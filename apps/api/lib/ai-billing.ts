@@ -7,8 +7,10 @@ import { ensureCreatorTables } from "./creator-tables";
  * - Every user gets AI_FREE_ROUNDS_PER_DAY free rounds per day (China time). Unused rounds do not carry over.
  * - After that a round is paid from the user's AI points. Points are bought with credits:
  *   1 credit = AI_POINTS_PER_CREDIT points.
- * - A paid round costs what the model provider charges for its tokens plus a markup, converted to points.
- *   Users only ever see points; token prices, the provider and the markup stay on the server.
+ * - A paid round is charged by its tokens (pointsForRound): a fixed rate per token, at least
+ *   AI_MIN_POINTS_PER_ROUND and at most AI_MAX_POINTS_PER_ROUND. A cost floor keeps every round
+ *   above what the provider charges for it, even past the cap.
+ *   Users only ever see points; token rates, prices, the provider and the markup stay on the server.
  * - A round that fails before anything reaches the user is free: a free round is given back and no points are taken.
  */
 
@@ -16,11 +18,19 @@ export const AI_FREE_ROUNDS_PER_DAY = 3;
 export const AI_POINTS_PER_CREDIT = 1000;
 /** A paid round needs at least this many points to start */
 export const AI_MIN_POINTS_TO_START = 10;
+/** The least a delivered paid round costs */
+const AI_MIN_POINTS_PER_ROUND = 10;
+/**
+ * The most a paid round costs by its tokens. A full route with all its place and transit lookups
+ * resends the context many times, so it can pass this; then it is charged the cap (unless the cost floor is higher).
+ */
+const AI_MAX_POINTS_PER_ROUND = 600;
 /**
  * Points held when a paid round starts and settled when it ends. Holding up front stops many chats
  * sent at once from all passing the balance check and then charging almost nothing.
+ * Same as the cap, so a full route is usually settled within the hold.
  */
-const AI_POINTS_HOLD = 300;
+const AI_POINTS_HOLD = AI_MAX_POINTS_PER_ROUND;
 /** Most credits one exchange can convert */
 export const AI_MAX_EXCHANGE_CREDITS = 100;
 
@@ -49,12 +59,22 @@ export const VISION_PRICES: TokenPrices = {
   cacheMiss: num(process.env.AI_VISION_PRICE_INPUT_PER_M, CHAT_PRICES.cacheMiss),
   output: num(process.env.AI_VISION_PRICE_OUTPUT_PER_M, CHAT_PRICES.output),
 };
-const MARKUP = num(process.env.AI_BILLING_MARKUP, 0.15);
 /**
- * What one credit is worth, in CNY, when turning cost into points. Packs sell credits for ¥3.06–¥5.80;
- * the cheapest price is used so the markup holds even for the biggest pack.
+ * Points per token. Input the provider served from its context cache costs it about 1/50 of other input,
+ * so it is charged far less here too; otherwise long multi-step rounds would cost readers several credits.
  */
-const CNY_PER_CREDIT = num(process.env.AI_CNY_PER_CREDIT, 3.06) || 3.06;
+const POINTS_PER_TOKEN = {
+  input: num(process.env.AI_POINTS_PER_INPUT_TOKEN, 0.01),
+  cachedInput: num(process.env.AI_POINTS_PER_CACHED_INPUT_TOKEN, 0.001),
+  output: num(process.env.AI_POINTS_PER_OUTPUT_TOKEN, 0.04),
+};
+/** Markup of the cost floor: a round is never charged less than cost × (1 + markup) */
+const MARKUP = num(process.env.AI_BILLING_MARKUP, 1);
+/**
+ * What one credit is worth, in CNY, when turning cost into points. Packs sell credits for ¥2.70–¥3.00;
+ * the cheapest price is used so the floor holds even for the biggest pack.
+ */
+const CNY_PER_CREDIT = num(process.env.AI_CNY_PER_CREDIT, 2.7) || 2.7;
 
 /**
  * Peak: 01:00–04:00 and 06:00–10:00 UTC, Monday to Friday. Public holidays are off-peak at the provider
@@ -104,11 +124,35 @@ export class UsageMeter {
   }
 }
 
-/** Points a paid round costs: provider cost plus markup, in points, rounded up, at least 1 */
+/** Provider cost plus markup, in points, rounded up */
 export function pointsForCost(costMicroCny: number): number {
   if (costMicroCny <= 0) return 0;
   const microCnyPerPoint = (CNY_PER_CREDIT * 1_000_000) / AI_POINTS_PER_CREDIT;
-  return Math.max(1, Math.ceil((costMicroCny * (1 + MARKUP)) / microCnyPerPoint));
+  return Math.ceil((costMicroCny * (1 + MARKUP)) / microCnyPerPoint);
+}
+
+/**
+ * Points a paid round costs:
+ * ceil(uncached input × 0.01 + cached input × 0.001 + output × 0.04), kept between 10 and 600,
+ * and never below the cost floor (pointsForCost), so no round is sold under what it costs.
+ */
+export function pointsForRound(meters: UsageMeter[]): number {
+  let input = 0;
+  let cached = 0;
+  let output = 0;
+  let costMicroCny = 0;
+  for (const m of meters) {
+    input += m.inputTokens - m.cachedTokens;
+    cached += m.cachedTokens;
+    output += m.outputTokens;
+    costMicroCny += m.costMicroCny();
+  }
+  if (input + cached + output === 0) return 0;
+  const byTokens = Math.ceil(
+    input * POINTS_PER_TOKEN.input + cached * POINTS_PER_TOKEN.cachedInput + output * POINTS_PER_TOKEN.output
+  );
+  const capped = Math.min(AI_MAX_POINTS_PER_ROUND, Math.max(AI_MIN_POINTS_PER_ROUND, byTokens));
+  return Math.max(capped, pointsForCost(costMicroCny));
 }
 
 export interface AiRound {
@@ -205,7 +249,7 @@ export async function finishAiRound(
       );
     }
     if (round.mode === "paid") {
-      const due = delivered ? pointsForCost(costMicroCny) : 0;
+      const due = delivered ? pointsForRound(meters) : 0;
       // Settle against the hold: give back what was not used, or take the rest from the balance.
       // A round that ran past the hold and the balance stops at zero.
       pointsUsed = await AppDataSource.transaction(async (manager) => {

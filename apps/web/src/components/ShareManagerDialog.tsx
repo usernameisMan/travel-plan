@@ -22,6 +22,7 @@ import {
   getShareMode,
   getShareModeCooldownEnd,
   getSharePath,
+  MINTABLE_PASS_TYPES,
   type AccessMode,
   type PassType,
   type ShareMode,
@@ -89,7 +90,7 @@ interface CreatorCard {
   contactInfo: string;
 }
 
-const PASS_TYPES: PassType[] = ["1day", "permanent", "creator_month"];
+const PASS_TYPES: PassType[] = MINTABLE_PASS_TYPES;
 const PROFILE_HREF = "/creator#profile-heading";
 const MAX_COVER_CHOICES = 8;
 // Older copies were saved with an English suffix
@@ -195,7 +196,9 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
   const isLockedOut = (option: ShareMode) =>
     Boolean(cooldownEnd) && option !== "private" && option !== savedMode;
   const askRename = isCopy(packet) && mode !== "private";
-  const cheapestCode = codeCosts ? Math.min(...PASS_TYPES.map((type) => codeCosts[type])) : null;
+  // A backend from before the 7-day pass sends no cost for it; it replaced the 1-credit 1-day code
+  const passCost = (type: PassType) => codeCosts?.[type] ?? 1;
+  const cheapestCode = codeCosts ? Math.min(...PASS_TYPES.map(passCost)) : null;
   const shortOfCredits = balance !== null && cheapestCode !== null && balance < cheapestCode;
 
   // Photos already on the route's stops, offered as covers once the cover field is shown
@@ -429,17 +432,22 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
             <div className="rounded-card border-[1.5px] border-dashed border-peach-deep/50 bg-peach/[0.07] p-3 text-xs text-ink-soft space-y-1.5">
               <p className="font-bold text-ink flex items-center gap-1.5">
                 <Coins className="w-3.5 h-3.5 text-peach-deep" aria-hidden="true" />
-                {isZh ? "读者要用分享码解锁，生成分享码要花积分" : "Readers unlock it with codes, which cost credits"}
+                {isZh ? "开通 7 天私密访问权限" : "Open a 7-day private pass"}
               </p>
               <p className="leading-relaxed">
                 {PASS_TYPES.map((type, i) => (
                   <React.Fragment key={type}>
                     {i > 0 && " · "}
                     {getPassLabel(type, isZh)}{" "}
-                    <span className="font-round text-sm font-semibold tabular-nums text-ink">{codeCosts[type]}</span>
+                    <span className="font-round text-sm font-semibold tabular-nums text-ink">{passCost(type)}</span>
                   </React.Fragment>
                 ))}
-                {isZh ? " 积分 / 个" : " credits each"}
+                {isZh ? " 积分 / 人" : " credit per person"}
+              </p>
+              <p className="leading-relaxed">
+                {isZh
+                  ? "点击生成「一次性专属邀请链接」发给读者，对方点开登录即可自动解锁 7 天查看与导航权限；也可在权限管理中按用户名直接添加。"
+                  : "Create a one-time invite link and send it to a reader: they open it, sign in, and get 7 days to view and navigate the route. You can also add people by username under access management."}
               </p>
               {balance !== null && (
                 <p className={cn("leading-relaxed", shortOfCredits && "text-peach-deep")}>
@@ -448,7 +456,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                   {isZh ? " 积分。" : ` ${balance === 1 ? "credit" : "credits"}.`}
                   {shortOfCredits && (
                     <>
-                      {isZh ? "不够生成分享码，" : " Not enough for a code. "}
+                      {isZh ? "不够开通权限，" : " Not enough for a pass. "}
                       <Link href="/credits" className="tap-area font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2 hover:decoration-mint-deep">
                         {isZh ? "去购买积分" : "Buy credits"}
                       </Link>
@@ -525,7 +533,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
               {mode === "code_gated" && (
                 <div className="space-y-2 pt-1">
                   <p className="text-xs text-ink-soft">
-                    {isZh ? "对方打开后需要输入分享码。下一步：生成分享码，发给向你买码的读者。" : "People need a code after opening it. Next: create codes for readers who buy from you."}
+                    {isZh ? "对方打开后需要先解锁。下一步：开通 7 天私密访问权限，把一次性专属邀请链接发给读者。" : "People need a pass after opening it. Next: open 7-day private passes and send readers their one-time invite links."}
                   </p>
                   {shortOfCredits ? (
                     <Link href="/credits" className={journalButtonClass("paper", "md", "w-full")}>
@@ -627,8 +635,8 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                 </p>
                 <p className="text-xs text-peach-deep">
                   {isZh
-                    ? "显示在路线卡片和详情上，供读者联系你购买码；所有登录用户都能看到，不要填写身份证号、家庭住址等敏感信息。"
-                    : "Shown on the route so readers can contact you for a code. Every signed-in user can see it, so don't enter ID numbers, home addresses or other sensitive details."}
+                    ? "显示在路线卡片和详情上，供读者联系你；所有登录用户都能看到，不要填写身份证号、家庭住址等敏感信息。"
+                    : "Shown on the route so readers can contact you. Every signed-in user can see it, so don't enter ID numbers, home addresses or other sensitive details."}
                 </p>
               </div>
 
