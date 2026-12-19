@@ -55,7 +55,7 @@ DESIGN.md    设计系统：颜色、字体、动效、组件规则（前端改�
 - 本仓库是公开仓库：密钥、连接串、token 只放在 Vercel 环境变量或本地 `.env`（已被 git 忽略），代码里不写默认值。
 - 返回给前端或显示给用户的内容里，不出现 AI 的模型名、厂商、token 单价或加价比例。
 - 用户可见的文字都要有中英文两份（前端用 `apps/web/src/lib/i18n.ts`），不要把中文文案改成只有英文。
-- 用 pnpm，不用 npm / yarn。每个应用有自己的 `package.json` 和 `pnpm-lock.yaml`（根目录 `.npmrc` 设了 `shared-workspace-lockfile=false`），加依赖时在对应应用目录里执行 `pnpm add`。
+- 用 pnpm，不用 npm / yarn。每个应用有自己的 `package.json` 和 `pnpm-lock.yaml`（根目录 `.npmrc` 设了 `shared-workspace-lockfile=false` 和 `recursive-install=false`：在应用目录里 `pnpm install` 只装这个应用，Vercel 各项目也只装自己的依赖），加依赖时在对应应用目录里执行 `pnpm add`。
 - 凭码路线的锁定页不露出任何路线内容（站数、地点类型分布、模糊地图都不行）。
 
 ## 本地开发
@@ -63,7 +63,7 @@ DESIGN.md    设计系统：颜色、字体、动效、组件规则（前端改�
 平时不在本地装依赖、不在本地启动，验证都在 production 上做（见下文）。只有任务明确要求本地运行时才用：
 
 ```bash
-pnpm install          # 在仓库根目录，两个应用一起装
+pnpm install -r       # 在仓库根目录，所有应用一起装（.npmrc 设了 recursive-install=false，不带 -r 只装根目录）
 pnpm dev:web          # 前端 http://localhost:3330
 pnpm dev:api          # 后端 http://localhost:3331（端口可用 PORT 覆盖）
 ```
@@ -74,7 +74,7 @@ pnpm dev:api          # 后端 http://localhost:3331（端口可用 PORT 覆盖�
 
 ## 部署
 
-- 三个 Vercel 项目，分别以 `apps/web`、`apps/api`、`apps/admin` 为 Root Directory；`main` 合并后各自部署到 production。只改了一个应用时，其余的由各自 `vercel.json` 的 `ignoreCommand` 跳过：它和该项目上一次成功部署的提交（`VERCEL_GIT_PREVIOUS_SHA`）比较，取不到时才和 `HEAD^` 比较，所以某次部署失败（限流、构建报错）后，下一次合并会把漏掉的改动一起部署。合并后线上没变化时，先看合并提交的 Vercel 状态是不是失败了。
+- 三个 Vercel 项目，分别以 `apps/web`、`apps/api`、`apps/admin` 为 Root Directory；`main` 合并后各自部署到 production。只改了一个应用时，其余的由各自 `vercel.json` 的 `ignoreCommand` 跳过：它和该项目上一次成功部署的提交（`VERCEL_GIT_PREVIOUS_SHA`）比较，取不到时才和 `HEAD^` 比较（比较范围是应用目录加上根目录的 `.npmrc`、`pnpm-workspace.yaml`、`package.json`，这几个文件影响每个项目的安装），所以某次部署失败（限流、构建报错）后，下一次合并会把漏掉的改动一起部署。合并后线上没变化时，先看合并提交的 Vercel 状态是不是失败了。
 - 前端和管理后台的 `/api/*` 都由各自 `vercel.json` rewrite 到后端 `travel-plan-server-less-node.vercel.app`。
 - 管理后台是纯静态站点，不跑函数；它的域名要登记到 Auth0 应用的回调地址（见 `apps/admin/AGENTS.md`）。
 - 为什么是一个仓库两个部署，见 `docs/adr/0002-monorepo.md`。
