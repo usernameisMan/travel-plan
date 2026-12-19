@@ -20,6 +20,7 @@ interface PassTypePickerProps {
 
 // Same ink per code type as the homepage's code tickets: a light band on top, the deep ink for the stamp
 const TYPE_INK: Record<PassType, { band: string; stamp: string }> = {
+  "7day": { band: "bg-sky", stamp: "text-sky-deep" },
   "1day": { band: "bg-sky", stamp: "text-sky-deep" },
   permanent: { band: "bg-peach", stamp: "text-peach-deep" },
   creator_month: { band: "bg-mint", stamp: "text-mint-deep" },
@@ -56,7 +57,7 @@ export function PassTypePicker({ types, value, onChange, isZh, label, costs, not
       <div
         role="radiogroup"
         aria-labelledby={`${groupId}-label`}
-        className={cn("grid gap-3", types.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2")}
+        className={cn("grid gap-3", types.length === 3 ? "grid-cols-1 sm:grid-cols-3" : types.length === 1 ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2")}
       >
         {types.map((type) => {
           const active = value === type;
@@ -100,7 +101,7 @@ export function PassTypePicker({ types, value, onChange, isZh, label, costs, not
               {cost !== undefined && (
                 <span className="mt-0.5 block whitespace-nowrap text-xs text-ink-soft">
                   <span className="font-round text-base font-semibold tabular-nums text-ink">{cost}</span>{" "}
-                  {isZh ? "积分 / 个" : `${cost === 1 ? "credit" : "credits"} each`}
+                  {isZh ? "积分 / 人" : `${cost === 1 ? "credit" : "credits"} per person`}
                 </span>
               )}
               <span className="mt-1.5 block border-t-[1.5px] border-dashed border-ink/20 pt-1.5 text-xs leading-snug text-ink-soft">

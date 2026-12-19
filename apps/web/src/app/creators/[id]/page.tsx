@@ -268,13 +268,8 @@ export default function CreatorPage() {
                   )}
                   <p>
                     {isZh
-                      ? `只想看一条：向创作者买那条路线的 ${getCodeTypeName("1day", true)}（24 小时内可看）或${getCodeTypeName("permanent", true)}（保存一份副本）。`
-                      : `For one route: get its ${getCodeTypeName("1day", false).toLowerCase()} (24 hours) or ${getCodeTypeName("permanent", false).toLowerCase()} (keeps a copy).`}
-                  </p>
-                  <p>
-                    {isZh
-                      ? `想看全部：${getCodeTypeName("creator_month", true)}在 30 天内解锁这位创作者的全部公开路线，包括期间新发布的，只能查看。`
-                      : `For all of them: a ${getCodeTypeName("creator_month", false).toLowerCase()} opens every public route of this creator for 30 days, including new ones, view only.`}
+                      ? `凭码路线需要创作者为你开通${getCodeTypeName("7day", true)}：激活后 7 天内可随时查看并导航，到期自动失效。`
+                      : `Code-gated routes open with a ${getCodeTypeName("7day", false)} from the creator: 7 days to view and navigate from when you activate it.`}
                   </p>
                   <p className="text-ink">
                     {unlockedGatedCount > 0 &&
@@ -283,7 +278,7 @@ export default function CreatorPage() {
                         : `You have unlocked ${unlockedGatedCount} of them. `)}
                     {creator.contactInfo
                       ? isZh
-                        ? "分享码请通过上方的联系方式向创作者购买。"
+                        ? "可以通过上方的联系方式向创作者索取邀请链接。"
                         : "Use the contact above to get a code from the creator."
                       : isZh
                       ? "分享码请向创作者获取。"

@@ -43,14 +43,14 @@ const FLOW: { page: GuidePage; href: string; icon: ReactNode; name: Copy; role: 
     href: "/credits",
     icon: <Coins className="w-4 h-4" aria-hidden="true" />,
     name: { zh: "购买积分", en: "Buy credits" },
-    role: { zh: "生成分享码要用积分", en: "Codes cost credits" },
+    role: { zh: "私密分享与 AI 按需用积分", en: "Credits for private sharing and AI" },
   },
   {
     page: "creator",
     href: "/creator",
     icon: <KeyRound className="w-4 h-4" aria-hidden="true" />,
     name: { zh: "分享码管理", en: "Access codes" },
-    role: { zh: "生成分享码、直接授权", en: "Make codes, grant access" },
+    role: { zh: "开通 7 天权限、直接授权", en: "Open 7-day passes, grant access" },
   },
 ];
 
@@ -58,8 +58,8 @@ const CONTENT: Record<GuidePage, GuideContent> = {
   packets: {
     title: { zh: "我的路线怎么用", en: "How My routes works" },
     intro: {
-      zh: "三步：做一条路线，选好分享方式，想卖码就生成分享码。",
-      en: "Three steps: make a route, choose who can see it, and create codes if you want to sell it.",
+      zh: "三步：做一条路线，选好分享方式，想私密分享就开通 7 天访问权限。",
+      en: "Three steps: make a route, choose who can see it, and open 7-day passes to share it privately.",
     },
     steps: [
       {
@@ -73,14 +73,14 @@ const CONTENT: Record<GuidePage, GuideContent> = {
         short: { zh: "选分享方式", en: "Choose sharing" },
       },
       {
-        zh: "想靠路线赚钱：设成「凭码解锁」，再到「分享码管理」用积分生成分享码，卖给读者",
-        en: "To earn from a route: make it code-gated, then spend credits on codes in “Access codes” and sell them to readers",
-        short: { zh: "设凭码解锁并生码", en: "Code-gate it, create codes" },
+        zh: "只想给特定的人看：设成「凭码解锁」，再到「分享码管理」用积分开通 7 天私密访问权限，把邀请链接发给对方",
+        en: "To show it to certain people only: make it code-gated, open 7-day private passes in “Access codes”, and send them the invite link",
+        short: { zh: "设凭码解锁并开通权限", en: "Code-gate it, open passes" },
       },
     ],
     money: {
-      zh: "分享码卖多少钱由你定，收款在站外进行，平台不抽成。",
-      en: "You set the price of your codes. Payment happens off the site and the platform takes no cut.",
+      zh: "自己做路线、导航、免费公开都不花钱；私密分享和 AI 额度按需使用积分。",
+      en: "Making routes, navigating and sharing publicly are free; credits are only for private sharing and AI, as you need them.",
     },
   },
   creator: {
@@ -91,25 +91,21 @@ const CONTENT: Record<GuidePage, GuideContent> = {
     },
     steps: [
       {
-        zh: "路线码：选一条路线，生成 1 日码[[（{1day} 积分）]]或永久卡[[（{permanent} 积分）]]。生成后，这条路线会设为凭码解锁",
-        en: "Route codes: pick a route and create 1-day codes[[ ({1day} {1day.unit})]] or permanent codes[[ ({permanent})]]. The route becomes code-gated",
+        zh: "选一条路线，开通 7 天私密访问权限[[（每人 {7day} 积分）]]。开通后，这条路线会设为凭码解锁",
+        en: "Pick a route and open 7-day private passes[[ ({7day} {7day.unit} per person)]]. The route becomes code-gated",
       },
       {
-        zh: "阅读订阅码[[（{creator_month} 积分）]]不用选路线：读者兑换后 30 天内能看你的全部公开路线",
-        en: "Reader passes[[ ({creator_month} {creator_month.unit})]] are not tied to one route: for 30 days they open all your public routes",
+        zh: "点击生成「一次性专属邀请链接」发给读者，对方点开登录即可自动解锁 7 天查看与导航权限",
+        en: "Send a reader a one-time invite link: they open it, sign in, and get 7 days to view and navigate the route",
       },
       {
-        zh: "复制或导出分享码，发给向你买码的读者",
-        en: "Copy or export the codes and send them to readers who buy from you",
-      },
-      {
-        zh: "也可以输入对方的用户名直接授权，每次用掉一个同类型的未使用分享码",
-        en: "Or enter a reader’s username to grant access directly; each grant uses one unused code of that type",
+        zh: "也可以在权限管理中输入对方的用户名直接添加，每次用掉一个未使用的权限",
+        en: "Or add a reader by username under access management; each one uses one unused pass",
       },
     ],
     money: {
-      zh: "平台只卖积分。分享码卖多少钱由你定，收款在站外进行，平台不抽成。",
-      en: "The platform only sells credits. You set the price of your codes, payment happens off the site, and there is no cut.",
+      zh: "7 天从读者激活时起算，到期自动失效；同一人再次激活会在剩余时间上顺延。",
+      en: "The 7 days start when the reader activates the pass and then it expires; activating another adds to the time left.",
     },
   },
   credits: {
@@ -119,13 +115,13 @@ const CONTENT: Record<GuidePage, GuideContent> = {
       { zh: "选一个积分包并付款", en: "Pick a credit pack and pay" },
       { zh: "积分通常几秒内到账，显示在「我的积分」里", en: "Credits usually arrive within seconds and show under “Your credits”" },
       {
-        zh: "到「分享码管理」生成分享码，或在本页下方兑换 AI 点数（1 积分 = 1000 点）",
-        en: "Make codes in “Access codes”, or swap for AI points below (1 credit = 1,000 points)",
+        zh: "到「分享码管理」开通 7 天私密访问权限，或在本页下方兑换 AI 点数（1 积分 = 1000 点）",
+        en: "Open 7-day private passes in “Access codes”, or swap for AI points below (1 credit = 1,000 points)",
       },
     ],
     money: {
-      zh: "[[1 日码 {1day} 积分，永久卡 {permanent} 积分，阅读订阅码 {creator_month} 积分。]]分享码卖给读者的钱归你，平台不抽成。",
-      en: "[[A 1-day code costs {1day} {1day.unit}; a permanent code costs {permanent} and a reader pass {creator_month}. ]]Money from selling codes is yours, with no cut.",
+      zh: "自用免费，私密分享与 AI 额度按需使用。[[每开通一人 7 天私密访问权限用 {7day} 积分。]]积分永不过期。",
+      en: "Free for your own trips; credits are for private sharing and AI, as you need them. [[Each 7-day private pass uses {7day} {7day.unit}. ]]Credits never expire.",
     },
   },
 };
@@ -143,9 +139,11 @@ function fillCosts(text: string, costs: CodeCosts | null): string {
   if (!costs) return text.replace(/\[\[[^\]]*\]\]/g, "");
   return text
     .replace(/\[\[|\]\]/g, "")
-    .replace(/\{(1day|permanent|creator_month)(\.unit)?\}/g, (_, type: PassType, unit?: string) =>
-      unit ? (costs[type] === 1 ? "credit" : "credits") : String(costs[type])
-    );
+    // A backend from before the 7-day pass sends no "7day" cost; 1 credit is what it replaced
+    .replace(/\{(7day|1day|permanent|creator_month)(\.unit)?\}/g, (_, type: PassType, unit?: string) => {
+      const cost = costs[type] ?? 1;
+      return unit ? (cost === 1 ? "credit" : "credits") : String(cost);
+    });
 }
 
 // One request per page load, shared by every guide on the page

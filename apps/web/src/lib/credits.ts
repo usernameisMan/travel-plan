@@ -17,8 +17,10 @@ export interface CreditStore {
   /** Chinese pages pay with Alipay (CNY) when this is on; older backends do not send it */
   alipayEnabled?: boolean;
   alipayMissingConfig?: string[];
-  /** Credits used by one code of each type */
+  /** Credits used by one code of each type, retired types included */
   codeCosts: Record<PassType, number>;
+  /** The types that can still be created; older backends do not send it */
+  mintablePassTypes?: PassType[];
   packs: CreditPack[];
 }
 
@@ -31,21 +33,21 @@ export interface CreditTransaction {
 }
 
 const PACK_NAMES: Record<string, [string, string]> = {
-  credits_5: ["轻量包", "Lite"],
-  credits_20: ["创作者包", "Creator"],
-  credits_60: ["进阶包", "Pro"],
-  credits_150: ["工作室包", "Studio"],
+  pack_5: ["体验包", "Starter"],
+  pack_10: ["常用包", "Regular"],
+  pack_20: ["专业包", "Pro"],
+  pack_50: ["大额包", "Bulk"],
 };
 
 /**
- * Name and tag of a pack. The tag states the price per credit in the visitor's currency
- * (CNY and USD prices are set separately): a fact to compare, not a popularity claim.
+ * Name and tag of a pack. The tag states the price of one use (1 credit = one 7-day pass) in the
+ * visitor's currency (CNY and USD prices are set separately): a fact to compare, not a popularity claim.
  */
 export function getPackCopy(pack: CreditPack, isZh: boolean) {
   const names = PACK_NAMES[pack.id];
   if (!names) return null;
   const unit = (isZh ? pack.priceCny : pack.priceUsd) / pack.credits;
-  const tag = isZh ? `每积分约 ¥${unit.toFixed(1)}` : `About $${unit.toFixed(2)} per credit`;
+  const tag = isZh ? `¥${unit.toFixed(2)} / 次` : `$${unit.toFixed(2)} per use`;
   return { name: names[isZh ? 0 : 1], tag };
 }
 
