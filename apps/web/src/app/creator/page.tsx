@@ -116,6 +116,8 @@ interface Dashboard {
   balance: number;
   /** Credits used by one code of each type */
   codeCosts: Record<PassType, number>;
+  /** The types that can still be created; a backend from before the 7-day pass does not send it */
+  mintablePassTypes?: PassType[];
   summary: {
     totalRedeemed: number;
     totalUnusedCodes: number;
@@ -348,11 +350,13 @@ export default function AccessCodesPage() {
     try {
       await ensureToken();
       const res = await http.post<{ data: UnlockCode[] }>(getCodesPath(target), {
-        passType,
+        // A backend from before the 7-day pass would read "7day" as a 6-credit permanent card;
+        // "1day" is the 1-credit code the 7-day pass replaced, and the new backend maps it to "7day"
+        passType: passType === "7day" && !dashboard?.mintablePassTypes ? "1day" : passType,
         count: parsedCount,
         note: note.trim(),
       });
-      toast.success(isZh ? `已生成 ${res.data.length} 个分享码` : `Generated ${res.data.length} codes`);
+      toast.success(isZh ? `已开通 ${res.data.length} 个 7 天私密访问权限` : `Opened ${res.data.length} 7-day passes`);
       setNote("");
       if (activeRoute) setTarget({ ...activeRoute, isCodeGated: true, isPublic: true });
       setCodesVersion((v) => v + 1);
