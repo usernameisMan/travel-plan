@@ -4,7 +4,7 @@ import type { EntityManager } from "typeorm";
 import { AppDataSource } from "../lib/data-source";
 import { AUTH0_ISSUER, checkJwt, extractUser, handleAuthError } from "./middleware/auth";
 import {
-  adminConfigMissing,
+  adminConfigProblem,
   getAdminSecret,
   getSuperAdminEmails,
   requireAdmin,
@@ -105,9 +105,9 @@ router.post(
   extractUser,
   handleAuthError,
   wrap(async (req, res) => {
-    const missing = adminConfigMissing();
-    if (missing.length > 0 || !getAdminSecret()) {
-      return fail(res, 503, "ADMIN_NOT_CONFIGURED", `管理后台尚未配置：${missing.join(", ")}`);
+    const configProblem = adminConfigProblem();
+    if (configProblem || !getAdminSecret()) {
+      return fail(res, 503, "ADMIN_NOT_CONFIGURED", configProblem || "管理后台尚未配置");
     }
     const sub = req.user?.sub;
     if (!sub) return fail(res, 401, "UNAUTHENTICATED", "请先登录");
