@@ -250,6 +250,12 @@ export const translations = {
     type: 'Type',
     markerStop: 'Stop',
 
+    // Why code-gating protects a creator's work (#192)
+    protectTitle: "A guide you sell shouldn't be copied for free",
+    protectBody: "Sell a Word, PDF or Excel guide on social apps or marketplaces and the file can be copied and passed on the moment it leaves you. A code-gated route only opens inside PlanPinGo and can't be exported as a file: each reader views it with their own code or access, and every code works once.",
+    protectHomeLine: "A guide sold as a Word, PDF or Excel file gets copied and passed on. A code-gated route only opens here, can't be exported, and each code lets in one reader.",
+    protectWhyPay: "That's what credits pay for: each reader you let in uses credits, so the route stays here instead of travelling around as a file.",
+
     // Common
     save: 'Save',
     close: 'Close',
@@ -504,6 +510,12 @@ export const translations = {
     // 行程卡片组件
     type: '类型',
     markerStop: '站点',
+
+    // 凭码解锁为什么能保护创作 (#192)
+    protectTitle: '卖出去的攻略，不再被随手复制',
+    protectBody: '在小红书、闲鱼卖 Word、PDF、Excel 攻略，文件一发出去就能被复制、转发。凭码解锁的路线只在 PlanPinGo 站内打开，不能导出成文件；每位读者凭自己的分享码或授权查看，一个码只能用一次。',
+    protectHomeLine: '攻略做成 Word、PDF、Excel 卖，一发出去就会被复制转发。凭码解锁的路线只在站内打开、不能导出，一个码只放一位读者进来。',
+    protectWhyPay: '积分付的就是这层保护：每放一位读者进来消耗积分，路线留在站内，不会变成到处转发的文件。',
 
     // Common
     save: '保存',

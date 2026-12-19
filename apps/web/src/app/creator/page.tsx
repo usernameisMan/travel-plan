@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { cn } from "@/lib/utils";
 import GrantAccessPanel, { type GenerateCodesPreset } from "@/components/GrantAccessPanel";
 import { PageGuide } from "@/components/PageGuide";
+import { CreatorProtectionNote } from "@/components/CreatorProtectionNote";
 import { PassTypePicker } from "@/components/PassTypePicker";
 import { ShareManagerDialog, type ShareManagerPacket, type ShareManagerUpdate } from "@/components/ShareManagerDialog";
 import {
@@ -605,6 +606,9 @@ export default function AccessCodesPage() {
             </ul>
           </nav>
         </header>
+
+        {/* Why a code-gated route beats selling a file (#192) */}
+        <CreatorProtectionNote language={language} />
 
         {/* Readers buy codes through the contact; without one they have no way to reach you */}
         {guides.some((g) => g.isCodeGated && g.isPublic) && !savedProfile.contactInfo.trim() && (

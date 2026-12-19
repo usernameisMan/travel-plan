@@ -1156,6 +1156,28 @@
   color: var(--ink-2);
   max-width: 34em;
 }
+/* Creator-protection line under the selling intro: a dashed mint note, not another lead paragraph */
+.protect {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  max-width: 34em;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--ink);
+  background: rgb(var(--j-mint) / 0.08);
+  border: 1.5px dashed rgb(var(--j-mint-deep) / 0.5);
+  border-radius: 12px;
+}
+.protect svg {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--mint-deep);
+}
 .stepsWrap {
   position: relative;
   margin-top: 0;

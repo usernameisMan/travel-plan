@@ -34,6 +34,7 @@ import { isPhotoUploadEnabled, uploadPhoto } from "@/lib/photoUpload";
 import { canUseShareSheet, copyText, shareLink } from "@/lib/shareLink";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/authStore";
+import { translations } from "@/lib/i18n";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { JournalButton, journalButtonClass } from "@/components/journal";
@@ -444,6 +445,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                 ))}
                 {isZh ? " 积分 / 人" : " credit per person"}
               </p>
+              <p className="leading-relaxed text-ink">{translations[language].protectWhyPay}</p>
               <p className="leading-relaxed">
                 {isZh
                   ? "点击生成「一次性专属邀请链接」发给读者，对方点开登录即可自动解锁 7 天查看与导航权限；也可在权限管理中按用户名直接添加。"
