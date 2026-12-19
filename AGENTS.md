@@ -74,7 +74,7 @@ pnpm dev:api          # 后端 http://localhost:3331（端口可用 PORT 覆盖�
 
 ## 部署
 
-- 三个 Vercel 项目，分别以 `apps/web`、`apps/api`、`apps/admin` 为 Root Directory；`main` 合并后各自部署到 production。只改了一个应用时，其余的由各自 `vercel.json` 的 `ignoreCommand` 跳过。
+- 三个 Vercel 项目，分别以 `apps/web`、`apps/api`、`apps/admin` 为 Root Directory；`main` 合并后各自部署到 production。只改了一个应用时，其余的由各自 `vercel.json` 的 `ignoreCommand` 跳过：它和该项目上一次成功部署的提交（`VERCEL_GIT_PREVIOUS_SHA`）比较，取不到时才和 `HEAD^` 比较，所以某次部署失败（限流、构建报错）后，下一次合并会把漏掉的改动一起部署。合并后线上没变化时，先看合并提交的 Vercel 状态是不是失败了。
 - 前端和管理后台的 `/api/*` 都由各自 `vercel.json` rewrite 到后端 `travel-plan-server-less-node.vercel.app`。
 - 管理后台是纯静态站点，不跑函数；它的域名要登记到 Auth0 应用的回调地址（见 `apps/admin/AGENTS.md`）。
 - 为什么是一个仓库两个部署，见 `docs/adr/0002-monorepo.md`。
