@@ -61,6 +61,7 @@ src/components/
 ├── RedeemCodeButton.tsx        # 兑换分享码（按钮 + 弹窗），用在我的路线和精选路线
 ├── RedeemForm.tsx              # 所有输入分享码的地方共用的表单和码型说明（CodeTypeList）；不要再手写输码框
 ├── PassTypePicker.tsx          # 选码型的统一卡片单选，用在生码和直接授权；现在只列 7 天权限（`MINTABLE_PASS_TYPES`）；不要再手写码型选择
+├── CreatorProtectionNote.tsx   # 「为什么凭码解锁能保护创作、为什么要付费」便签，用在购买积分和分享码管理；文案在 i18n.ts 的 protect*，首页和分享弹窗也用这几条
 ├── PageGuide.tsx               # 我的路线 / 分享码管理 / 购买积分 顶部的首次进入小教程（三页关系 + 步骤），关闭后记在 localStorage
 ├── GrantAccessPanel.tsx        # 创作者页的授权用户：输入用户名授权、显示余卡、好友列表、最近授权
 ├── MyUsername.tsx              # 个人中心头部的「@用户名」，可复制、可修改

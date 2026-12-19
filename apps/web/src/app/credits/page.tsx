@@ -23,6 +23,7 @@ import { toast } from "@/components/ui/toaster";
 import { JournalButton, Paper, Washi } from "@/components/journal";
 import { cn } from "@/lib/utils";
 import { PageGuide } from "@/components/PageGuide";
+import { CreatorProtectionNote } from "@/components/CreatorProtectionNote";
 import { CheckoutProgress, useCheckoutStage } from "@/components/CheckoutProgress";
 import { KeyRound, Sparkles } from "lucide-react";
 import { PASS_TYPES, PASS_TYPE_ICONS } from "@/lib/passTypeIcons";
@@ -322,6 +323,8 @@ export default function CreditsPage() {
           <h2 id="packs-heading" className="font-display text-2xl text-ink">
             {isZh ? "选择积分包" : "Choose a pack"}
           </h2>
+          {/* Why paying beats selling a file (#192) */}
+          <CreatorProtectionNote language={language} withWhyPay className="mt-3" />
           {!store ? (
             storeFailed ? (
               <div className="py-12 flex justify-center">

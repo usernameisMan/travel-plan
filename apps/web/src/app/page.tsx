@@ -12,6 +12,7 @@ import type { CreditStore } from "@/lib/credits";
 import { startLogin } from "@/lib/startLogin";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
+import { translations } from "@/lib/i18n";
 import type { RouteCardData } from "@/components/RouteCard";
 import { DaySample } from "@/components/home/DaySample";
 import { HomeHeader } from "@/components/home/HomeHeader";
@@ -231,6 +232,14 @@ export default function Home() {
             {isZh
               ? "路线本身不标价。你用积分生成分享码，在自己的渠道卖，读者拿码来兑换。"
               : "Routes carry no price tag. You make share codes with credits, sell them where your readers are, and readers redeem them here."}
+          </p>
+          {/* Why a code-gated route beats selling a Word / PDF / Excel file (#192) */}
+          <p className={s.protect}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+            <span>{translations[language].protectHomeLine}</span>
           </p>
           <a className={s.flowLink} href="#pricing">
             {isZh ? "先看看码型和价格" : "See codes and prices"}
