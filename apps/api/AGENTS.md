@@ -172,7 +172,7 @@ lib/
   GET    /user/profile             # 当前用户信息
 
 管理后台（apps/admin），注册在 checkJwt 之前：
-  POST   /api/admin/session        # 带 Auth0 token；后端向 Auth0 /userinfo 取已验证邮箱，按 sub 或邮箱查 admin_users，通过后返回 { token, expiresAt, admin: { email, role } }；ADMIN_SUPER_EMAILS 里的邮箱自动登记为超级管理员；没配环境变量返回 503 ADMIN_NOT_CONFIGURED，不是管理员返回 403 NOT_ADMIN
+  POST   /api/admin/session        # 带 Auth0 token；后端向 Auth0 /userinfo 取已验证邮箱，按 sub 或邮箱查 admin_users，通过后返回 { token, expiresAt, admin: { email, role } }；ADMIN_SUPER_EMAILS 里的邮箱自动登记为超级管理员；没配环境变量（或 `ADMIN_TOKEN_SECRET` 不足 32 个字符）返回 503 ADMIN_NOT_CONFIGURED，message 写明缺哪个、并提示在后端 Vercel 项目的 Production 环境设置后重新部署，不是管理员返回 403 NOT_ADMIN
   以下都带后台 token（Bearer），每次请求重新查 admin_users：
   GET    /api/admin/me
   GET    /api/admin/users?q=&page=           # 本站数据库里的账号（user_accounts、积分账户、路线作者的并集），每页 50
@@ -247,7 +247,7 @@ AI_POINTS_PER_CACHED_INPUT_TOKEN=0.001 # 命中缓存的输入
 AI_POINTS_PER_OUTPUT_TOKEN=0.04       # 输出
 AI_BILLING_MARKUP=1           # 成本保底的加价比例：每轮至少扣 成本 ×（1 + 它），只在后端，不能返回给前端
 AI_CNY_PER_CREDIT=2.7         # 换算成本保底时 1 积分算多少元；取最便宜积分包的单价（50 积分 ¥135）
-ADMIN_TOKEN_SECRET=    # 管理后台 token 的签名密钥，至少 32 个字符；没配时管理后台不可用
+ADMIN_TOKEN_SECRET=    # 管理后台 token 的签名密钥，至少 32 个字符；没配时管理后台不可用。这两个变量都设在后端 Vercel 项目（不是 apps/admin 的项目），设完要 Redeploy
 ADMIN_SUPER_EMAILS=    # 超级管理员邮箱，逗号分隔；只放在 Vercel 环境变量里，不写进代码
 ```
 

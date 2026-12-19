@@ -42,11 +42,17 @@ export function getSuperAdminEmails(): Set<string> {
   );
 }
 
-export function adminConfigMissing(): string[] {
-  const missing: string[] = [];
-  if (!getAdminSecret()) missing.push("ADMIN_TOKEN_SECRET");
-  if (getSuperAdminEmails().size === 0) missing.push("ADMIN_SUPER_EMAILS");
-  return missing;
+/** Human-readable reason the admin console is not configured, or null when it is. Never includes values. */
+export function adminConfigProblem(): string | null {
+  const problems: string[] = [];
+  const rawSecret = process.env.ADMIN_TOKEN_SECRET?.trim();
+  if (!rawSecret) problems.push("缺少 ADMIN_TOKEN_SECRET");
+  else if (rawSecret.length < MIN_SECRET_LENGTH)
+    problems.push(`ADMIN_TOKEN_SECRET 太短（至少 ${MIN_SECRET_LENGTH} 个字符）`);
+  if (getSuperAdminEmails().size === 0) problems.push("缺少 ADMIN_SUPER_EMAILS");
+  if (problems.length === 0) return null;
+  // The variables are read by the backend at runtime, not by the admin console's static site
+  return `管理后台尚未配置：${problems.join("；")}。请在后端 Vercel 项目（travel-plan-server-less-node）的 Production 环境设置这些变量，然后重新部署后端（Redeploy）`;
 }
 
 const base64url = (input: Buffer | string) => Buffer.from(input).toString("base64url");
@@ -96,7 +102,9 @@ function verifyAdminToken(token: string): AdminTokenPayload | null {
 /** Accepts only an admin console token from a person who is still in admin_users */
 export async function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (!getAdminSecret()) {
-    return res.status(503).json({ success: false, code: "ADMIN_NOT_CONFIGURED", message: "管理后台尚未配置" });
+    return res
+      .status(503)
+      .json({ success: false, code: "ADMIN_NOT_CONFIGURED", message: adminConfigProblem() || "管理后台尚未配置" });
   }
   const header = req.headers.authorization || "";
   const payload = header.startsWith("Bearer ") ? verifyAdminToken(header.slice(7).trim()) : null;
