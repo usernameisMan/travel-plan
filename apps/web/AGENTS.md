@@ -64,7 +64,7 @@ src/components/
 ├── CreatorProtectionNote.tsx   # 「为什么凭码解锁能保护创作、为什么要付费」便签，用在购买积分和分享码管理；文案在 i18n.ts 的 protect*，首页和分享弹窗也用这几条
 ├── PageGuide.tsx               # 我的路线 / 分享码管理 / 购买积分 顶部的首次进入小教程（三页关系 + 步骤），关闭后记在 localStorage
 ├── GrantAccessPanel.tsx        # 创作者页的授权用户：输入用户名授权、显示余卡、好友列表、最近授权
-├── MyUsername.tsx              # 个人中心头部：可编辑的名字（同创作者昵称）、「@用户名」（可复制、可改）、只读的数字用户 ID；useMyAccount 读 /api/me/account
+├── MyUsername.tsx              # 个人中心头部：可编辑的名字（同创作者昵称）、「@用户名」（可复制、可改）、只读的数字用户 ID；useMyAccount 读 /api/me/account（旧后端只回 username 时，名字不可编辑、不显示用户 ID）
 ├── FavoriteHeart.tsx           # 收藏心形，点亮时跳一下；所有收藏按钮都用它
 ├── CheckoutProgress.tsx        # 打开支付页（Creem 或支付宝）前的分步进度弹窗（useCheckoutStage），用在购买积分和个人中心「继续支付」；所有跳转支付页的地方都用它
 ├── AlipayQrDialog.tsx          # 电脑上的支付宝（虎皮椒）扫码弹窗，每 5 秒同步一次订单直到到账；手机直接跳支付宝，不用它
