@@ -298,6 +298,47 @@ export async function ensureCreatorTables(): Promise<void> {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+    // Our own user ID: a number we hand out, shown to the user and never changed. Other tables still
+    // key on user_id (the Auth0 sub) for now; user_accounts maps one to the other.
+    await AppDataSource.query(`CREATE SEQUENCE IF NOT EXISTS user_accounts_uid_seq START WITH 100001;`);
+    await AppDataSource.query(`ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS uid BIGINT;`);
+    await AppDataSource.query(
+      `ALTER TABLE user_accounts ALTER COLUMN uid SET DEFAULT nextval('user_accounts_uid_seq');`
+    );
+    // Accounts made before the column existed get numbers in sign-up order; a no-op afterwards
+    await AppDataSource.query(`
+      UPDATE user_accounts a SET uid = s.uid
+      FROM (
+        SELECT user_id, nextval('user_accounts_uid_seq') AS uid
+        FROM (SELECT user_id FROM user_accounts WHERE uid IS NULL ORDER BY created_at NULLS LAST, user_id) pending
+      ) s
+      WHERE a.user_id = s.user_id AND a.uid IS NULL;
+    `);
+    await AppDataSource.query(`CREATE UNIQUE INDEX IF NOT EXISTS user_accounts_uid_key ON user_accounts (uid);`);
+    // Mirror of each way a user signs in (today only Auth0; WeChat later), so we can move off a provider
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS user_identities (
+        id SERIAL PRIMARY KEY,
+        uid BIGINT NOT NULL,
+        provider TEXT NOT NULL,
+        provider_user_id TEXT NOT NULL,
+        connection TEXT,
+        email TEXT,
+        email_verified BOOLEAN,
+        name TEXT,
+        nickname TEXT,
+        picture TEXT,
+        profile JSONB,
+        first_seen_at TIMESTAMPTZ DEFAULT NOW(),
+        last_login_at TIMESTAMPTZ DEFAULT NOW(),
+        synced_at TIMESTAMPTZ,
+        UNIQUE (provider, provider_user_id)
+      );
+    `);
+    await AppDataSource.query(`CREATE INDEX IF NOT EXISTS user_identities_uid_idx ON user_identities (uid);`);
+    await AppDataSource.query(
+      `CREATE INDEX IF NOT EXISTS user_identities_email_idx ON user_identities (LOWER(email));`
+    );
     // A creator's own contact list; the friend does not have to accept
     await AppDataSource.query(`
       CREATE TABLE IF NOT EXISTS user_friends (
