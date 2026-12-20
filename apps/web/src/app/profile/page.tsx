@@ -16,7 +16,7 @@ import { formatPrice, isPhoneDevice, resumeCreditCheckout } from "@/lib/credits"
 import { AlipayQrDialog, type AlipayQrPayment } from "@/components/AlipayQrDialog";
 import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators";
 import { MySubscriptions } from "@/components/MySubscriptions";
-import { MyUsername } from "@/components/MyUsername";
+import { MyDisplayName, MyUserId, MyUsername, useMyAccount } from "@/components/MyUsername";
 import { CheckoutProgress, useCheckoutStage } from "@/components/CheckoutProgress";
 import {
   Receipt,
@@ -94,6 +94,10 @@ export default function ProfilePage() {
   const { isAuthenticated, isLoading, user, getAccessTokenSilently } = useAuth0();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
+  const myAccount = useMyAccount();
+  // Auth0 sets the name to the email for password sign-ups; that is not a name
+  const sessionName = user?.name && !user.name.includes("@") ? user.name : "";
+  const headerName = myAccount.account?.displayName || myAccount.account?.providerName || sessionName;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<LoadErrorKind | null>(null);
@@ -298,13 +302,26 @@ export default function ProfilePage() {
                   aria-hidden="true"
                   className="w-16 h-16 rounded-full border-[1.5px] border-ink bg-peach text-ink flex items-center justify-center font-round font-semibold text-2xl flex-shrink-0"
                 >
-                  {user?.name?.charAt(0).toUpperCase() || "U"}
+                  {headerName.charAt(0).toUpperCase() || "U"}
                 </div>
               )}
               <div className="min-w-0">
-                <h1 className="font-display text-2xl sm:text-3xl leading-tight text-ink truncate">{user?.name || "Traveler"}</h1>
+                <MyDisplayName
+                  account={myAccount.account}
+                  loadFailed={myAccount.loadFailed}
+                  fallbackName={sessionName}
+                  isZh={isZh}
+                  onSaved={myAccount.setAccount}
+                />
                 {user?.email && <p className="text-xs sm:text-sm text-ink-muted truncate mt-0.5">{user.email}</p>}
-                <MyUsername isZh={isZh} />
+                <MyUsername
+                  account={myAccount.account}
+                  loadFailed={myAccount.loadFailed}
+                  onRetry={myAccount.reload}
+                  onSaved={myAccount.setAccount}
+                  isZh={isZh}
+                />
+                <MyUserId uid={myAccount.account?.uid} isZh={isZh} />
               </div>
             </div>
 
