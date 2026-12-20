@@ -3,9 +3,14 @@ import { api, ApiError } from "../session";
 import { ErrorText, Modal, Pager } from "../components";
 import { formatTime, SHARE_TYPE_LABELS, TX_TYPE_LABELS, type Paged } from "../format";
 
+// userId is the Auth0 sub; uid is our own numeric user ID (null before the account row exists)
 interface UserRow {
   userId: string;
+  uid?: number | null;
   username: string | null;
+  displayName?: string | null;
+  email?: string | null;
+  connection?: string | null;
   createdAt: string | null;
   balance: number;
   routes: number;
@@ -14,7 +19,14 @@ interface UserRow {
 
 interface UserDetail {
   userId: string;
+  uid?: number | null;
   username: string | null;
+  displayName?: string | null;
+  email?: string | null;
+  emailVerified?: boolean | null;
+  connection?: string | null;
+  lastLoginAt?: string | null;
+  syncedAt?: string | null;
   createdAt: string | null;
   balance: number | null;
   totalPurchased: number;
@@ -61,7 +73,7 @@ export default function UsersView() {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="按用户名或用户 ID 搜索"
+          placeholder="按用户 ID、昵称、用户名、邮箱或 Auth0 ID 搜索"
           aria-label="搜索用户"
         />
         <button type="submit">搜索</button>
@@ -72,8 +84,10 @@ export default function UsersView() {
           <table>
             <thead>
               <tr>
-                <th>用户名</th>
                 <th>用户 ID</th>
+                <th>昵称</th>
+                <th>用户名</th>
+                <th>邮箱</th>
                 <th className="num">积分</th>
                 <th className="num">路线</th>
                 <th>注册时间</th>
@@ -83,8 +97,10 @@ export default function UsersView() {
             <tbody>
               {result.data.map((user) => (
                 <tr key={user.userId}>
+                  <td className="mono" title={user.userId}>{user.uid ?? <span className="muted">（无）</span>}</td>
+                  <td>{user.displayName || <span className="muted">—</span>}</td>
                   <td>{user.username ? `@${user.username}` : <span className="muted">（无）</span>}</td>
-                  <td className="mono">{user.userId}</td>
+                  <td>{user.email || <span className="muted">—</span>}</td>
                   <td className="num">{user.balance}</td>
                   <td className="num">
                     {user.routes}
@@ -98,7 +114,7 @@ export default function UsersView() {
               ))}
               {result.data.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="muted">没有找到用户</td>
+                  <td colSpan={8} className="muted">没有找到用户</td>
                 </tr>
               )}
             </tbody>
@@ -169,10 +185,23 @@ function UserDetailModal({ userId, onClose, onChanged }: { userId: string | null
       {detail && (
         <div className="stack">
           <dl className="facts">
+            <dt>用户 ID</dt>
+            <dd className="mono">{detail.uid ?? "（无）"}</dd>
+            <dt>昵称</dt>
+            <dd>{detail.displayName || "（未设置）"}</dd>
             <dt>用户名</dt>
             <dd>{detail.username ? `@${detail.username}` : "（无）"}</dd>
-            <dt>用户 ID</dt>
+            <dt>邮箱</dt>
+            <dd>
+              {detail.email || "（还没有同步）"}
+              {detail.email && detail.emailVerified === false && <span className="tag danger">未验证</span>}
+            </dd>
+            <dt>登录方式</dt>
+            <dd>{detail.connection || "—"}</dd>
+            <dt>Auth0 ID</dt>
             <dd className="mono">{detail.userId}</dd>
+            <dt>最近登录</dt>
+            <dd>{formatTime(detail.lastLoginAt ?? null)}</dd>
             <dt>积分余额</dt>
             <dd>{detail.balance ?? "（还没有积分账户）"}</dd>
             <dt>累计购买</dt>
