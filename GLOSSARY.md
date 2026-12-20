@@ -24,6 +24,24 @@ _Avoid_: 解锁码, 短码, 卡密, 钥匙, 兑换码, 订阅码 (say 阅读订�
 A sharing mode where a route is listed in 精选路线 but its stops are hidden until the reader redeems a Share Code. Generating a code for a route switches it to this mode.
 _Avoid_: 付费路线, 上锁, locked route (in UI copy)
 
+### 账号
+
+**User ID（用户 ID）**:
+Our own numeric ID for a person (`user_accounts.uid`, from 100001 up), shown on the profile page and in admin, never changes. Other tables still key on the Auth0 sub for now; `user_accounts` maps one to the other.
+_Avoid_: 账号 ID; calling the Auth0 sub 用户 ID (say 登录身份 / Auth0 ID)
+
+**Sign-in Identity（登录身份）**:
+One way a person signs in (today Auth0, later WeChat), mirrored in `user_identities` with its provider, the provider's own ID, email and profile. One User ID can have several.
+_Avoid_: 账户, 第三方账号
+
+**Username（用户名）**:
+The unique `@name` a person can change at any time; creators type it to add friends or grant access.
+_Avoid_: 用户 ID, 账号
+
+**Display Name（昵称）**:
+The editable name shown big on the profile page, on routes and on the creator page (`creator_profiles.display_name`); until set, the profile page shows the sign-in name.
+_Avoid_: 创作者名字, 真名
+
 ### 协作流程
 
 **Requester（需求方）**:

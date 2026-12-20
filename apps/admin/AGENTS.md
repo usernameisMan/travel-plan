@@ -30,6 +30,8 @@ src/
 └── views/              # UsersView（账号与积分）、RoutesView（下架）、AdminsView、AuditView
 ```
 
+「用户 ID」指我们自己的数字 ID（`uid`）；Auth0 的 `google-oauth2|…` 叫「Auth0 ID」，只在详情里显示，接口路径 `/users/:userId` 仍用它。邮箱来自后端的 Auth0 资料镜像，用户登录访问过之后才有。
+
 ## 部署
 
 Vercel 项目 Root Directory = `apps/admin`，Framework 选 Vite（`vercel.json` 已写好 build 命令和输出目录）。域名要登记到 Auth0 应用的 Allowed Callback URLs / Logout URLs / Web Origins。本地开发 `pnpm dev`（端口 3332，`/api` 代理到线上后端），本地登录同样要在 Auth0 登记 `http://localhost:3332`。

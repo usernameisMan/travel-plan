@@ -184,6 +184,11 @@ const KNOWN_USERS_CTE = `
     UNION SELECT user_id FROM packet WHERE user_id IS NOT NULL
   )`;
 
+// The editable nickname and the mirrored Auth0 profile of each user (rows may be missing)
+const IDENTITY_JOINS = `
+  LEFT JOIN creator_profiles cp ON cp.user_id = ids.user_id
+  LEFT JOIN user_identities ui ON ui.provider = 'auth0' AND ui.provider_user_id = ids.user_id`;
+
 const balanceSql = `(COALESCE(c.day_credits, 0) + COALESCE(c.perm_credits, 0) * ${CODE_CREDIT_COST.permanent})`;
 
 router.get(
@@ -191,18 +196,24 @@ router.get(
   wrap(async (req, res) => {
     const page = pageOf(req);
     const pattern = likePattern(req.query.q);
-    const where = pattern ? `WHERE ua.username_lower LIKE LOWER($1) OR ids.user_id ILIKE $1` : `WHERE $1 = ''`;
+    // Also matches our numeric user ID, the nickname and the mirrored Auth0 email
+    const where = pattern
+      ? `WHERE ua.username_lower LIKE LOWER($1) OR ids.user_id ILIKE $1 OR ua.uid::text LIKE $1
+           OR cp.display_name ILIKE $1 OR ui.email ILIKE $1`
+      : `WHERE $1 = ''`;
     const params = [pattern];
     const [rows, [{ total }]] = await Promise.all([
       AppDataSource.query(
         `${KNOWN_USERS_CTE}
-         SELECT ids.user_id AS "userId", ua.username, ua.created_at AS "createdAt",
+         SELECT ids.user_id AS "userId", ua.uid::int AS "uid", ua.username, ua.created_at AS "createdAt",
+                NULLIF(cp.display_name, '') AS "displayName", ui.email, ui.connection,
                 ${balanceSql}::int AS "balance",
                 (SELECT COUNT(*) FROM packet p WHERE p.user_id = ids.user_id)::int AS "routes",
                 (SELECT COUNT(*) FROM packet p WHERE p.user_id = ids.user_id AND p.admin_disabled_at IS NOT NULL)::int AS "disabledRoutes"
          FROM ids
          LEFT JOIN user_accounts ua ON ua.user_id = ids.user_id
          LEFT JOIN user_code_credits c ON c.user_id = ids.user_id
+         ${IDENTITY_JOINS}
          ${where}
          ORDER BY ua.created_at DESC NULLS LAST, ids.user_id
          LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
@@ -210,7 +221,8 @@ router.get(
       ),
       AppDataSource.query(
         `${KNOWN_USERS_CTE}
-         SELECT COUNT(*)::int AS total FROM ids LEFT JOIN user_accounts ua ON ua.user_id = ids.user_id ${where}`,
+         SELECT COUNT(*)::int AS total FROM ids LEFT JOIN user_accounts ua ON ua.user_id = ids.user_id
+         ${IDENTITY_JOINS} ${where}`,
         params
       ),
     ]);
@@ -231,7 +243,13 @@ router.get(
 
     const [[account], [credits], transactions, routes] = await Promise.all([
       AppDataSource.query(
-        `SELECT username, created_at AS "createdAt" FROM user_accounts WHERE user_id = $1`,
+        `SELECT ua.uid::int AS "uid", ua.username, ua.created_at AS "createdAt",
+                NULLIF(cp.display_name, '') AS "displayName",
+                ui.email, ui.email_verified AS "emailVerified", ui.connection,
+                ui.last_login_at AS "lastLoginAt", ui.synced_at AS "syncedAt"
+         FROM (SELECT $1::text AS user_id) ids
+         LEFT JOIN user_accounts ua ON ua.user_id = ids.user_id
+         ${IDENTITY_JOINS}`,
         [userId]
       ),
       AppDataSource.query(
@@ -256,7 +274,14 @@ router.get(
       success: true,
       data: {
         userId,
+        uid: account?.uid ?? null,
         username: account?.username || null,
+        displayName: account?.displayName || null,
+        email: account?.email || null,
+        emailVerified: account?.emailVerified ?? null,
+        connection: account?.connection || null,
+        lastLoginAt: account?.lastLoginAt || null,
+        syncedAt: account?.syncedAt || null,
         createdAt: account?.createdAt || null,
         balance: credits?.balance ?? null,
         totalPurchased: credits?.totalPurchased ?? 0,

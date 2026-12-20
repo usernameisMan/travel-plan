@@ -47,7 +47,7 @@ lib/
 ├── access.ts             # 谁能看、谁能保存副本：统一用 resolveRouteAccess
 ├── creators.ts           # 创作者公开 ID、名字和阅读订阅查询
 ├── contact.ts            # 创作者联系方式：保存时清洗（sanitizeContact），未登录不返回（visibleContact）
-├── user-accounts.ts      # 用户名：首次请求时自动分配，可修改，按用户名精确查找
+├── user-accounts.ts      # 用户名（首次请求时自动分配，可修改）、数字用户 ID、昵称、Auth0 资料镜像
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
 ├── xunhupay.ts           # 虎皮椒支付宝：签名、验签、发起付款、查询订单
 ├── gcj.ts                # WGS-84 与 GCJ-02（高德）坐标互转，route.ts 和 places.ts 共用
@@ -102,7 +102,8 @@ lib/
 | `creem_saas_product_cache` | 积分包对应的 Creem 商品缓存 |
 | `guide_clone_logs` | 保存副本记录，用于 `copiedFrom`；`source_type = 'redeem'` 是兑换永久卡时自动生成的副本 |
 | `quick_markers` | 用户的快捷标记点 |
-| `user_accounts` | 用户名（唯一性靠 `username_lower`） |
+| `user_accounts` | 用户名（唯一性靠 `username_lower`）；`uid` 是我们自己的数字用户 ID（序列 `user_accounts_uid_seq`，从 100001 起，建列时已有账号按注册时间补号），对外显示、不可改。其他表的 `user_id` 目前仍是 Auth0 sub，靠这张表对应 |
+| `user_identities` | 登录身份镜像：`uid`、`provider`（现在只有 `auth0`，以后加微信）+ `provider_user_id`（唯一）、`connection`（sub 的前缀，如 `google-oauth2`）、`email`、`email_verified`、`name`、`nickname`、`picture`、`profile`（/userinfo 原始 JSON）、`last_login_at`、`synced_at`。邮箱只给管理后台，不返回给前台接口 |
 | `user_friends` | 单向好友 |
 | `creator_grants` | 直接授权记录，每条对应消耗的一张卡密（`code_id`） |
 | `ai_daily_usage` | 每人每天已用的免费 AI 次数 |
@@ -155,8 +156,8 @@ lib/
   GET    /api/marketplace/my/subscriptions # 我订阅的创作者和到期时间
   POST   /api/redeem                     # 兑换解锁码（单事务）
   GET    /api/me/activity                # 积分订单与兑换记录
-  GET    /api/me/account                 # 我的用户名（没有就自动分配）
-  PUT    /api/me/account                 # 修改用户名（2–20 位字母/数字/下划线/中文，重名返回 409）
+  GET    /api/me/account                 # { uid, username, displayName, providerName }：用户 ID、用户名（没有就自动分配）、可编辑的昵称（= creator_profiles.display_name，没设为空）、登录方式给的名字（像邮箱时为空）
+  PUT    /api/me/account                 # body 可带 username 和 / 或 displayName，返回同 GET。username 2–20 位字母/数字/下划线/中文，重名返回 409；displayName 0–40 字，空 = 清除（和创作者中心「昵称」是同一字段）
   GET    /api/users/lookup?username=     # 按用户名精确查找
   GET    /api/friends                    # 我的好友（单向联系人，对方不需要同意）
   POST   /api/friends                    # 加好友（body: { username }）
@@ -175,8 +176,8 @@ lib/
   POST   /api/admin/session        # 带 Auth0 token；后端向 Auth0 /userinfo 取已验证邮箱，按 sub 或邮箱查 admin_users，通过后返回 { token, expiresAt, admin: { email, role } }；ADMIN_SUPER_EMAILS 里的邮箱自动登记为超级管理员；没配环境变量（或 `ADMIN_TOKEN_SECRET` 不足 32 个字符）返回 503 ADMIN_NOT_CONFIGURED，message 写明缺哪个、并提示在后端 Vercel 项目的 Production 环境设置后重新部署，不是管理员返回 403 NOT_ADMIN
   以下都带后台 token（Bearer），每次请求重新查 admin_users：
   GET    /api/admin/me
-  GET    /api/admin/users?q=&page=           # 本站数据库里的账号（user_accounts、积分账户、路线作者的并集），每页 50
-  GET    /api/admin/users/:userId            # 余额、全部积分流水（含 admin_adjust）、路线
+  GET    /api/admin/users?q=&page=           # 本站数据库里的账号（user_accounts、积分账户、路线作者的并集），每页 50；带 uid、昵称、镜像的邮箱和登录方式，q 匹配用户名、Auth0 ID、uid、昵称、邮箱
+  GET    /api/admin/users/:userId            # :userId 是 Auth0 sub。uid、昵称、邮箱、登录方式、最近登录，余额、全部积分流水（含 admin_adjust）、路线
   POST   /api/admin/users/:userId/credits    # { mode: add | subtract | set, amount, reason }，reason 必填；不能扣成负数（409）；记 credit_transactions（tx_type = admin_adjust）和 admin_audit_log
   GET    /api/admin/routes?q=&status=all|public|private|disabled&page=
   POST   /api/admin/routes/:id/disable       # { reason } 强制下架
@@ -200,7 +201,8 @@ lib/
 
 - 中间件顺序：`checkJwt` → `extractUser` → `handleAuthError`
 - 路由中取用户：`req.user?.sub`（Auth0 用户 ID）、`req.user?.email`
-- `extractUser` 直接从 JWT payload 取用户信息，不请求 Auth0 的 `/userinfo`。
+- `extractUser` 直接从 JWT payload 取用户信息，不请求 Auth0 的 `/userinfo`；access token 里通常没有邮箱和名字。
+- Auth0 资料镜像：`trackUserAccount`（全局中间件）在每个 serverless 实例第一次见到某个用户时，若 `user_identities.synced_at` 超过 24 小时或为空，就用用户自己的 token 调一次 `/userinfo`（3 秒超时，同一用户并发只调一次），写进 `user_identities`；新用户的默认用户名也用这次拿到的名字。失败不影响请求。只镜像登录过的人，不从 Auth0 管理接口批量导出。
 - `optionalAuth`：带了有效 token 就挂上 `req.user`，无效或没带也放行。用在精选路线列表、详情、创作者主页和 extras 这些公开接口上，用来决定是否返回联系方式、是否已解锁。
 - 管理后台不直接用 Auth0 token：`POST /api/admin/session` 换出的后台 token 是 HS256（Node 自带 crypto 签名，密钥 `ADMIN_TOKEN_SECRET`），8 小时过期，只被 `/api/admin/*` 接受。后台判断身份只信 Auth0 `/userinfo` 返回的已验证邮箱，不信前端传的邮箱。
 - `checkJwt` 的 audience（`https://travel-plan-api`）和 issuer 是**写死在 `api/middleware/auth.ts` 里的**，不读 `AUTH0_AUDIENCE` / `AUTH0_ISSUER_BASE_URL`；换 Auth0 租户时要改代码。

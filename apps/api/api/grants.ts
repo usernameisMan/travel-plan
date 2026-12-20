@@ -6,8 +6,10 @@ import type { PassType } from "../lib/access";
 import {
   ensureUserAccount,
   findUserByUsername,
+  getMyAccount,
   normalizeUsername,
   renameUser,
+  setDisplayName,
   UsernameError,
 } from "../lib/user-accounts";
 import { Packet } from "../lib/entities/Packet";
@@ -40,24 +42,34 @@ function handleUnexpected(res: Response, label: string, error: unknown) {
   res.status(500).json({ success: false, message: "Internal server error" });
 }
 
-// ─── My username ─────────────────────────────────────────────────────────────
+// ─── My account: username, editable name and our own user ID ─────────────────
 router.get("/me/account", async (req: Request, res: Response) => {
   try {
-    const account = await ensureUserAccount(req.user);
+    const account = await getMyAccount(req.user);
     if (!account) return sendError(res, 401, "UNAUTHENTICATED", "请先登录");
-    res.json({ success: true, data: { username: account.username } });
+    res.json({ success: true, data: account });
   } catch (error) {
     handleUnexpected(res, "GET /me/account", error);
   }
 });
 
+// Either field may be sent alone; older clients only send username
 router.put("/me/account", async (req: Request, res: Response) => {
   try {
     const userId = req.user?.sub;
     if (!userId) return sendError(res, 401, "UNAUTHENTICATED", "请先登录");
+    const body = req.body || {};
+    const hasUsername = body.username !== undefined;
+    const hasDisplayName = body.displayName !== undefined;
+    if (!hasUsername && !hasDisplayName) {
+      return sendError(res, 400, "NOTHING_TO_SAVE", "没有要保存的内容");
+    }
     await ensureUserAccount(req.user);
-    const account = await renameUser(userId, req.body?.username);
-    res.json({ success: true, data: { username: account.username }, message: "用户名已保存" });
+    if (hasUsername) await renameUser(userId, body.username);
+    if (hasDisplayName) await setDisplayName(userId, body.displayName);
+    const account = await getMyAccount(req.user);
+    const message = hasUsername && !hasDisplayName ? "用户名已保存" : "已保存";
+    res.json({ success: true, data: account, message });
   } catch (error) {
     handleUnexpected(res, "PUT /me/account", error);
   }
