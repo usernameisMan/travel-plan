@@ -109,7 +109,7 @@ export function MyDisplayName({
 
   const shown = account?.displayName || defaultName;
   const editable = account !== null && typeof account.displayName === "string";
-  const tooLong = [...draft.trim()].length > MAX_DISPLAY_NAME_LENGTH;
+  const tooLong = Array.from(draft.trim()).length > MAX_DISPLAY_NAME_LENGTH;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
