@@ -598,6 +598,7 @@ const PLAIN_USER_COLUMNS: UserColumn[] = [
   { table: "creator_grants", column: "creator_id", label: "直接授权（授出）" },
   { table: "creator_grants", column: "target_user_id", label: "直接授权（收到）" },
   { table: "ai_usage_logs", column: "user_id", label: "AI 用量记录" },
+  { table: "user_referrals", column: "inviter_user_id", label: "邀请记录（邀请的）" },
 ];
 
 // Under a unique key: merged into the new account's rows (see mergeUserRows)
@@ -612,6 +613,7 @@ const MERGED_USER_COLUMNS: UserColumn[] = [
   { table: "user_friends", column: "user_id", label: "好友（我加的）" },
   { table: "user_friends", column: "friend_id", label: "好友（加我的）" },
   { table: "user_feedback", column: "user_id", label: "反馈" },
+  { table: "user_referrals", column: "invitee_user_id", label: "邀请记录（被邀请，旧的优先）" },
 ];
 
 const ALL_USER_COLUMNS = [...PLAIN_USER_COLUMNS, ...MERGED_USER_COLUMNS];
@@ -753,6 +755,14 @@ async function mergeUserRows(manager: EntityManager, from: string, to: string, a
     [from, to, adminEmail]
   );
   await manager.query(`UPDATE user_feedback SET user_id = $2 WHERE user_id = $1`, [from, to]);
+
+  // Who invited this account: the old binding wins; an account that ends up inviting itself is dropped
+  await manager.query(
+    `DELETE FROM user_referrals WHERE invitee_user_id = $2 AND EXISTS (SELECT 1 FROM user_referrals WHERE invitee_user_id = $1)`,
+    [from, to]
+  );
+  await manager.query(`UPDATE user_referrals SET invitee_user_id = $2 WHERE invitee_user_id = $1`, [from, to]);
+  await manager.query(`DELETE FROM user_referrals WHERE invitee_user_id = $1 AND inviter_user_id = $1 AND rewarded_at IS NULL`, [to]);
 }
 
 // POST /api/admin/account-migration/preview — { fromUserId, toUserId } (super admins only). Changes nothing.

@@ -69,6 +69,7 @@ src/components/
 ├── CheckoutProgress.tsx        # 打开支付页（Creem 或支付宝）前的分步进度弹窗（useCheckoutStage），用在购买积分和个人中心「继续支付」；所有跳转支付页的地方都用它
 ├── AlipayQrDialog.tsx          # 电脑上的支付宝（虎皮椒）扫码弹窗，每 5 秒同步一次订单直到到账；手机直接跳支付宝，不用它
 ├── FeedbackDialog.tsx          # 意见反馈弹窗（FeedbackDialogHost 挂在 layout 里，全站只有一个）；入口一律调 lib/feedback.ts 的 openFeedback()：桌面顶栏「意见反馈」、手机菜单、账户菜单、个人中心
+├── InviteFriends.tsx           # 邀请好友：InviteHost（挂在 layout 里：记下邀请链接、登录后绑定、新账号首次进入弹一次、账户菜单 openInvite() 打开）和积分页的 InviteCard
 ├── MyFeedback.tsx              # 个人中心「我的反馈」：自己提交的反馈和管理员标的状态（待处理 / 已受理 / 已解决）；后端还没有反馈接口（404）时不显示
 ├── journal/                    # 「橡皮章手账」公共组件（Paper、Washi、JournalButton、CodeTag、InkDefs、PinMark），所有页面都用它
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
@@ -162,6 +163,12 @@ src/components/
 - 只有登录用户能反馈；每人同时只能有一条未解决（待处理 / 已受理）的反馈，被管理员标为「已解决」后才能再提交（后端 409 `FEEDBACK_PENDING`）。弹窗里已有未解决的反馈时不显示输入框，改为引导去「我的反馈」
 - 接口和类型在 `lib/feedback.ts`；提交后派发 `feedback-changed` 事件，个人中心的列表会刷新
 - 反馈内容是用户输入，一律按纯文本渲染
+
+## 邀请好友
+
+- 规则在后端（`apps/api/AGENTS.md` 的「邀请好友」）：通过邀请链接首次注册的新账号分享第一条攻略后，邀请人得积分；被邀请人没有奖励。积分数、每月上限、站点数从 `GET /api/referrals/me` 读，不要在前端写死。
+- 邀请链接是 `/?invite=<uid>`；任意页面带这个参数都会记在 localStorage（7 天），登录后由 `InviteHost` 调 `POST /api/referrals/claim` 绑定，接口和类型在 `lib/referral.ts`。
+- 入口：新账号（注册不到 24 小时）登录后第一次进入任意页面弹一次邀请弹窗；账户菜单「邀请好友」（只有这里显示已邀请人数）；购买积分页的邀请卡片（只有链接和规则）。后端还没有接口（404）时都不显示。
 
 ## AI 对话额度
 

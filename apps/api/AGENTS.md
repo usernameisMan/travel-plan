@@ -37,6 +37,7 @@ api/
 ├── route.ts              # 两点之间的公交路线（高德），返回 WGS-84 折线
 ├── admin.ts              # /api/admin 管理后台接口（见「管理后台」）
 ├── feedback.ts           # /api/feedback 用户反馈（提交、我的反馈）
+├── referrals.ts          # /api/referrals 邀请好友（绑定邀请人、我的邀请数据）
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
     ├── admin.ts          # 后台 token 签发和校验（requireAdmin / requireSuperAdmin）
@@ -48,6 +49,7 @@ lib/
 ├── access.ts             # 谁能看、谁能保存副本：统一用 resolveRouteAccess
 ├── creators.ts           # 创作者公开 ID、名字和阅读订阅查询
 ├── contact.ts            # 创作者联系方式：保存时清洗（sanitizeContact），未登录不返回（visibleContact）
+├── referrals.ts          # 邀请好友：绑定、判断是否完成攻略、给邀请人发积分（见「邀请好友」）
 ├── user-accounts.ts      # 用户名（首次请求时自动分配，可修改）、数字用户 ID、昵称、Auth0 资料镜像
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
 ├── xunhupay.ts           # 虎皮椒支付宝：签名、验签、发起付款、查询订单
@@ -114,6 +116,7 @@ lib/
 | `packet.admin_disabled_*` | 补到实体表上的列：管理员强制下架的时间、原因、操作人 |
 | `admin_users` | 管理员名单：`email_lower`、`user_id`（首次登录时绑定 Auth0 sub）、`role`（`super` / `admin`） |
 | `admin_audit_log` | 管理后台的每一次写操作（谁、什么、改前改后、原因） |
+| `user_referrals` | 邀请关系：`invitee_user_id`（主键，一个账号只绑定一次）、`inviter_user_id`、`created_at`（绑定时间）、`rewarded_at`（达成条件的时间）、`reward_credits`（发了几积分，到月上限时为 0）、`pending_reason`（`email_unverified` / `monthly_cap`） |
 | `user_feedback` | 用户反馈：`content`、`page_path`（提交时所在页面的路径）、`status`（`open` 待处理 / `accepted` 已受理 / `resolved` 已解决）、受理和解决时间、`updated_by`（操作的管理员邮箱）。部分唯一索引 `user_feedback_one_unresolved_idx` 保证每人最多一条未解决（非 `resolved`）的反馈 |
 
 ---
@@ -172,6 +175,8 @@ lib/
   GET    /api/places/search?keywords=&lng=&lat=  # 编辑器地点搜索（高德输入提示，最多 8 条），返回 WGS-84 坐标、地址和高德 typecode；lng/lat 用来优先附近结果
   GET    /api/feedback/mine              # 我的反馈（最新 50 条）；hasPending = 是否有未解决（open / accepted）的反馈
   POST   /api/feedback                   # 提交反馈（body: { content, pagePath? }）：content 5–1000 字；pagePath 只存站内路径（去掉查询串）；已有未解决的反馈返回 409 FEEDBACK_PENDING
+  GET    /api/referrals/me              # { uid, invitedCount, rewardedCount, earnedCredits, rewardCredits, monthlyCap, minStopsPerDay, newAccount, invited }：邀请链接用 uid；newAccount = 账号创建不到 24 小时
+  POST   /api/referrals/claim           # body: { inviterUid }，把当前账号绑定到邀请人，返回 { bound }；已绑定过返回 bound: false；账号创建超过 24 小时 409 NOT_NEW_ACCOUNT，邀请人不存在 404 INVITER_NOT_FOUND，邀请自己 400 SELF_INVITE
   GET    /api/uploads/config             # 照片存储是否已开通（missingConfig 列出缺少的变量）
   POST   /api/uploads/photos             # 上传一张地点照片（body: { image: dataURL }），返回公开地址
   GET    /user/profile             # 当前用户信息
@@ -291,6 +296,14 @@ pnpm start  # node dist/api/index.js
 - 直接授权不另扣积分，而是消耗创作者一张未使用的同类卡密，走和兑换完全相同的 `redeemCode`；所以对方的「已兑换路线」和阅读订阅照常出现
 - AI 对话：每人每天（北京时间）3 次免费，不累计；之后每轮按 token 扣点（`pointsForRound`）：`ceil(未命中缓存输入 × 0.01 + 命中缓存输入 × 0.001 + 输出 × 0.04)`，最少 10 点、最多 600 点（一份完整攻略多轮查地点和路线，按 600 封顶）；另有成本保底，每轮至少扣 实际成本 ×（1 + `AI_BILLING_MARKUP`）换算的点数（空闲时段成本按官方半价），保底高于 600 时按保底扣。系统提示词固定放在最前、不含时间等动态内容，画布行程和最近路线单独放在历史消息之后，方便命中上下文缓存。付费轮开始时先预扣最多 600 点，结束时多退少补（余额扣到 0 为止），防止并发请求绕过余额检查。出错且用户什么都没收到（回复、路线、识图文字都没有）的一轮不计次、不扣点。成本明细记在 `ai_usage_logs`
 - 不要在任何返回给前端的内容里出现模型名、厂商、token 单价或加价比例；系统提示词也要求模型不透露身份
+
+## 邀请好友
+
+- 规则（需求方在 #208 定的）：通过邀请链接（`/?invite=<邀请人 uid>`）首次注册的账号，完成并分享自己的第一条攻略后，邀请人得 2 积分（`REFERRAL_REWARD_CREDITS`）；被邀请人没有奖励。奖励的积分和购买的是同一个余额，流水 `tx_type = 'referral_reward'`。
+- 「新注册」：`user_accounts.created_at` 不到 24 小时（`REFERRAL_BIND_WINDOW_MS`）才能绑定，一个账号只绑定一次，不能邀请自己。
+- 「完成攻略」：被邀请人自己的路线（不算保存的副本，即 `guide_clone_logs.cloned_packet_id`）里有一天至少 2 个站点（`REFERRAL_MIN_STOPS_PER_DAY`），访问方式是免费公开或凭码解锁，且没被下架。
+- 防刷：被邀请人的邮箱必须在 Auth0 已验证（镜像里不是 true 时，用用户自己的 token 再问一次 `/userinfo`）；每位邀请人每个北京时间自然月最多 10 次有积分的奖励（`REFERRAL_MONTHLY_CAP`），超出的记 `reward_credits = 0`、不再补发。
+- 检查时机：`rewardReferralIfQualified` 在新建 / 保存路线、改访问权限、开启分享成功后各调一次，失败只记日志、不影响保存；按邀请人加 advisory lock，同一个被邀请人只发一次。
 
 ## 管理后台
 

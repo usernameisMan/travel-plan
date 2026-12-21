@@ -425,6 +425,20 @@ export async function ensureCreatorTables(): Promise<void> {
       CREATE INDEX IF NOT EXISTS admin_audit_log_created_idx ON admin_audit_log (created_at DESC);
     `);
 
+    // Referrals: who invited whom. One row per invitee (bound once, within a day of signing up);
+    // rewarded_at is set once the invitee qualifies, reward_credits = 0 when the monthly cap was reached
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS user_referrals (
+        invitee_user_id TEXT PRIMARY KEY,
+        inviter_user_id TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        rewarded_at TIMESTAMPTZ,
+        reward_credits INTEGER NOT NULL DEFAULT 0,
+        pending_reason TEXT
+      );
+      CREATE INDEX IF NOT EXISTS user_referrals_inviter_idx ON user_referrals (inviter_user_id, rewarded_at);
+    `);
+
     // User feedback: one unresolved item per user (the partial unique index also stops concurrent submits)
     await AppDataSource.query(`
       CREATE TABLE IF NOT EXISTS user_feedback (

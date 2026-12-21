@@ -43,6 +43,7 @@ UNION ALL SELECT 'quick_markers.user_id', (SELECT COUNT(*)::text FROM quick_mark
 UNION ALL SELECT 'creator_grants.creator_id', (SELECT COUNT(*)::text FROM creator_grants, ids WHERE creator_id = ids.old_id)
 UNION ALL SELECT 'creator_grants.target_user_id', (SELECT COUNT(*)::text FROM creator_grants, ids WHERE target_user_id = ids.old_id)
 UNION ALL SELECT 'ai_usage_logs.user_id', (SELECT COUNT(*)::text FROM ai_usage_logs, ids WHERE user_id = ids.old_id)
+UNION ALL SELECT 'user_referrals.inviter_user_id', (SELECT COUNT(*)::text FROM user_referrals, ids WHERE inviter_user_id = ids.old_id)
 UNION ALL SELECT 'user_accounts.user_id', (SELECT COUNT(*)::text FROM user_accounts, ids WHERE user_id = ids.old_id)
 UNION ALL SELECT 'creator_profiles.user_id', (SELECT COUNT(*)::text FROM creator_profiles, ids WHERE user_id = ids.old_id)
 UNION ALL SELECT 'user_code_credits.user_id', (SELECT COUNT(*)::text FROM user_code_credits, ids WHERE user_id = ids.old_id)
@@ -52,7 +53,8 @@ UNION ALL SELECT 'creator_subscriptions.user_id', (SELECT COUNT(*)::text FROM cr
 UNION ALL SELECT 'creator_subscriptions.creator_id', (SELECT COUNT(*)::text FROM creator_subscriptions, ids WHERE creator_id = ids.old_id)
 UNION ALL SELECT 'user_friends.user_id', (SELECT COUNT(*)::text FROM user_friends, ids WHERE user_id = ids.old_id)
 UNION ALL SELECT 'user_friends.friend_id', (SELECT COUNT(*)::text FROM user_friends, ids WHERE friend_id = ids.old_id)
-UNION ALL SELECT 'user_feedback.user_id', (SELECT COUNT(*)::text FROM user_feedback, ids WHERE user_id = ids.old_id);
+UNION ALL SELECT 'user_feedback.user_id', (SELECT COUNT(*)::text FROM user_feedback, ids WHERE user_id = ids.old_id)
+UNION ALL SELECT 'user_referrals.invitee_user_id', (SELECT COUNT(*)::text FROM user_referrals, ids WHERE invitee_user_id = ids.old_id);
 
 -- ─── STEP 2: migrate (one transaction) ──────────────────────────────────────
 
@@ -70,14 +72,16 @@ DECLARE
     ['guide_redeem_codes', 'creator_id'], ['guide_redeem_codes', 'used_by'],
     ['credit_transactions', 'user_id'], ['packet_contacts', 'user_id'], ['guide_reviews', 'user_id'],
     ['guide_clone_logs', 'user_id'], ['quick_markers', 'user_id'],
-    ['creator_grants', 'creator_id'], ['creator_grants', 'target_user_id'], ['ai_usage_logs', 'user_id']
+    ['creator_grants', 'creator_id'], ['creator_grants', 'target_user_id'], ['ai_usage_logs', 'user_id'],
+    ['user_referrals', 'inviter_user_id']
   ];
   -- Under a unique key, merged below (MERGED_USER_COLUMNS); listed here only for the counts
   merged_columns CONSTANT text[][] := ARRAY[
     ['user_accounts', 'user_id'], ['creator_profiles', 'user_id'], ['user_code_credits', 'user_id'],
     ['ai_wallets', 'user_id'], ['ai_daily_usage', 'user_id'],
     ['creator_subscriptions', 'user_id'], ['creator_subscriptions', 'creator_id'],
-    ['user_friends', 'user_id'], ['user_friends', 'friend_id'], ['user_feedback', 'user_id']
+    ['user_friends', 'user_id'], ['user_friends', 'friend_id'], ['user_feedback', 'user_id'],
+    ['user_referrals', 'invitee_user_id']
   ];
 
   i int;
@@ -191,6 +195,12 @@ BEGIN
   WHERE user_id = old_id AND status <> 'resolved'
     AND EXISTS (SELECT 1 FROM user_feedback WHERE user_id = new_id AND status <> 'resolved');
   UPDATE user_feedback SET user_id = new_id WHERE user_id = old_id;
+
+  -- Who invited this account: the old binding wins; an account that ends up inviting itself is dropped
+  DELETE FROM user_referrals WHERE invitee_user_id = new_id
+    AND EXISTS (SELECT 1 FROM user_referrals WHERE invitee_user_id = old_id);
+  UPDATE user_referrals SET invitee_user_id = new_id WHERE invitee_user_id = old_id;
+  DELETE FROM user_referrals WHERE invitee_user_id = new_id AND inviter_user_id = new_id AND rewarded_at IS NULL;
 
   -- Shows up in the admin console's audit log; admin_id 0 marks "not done through the console"
   INSERT INTO admin_audit_log (admin_id, admin_email, action, target_type, target_id, detail, reason)
