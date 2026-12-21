@@ -52,6 +52,7 @@ input, select, textarea {
   padding: 6px 10px;
 }
 textarea { width: 100%; min-height: 72px; resize: vertical; }
+input.full { width: 100%; }
 input[type="search"], input[type="email"] { min-width: 280px; flex: 1; }
 input[type="number"] { width: 120px; }
 

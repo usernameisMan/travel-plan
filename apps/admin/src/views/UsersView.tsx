@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../session";
 import { ErrorText, Modal, Pager } from "../components";
 import { formatTime, SHARE_TYPE_LABELS, TX_TYPE_LABELS, type Paged } from "../format";
+import AccountMigrationModal from "./AccountMigrationModal";
 
 // userId is the Auth0 sub; uid is our own numeric user ID (null before the account row exists)
 interface UserRow {
@@ -37,13 +38,14 @@ interface UserDetail {
 type Mode = "add" | "subtract" | "set";
 const MODE_LABELS: Record<Mode, string> = { add: "增加", subtract: "扣减", set: "设为" };
 
-export default function UsersView() {
+export default function UsersView({ isSuper }: { isSuper: boolean }) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<Paged<UserRow> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [migrating, setMigrating] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -77,6 +79,9 @@ export default function UsersView() {
           aria-label="搜索用户"
         />
         <button type="submit">搜索</button>
+        {isSuper && (
+          <button type="button" onClick={() => setMigrating(true)}>账号迁移</button>
+        )}
       </form>
       <ErrorText error={error} />
       {result && (
@@ -123,6 +128,7 @@ export default function UsersView() {
         </>
       )}
       <UserDetailModal userId={selected} onClose={() => setSelected(null)} onChanged={load} />
+      {isSuper && <AccountMigrationModal open={migrating} onClose={() => setMigrating(false)} onDone={load} />}
     </section>
   );
 }

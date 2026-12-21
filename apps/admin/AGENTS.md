@@ -1,6 +1,6 @@
 # PlanPinGo — 管理后台（apps/admin）
 
-只给管理员用的后台：查看账号、调整积分（必填原因）、强制下架路线、处理用户反馈（受理、解决）、增删管理员、看操作日志。仓库级说明见根目录 `AGENTS.md`，先读它；接口在 `../api/api/admin.ts`，说明在 `../api/AGENTS.md` 的「管理后台」。
+只给管理员用的后台：查看账号、调整积分（必填原因）、迁移账号数据（仅超级管理员）、强制下架路线、处理用户反馈（受理、解决）、增删管理员、看操作日志。仓库级说明见根目录 `AGENTS.md`，先读它；接口在 `../api/api/admin.ts`，说明在 `../api/AGENTS.md` 的「管理后台」。
 
 ## 技术栈
 
@@ -27,7 +27,7 @@ src/
 ├── session.ts          # Auth0 登录、换后台 token、api() 请求封装
 ├── components.tsx      # 分页、错误提示、<dialog> 弹窗
 ├── format.ts           # 时间格式、各种类型的中文名
-└── views/              # UsersView（账号与积分）、RoutesView（下架）、FeedbackView（用户反馈：默认只列未解决的，可受理、解决；解决后不能改回）、AdminsView、AuditView
+└── views/              # UsersView（账号与积分；超级管理员另有「账号迁移」按钮 → AccountMigrationModal：填旧、新 Auth0 ID，先预览每张表的行数，再填原因确认）、RoutesView（下架）、FeedbackView（用户反馈：默认只列未解决的，可受理、解决；解决后不能改回）、AdminsView、AuditView
 ```
 
 「用户 ID」指我们自己的数字 ID（`uid`）；Auth0 的 `google-oauth2|…` 叫「Auth0 ID」，只在详情里显示，接口路径 `/users/:userId` 仍用它。邮箱来自后端的 Auth0 资料镜像，用户登录访问过之后才有。

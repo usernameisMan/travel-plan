@@ -108,7 +108,7 @@ export default function App() {
         </button>
       </header>
       <main className="content">
-        {tab === "users" && <UsersView />}
+        {tab === "users" && <UsersView isSuper={isSuper} />}
         {tab === "routes" && <RoutesView />}
         {tab === "feedback" && <FeedbackView />}
         {tab === "admins" && <AdminsView isSuper={isSuper} selfEmail={session.admin.email} />}
