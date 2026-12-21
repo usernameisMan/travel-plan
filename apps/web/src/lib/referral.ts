@@ -3,7 +3,7 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { http, HttpError } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 
-/** GET /api/referrals/me (apps/api/lib/referrals.ts) */
+/** GET /api/referrals/me; keep in step with MyReferrals in apps/api/lib/referrals.ts */
 export interface MyReferrals {
   uid: number | null;
   invitedCount: number;

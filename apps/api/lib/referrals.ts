@@ -19,6 +19,7 @@ export class ReferralError extends Error {
   }
 }
 
+/** What GET /api/referrals/me returns; keep in step with MyReferrals in apps/web/src/lib/referral.ts */
 export interface MyReferrals {
   /** Our own numeric user ID, put in the invite link */
   uid: number | null;
