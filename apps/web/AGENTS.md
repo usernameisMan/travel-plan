@@ -38,7 +38,7 @@ src/app/
 ├── redeem/page.tsx             # 旧兑换地址，跳转到 /travelPlans 并打开兑换弹窗（创作者已把它发给读者，不能删）
 ├── creator/page.tsx            # 分享码管理（买额度、生码、导出）+ 授权用户（按用户名直接授权、好友）
 ├── credits/page.tsx            # 购买积分；「积分可以用来」列出生码、授权、AI 点数，并可兑换 AI 点数
-├── profile/page.tsx            # 额度订单 & 兑换记录；待支付的积分订单可继续支付或删除
+├── profile/page.tsx            # 额度订单 & 兑换记录；待支付的积分订单可继续支付或删除；底部「我的反馈」（锚点 #my-feedback）
 └── shared/[shareCode]/page.tsx # 公开分享页（无需登录）
 ```
 
@@ -68,6 +68,8 @@ src/components/
 ├── FavoriteHeart.tsx           # 收藏心形，点亮时跳一下；所有收藏按钮都用它
 ├── CheckoutProgress.tsx        # 打开支付页（Creem 或支付宝）前的分步进度弹窗（useCheckoutStage），用在购买积分和个人中心「继续支付」；所有跳转支付页的地方都用它
 ├── AlipayQrDialog.tsx          # 电脑上的支付宝（虎皮椒）扫码弹窗，每 5 秒同步一次订单直到到账；手机直接跳支付宝，不用它
+├── FeedbackDialog.tsx          # 意见反馈弹窗（FeedbackDialogHost 挂在 layout 里，全站只有一个）；入口一律调 lib/feedback.ts 的 openFeedback()：桌面顶栏「意见反馈」、手机菜单、账户菜单、个人中心
+├── MyFeedback.tsx              # 个人中心「我的反馈」：自己提交的反馈和管理员标的状态（待处理 / 已受理 / 已解决）；后端还没有反馈接口（404）时不显示
 ├── journal/                    # 「橡皮章手账」公共组件（Paper、Washi、JournalButton、CodeTag、InkDefs、PinMark），所有页面都用它
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
@@ -154,6 +156,12 @@ src/components/
 - 创作者联系方式是自由文本，用来让读者联系创作者购买码（不取代阅读订阅码）；只对登录用户可见，一律按纯文本渲染，不要用 `dangerouslySetInnerHTML` 或自动转成链接
 - 不提供导出行程单，计划只能在站内看
 - 直接授权：创作者输入对方用户名授权，不需要加好友；每次消耗一个同类型的未使用分享码（余卡为 0 时引导去生码）。好友只是创作者自己的联系人列表
+
+## 意见反馈
+
+- 只有登录用户能反馈；每人同时只能有一条未解决（待处理 / 已受理）的反馈，被管理员标为「已解决」后才能再提交（后端 409 `FEEDBACK_PENDING`）。弹窗里已有未解决的反馈时不显示输入框，改为引导去「我的反馈」
+- 接口和类型在 `lib/feedback.ts`；提交后派发 `feedback-changed` 事件，个人中心的列表会刷新
+- 反馈内容是用户输入，一律按纯文本渲染
 
 ## AI 对话额度
 

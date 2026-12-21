@@ -20,6 +20,9 @@ import { InstallPwaPrompt } from "@/components/InstallPwaPrompt";
 import { OfflineSupport } from "@/components/OfflineSupport";
 import { AppLoading } from "@/components/AppLoading";
 import { PageTitle } from "@/components/PageTitle";
+import { FeedbackDialogHost } from "@/components/FeedbackDialog";
+import { openFeedback } from "@/lib/feedback";
+import { MessageSquare } from "lucide-react";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { APP_LOADING_SCRIPT, APP_LOADING_STYLE } from "@/lib/appLoading";
@@ -180,6 +183,14 @@ function NavigationBar() {
           </ul>
         </nav>
         <div className="hidden lg:flex ml-auto items-center gap-[22px]">
+          <button
+            type="button"
+            onClick={openFeedback}
+            className="j-navlink inline-flex items-center gap-1.5 bg-transparent border-0 cursor-pointer"
+          >
+            <MessageSquare className="h-4 w-4" aria-hidden="true" />
+            {t.feedbackEntry}
+          </button>
           <LanguageSwitcher />
           <AuthButton />
         </div>
@@ -251,6 +262,17 @@ function NavigationBar() {
                   {link.label}
                 </Link>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  openFeedback();
+                }}
+                className="flex items-center gap-2.5 min-h-[52px] text-[17px] text-ink-soft text-left border-b-[1.5px] border-dashed border-ink/20"
+              >
+                <MessageSquare className="h-[18px] w-[18px]" aria-hidden="true" />
+                {t.feedbackEntry}
+              </button>
             </nav>
             <div className="mt-4 flex items-center justify-between">
               <LanguageSwitcher className="text-base" />
@@ -303,6 +325,7 @@ export default function RootLayout({
             <OfflineSupport />
             <InstallPwaPrompt />
             <main className="w-full flex-1 relative z-10 overflow-y-auto">{children}</main>
+            <FeedbackDialogHost />
             <Toaster />
             <LanguageDetectionStatus />
           </AuthProvider>
