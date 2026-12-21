@@ -40,8 +40,8 @@ function CallbackErrorRedirect() {
 }
 
 export default function AuthProvider({ children }: { children: React.ReactNode }) {
-  const domain = process.env.NEXT_PUBLIC_AUTH0_DOMAIN || "dev-jm3p0fl7ukqun2o5.us.auth0.com";
-  const clientId = process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID || "SdCXKYIoR8oRbxZl7FzNKh6giVdxAhSm";
+  const domain = process.env.NEXT_PUBLIC_AUTH0_DOMAIN || "planpingo.jp.auth0.com";
+  const clientId = process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID || "JM6xKdyVXshdnMgz4GrOTYbvzysAWpHu";
 
   if (!domain || !clientId) {
     console.error('Auth0 configuration missing. Please check environment variables.');

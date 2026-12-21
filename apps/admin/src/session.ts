@@ -1,8 +1,8 @@
 import { createAuth0Client, type Auth0Client } from "@auth0/auth0-spa-js";
 
 // Same public SPA settings as apps/web (AuthProvider.tsx)
-const AUTH0_DOMAIN = import.meta.env.VITE_AUTH0_DOMAIN || "dev-jm3p0fl7ukqun2o5.us.auth0.com";
-const AUTH0_CLIENT_ID = import.meta.env.VITE_AUTH0_CLIENT_ID || "SdCXKYIoR8oRbxZl7FzNKh6giVdxAhSm";
+const AUTH0_DOMAIN = import.meta.env.VITE_AUTH0_DOMAIN || "planpingo.jp.auth0.com";
+const AUTH0_CLIENT_ID = import.meta.env.VITE_AUTH0_CLIENT_ID || "JM6xKdyVXshdnMgz4GrOTYbvzysAWpHu";
 const AUDIENCE = "https://travel-plan-api";
 
 const STORAGE_KEY = "planpingo-admin-session";

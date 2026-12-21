@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from "express";
 
 // Auth0 config
 const auth0Config = {
-  domain: process.env.AUTH0_DOMAIN || "dev-jm3p0fl7ukqun2o5.us.auth0.com",
+  domain: process.env.AUTH0_DOMAIN || "planpingo.jp.auth0.com",
   audience: process.env.AUTH0_AUDIENCE || "https://travel-plan-api",
 };
 
@@ -22,7 +22,7 @@ declare global {
 }
 
 // Issuer of the Auth0 tokens checkJwt accepts; also where /userinfo lives
-export const AUTH0_ISSUER = "https://dev-jm3p0fl7ukqun2o5.us.auth0.com/";
+export const AUTH0_ISSUER = "https://planpingo.jp.auth0.com/";
 
 // JWT verification middleware
 export const checkJwt = auth({
