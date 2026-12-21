@@ -50,6 +50,12 @@
 | **Clerk / Supabase Auth** | Supabase 项目可选新加坡、东京等 AWS 区域；Clerk 的数据区域选择**未确认** | 同样是换供应商 + 全量迁移；Supabase 还会多出一套用户表，和 Neon 并存 |
 | **自建（Better Auth）部署在东京 / 新加坡** | 跟着我们自己的后端和 Neon 放 | 登录页直接在 `planpingo.site` 上，不再跳外站；但见第一版：开发 2–4 周、迁移和长期安全维护都在自己身上 |
 
+补充三点（2026-12-21 核对）：
+
+- **免费版只有一个租户**：Auth0 员工在社区的答复是 Free 订阅限一个租户，已有租户锁定在创建时的区域。所以在免费版上「换日本区」要么先删掉线上正在用的美国租户再建日本租户（切换期间无法登录，必须一次切好），要么先升级付费再并行两个租户。另开一个 Auth0 账号建日本区的测试租户用于实测是否允许，**未确认**。
+- **在香港 / 日本自建反向代理挡在 Auth0 前面不可行**：Auth0 文档写明自定义域名的「自管证书」（Cloudflare 等反向代理方案）只对 Enterprise 订阅开放。
+- **换区域、配自定义域名都不改变登录页静态资源的来源**：社区和文档的说法是 New Universal Login 的默认资源从 `cdn.auth0.com`（2020 年 6 月后建的租户按区域用 `cdn.<区域>.auth0.com`）加载，自定义域名只改登录页本身的域名。这些 CDN 域名在大陆的可达性**未确认**。
+
 这几种方案对大陆用户的网络距离差不多（都在日本或新加坡），区别主要在迁移成本和维护成本。在「只改善速度」这个目标下，Auth0 换日本区的改动最小。**换到日本区后大陆的实际耗时会改善多少，没有实测，不给数字。**
 
 ### 站点本身的区域
@@ -58,6 +64,7 @@
 - Neon 数据库所在区域**未确认**（连接串在 Vercel 环境变量里，没有查看）。
 - 照片存储已经在七牛新加坡区（见 `apps/api/.env.example`）。
 - Vercel 的静态资源和页面走它的全球边缘网络，在大陆没有节点（第二版已引）；把 Functions 挪到东京 / 新加坡只影响接口，不影响静态页。
+- Vercel 在亚洲可选的 Functions 区域有 `hkg1`（香港）、`hnd1`（东京）、`kix1`（大阪）、`icn1`（首尔）、`sin1`（新加坡）（Vercel 区域文档，2026-12-09 版）。函数要和数据库同区域，所以实际选哪个取决于 Neon 在哪些区域可用（Neon 区域页面这次没能打开，**未确认** Neon 是否有东京 / 香港区）。
 - 想挪：Neon 新建 `ap-southeast-1`（新加坡）项目并迁移数据，Vercel Functions 区域设为 `sin1`；两者必须同区域。这是单独的 Ticket，影响所有用户（国际用户里在欧美的会变慢一些），要权衡。
 
 > 下面「现在 Auth0 是怎么用的」到「中间路线」几节是第一版的内容，仍然有效，是「为什么不整体替换 Auth0」的依据。
@@ -202,7 +209,7 @@
 - **当前月活用户数**：没有查生产数据库，也没有看 Auth0 控制台。
 - **Auth0 里开了哪些登录方式**（邮箱密码、Google、其他）：只能在 Auth0 控制台看到，代码里只能从 `sub` 前缀推断。
 - **Auth0 导出密码哈希的条件**：印象是需要付费套餐并提交工单，价格页上没有写，未核实。
-- **微信开放平台网站应用的资质和费用**、`planpingo.site` 是否已备案：未核实。
+- **微信开放平台网站应用的资质和费用**：未核实。
 - **Supabase Auth、Clerk 的免费额度**：未核实。
 - 工作量估算是经验值，没有拿实际排期验证。
 - **Auth0 在大陆的现状**：依据只有 Auth0 社区的用户帖子（多为 2018–2022 年，另有一条 2025 年的），没有 Auth0 官方说明，也没有在大陆实测我们的租户域名和 `cdn.auth0.com`。查过：community.auth0.com 的 china 标签下多个帖子、Auth0 自定义域名文档。
@@ -210,7 +217,7 @@
 - **Auth0 新租户的 Custom Phone Provider 在免费版是否可用**：未确认，查过 Auth0 短信 / 自定义短信提供商文档。
 - **Authing 的免费额度、短信与微信登录计费、海外访问速度**：官网定价页没有公开数字，未确认。
 - **微信开放平台网站应用的资质、认证费（社区普遍说 300 元/年）、回调域名是否需备案**：只查到论坛和旧新闻，没有找到微信官方页面，未确认。
-- **项目是否有企业主体、`planpingo.site` 是否已备案**：未确认，需要需求方告知。
+- ~~项目是否有企业主体、`planpingo.site` 是否已备案~~：需求方 2026-12-21 确认两者都没有。
 - **QQ / 163 邮箱对 Auth0 发信的投递情况、`planpingo.site` 在大陆的打开速度**：未实测。
 
 - **Auth0 日本区租户能否在免费版创建、新建流程是否正常**：查到 Auth0 公有云服务端点文档列出了 jp 区域；Auth0 社区 2026 年 9 月有人反映新建日本区租户卡在 onboarding，没有答复。未亲自尝试。
@@ -225,6 +232,11 @@
 - Auth0 支持文章「Migrating Database Users from One Tenant to Another Tenant」：https://support.auth0.com/center/s/article/Migrating-Database-users-from-one-tenant-to-another-tenant
 - Auth0 社区「Initial onboarding stuck … need Japan-region tenant」：https://community.auth0.com/t/initial-onboarding-stuck-at-profile-404-need-japan-region-tenant/203678
 - Classmethod「Auth0 東京リージョン開設」：https://dev.classmethod.jp/articles/opened-auth0-tokyo-region/
+- Auth0「Create Tenants」（区域列表 AU / CA / EU / JP / UK / US）：https://auth0.com/docs/get-started/auth0-overview/create-tenants
+- Auth0 社区「Replacing my only Free tenant (US) with an EU tenant」（免费版一个租户）：https://community.auth0.com/t/replacing-my-only-free-tenant-us-with-an-eu-tenant/205538
+- Auth0 自定义域名（自管证书需 Enterprise）：https://auth0.com/docs/customize/custom-domains
+- Vercel 区域列表：https://vercel.com/docs/regions
+- Supabase 区域列表：https://supabase.com/docs/guides/platform/regions
 - Logto Cloud 日本区公告：https://blog.logto.io/announcing-japan-region
 - Auth0 社区 china 相关帖子：https://community.auth0.com/tag/china
 - Auth0 社区「Problem with latency in China」：https://community.auth0.com/t/problem-with-latency-in-china/9319
