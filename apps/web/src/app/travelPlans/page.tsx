@@ -19,6 +19,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 type Tab = "discover" | "favorites" | "redeemed";
 type AccessFilter = "all" | "free" | "code_gated";
 type SortBy = "newest" | "popular" | "most_redeemed";
+type MarketplacePage = { data?: RouteCardData[]; hasMore?: boolean; nextOffset?: number };
+
+// Discover loads page by page; the next page starts loading once the 5th card from the end scrolls into view
+const PAGE_SIZE = 12;
+const LOAD_MORE_FROM_END = 5;
 
 export default function RoutesPage() {
   const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
@@ -36,6 +41,11 @@ export default function RoutesPage() {
   const [sortBy, setSortBy] = useState<SortBy>("newest");
   const [previewRoute, setPreviewRoute] = useState<RouteCardData | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+  const nextOffsetRef = useRef(0);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   const ensureOptionalToken = useCallback(async () => {
     if (!isAuthenticated || useAuthStore.getState().token) return;
@@ -50,22 +60,42 @@ export default function RoutesPage() {
   const requestIdRef = useRef(0);
   const hasFetchedRoutesRef = useRef(false);
 
-  const fetchRoutes = useCallback(async () => {
-    const requestId = ++requestIdRef.current;
-    setLoading(true);
-    setError(null);
-    try {
+  const fetchRoutePage = useCallback(
+    async (offset: number) => {
       await ensureOptionalToken();
       const params = new URLSearchParams();
       if (searchQuery.trim()) params.set("q", searchQuery.trim());
       if (accessFilter !== "all") params.set("price", accessFilter);
       if (sortBy !== "newest") params.set("sort", sortBy);
-      const res = await http.get<{ data?: RouteCardData[] }>(`/api/marketplace?${params.toString()}`, {
+      params.set("limit", String(PAGE_SIZE));
+      params.set("offset", String(offset));
+      const res = await http.get<MarketplacePage>(`/api/marketplace?${params.toString()}`, {
         requiresAuth: false,
         optionalAuth: true,
       });
+      const data = Array.isArray(res?.data) ? res.data : [];
+      // An older backend ignores limit and returns everything without hasMore: treat that as the last page
+      return {
+        data,
+        hasMore: res?.hasMore === true,
+        nextOffset: typeof res?.nextOffset === "number" ? res.nextOffset : offset + data.length,
+      };
+    },
+    [searchQuery, accessFilter, sortBy, ensureOptionalToken]
+  );
+
+  const fetchRoutes = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    setLoading(true);
+    setError(null);
+    setLoadingMore(false);
+    setLoadMoreFailed(false);
+    try {
+      const page = await fetchRoutePage(0);
       if (requestId !== requestIdRef.current) return;
-      setRoutes(Array.isArray(res?.data) ? res.data : []);
+      setRoutes(page.data);
+      setHasMore(page.hasMore);
+      nextOffsetRef.current = page.nextOffset;
     } catch (error) {
       console.error("Failed to fetch routes:", error);
       if (requestId !== requestIdRef.current) return;
@@ -73,7 +103,45 @@ export default function RoutesPage() {
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [searchQuery, accessFilter, sortBy, ensureOptionalToken]);
+  }, [fetchRoutePage]);
+
+  const loadMoreRoutes = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    setLoadingMore(true);
+    setLoadMoreFailed(false);
+    try {
+      const page = await fetchRoutePage(nextOffsetRef.current);
+      if (requestId !== requestIdRef.current) return;
+      setRoutes((prev) => {
+        // Routes can shift between pages while reading; never show the same one twice
+        const seen = new Set(prev.map((r) => r.id));
+        return [...prev, ...page.data.filter((r) => !seen.has(r.id))];
+      });
+      setHasMore(page.hasMore);
+      nextOffsetRef.current = page.nextOffset;
+    } catch (error) {
+      console.error("Failed to load more routes:", error);
+      if (requestId === requestIdRef.current) setLoadMoreFailed(true);
+    } finally {
+      if (requestId === requestIdRef.current) setLoadingMore(false);
+    }
+  }, [fetchRoutePage]);
+
+  // Watch the 5th card from the end: once it is on screen, fetch the next page
+  useEffect(() => {
+    if (activeTab !== "discover" || loading || error || !hasMore || loadingMore || loadMoreFailed) return;
+    const cards = gridRef.current?.children;
+    if (!cards || cards.length === 0) return;
+    const target = cards[Math.max(0, cards.length - LOAD_MORE_FROM_END)];
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        loadMoreRoutes();
+      }
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [activeTab, loading, error, hasMore, loadingMore, loadMoreFailed, routes.length, loadMoreRoutes]);
 
   const fetchLibrary = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -349,16 +417,41 @@ export default function RoutesPage() {
           </div>
         ) : (
           // Postcards rise in, in reading order, as the list lands; switching tabs lists the new set the same way
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-6 gap-y-10 lg:gap-x-8 stagger-in">
-            {displayedList.map((route) => (
-              <RouteCard
-                key={route.id}
-                route={route}
-                onToggleFavorite={handleToggleFavorite}
-                onPreview={setPreviewRoute}
-              />
-            ))}
-          </div>
+          <>
+            <div ref={gridRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-6 gap-y-10 lg:gap-x-8 stagger-in">
+              {displayedList.map((route) => (
+                <RouteCard
+                  key={route.id}
+                  route={route}
+                  onToggleFavorite={handleToggleFavorite}
+                  onPreview={setPreviewRoute}
+                />
+              ))}
+            </div>
+            {activeTab === "discover" && (
+              <div className="mt-10 flex min-h-11 items-center justify-center text-sm text-ink-muted" role="status" aria-live="polite">
+                {loadingMore ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-4 w-4 rounded-full border-2 border-ink/20 border-t-ink animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                    {isZh ? "正在加载更多路线…" : "Loading more routes…"}
+                  </span>
+                ) : loadMoreFailed ? (
+                  <span className="inline-flex items-center gap-2">
+                    {isZh ? "没加载出来。" : "Couldn't load more."}
+                    <button
+                      type="button"
+                      onClick={loadMoreRoutes}
+                      className="tap-area font-semibold text-mint-deep underline decoration-mint-deep/40 underline-offset-2 hover:decoration-mint-deep"
+                    >
+                      {isZh ? "重试" : "Retry"}
+                    </button>
+                  </span>
+                ) : !hasMore && routes.length > PAGE_SIZE ? (
+                  <span>{isZh ? "没有更多路线了" : "That's every route"}</span>
+                ) : null}
+              </div>
+            )}
+          </>
         )}
       </div>
 

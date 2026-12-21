@@ -126,7 +126,7 @@ lib/
 ```
 公开路由（无需认证）：
   GET  /api/shared/:shareCode      # 访问公开分享的计划：只放行免费公开（isPublic 且非凭码）的路线；凭码路线返回 403 CODE_GATED，未公开的（含旧的「链接分享」）返回 404
-  GET  /api/marketplace            # 精选路线列表
+  GET  /api/marketplace            # 精选路线列表（q、price=free|code_gated、sort=newest|popular|most_redeemed）；可选分页 limit（1–50）+ offset，带 limit 时只返回这一页，外加 total、offset、hasMore、nextOffset；不带 limit 返回全部（hasMore: false）
   GET  /api/marketplace/:id        # 路线详情（未解锁时不返回站点内容）
   GET  /api/marketplace/creators/:creatorId # 创作者主页：名片和全部公开路线
   GET  /api/marketplace/:id/extras # 路线评价和创作者名片

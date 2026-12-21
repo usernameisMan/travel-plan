@@ -36,6 +36,16 @@ function parseId(raw: string): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+const MAX_MARKETPLACE_PAGE_SIZE = 50;
+
+// Non-negative integer query param capped at `max`; null when missing or invalid
+function parsePageParam(raw: unknown, max: number): number | null {
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) return null;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value)) return null;
+  return Math.min(value, max);
+}
+
 function sortDays<T extends { sortOrder?: number | null; dayNumber?: string | null }>(days: T[]): T[] {
   return [...days].sort((a, b) => {
     const orderDiff = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
@@ -281,10 +291,30 @@ publicRouter.get("/", optionalAuth, async (req: Request, res: Response) => {
       enriched.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
     }
 
+    // Optional paging for infinite scroll; without `limit` the whole list is returned as before
+    const total = enriched.length;
+    const limit = parsePageParam(req.query.limit, MAX_MARKETPLACE_PAGE_SIZE);
+    if (limit !== null && limit > 0) {
+      const offset = parsePageParam(req.query.offset, Number.MAX_SAFE_INTEGER) ?? 0;
+      const page = enriched.slice(offset, offset + limit);
+      const nextOffset = offset + page.length;
+      return res.json({
+        success: true,
+        data: page,
+        count: page.length,
+        total,
+        offset,
+        hasMore: nextOffset < total,
+        nextOffset,
+      });
+    }
+
     res.json({
       success: true,
       data: enriched,
-      count: enriched.length,
+      count: total,
+      total,
+      hasMore: false,
     });
   } catch (error) {
     console.error("Error listing marketplace guides:", error);
