@@ -183,6 +183,8 @@ lib/
   GET    /api/admin/users?q=&page=           # 本站数据库里的账号（user_accounts、积分账户、路线作者的并集），每页 50；带 uid、昵称、镜像的邮箱和登录方式，q 匹配用户名、Auth0 ID、uid、昵称、邮箱
   GET    /api/admin/users/:userId            # :userId 是 Auth0 sub。uid、昵称、邮箱、登录方式、最近登录，余额、全部积分流水（含 admin_adjust）、路线
   POST   /api/admin/users/:userId/credits    # { mode: add | subtract | set, amount, reason }，reason 必填；不能扣成负数（409）；记 credit_transactions（tx_type = admin_adjust）和 admin_audit_log
+  POST   /api/admin/account-migration/preview # { fromUserId, toUserId }（Auth0 sub），仅超级管理员；不改数据，返回两个账号的 uid / 用户名 / 邮箱、每张表会改多少行（counts）、total、targetReady（新账号已有 user_accounts 行）
+  POST   /api/admin/account-migration         # { fromUserId, toUserId, reason }，仅超级管理员；一个事务里把旧 sub 的数据改到新 sub（见「管理后台」的账号迁移），记 admin_audit_log（action = account_migrate）；新账号没登录过返回 409 TARGET_NOT_READY；旧 sub 已没有数据时返回 total = 0、不写日志
   GET    /api/admin/routes?q=&status=all|public|private|disabled&page=
   POST   /api/admin/routes/:id/disable       # { reason } 强制下架
   POST   /api/admin/routes/:id/enable        # { reason } 解除下架，路线保持私密
@@ -294,4 +296,5 @@ pnpm start  # node dist/api/index.js
 
 - 积分调整：改 `user_code_credits.day_credits`，记一条 `credit_transactions`（`tx_type = 'admin_adjust'`，note 是「管理员邮箱: 原因」）和一条 `admin_audit_log`。用户自己的 `GET /api/credits/me` 过滤掉 `admin_adjust`，用户看不到这条（需求方的决定：紧急修 bug 时不打扰用户）。
 - 强制下架：`is_public = false`、`share_type = 'private'`，并写 `admin_disabled_*`。效果：精选路线、创作者主页、免费分享链接都不再出现；`resolveRouteAccess` 对非作者一律锁定（已兑换的码、阅读订阅都不行）；「我的路线」的已兑换列表不列出；兑换、生码、直接授权、评价、改访问权限（`PATCH /publish`）、开启分享都返回 403 `ROUTE_DISABLED`；作者编辑保存时 `isPublic` 被忽略。作者仍能查看、编辑、删除自己的路线。只有管理员能解除，解除后路线保持私密。
+- 账号迁移（`api/admin.ts` 的 `PLAIN_USER_COLUMNS` / `MERGED_USER_COLUMNS`）：业务表的 `user_id` 是 Auth0 sub，换 Auth0 租户或登录方式后新登录是空账号，超级管理员在后台把旧 sub 的数据改到新 sub。普通引用直接改；有唯一约束的合并：保留旧账号的 `user_accounts`（用户名和 uid，删掉新账号自动生成的那行，新 sub 的 `user_identities.uid` 改成旧 uid）、旧的创作者名片优先、积分余额和 AI 点数相加、阅读订阅取较晚到期、好友去重、每日免费 AI 次数取较大值、两边都有未解决反馈时旧的先标为已解决。不动 `admin_users`（超级管理员按已验证邮箱自动改绑）和已停用的 `user` / `payment_log` / `seller_payout`。**新加带用户 ID 的表或列时，要同时加进这两个列表。**
 - 读者通过「保存副本」或永久卡得到的副本是他们自己的路线，不随原路线下架；需要时在后台单独下架。

@@ -27,6 +27,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   admin_remove: "删除管理员",
   feedback_accept: "受理反馈",
   feedback_resolve: "解决反馈",
+  account_migrate: "账号迁移",
 };
 
 export const FEEDBACK_STATUS_LABELS: Record<string, string> = {
