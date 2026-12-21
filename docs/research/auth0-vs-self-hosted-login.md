@@ -1,11 +1,19 @@
 # 继续用 Auth0，还是自建账号登录系统
 
-- 日期：2026-12-21（第一版）；2026-12-21 补充中国大陆用户一章（第二版）
-- 来源：Ticket usernameisMan/travel-plan#201（需求方问：不用 Auth0、自己维护一套登录系统是否也不复杂；随后补充：关键问题是 Auth0 对中国用户体验不友好，国际用户很顺）
+- 日期：2026-12-21（第一版）；2026-12-21 补充中国大陆用户一章（第二版）；2026-12-21 按「无企业主体、未备案」改写建议，补充日本 / 新加坡区域分析（第三版）
+- 来源：Ticket usernameisMan/travel-plan#201（需求方问：不用 Auth0、自己维护一套登录系统是否也不复杂；随后补充：关键问题是 Auth0 对中国用户体验不友好，国际用户很顺；再补充：问能否换成日本或新加坡的服务，项目没有企业主体，`planpingo.site` 没有备案）
 - 性质：分析，不包含代码改动
 - 用词按 `GLOSSARY.md`：User ID（`user_accounts.uid`）、登录身份（`user_identities` 里的一行）、Auth0 ID（Auth0 的 `sub`）
 
 ## 结论
+
+**第三版（需求方确认：没有企业主体、`planpingo.site` 没有 ICP 备案）：第二版推荐的「中国轨用手机短信 + 微信登录」撤回——这两样都绑定企业资质，做不了。在这个前提下，把登录（和后端）挪到离大陆更近的日本 / 新加坡区域，是能做、成本也可控的改进方向，但它只能把「慢」改善一些，改变不了「跨境访问、时好时坏」这个性质。** 具体建议：
+
+1. **先不迁移，先实测**（第 0 步不变）：确认卡住的是「整站慢」「Auth0 登录页慢 / 打不开」还是「Google 按钮没用」。
+2. **零成本的几步先做**：中文界面隐藏或后置 Google 按钮、把邮箱登录放前面；清理 Universal Login 里在大陆打不开的外部资源；配 Auth0 自定义域名。
+3. **如果实测确认是 Auth0 登录页慢**：在 Auth0 新建一个**日本区（`*.jp.auth0.com`）**租户替换现在的美国区租户。Auth0 不能原地改区域，要新建租户并迁用户；Google 用户重新登录即可对上，邮箱密码用户要么走「旧租户当自定义数据库」的惰性迁移，要么让他们重置密码（见下文「换到日本 / 新加坡」）。
+4. **整站同步挪近**：后端 Vercel Functions 的区域现在没配置（默认在美国东部），可以改到东京 `hnd1` 或新加坡 `sin1`，但要和 Neon 数据库放在同一区域，否则每次查询都跨太平洋，反而更慢。这一步与登录无关，但对大陆用户整体体验的影响可能更大。
+5. **不推荐**：为了「换区域」把 Auth0 整体换成另一家托管服务（Logto Cloud 日本区、Clerk、Supabase 等）或完全自建。它们同样只能放在境外，对大陆用户的速度和 Auth0 日本区处于同一量级，却要多付一次全量迁移的代价。唯一的例外：如果以后要做微信登录，Logto 有现成的微信连接器——但微信同样要企业资质，眼下用不上。
 
 **更新（需求方补充了痛点之后）：问题只出在中国大陆用户身上，所以不必把 Auth0 整个换掉。建议走「双轨」：国际用户继续用 Auth0；给中国大陆用户加一套我们自己的登录（手机号短信验证码为主，微信扫码为辅），用开源库 Better Auth 接在我们自己的 Neon 上，后端同时认两种 token，两边账号都落到同一个 User ID（`uid`）。** 动手之前先做两件事：一是在大陆实测，确认慢或失败的到底是哪一步；二是确认项目有没有企业主体——短信签名和微信开放平台都基本绑定企业资质，这决定了中国这条轨能不能做、能做多少。
 
@@ -18,6 +26,39 @@
 3. **Auth0 缺的是中国用户习惯的登录方式。** Google 登录在大陆打不开；Auth0 没有内置微信连接，用通用 OAuth2 自定义连接接微信会卡在参数名（微信要 `appid`，Auth0 发 `client_id`）上；Auth0 的短信验证码可以接自定义短信网关，但我们的登录页本身仍在美国。
 4. **完全自建替换 Auth0 不划算。** 国际用户现在用得很顺，全量迁移要把邮箱密码用户、Google 用户一起搬走，风险和工作量都大（见下文「已有用户怎么迁移」），收益只落在中国用户身上。
 5. **我们的整站也部署在 Vercel，同样在大陆没有节点。** 只修登录，中国用户打开站点本身可能仍然慢；中国这条轨能把「登录额外绕到 Auth0 美国、Google 打不开、没有手机号/微信」这几处去掉，但做不到「像国内网站一样快」。要做到那一步得在大陆部署并办 ICP 备案，那是另一个量级的事。
+
+## 换到日本 / 新加坡（第三版）
+
+### 无企业主体、无备案，能做什么、不能做什么
+
+| 事项 | 能否做 | 说明 |
+|------|--------|------|
+| 大陆服务器、大陆 CDN | 不能 | 大陆云厂商要求域名先备案；个人备案也不适用于经营性站点（我们卖积分），**是否能以个人名义备案未确认，按「不能」处理** |
+| 国内短信验证码登录 | 基本不能 | 阿里云：个人认证账号的「自用」签名过不了实名报备，需企业认证（第二版已引） |
+| 微信扫码登录 | 基本不能 | 微信开放平台网站应用通常需要企业开发者认证（第二版已列为未核实） |
+| 香港 / 日本 / 新加坡 节点 | 能 | 不需要备案；对大陆用户仍是跨境访问，速度和稳定性随线路、运营商、时段波动 |
+| 邮箱 + 密码 / 邮箱验证码登录 | 能 | 不需要任何国内资质；验证邮件进 QQ / 163 的情况仍要实测 |
+
+结论：没有资质时，能改的只有「离得更近」和「少依赖在大陆打不开的东西」。
+
+### 各方案能不能放在日本 / 新加坡
+
+| 方案 | 可选的亚洲区域 | 改动和代价 |
+|------|--------------|-----------|
+| **Auth0 换日本区租户** | 日本（`*.jp.auth0.com`，Auth0 公有云 2023 年起提供）。没有新加坡区 | 已有租户不能改区域，只能新建日本区租户，再迁移应用、连接配置和用户。Auth0 不支持导出密码哈希（付费工单途径另说，第一版已列为未核实），邮箱密码用户需惰性迁移或重置密码；Google 用户按邮箱 / Google `sub` 对上即可，但 Auth0 ID（`sub`）会变，业务表按 Auth0 ID 关联的数据要一起改映射——这正是第一版说的「先把业务表改为按 `uid` 关联」，要先做。前端只改 Auth0 的 domain / clientId，后端改 issuer。 |
+| **Logto Cloud（日本区）** | 日本（Japan East）；公开列出的区域里没有新加坡 | 等于换一家供应商，全量迁移；优点是有微信连接器，但微信资质问题不变 |
+| **Clerk / Supabase Auth** | Supabase 项目可选新加坡、东京等 AWS 区域；Clerk 的数据区域选择**未确认** | 同样是换供应商 + 全量迁移；Supabase 还会多出一套用户表，和 Neon 并存 |
+| **自建（Better Auth）部署在东京 / 新加坡** | 跟着我们自己的后端和 Neon 放 | 登录页直接在 `planpingo.site` 上，不再跳外站；但见第一版：开发 2–4 周、迁移和长期安全维护都在自己身上 |
+
+这几种方案对大陆用户的网络距离差不多（都在日本或新加坡），区别主要在迁移成本和维护成本。在「只改善速度」这个目标下，Auth0 换日本区的改动最小。**换到日本区后大陆的实际耗时会改善多少，没有实测，不给数字。**
+
+### 站点本身的区域
+
+- `apps/api/vercel.json`、`apps/web/vercel.json` 都没有配置 `regions`，Vercel Functions 用的是项目默认区域（Vercel 的默认是美国东部 `iad1`，**本项目控制台里是否改过未确认**）。
+- Neon 数据库所在区域**未确认**（连接串在 Vercel 环境变量里，没有查看）。
+- 照片存储已经在七牛新加坡区（见 `apps/api/.env.example`）。
+- Vercel 的静态资源和页面走它的全球边缘网络，在大陆没有节点（第二版已引）；把 Functions 挪到东京 / 新加坡只影响接口，不影响静态页。
+- 想挪：Neon 新建 `ap-southeast-1`（新加坡）项目并迁移数据，Vercel Functions 区域设为 `sin1`；两者必须同区域。这是单独的 Ticket，影响所有用户（国际用户里在欧美的会变慢一些），要权衡。
 
 > 下面「现在 Auth0 是怎么用的」到「中间路线」几节是第一版的内容，仍然有效，是「为什么不整体替换 Auth0」的依据。
 
@@ -139,6 +180,8 @@
 
 ## 建议
 
+**第三版**：见文首「结论 · 第三版」。第二版建议里的第 3 条（企业主体 → 短信、微信）和方案 D 的短信 / 微信部分在当前前提下不成立；有了企业主体后再回到第二版。
+
 **（第二版，针对中国大陆用户的体验问题）**
 
 1. **第 0 步，实测（半天到一天）**：按上一节的方法在大陆实测，确认卡在哪一步。
@@ -170,8 +213,19 @@
 - **项目是否有企业主体、`planpingo.site` 是否已备案**：未确认，需要需求方告知。
 - **QQ / 163 邮箱对 Auth0 发信的投递情况、`planpingo.site` 在大陆的打开速度**：未实测。
 
+- **Auth0 日本区租户能否在免费版创建、新建流程是否正常**：查到 Auth0 公有云服务端点文档列出了 jp 区域；Auth0 社区 2026 年 9 月有人反映新建日本区租户卡在 onboarding，没有答复。未亲自尝试。
+- **Clerk 是否能选亚洲数据区域**：未确认，没有查到官方说明。
+- **Vercel 项目默认 Functions 区域、Neon 数据库区域**：仓库里没有配置，需在控制台确认。
+- **能否以个人名义为本站办理 ICP 备案**：未确认，按「不能」处理。
+
 ## 参考
 
+- Auth0 公有云服务端点（含 jp 区域）：https://auth0.com/docs/troubleshoot/customer-support/operational-policies/public-cloud-service-endpoints
+- Auth0 社区「Change the Location of Existing Tenant」：https://community.auth0.com/t/change-the-location-of-existing-tenant/117242
+- Auth0 支持文章「Migrating Database Users from One Tenant to Another Tenant」：https://support.auth0.com/center/s/article/Migrating-Database-users-from-one-tenant-to-another-tenant
+- Auth0 社区「Initial onboarding stuck … need Japan-region tenant」：https://community.auth0.com/t/initial-onboarding-stuck-at-profile-404-need-japan-region-tenant/203678
+- Classmethod「Auth0 東京リージョン開設」：https://dev.classmethod.jp/articles/opened-auth0-tokyo-region/
+- Logto Cloud 日本区公告：https://blog.logto.io/announcing-japan-region
 - Auth0 社区 china 相关帖子：https://community.auth0.com/tag/china
 - Auth0 社区「Problem with latency in China」：https://community.auth0.com/t/problem-with-latency-in-china/9319
 - Auth0 社区「Cdn.auth0.com not working in China」：https://community.auth0.com/t/cdn-auth0-com-not-working-in-china/10964
