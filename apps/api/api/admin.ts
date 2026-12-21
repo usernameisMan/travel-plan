@@ -468,6 +468,100 @@ router.post(
   })
 );
 
+// ─── Feedback ───────────────────────────────────────────────────────────────
+
+const FEEDBACK_STATUSES = ["open", "accepted", "resolved"] as const;
+type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+
+// GET /api/admin/feedback?status=all|unresolved|open|accepted|resolved&q=&page=
+router.get(
+  "/feedback",
+  wrap(async (req, res) => {
+    const page = pageOf(req);
+    const pattern = likePattern(req.query.q);
+    const status = String(req.query.status || "all");
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (pattern) {
+      params.push(pattern);
+      conditions.push(
+        `(f.content ILIKE $1 OR ua.username_lower LIKE LOWER($1) OR f.user_id ILIKE $1 OR ua.uid::text LIKE $1 OR ui.email ILIKE $1)`
+      );
+    }
+    if (status === "unresolved") conditions.push(`f.status <> 'resolved'`);
+    else if ((FEEDBACK_STATUSES as readonly string[]).includes(status)) {
+      params.push(status);
+      conditions.push(`f.status = $${params.length}`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+    const joins = `
+      LEFT JOIN user_accounts ua ON ua.user_id = f.user_id
+      LEFT JOIN creator_profiles cp ON cp.user_id = f.user_id
+      LEFT JOIN user_identities ui ON ui.provider = 'auth0' AND ui.provider_user_id = f.user_id`;
+
+    const [rows, [{ total }]] = await Promise.all([
+      AppDataSource.query(
+        `SELECT f.id, f.user_id AS "userId", ua.uid::int AS "uid", ua.username,
+                NULLIF(cp.display_name, '') AS "displayName", ui.email,
+                f.content, f.page_path AS "pagePath", f.status, f.created_at AS "createdAt",
+                f.accepted_at AS "acceptedAt", f.resolved_at AS "resolvedAt", f.updated_by AS "updatedBy"
+         FROM user_feedback f ${joins}
+         ${where}
+         ORDER BY (f.status = 'resolved'), f.created_at DESC, f.id DESC
+         LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
+        params
+      ),
+      AppDataSource.query(`SELECT COUNT(*)::int AS total FROM user_feedback f ${joins} ${where}`, params),
+    ]);
+    res.json({ success: true, data: rows, count: rows.length, total, page, pageSize: PAGE_SIZE });
+  })
+);
+
+// POST /api/admin/feedback/:id/status — { status: accepted | resolved }. Only moves forward:
+// open → accepted → resolved (open → resolved is allowed); resolved is final.
+router.post(
+  "/feedback/:id/status",
+  wrap(async (req, res) => {
+    const id = parseId(req.params.id);
+    const next = req.body?.status as FeedbackStatus;
+    if (id === null) return fail(res, 400, "INVALID_ID", "反馈 ID 无效");
+    if (next !== "accepted" && next !== "resolved") return fail(res, 400, "INVALID_STATUS", "状态无效");
+
+    const outcome = await AppDataSource.transaction(async (manager) => {
+      const [row] = await manager.query(
+        `SELECT id, user_id AS "userId", status FROM user_feedback WHERE id = $1 FOR UPDATE`,
+        [id]
+      );
+      if (!row) return { error: "NOT_FOUND" as const };
+      const order: FeedbackStatus[] = ["open", "accepted", "resolved"];
+      if (order.indexOf(next) <= order.indexOf(row.status)) return { error: "NOT_FORWARD" as const, status: row.status };
+      const [updated] = await manager.query(
+        `UPDATE user_feedback
+         SET status = $2, updated_by = $3,
+             accepted_at = CASE WHEN $2 = 'accepted' THEN NOW() ELSE accepted_at END,
+             resolved_at = CASE WHEN $2 = 'resolved' THEN NOW() ELSE resolved_at END
+         WHERE id = $1
+         RETURNING id, status, accepted_at AS "acceptedAt", resolved_at AS "resolvedAt", updated_by AS "updatedBy"`,
+        [id, next, req.admin!.email]
+      );
+      await audit(manager, req, {
+        action: next === "accepted" ? "feedback_accept" : "feedback_resolve",
+        targetType: "feedback",
+        targetId: id,
+        detail: { userId: row.userId, before: row.status, after: next },
+      });
+      return { updated };
+    });
+
+    if ("error" in outcome) {
+      return outcome.error === "NOT_FOUND"
+        ? fail(res, 404, "FEEDBACK_NOT_FOUND", "反馈不存在")
+        : fail(res, 409, "STATUS_NOT_FORWARD", "这条反馈已处于该状态或更靠后的状态");
+    }
+    res.json({ success: true, data: outcome.updated });
+  })
+);
+
 // ─── Admins ─────────────────────────────────────────────────────────────────
 
 router.get(

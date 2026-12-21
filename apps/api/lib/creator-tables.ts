@@ -424,6 +424,25 @@ export async function ensureCreatorTables(): Promise<void> {
       );
       CREATE INDEX IF NOT EXISTS admin_audit_log_created_idx ON admin_audit_log (created_at DESC);
     `);
+
+    // User feedback: one unresolved item per user (the partial unique index also stops concurrent submits)
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS user_feedback (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        content TEXT NOT NULL,
+        page_path TEXT,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'resolved')),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        accepted_at TIMESTAMPTZ,
+        resolved_at TIMESTAMPTZ,
+        updated_by TEXT
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS user_feedback_one_unresolved_idx
+        ON user_feedback (user_id) WHERE status <> 'resolved';
+      CREATE INDEX IF NOT EXISTS user_feedback_user_idx ON user_feedback (user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS user_feedback_created_idx ON user_feedback (created_at DESC);
+    `);
   })();
   try {
     await tablesReadyPromise;
