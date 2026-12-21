@@ -149,14 +149,18 @@ router.post(
     });
 
     if (!admin) {
-      return fail(
-        res,
-        403,
-        "NOT_ADMIN",
-        profile.emailVerified
-          ? "该账号不是管理员"
-          : "该账号不是管理员，或邮箱还没有验证：如果你已被添加为管理员，请先点开 Auth0 发到邮箱的验证邮件，然后退出再重新登录"
-      );
+      // Tell the person what Auth0 said about their own login, so they can compare it with the admin list.
+      // Only their own email goes back to them; the rule itself (verified email + listed) is unchanged.
+      let message: string;
+      if (!profile.email) {
+        message =
+          "该账号不是管理员：Auth0 没有返回这个登录的邮箱（登录方式可能没有提供邮箱），请换用邮箱登录的账号";
+      } else if (!profile.emailVerified) {
+        message = `该账号不是管理员，或邮箱还没有验证：Auth0 返回的邮箱是 ${profile.email}（未验证）。如果你已被添加为管理员，请先点开 Auth0 发到这个邮箱的验证邮件，然后退出再重新登录`;
+      } else {
+        message = `该账号不是管理员：Auth0 返回的邮箱是 ${profile.email}（已验证），不在管理员名单里。超级管理员请核对后端环境变量 ADMIN_SUPER_EMAILS 里的写法是否与它完全一致（改完要 Redeploy 后端）`;
+      }
+      return fail(res, 403, "NOT_ADMIN", message);
     }
 
     const { token, expiresAt } = signAdminToken({ id: Number(admin.id), userId: admin.userId });
