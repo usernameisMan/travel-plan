@@ -16,6 +16,7 @@ export interface FeedbackItem {
   resolvedAt: string | null;
 }
 
+// Same limits as apps/api/api/feedback.ts
 export const FEEDBACK_MIN_LENGTH = 5;
 export const FEEDBACK_MAX_LENGTH = 1000;
 

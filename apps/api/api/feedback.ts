@@ -7,6 +7,7 @@ import { AppDataSource } from "../lib/data-source";
 
 const router: ExpressRouter = Router();
 
+// Same limits as apps/web/src/lib/feedback.ts
 export const FEEDBACK_MIN_LENGTH = 5;
 export const FEEDBACK_MAX_LENGTH = 1000;
 const MAX_PAGE_PATH = 300;
