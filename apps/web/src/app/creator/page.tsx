@@ -391,6 +391,9 @@ export default function AccessCodesPage() {
   // Opens the redeem dialog with the code filled in; works signed out too
   const redeemLink = (code: string) =>
     typeof window === "undefined" ? getRedeemEntryHref(code) : `${window.location.origin}${getRedeemEntryHref(code)}`;
+  // What "copy code" puts on the clipboard: the code plus the link that opens it pre-filled
+  const inviteText = (code: string) =>
+    isZh ? `分享码：${code}\n打开链接激活：${redeemLink(code)}` : `Code: ${code}\nOpen to activate: ${redeemLink(code)}`;
 
   const handleExportTxt = () => {
     markCodesHandedOut(unusedCodes.map((c) => c.code));
@@ -1070,11 +1073,12 @@ export default function AccessCodesPage() {
                   disabled={unusedCodes.length === 0}
                   onClick={() =>
                     handleCopy(
-                      unusedCodes.map((c) => c.code).join("\n"),
+                      unusedCodes.map((c) => inviteText(c.code)).join("\n\n"),
                       "all",
                       unusedCodes.map((c) => c.code)
                     )
                   }
+                  title={isZh ? "每个码附带激活链接，读者点开即可看到预填的分享码" : "Each code comes with a link that opens it pre-filled"}
                   className="tap-area"
                 >
                   {copied === "all" ? <Check className="w-4 h-4 text-mint-deep" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
@@ -1172,9 +1176,9 @@ export default function AccessCodesPage() {
                       <div className="flex items-center flex-shrink-0">
                         <button
                           type="button"
-                          onClick={() => handleCopy(c.code, c.code, [c.code])}
-                          aria-label={isZh ? `复制 ${c.code}` : `Copy ${c.code}`}
-                          title={isZh ? "复制分享码" : "Copy code"}
+                          onClick={() => handleCopy(inviteText(c.code), c.code, [c.code])}
+                          aria-label={isZh ? `复制 ${c.code} 和激活链接` : `Copy ${c.code} with its link`}
+                          title={isZh ? "复制分享码和激活链接" : "Copy code with link"}
                           className={cn(ICON_BUTTON, "text-ink-soft hover:text-ink hover:bg-butter/25")}
                         >
                           {copied === c.code ? <Check className="w-4 h-4 text-mint-deep" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
