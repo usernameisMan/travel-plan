@@ -17,6 +17,7 @@ export const TX_TYPE_LABELS: Record<string, string> = {
   credit_unification: "旧积分折算",
   credit_pack_purchase: "购买积分",
   ai_exchange: "兑换 AI 点数",
+  referral_reward: "邀请奖励",
 };
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
