@@ -36,6 +36,7 @@ api/
 ├── places.ts             # 编辑器地点搜索（高德输入提示，返回 WGS-84）
 ├── route.ts              # 两点之间的公交路线（高德），返回 WGS-84 折线
 ├── admin.ts              # /api/admin 管理后台接口（见「管理后台」）
+├── feedback.ts           # /api/feedback 用户反馈（提交、我的反馈）
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
     ├── admin.ts          # 后台 token 签发和校验（requireAdmin / requireSuperAdmin）
@@ -113,6 +114,7 @@ lib/
 | `packet.admin_disabled_*` | 补到实体表上的列：管理员强制下架的时间、原因、操作人 |
 | `admin_users` | 管理员名单：`email_lower`、`user_id`（首次登录时绑定 Auth0 sub）、`role`（`super` / `admin`） |
 | `admin_audit_log` | 管理后台的每一次写操作（谁、什么、改前改后、原因） |
+| `user_feedback` | 用户反馈：`content`、`page_path`（提交时所在页面的路径）、`status`（`open` 待处理 / `accepted` 已受理 / `resolved` 已解决）、受理和解决时间、`updated_by`（操作的管理员邮箱）。部分唯一索引 `user_feedback_one_unresolved_idx` 保证每人最多一条未解决（非 `resolved`）的反馈 |
 
 ---
 
@@ -168,6 +170,8 @@ lib/
   GET    /api/ai/quota                   # 今日免费剩余次数、AI 点数、积分余额
   POST   /api/ai/exchange                # 积分兑换 AI 点数（body: { credits }，1 积分 = 1000 点）
   GET    /api/places/search?keywords=&lng=&lat=  # 编辑器地点搜索（高德输入提示，最多 8 条），返回 WGS-84 坐标、地址和高德 typecode；lng/lat 用来优先附近结果
+  GET    /api/feedback/mine              # 我的反馈（最新 50 条）；hasPending = 是否有未解决（open / accepted）的反馈
+  POST   /api/feedback                   # 提交反馈（body: { content, pagePath? }）：content 5–1000 字；pagePath 只存站内路径（去掉查询串）；已有未解决的反馈返回 409 FEEDBACK_PENDING
   GET    /api/uploads/config             # 照片存储是否已开通（missingConfig 列出缺少的变量）
   POST   /api/uploads/photos             # 上传一张地点照片（body: { image: dataURL }），返回公开地址
   GET    /user/profile             # 当前用户信息
@@ -182,6 +186,8 @@ lib/
   GET    /api/admin/routes?q=&status=all|public|private|disabled&page=
   POST   /api/admin/routes/:id/disable       # { reason } 强制下架
   POST   /api/admin/routes/:id/enable        # { reason } 解除下架，路线保持私密
+  GET    /api/admin/feedback?status=all|unresolved|open|accepted|resolved&q=&page=  # 反馈列表（未解决的排前面），带用户 ID、用户名、昵称、邮箱；q 匹配内容、用户名、Auth0 ID、uid、邮箱
+  POST   /api/admin/feedback/:id/status      # { status: accepted | resolved }，只能往前走（open → accepted → resolved，也可直接解决），已解决不能改回；记 admin_audit_log
   GET    /api/admin/admins
   POST   /api/admin/admins                   # { email, role }，仅超级管理员
   DELETE /api/admin/admins/:id               # 仅超级管理员；不能删自己和环境变量里的超级管理员

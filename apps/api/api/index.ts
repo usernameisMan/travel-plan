@@ -12,6 +12,7 @@ import uploadsRouter from "./uploads";
 import { marketplacePublicRouter, marketplaceAuthRouter } from "./marketplace";
 import { creatorPublicRouter, creatorAuthRouter } from "./creator";
 import grantsRouter from "./grants";
+import feedbackRouter from "./feedback";
 import adminRouter from "./admin";
 import { trackUserAccount } from "../lib/user-accounts";
 import { initializeDatabase } from "../lib/data-source";
@@ -105,6 +106,9 @@ app.use("/api", ensureDbReady, creatorAuthRouter);
 
 // Usernames, friends and access granted directly by a creator
 app.use("/api", ensureDbReady, grantsRouter);
+
+// User feedback: submit and list my own (admins handle it under /api/admin/feedback)
+app.use("/api/feedback", ensureDbReady, feedbackRouter);
 
 // Editor place search (Gaode input tips); signed-in only so the shared quota is not open to anyone
 app.use("/api/places", placesRouter);

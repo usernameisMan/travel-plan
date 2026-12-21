@@ -25,6 +25,14 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   route_enable: "解除下架",
   admin_add: "添加管理员",
   admin_remove: "删除管理员",
+  feedback_accept: "受理反馈",
+  feedback_resolve: "解决反馈",
+};
+
+export const FEEDBACK_STATUS_LABELS: Record<string, string> = {
+  open: "待处理",
+  accepted: "已受理",
+  resolved: "已解决",
 };
 
 export interface Paged<T> {

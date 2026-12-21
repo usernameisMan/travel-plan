@@ -16,6 +16,7 @@ import { formatPrice, isPhoneDevice, resumeCreditCheckout } from "@/lib/credits"
 import { AlipayQrDialog, type AlipayQrPayment } from "@/components/AlipayQrDialog";
 import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators";
 import { MySubscriptions } from "@/components/MySubscriptions";
+import { MyFeedback } from "@/components/MyFeedback";
 import { MyDisplayName, MyUserId, MyUsername, useMyAccount } from "@/components/MyUsername";
 import { CheckoutProgress, useCheckoutStage } from "@/components/CheckoutProgress";
 import {
@@ -695,6 +696,9 @@ export default function ProfilePage() {
             )}
           </Paper>
         )}
+
+        {/* Feedback sent from the site bar or account menu, with the status an admin gave it */}
+        <MyFeedback />
       </div>
       <CheckoutProgress stage={checkoutStage} isZh={isZh} provider={checkoutProvider} />
       <AlipayQrDialog

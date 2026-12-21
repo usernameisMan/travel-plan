@@ -8,7 +8,8 @@ import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Coins, KeyRound, LogOut, Map, Plus, User } from "lucide-react";
+import { ChevronDown, Coins, KeyRound, LogOut, Map, MessageSquare, Plus, User } from "lucide-react";
+import { openFeedback } from "@/lib/feedback";
 import { LoginLink } from "@/components/LoginLink";
 
 export default function AuthButton() {
@@ -124,6 +125,17 @@ export default function AuthButton() {
               <Plus className="w-4 h-4 text-ink-muted" aria-hidden="true" />
               {t.createNewPlan}
             </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                openFeedback();
+              }}
+              className={`w-full text-left ${itemClass}`}
+            >
+              <MessageSquare className="w-4 h-4 text-ink-muted" aria-hidden="true" />
+              {t.feedbackEntry}
+            </button>
             <div className="my-1 border-t-[1.5px] border-dashed border-ink/20" />
             <button
               className="w-full flex items-center gap-2.5 min-h-11 px-3.5 text-sm text-peach-deep hover:bg-peach/10 transition-colors"
