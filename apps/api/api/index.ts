@@ -13,6 +13,7 @@ import { marketplacePublicRouter, marketplaceAuthRouter } from "./marketplace";
 import { creatorPublicRouter, creatorAuthRouter } from "./creator";
 import grantsRouter from "./grants";
 import feedbackRouter from "./feedback";
+import referralsRouter from "./referrals";
 import adminRouter from "./admin";
 import { trackUserAccount } from "../lib/user-accounts";
 import { initializeDatabase } from "../lib/data-source";
@@ -109,6 +110,9 @@ app.use("/api", ensureDbReady, grantsRouter);
 
 // User feedback: submit and list my own (admins handle it under /api/admin/feedback)
 app.use("/api/feedback", ensureDbReady, feedbackRouter);
+
+// Invite links: bind a new account to its inviter, and the inviter's own numbers
+app.use("/api/referrals", ensureDbReady, referralsRouter);
 
 // Editor place search (Gaode input tips); signed-in only so the shared quota is not open to anyone
 app.use("/api/places", placesRouter);

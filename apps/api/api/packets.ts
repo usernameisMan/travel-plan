@@ -25,6 +25,7 @@ import * as _ from "lodash";
 import { In } from "typeorm";
 import { PacketShareAccess } from "../lib/entities/PacketShareAccess";
 import { recordCloneLog } from "./creator";
+import { rewardReferralIfQualified } from "../lib/referrals";
 import { ensureCreatorTables } from "../lib/creator-tables";
 import { loadCreatorRefs, type CreatorRef } from "../lib/creators";
 import {
@@ -491,6 +492,7 @@ router.post(
         }
 
         await queryRunner.commitTransaction();
+        await rewardReferralIfQualified(req);
       } catch (txError) {
         await queryRunner.rollbackTransaction();
         throw txError;
@@ -829,6 +831,7 @@ router.put(
 
         // Commit transaction
         await queryRunner.commitTransaction();
+        await rewardReferralIfQualified(req);
 
         res.json(
           new PacketSingleResponseDto(
@@ -946,6 +949,7 @@ router.patch("/:id/publish", async (req: Request, res: Response) => {
     }
 
     const saved = await packetRepository.save(packet);
+    await rewardReferralIfQualified(req);
 
     if (typeof creatorContact === "string") {
       await ensureCreatorTables();
@@ -1357,6 +1361,7 @@ router.post(
 
       packet.shareType = shareType;
       await packetRepository.save(packet);
+      await rewardReferralIfQualified(req);
 
       // Get base URL from request headers
       const protocol = req.headers['x-forwarded-proto'] || 'https';

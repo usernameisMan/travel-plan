@@ -60,7 +60,7 @@ function publicDisplayName(user: Request["user"] | AuthProfile): string {
 }
 
 /** The Auth0 profile from /userinfo; the access token for our API usually carries none of it */
-type AuthProfile = Record<string, any> & {
+export type AuthProfile = Record<string, any> & {
   sub?: string;
   email?: string;
   email_verified?: boolean;
@@ -79,7 +79,7 @@ const MAX_KNOWN_USERS = 5000;
 const syncsInFlight = new Map<string, Promise<void>>();
 
 /** Asks Auth0 /userinfo with the user's own token. Null when that fails; never throws. */
-async function fetchAuthProfile(req: Request): Promise<AuthProfile | null> {
+export async function fetchAuthProfile(req: Request): Promise<AuthProfile | null> {
   const issuer = typeof req.auth?.payload?.iss === "string" ? req.auth.payload.iss : "";
   const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!issuer || !token) return null;
