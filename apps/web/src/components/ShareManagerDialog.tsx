@@ -31,7 +31,7 @@ import { getCreatorName, type CreatorRef } from "@/lib/creators";
 import type { CreditStore } from "@/lib/credits";
 import { parseMarkerDescription } from "@/lib/markerMeta";
 import { isPhotoUploadEnabled, uploadPhoto } from "@/lib/photoUpload";
-import { canUseShareSheet, copyText, shareLink } from "@/lib/shareLink";
+import { buildShareMessage, canUseShareSheet, copyText, shareLink } from "@/lib/shareLink";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/authStore";
 import { translations } from "@/lib/i18n";
@@ -185,6 +185,16 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
   const savedMode = getShareMode(packet);
   const sharePath = getSharePath(packet);
   const shareUrl = sharePath && typeof window !== "undefined" ? `${window.location.origin}${sharePath}` : "";
+  // Copy and send the saved title and intro with the link, ready to paste into a chat or post
+  const shareMessage = shareUrl
+    ? buildShareMessage({
+        title: getTitle(packet),
+        description: packet?.description,
+        url: shareUrl,
+        codeGated: savedMode === "code_gated",
+        isZh,
+      })
+    : "";
   const isListed = mode === "free" || mode === "code_gated";
   const hasLiveFreeLink = Boolean(packet?.shareCode) && savedMode === "free";
   const endsFreeLink = hasLiveFreeLink && (mode === "private" || mode === "code_gated");
@@ -332,7 +342,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
   };
 
   const handleCopy = async () => {
-    if (await copyText(shareUrl)) {
+    if (await copyText(shareMessage)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } else {
@@ -522,10 +532,13 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
                   {copied ? (isZh ? "已复制" : "Copied") : isZh ? "复制" : "Copy"}
                 </JournalButton>
               </div>
+              <p className="text-xs text-ink-soft">
+                {isZh ? "复制时会带上路线标题和介绍，可以直接粘贴发出。" : "Copying adds the route's title and intro, ready to paste and send."}
+              </p>
               {canUseShareSheet() && (
                 <JournalButton
                   variant="paper"
-                  onClick={() => shareLink({ title: packet.title || packet.name, url: shareUrl })}
+                  onClick={() => shareLink({ title: packet.title || packet.name, url: shareUrl, text: shareMessage })}
                   className="w-full"
                 >
                   <Share2 className="w-4 h-4" aria-hidden="true" />
