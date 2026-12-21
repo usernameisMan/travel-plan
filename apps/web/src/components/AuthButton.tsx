@@ -8,8 +8,9 @@ import { useAuth0 } from "@auth0/auth0-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Coins, KeyRound, LogOut, Map, MessageSquare, Plus, User } from "lucide-react";
+import { ChevronDown, Coins, Gift, KeyRound, LogOut, Map, MessageSquare, Plus, User } from "lucide-react";
 import { openFeedback } from "@/lib/feedback";
+import { openInvite, useMyReferrals } from "@/lib/referral";
 import { LoginLink } from "@/components/LoginLink";
 
 export default function AuthButton() {
@@ -22,6 +23,9 @@ export default function AuthButton() {
   const [imageError, setImageError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const token = useAuthStore((state) => state.token);
+  // Read when the menu opens, so the invited count is fresh; hidden while the backend lacks the API
+  const referrals = useMyReferrals(menuOpen && isAuthenticated && Boolean(token));
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -136,6 +140,24 @@ export default function AuthButton() {
               <MessageSquare className="w-4 h-4 text-ink-muted" aria-hidden="true" />
               {t.feedbackEntry}
             </button>
+            {!referrals.unavailable && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  openInvite();
+                }}
+                className={`w-full text-left ${itemClass}`}
+              >
+                <Gift className="w-4 h-4 text-ink-muted" aria-hidden="true" />
+                <span className="flex-1">{t.inviteEntry}</span>
+                {referrals.data && (
+                  <span className="font-round text-xs font-semibold tabular-nums text-ink-muted">
+                    {t.inviteMenuCount.replace("{count}", String(referrals.data.invitedCount))}
+                  </span>
+                )}
+              </button>
+            )}
             <div className="my-1 border-t-[1.5px] border-dashed border-ink/20" />
             <button
               className="w-full flex items-center gap-2.5 min-h-11 px-3.5 text-sm text-peach-deep hover:bg-peach/10 transition-colors"

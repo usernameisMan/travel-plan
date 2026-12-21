@@ -284,6 +284,24 @@ export const translations = {
     feedbackStatusAcceptedHint: 'We are working on it',
     feedbackStatusResolvedHint: 'Resolved. You can send new feedback',
 
+    // Invite friends (#208). {credits} {stops} {cap} {count} are filled in by the caller
+    inviteEntry: 'Invite friends',
+    inviteMenuCount: '{count} invited',
+    inviteTitle: 'Invite friends, earn credits',
+    inviteIntro: 'Send your link to a friend. When they sign up with it and share their first route, you get {credits} credits.',
+    inviteNewTitle: 'Welcome! Invite friends to earn credits',
+    inviteLinkLabel: 'Your invite link',
+    inviteCopy: 'Copy link',
+    inviteCopied: 'Copied',
+    inviteCopyFailed: 'Copy failed',
+    inviteRulesTitle: 'How it works',
+    inviteRuleNew: 'Only new accounts that sign up through your link count.',
+    inviteRuleRoute: 'Your friend finishes a route of their own with at least one day of {stops} or more stops, and shares it (free or code-gated).',
+    inviteRuleEmail: 'Your friend’s email must be verified.',
+    inviteRuleCap: 'You get {credits} credits per friend, up to {cap} friends a month. The credits work like any credits you buy; your friend gets none.',
+    inviteLoading: 'Loading your invite link…',
+    inviteUnavailable: 'Invites are not available yet. Please try again later.',
+
     // Common
     save: 'Save',
     close: 'Close',
@@ -572,6 +590,24 @@ export const translations = {
     feedbackStatusOpenHint: '等待处理',
     feedbackStatusAcceptedHint: '正在处理',
     feedbackStatusResolvedHint: '已解决，可以提交新的反馈',
+
+    // 邀请好友（#208）。{credits} {stops} {cap} {count} 由调用方填入
+    inviteEntry: '邀请好友',
+    inviteMenuCount: '已邀请 {count} 人',
+    inviteTitle: '邀请好友得积分',
+    inviteIntro: '把你的邀请链接发给好友。好友用它注册，并分享自己的第一条攻略后，你得 {credits} 积分。',
+    inviteNewTitle: '欢迎！邀请好友可以得积分',
+    inviteLinkLabel: '我的邀请链接',
+    inviteCopy: '复制链接',
+    inviteCopied: '已复制',
+    inviteCopyFailed: '复制失败',
+    inviteRulesTitle: '规则',
+    inviteRuleNew: '只算通过你的链接首次注册的新账号。',
+    inviteRuleRoute: '好友自己完成一条攻略：至少有一天、这一天有 {stops} 个及以上站点，并设为免费公开或凭码解锁分享。',
+    inviteRuleEmail: '好友的邮箱需要已验证。',
+    inviteRuleCap: '每邀请成功一位好友得 {credits} 积分，每月最多 {cap} 位。奖励的积分和购买的一样用；好友本人没有奖励。',
+    inviteLoading: '正在读取邀请链接…',
+    inviteUnavailable: '邀请功能暂时不可用，请稍后再试。',
 
     // Common
     save: '保存',

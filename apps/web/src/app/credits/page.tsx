@@ -24,6 +24,7 @@ import { JournalButton, Paper, Washi } from "@/components/journal";
 import { cn } from "@/lib/utils";
 import { PageGuide } from "@/components/PageGuide";
 import { CreatorProtectionNote } from "@/components/CreatorProtectionNote";
+import { InviteCard } from "@/components/InviteFriends";
 import { CheckoutProgress, useCheckoutStage } from "@/components/CheckoutProgress";
 import { KeyRound, Sparkles } from "lucide-react";
 import { PASS_TYPES, PASS_TYPE_ICONS } from "@/lib/passTypeIcons";
@@ -237,6 +238,7 @@ export default function CreditsPage() {
       return isZh ? "永久卡额度折算为积分" : "Permanent-code balance converted";
     }
     if (tx.txType === "ai_exchange") return isZh ? "兑换 AI 点数" : "AI points added";
+    if (tx.txType === "referral_reward") return isZh ? "邀请奖励" : "Invite reward";
     if (tx.txType === "batch_code_mint") {
       const pass = getCodeTypeName(tx.passType as PassType, isZh);
       return isZh ? `开通访问权限 · ${pass}` : `Passes created · ${pass}`;
@@ -456,6 +458,9 @@ export default function CreditsPage() {
             </>
           )}
         </section>
+
+        {/* Invite friends for credits (#208) */}
+        <InviteCard />
 
         <PageGuide page="credits" />
 
