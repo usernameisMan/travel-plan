@@ -20,6 +20,7 @@ export interface RoutePreview {
   description?: string;
   days: number;
   places: number;
+  isCodeGated: boolean;
   redeemedCount: number;
   creatorContact?: string;
   creator?: CreatorRef | null;
@@ -94,8 +95,8 @@ export function RoutePreviewDialog({ route, onClose }: RoutePreviewDialogProps) 
           <div className="space-y-4">
             <p className="text-[13px] text-ink-muted tabular-nums">
               {isZh
-                ? `${route.days} 天 · ${route.places} 站${route.redeemedCount > 0 ? ` · ${route.redeemedCount} 人已兑换` : ""}`
-                : `${plural(route.days, "day")} · ${plural(route.places, "stop")}${route.redeemedCount > 0 ? ` · ${route.redeemedCount} redeemed` : ""}`}
+                ? `${route.days} 天 · ${route.places} 站${route.isCodeGated ? ` · ${route.redeemedCount} 人已兑换` : ""}`
+                : `${plural(route.days, "day")} · ${plural(route.places, "stop")}${route.isCodeGated ? ` · ${route.redeemedCount} redeemed` : ""}`}
             </p>
             <CreatorLink creator={route.creator} className="text-sm max-w-full" />
             {route.description && (

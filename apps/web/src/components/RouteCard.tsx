@@ -174,8 +174,9 @@ export function RouteCard({ route, onToggleFavorite, onPreview, showCreator = tr
                 <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                 {route.views}
               </span>
-              {route.isCodeGated && route.redeemedCount > 0 && (
-                <span className="inline-flex items-center gap-1">
+              {/* Always shown on code-gated routes, zero included, so readers can see how many have redeemed */}
+              {route.isCodeGated && (
+                <span className="inline-flex items-center gap-1" title={isZh ? "兑换人数" : "Redeemed by"}>
                   <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
                   {isZh ? `${route.redeemedCount} 人兑换` : `${route.redeemedCount} redeemed`}
                 </span>

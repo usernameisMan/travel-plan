@@ -311,8 +311,8 @@ export default function RouteDetailPage() {
         <span className="sr-only">{isZh ? "浏览" : "Views"}</span>
         <span className="font-round tabular-nums">{guide.views}</span>
       </span>
-      {guide.isCodeGated && guide.redeemedCount > 0 && (
-        <span className="hidden sm:inline-flex items-center gap-1 flex-shrink-0">
+      {guide.isCodeGated && (
+        <span className="hidden sm:inline-flex items-center gap-1 flex-shrink-0" title={isZh ? "兑换人数" : "Redeemed by"}>
           <KeyRound className="w-3 h-3" aria-hidden="true" />
           {isZh ? `${guide.redeemedCount} 人兑换` : `${guide.redeemedCount} redeemed`}
         </span>
