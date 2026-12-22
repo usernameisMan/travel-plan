@@ -1,12 +1,15 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { formatPrice, type CreditPack, type CreditStore } from "@/lib/credits";
 import { getCodeTypeName, type PassType } from "@/lib/access";
 import { PASS_TYPES } from "@/lib/passTypeIcons";
 import s from "./home.module.css";
+
+/** Where the ticket and the packs lead: packs are chosen and paid for there */
+export const CREDITS_PATH = "/credits";
 
 /** Price of one code in the visitor's currency, as a range over the credit packs */
 function codePriceRange(cost: number, packs: CreditPack[], isZh: boolean): string | null {
@@ -48,15 +51,25 @@ interface PriceCardProps {
   /** null while loading */
   store: CreditStore | null;
   failed: boolean;
+  /** Set for signed-out visitors: a click on a ticket or a pack goes to sign-up first */
+  onSignUp?: () => void;
 }
 
 /**
- * Code types (as three tickets) and credit packs on a wide sheet of butter paper. Every number comes from the backend's
- * credit store, so this card never drifts from the credits page.
+ * Code types (as tickets) and credit packs on a wide sheet of butter paper; each one is a link to
+ * the credits page. Every number comes from the backend's credit store, so this card never drifts
+ * from the credits page.
  */
-export function PriceCard({ isZh, store, failed }: PriceCardProps) {
+export function PriceCard({ isZh, store, failed, onSignUp }: PriceCardProps) {
   const L = isZh ? 0 : 1;
   const perCredit = store ? perCreditRange(store.packs, isZh) : null;
+
+  // Clicks that open a new tab keep the plain link: the credits page is public and asks for sign-in on purchase
+  const handleBuyClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!onSignUp || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onSignUp();
+  };
 
   return (
     <section id="pricing" className={s.pricing} aria-labelledby="pricing-h">
@@ -78,19 +91,21 @@ export function PriceCard({ isZh, store, failed }: PriceCardProps) {
             const price = store && cost != null ? codePriceRange(cost, store.packs, isZh) : null;
             return (
               <li key={type} style={{ "--c": TICKET_INK[type] } as CSSProperties}>
-                <span className={s.tn}>{getCodeTypeName(type, isZh)}</span>
-                <span className={s.tc}>
-                  {cost != null ? (
-                    <>
-                      {cost}
-                      <small>{isZh ? "积分" : cost === 1 ? "credit" : "credits"}</small>
-                    </>
-                  ) : (
-                    !failed && <span className={s.skel} aria-hidden="true" />
-                  )}
-                </span>
-                <span className={cn(s.tp, s.num)}>{price ?? "\u00a0"}</span>
-                <span className={s.td}>{READER_GETS[type][L]}</span>
+                <Link href={CREDITS_PATH} onClick={handleBuyClick}>
+                  <span className={s.tn}>{getCodeTypeName(type, isZh)}</span>
+                  <span className={s.tc}>
+                    {cost != null ? (
+                      <>
+                        {cost}
+                        <small>{isZh ? "积分" : cost === 1 ? "credit" : "credits"}</small>
+                      </>
+                    ) : (
+                      !failed && <span className={s.skel} aria-hidden="true" />
+                    )}
+                  </span>
+                  <span className={cn(s.tp, s.num)}>{price ?? "\u00a0"}</span>
+                  <span className={s.td}>{READER_GETS[type][L]}</span>
+                </Link>
               </li>
             );
           })}
@@ -102,11 +117,13 @@ export function PriceCard({ isZh, store, failed }: PriceCardProps) {
             <ul className={s.packs}>
               {store.packs.map((pack) => (
                 <li key={pack.id}>
-                  <b>
-                    {pack.credits}
-                    <small>{isZh ? "积分" : "credits"}</small>
-                  </b>
-                  <span>{formatPrice({ cny: pack.priceCny, usd: pack.priceUsd }, isZh)}</span>
+                  <Link href={CREDITS_PATH} onClick={handleBuyClick}>
+                    <b>
+                      {pack.credits}
+                      <small>{isZh ? "积分" : "credits"}</small>
+                    </b>
+                    <span>{formatPrice({ cny: pack.priceCny, usd: pack.priceUsd }, isZh)}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -120,7 +137,7 @@ export function PriceCard({ isZh, store, failed }: PriceCardProps) {
               : "Prices did not load. "
             : perCredit &&
               (isZh ? `积分包越大，每积分越便宜（约 ${perCredit} / 积分）。` : `Bigger packs cost less per credit (about ${perCredit} each). `)}
-          <Link href="/credits">{isZh ? "去购买积分页看看" : "See the credits page"}</Link>
+          <Link href={CREDITS_PATH}>{isZh ? "去购买积分页看看" : "See the credits page"}</Link>
         </p>
       </div>
     </section>

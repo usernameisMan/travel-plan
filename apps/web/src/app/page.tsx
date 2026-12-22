@@ -19,7 +19,7 @@ import { HomeHeader } from "@/components/home/HomeHeader";
 import { INK, InkDefs, PinMark } from "@/components/home/InkDefs";
 import { MakeRouteSteps } from "@/components/home/MakeRouteSteps";
 import { PaperStamp } from "@/components/home/PaperStamp";
-import { PriceCard } from "@/components/home/PriceCard";
+import { CREDITS_PATH, PriceCard } from "@/components/home/PriceCard";
 import { RealRoutes } from "@/components/home/RealRoutes";
 import { RedeemCard } from "@/components/home/RedeemCard";
 import { SellingSteps } from "@/components/home/SellingSteps";
@@ -146,6 +146,9 @@ export default function Home() {
     router.push(target);
   };
 
+  // Signed-out visitors create an account first and come back to the credits page
+  const signUpForCredits = () => startLogin(loginWithRedirect, { returnTo: CREDITS_PATH, language, signUp: true });
+
   const freeChats = isZh ? "每天 3 次免费 AI 对话。" : "3 free AI chats a day.";
   const signInNote = signedOut ? (isZh ? "开始前需要先登录，你写的内容会保留。" : " You'll sign in first; what you typed is kept.") : "";
 
@@ -254,7 +257,7 @@ export default function Home() {
       </section>
 
       {/* ── Code types and credit packs, then the reader's way in ── */}
-      <PriceCard isZh={isZh} store={store} failed={storeFailed} />
+      <PriceCard isZh={isZh} store={store} failed={storeFailed} onSignUp={signedOut ? signUpForCredits : undefined} />
       <RedeemCard isZh={isZh} />
 
       <RealRoutes isZh={isZh} routes={routes} />
