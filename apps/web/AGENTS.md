@@ -107,7 +107,7 @@ src/components/
 
 ## 字体与排版
 
-- 英文 Onest，中文苹方（苹果设备）/ 自托管思源黑体 Noto Sans SC（其他设备），都在 `src/app/layout.tsx` 用 next/font 加载，字体栈在 `tailwind.config.ts` 的 `fontFamily.sans`；不要在组件里写 `font-family` 或再引入字体
+- 英文 Onest，中文苹方（苹果设备）/ 自托管思源黑体 Noto Sans SC（其他设备），都在 `src/app/layout.tsx` 从 Fontsource 字体包（npm）引入，字体变量在 `globals.css`；不要用 `next/font/google`，它每次构建都去 Google 下载，取不到就发布失败。字体栈在 `tailwind.config.ts` 的 `fontFamily.sans`；不要在组件里写 `font-family` 或再引入字体
 - 标题字距用 `tracking-display` / `tracking-heading`（按页面语言切换），不要用 `tracking-tight`；11px 角标用 `text-micro`
 - 规则见根目录 `DESIGN.md` 的 Typography 一节
 - 「橡皮章手账」另有三款字体，也在 `layout.tsx` 加载；CSS 里用 `--j-font-display` / `--j-font-round` / `--j-font-hand`，Tailwind 里用 `font-display` / `font-round` / `font-hand`：

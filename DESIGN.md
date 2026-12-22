@@ -199,7 +199,7 @@ components:
 
 ## Typography
 
-**字体（首页）：** 全部在 `apps/web/src/app/layout.tsx` 用 `next/font` 自托管，都不预加载，只有用到这些字的页面才下载。
+**字体（首页）：** 全部在 `apps/web/src/app/layout.tsx` 自托管（ZCOOL、Fredoka 来自 Fontsource 字体包，霞鹜文楷用 `next/font/local`），都不预加载，只有用到这些字的页面才下载。
 - **标题：ZCOOL 快乐体**（`--font-zcool`，CSS 里是 `--display`）：圆润、手刻感的中文字，只有 400 一个字重，层级全靠字号；按 unicode-range 分片加载。
 - **数字、码、字标：Fredoka**（`--font-fredoka`，CSS 里是 `--round`，500 / 600）：圆头字，配合 `.num` 用等宽数字。
 - **手写旁注：霞鹜文楷 GB 屏幕版**（`--font-wenkai`，CSS 里是 `--hand`）：子集化到首页用到的字（`src/app/fonts/lxgw-wenkai-gb-screen-home.woff2`，重切方法见 `fonts/README.md`）。改首页手写文案后要重切子集，否则新字会回落到楷体。

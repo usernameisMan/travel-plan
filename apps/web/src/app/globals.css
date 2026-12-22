@@ -2,6 +2,24 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Arial resized to the metrics of the web font, so text does not shift when the web font arrives */
+@font-face {
+  font-family: "Onest Fallback";
+  src: local("Arial");
+  ascent-override: 92.2%;
+  descent-override: 28.99%;
+  line-gap-override: 0%;
+  size-adjust: 105.2%;
+}
+@font-face {
+  font-family: "Fredoka Fallback";
+  src: local("Arial");
+  ascent-override: 95.64%;
+  descent-override: 23.17%;
+  line-gap-override: 0%;
+  size-adjust: 101.84%;
+}
+
 /* Ensure full height layout */
 html, body {
   height: 100%;
@@ -86,6 +104,15 @@ html, body {
       --j-butter-deep: 217 154 30;
       --j-sky: 91 155 213;
       --j-sky-deep: 53 111 166;
+      /*
+       * Web fonts, loaded in layout.tsx (--font-wenkai is set there by next/font/local).
+       * latin: Onest sits level with PingFang / Noto Sans SC, so mixed lines read as one voice.
+       * cjk: for devices without PingFang; Apple devices list PingFang first and never fetch it.
+       */
+      --font-latin: "Onest Variable", "Onest Fallback";
+      --font-cjk: "Noto Sans SC Variable";
+      --font-zcool: "ZCOOL KuaiLe";
+      --font-fredoka: "Fredoka", "Fredoka Fallback";
       --j-font-display: var(--font-zcool), "PingFang SC", var(--font-cjk), sans-serif;
       --j-font-round: var(--font-fredoka), var(--font-latin), "PingFang SC", var(--font-cjk), sans-serif;
       --j-font-hand: var(--font-wenkai), "Kaiti SC", "STKaiti", "KaiTi", serif;
