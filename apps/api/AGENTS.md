@@ -16,7 +16,7 @@ monorepo 的 `apps/api`；前端在 `../web/`。仓库级说明（项目概况�
 | Auth0 JWT | `express-oauth2-jwt-bearer` 验证 token |
 | class-validator | DTO 校验 |
 | TypeScript 5 | |
-| pnpm | 包管理器（不要用 npm/yarn） |
+| pnpm 10 | 包管理器（不要用 npm/yarn），版本由 `package.json` 的 `packageManager` 固定 |
 | Vercel | 部署平台（`vercel.json` 配置） |
 
 ---
