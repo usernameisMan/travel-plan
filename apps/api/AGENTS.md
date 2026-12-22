@@ -23,9 +23,11 @@ monorepo 的 `apps/api`；前端在 `../web/`。仓库级说明（项目概况�
 
 ## 目录结构
 
+Vercel 入口是 `apps/api/index.ts`（只转出 `api/index.ts` 的 app），必须和 `package.json` 放在同一层：`@vercel/node` 在入口文件所在目录执行 `pnpm install`，入口放进子目录就一个依赖都装不上，函数启动即崩溃（travel-plan#207）。
+
 ```
 api/
-├── index.ts              # 入口：Express app、中间件注册、路由挂载
+├── index.ts              # Express app、中间件注册、路由挂载（Vercel 入口是上一级的 index.ts，见下）
 ├── packets.ts            # /api/packets 路由
 ├── shared.ts             # /api/shared 路由（公开，无需认证）
 ├── marketplace.ts        # /api/marketplace 路由（精选路线列表、详情、收藏、保存副本）
