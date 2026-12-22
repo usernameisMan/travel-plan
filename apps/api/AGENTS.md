@@ -16,14 +16,14 @@ monorepo 的 `apps/api`；前端在 `../web/`。仓库级说明（项目概况�
 | Auth0 JWT | `express-oauth2-jwt-bearer` 验证 token |
 | class-validator | DTO 校验 |
 | TypeScript 5 | |
-| pnpm | 包管理器（不要用 npm/yarn） |
+| pnpm 10 | 包管理器（不要用 npm/yarn），版本由 `package.json` 的 `packageManager` 固定 |
 | Vercel | 部署平台（`vercel.json` 配置） |
 
 ---
 
 ## 目录结构
 
-Vercel 入口是 `apps/api/index.ts`（只转出 `api/index.ts` 的 app），必须和 `package.json` 放在同一层：`@vercel/node` 在入口文件所在目录执行 `pnpm install`，入口放进子目录就一个依赖都装不上，函数启动即崩溃（travel-plan#207）。
+Vercel 入口是 `apps/api/index.ts`（只转出 `api/index.ts` 的 app），必须和 `package.json` 放在同一层：`@vercel/node` 在入口文件所在目录执行 `pnpm install`，入口放进子目录就一个依赖都装不上，函数启动即崩溃（travel-plan#207）。`package.json` 的 `packageManager` 固定用 pnpm 10：不写时 Vercel 按项目创建时间选 pnpm 9，而 pnpm 9 在 workspace 里遇到「构建缓存有 `node_modules`、没有 pnpm store」会报 `ENOENT ...-index.json`、退出码 254（travel-plan#194 的报错）。
 
 ```
 api/
