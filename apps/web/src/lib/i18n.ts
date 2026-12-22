@@ -284,6 +284,10 @@ export const translations = {
     feedbackStatusAcceptedHint: 'We are working on it',
     feedbackStatusResolvedHint: 'Resolved. You can send new feedback',
 
+    // Announcement dialog (#221); the announcement itself comes from the server
+    announcementRead: 'Mark as read',
+    announcementHint: 'If you close this without marking it as read, it will show again next time.',
+
     // Invite friends (#208). {credits} {stops} {cap} {count} are filled in by the caller
     inviteEntry: 'Invite friends',
     inviteMenuCount: '{count} invited',
@@ -590,6 +594,10 @@ export const translations = {
     feedbackStatusOpenHint: '等待处理',
     feedbackStatusAcceptedHint: '正在处理',
     feedbackStatusResolvedHint: '已解决，可以提交新的反馈',
+
+    // 公告弹窗（#221），公告正文来自后端
+    announcementRead: '已读',
+    announcementHint: '没点「已读」就关闭的话，下次进入还会显示。',
 
     // 邀请好友（#208）。{credits} {stops} {cap} {count} 由调用方填入
     inviteEntry: '邀请好友',

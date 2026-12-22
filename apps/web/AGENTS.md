@@ -71,6 +71,7 @@ src/components/
 ├── FeedbackDialog.tsx          # 意见反馈弹窗（FeedbackDialogHost 挂在 layout 里，全站只有一个）；入口一律调 lib/feedback.ts 的 openFeedback()：桌面顶栏「意见反馈」、手机菜单、账户菜单、个人中心
 ├── InviteFriends.tsx           # 邀请好友：InviteHost（挂在 layout 里：记下邀请链接、登录后绑定、新账号首次进入弹一次、账户菜单 openInvite() 打开）和积分页的 InviteCard
 ├── MyFeedback.tsx              # 个人中心「我的反馈」：自己提交的反馈和管理员标的状态（待处理 / 已受理 / 已解决）；后端还没有反馈接口（404）时不显示
+├── AnnouncementDialog.tsx      # 公告弹窗（AnnouncementHost 挂在 layout 里），见「公告」
 ├── journal/                    # 「橡皮章手账」公共组件（Paper、Washi、JournalButton、CodeTag、InkDefs、PinMark），所有页面都用它
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
 ├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
@@ -163,6 +164,13 @@ src/components/
 - 只有登录用户能反馈；每人同时只能有一条未解决（待处理 / 已受理）的反馈，被管理员标为「已解决」后才能再提交（后端 409 `FEEDBACK_PENDING`）。弹窗里已有未解决的反馈时不显示输入框，改为引导去「我的反馈」
 - 接口和类型在 `lib/feedback.ts`；提交后派发 `feedback-changed` 事件，个人中心的列表会刷新
 - 反馈内容是用户输入，一律按纯文本渲染
+
+## 公告
+
+- 管理员在管理后台发布；进入网站时弹出当前公告，登录和未登录都弹，`/login` 除外。只有点「已读」才不再弹这个版本；点 × 或弹窗外只关掉这一次。发布新版本后所有人会重新看到。
+- 已读：登录用户记在账号上（`POST /api/announcements/read`），所有人另在 localStorage 记一份（`ppg-announcement-read`，存版本号）。接口和类型在 `lib/announcement.ts`；后端还没有接口时不弹。
+- 公告正文按语言取中文或英文，没有英文时显示中文；一律按纯文本渲染（保留换行），不要用 `dangerouslySetInnerHTML`。
+- 其他会自动弹出的弹窗要等公告关闭：读 `useAnnouncementOpen`（邀请弹窗已这样做）。
 
 ## 邀请好友
 
