@@ -56,7 +56,7 @@ DESIGN.md    设计系统：颜色、字体、动效、组件规则（前端改�
 - 本仓库是公开仓库：密钥、连接串、token 只放在 Vercel 环境变量或本地 `.env`（已被 git 忽略），代码里不写默认值。
 - 返回给前端或显示给用户的内容里，不出现 AI 的模型名、厂商、token 单价或加价比例。
 - 用户可见的文字都要有中英文两份（前端用 `apps/web/src/lib/i18n.ts`），不要把中文文案改成只有英文。
-- 用 pnpm，不用 npm / yarn。每个应用有自己的 `package.json` 和 `pnpm-lock.yaml`（根目录 `.npmrc` 设了 `shared-workspace-lockfile=false` 和 `recursive-install=false`：在应用目录里 `pnpm install` 只装这个应用，Vercel 各项目也只装自己的依赖），加依赖时在对应应用目录里执行 `pnpm add`。
+- 用 pnpm，不用 npm / yarn。每个应用有自己的 `package.json` 和 `pnpm-lock.yaml`（根目录 `.npmrc` 设了 `shared-workspace-lockfile=false` 和 `recursive-install=false`：在应用目录里 `pnpm install` 只装这个应用，Vercel 各项目也只装自己的依赖；在不是应用的目录里执行时，`fail-if-no-match=true` 让它报错，而不是什么都不装却返回成功），加依赖时在对应应用目录里执行 `pnpm add`。
 - 凭码路线的锁定页不露出任何路线内容（站数、地点类型分布、模糊地图都不行）。
 
 ## 本地开发
