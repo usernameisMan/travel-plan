@@ -1,6 +1,13 @@
 "use client";
-import { Fredoka, Noto_Sans_SC, Onest, ZCOOL_KuaiLe } from "next/font/google";
 import localFont from "next/font/local";
+// Web fonts come from version-locked packages, not next/font/google: that one downloads from Google
+// on every build, and an unexpected answer fails the release (travel-plan#222). A page only downloads
+// the unicode-range slices its text uses. The font variables are in globals.css.
+import "@fontsource-variable/onest/index.css";
+import "@fontsource-variable/noto-sans-sc/index.css";
+import "@fontsource/zcool-kuaile/400.css";
+import "@fontsource/fredoka/500.css";
+import "@fontsource/fredoka/600.css";
 import "./globals.css";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
@@ -32,45 +39,6 @@ import { LEAVE_GUARD_SCRIPT } from "@/lib/leaveGuard";
 import { VIEWPORT_LOCK_SCRIPT } from "@/lib/viewportLock";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-
-// Latin face. Its size and width sit level with PingFang / Noto Sans SC, so mixed lines read as one voice
-const onest = Onest({
-  subsets: ["latin", "latin-ext"],
-  variable: "--font-latin",
-  display: "swap",
-});
-
-// Chinese face for devices without PingFang (Windows, Android, Linux). Google serves it in ~100
-// unicode-range slices; next/font self-hosts every slice and a page only downloads the ones its
-// characters touch. Apple devices list PingFang first in the stack, so they never fetch it.
-const notoSansSC = Noto_Sans_SC({
-  preload: false,
-  variable: "--font-cjk",
-  display: "swap",
-  adjustFontFallback: false,
-  fallback: [],
-});
-
-// Homepage faces (DESIGN.md, Typography). None is preloaded: a page downloads them only when its
-// text uses them, so the other pages never fetch these files.
-// Display: ZCOOL KuaiLe, a rounded hand-cut Chinese face, served in unicode-range slices like Noto Sans SC
-const zcoolKuaiLe = ZCOOL_KuaiLe({
-  weight: "400",
-  preload: false,
-  variable: "--font-zcool",
-  display: "swap",
-  adjustFontFallback: false,
-  fallback: [],
-});
-
-// Numerals, codes and the wordmark
-const fredoka = Fredoka({
-  subsets: ["latin"],
-  weight: ["500", "600"],
-  preload: false,
-  variable: "--font-fredoka",
-  display: "swap",
-});
 
 // Hand-written notes: LXGW WenKai GB Screen (SIL OFL 1.1), cut down to the characters the homepage
 // uses (see fonts/README.md for how to cut it again after changing that copy)
@@ -293,7 +261,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN" suppressHydrationWarning className={cn("w-full", onest.variable, notoSansSC.variable, zcoolKuaiLe.variable, fredoka.variable, wenkai.variable)}>
+    <html lang="zh-CN" suppressHydrationWarning className={cn("w-full", wenkai.variable)}>
       <head>
         {/* Must run before the app router starts listening; see lib/leaveGuard */}
         <script dangerouslySetInnerHTML={{ __html: LEAVE_GUARD_SCRIPT }} />
