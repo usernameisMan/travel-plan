@@ -125,7 +125,7 @@ export default function AnnouncementsView() {
               <input className="full" required maxLength={TITLE_MAX} {...field("titleZh")} />
             </label>
             <label>
-              内容
+              内容 <span className="small muted">{draft.contentZh.length}/{CONTENT_MAX}</span>
               <textarea required maxLength={CONTENT_MAX} {...field("contentZh")} />
             </label>
           </fieldset>
@@ -136,7 +136,7 @@ export default function AnnouncementsView() {
               <input className="full" lang="en" required={wantsEnglish} maxLength={TITLE_MAX} {...field("titleEn")} />
             </label>
             <label>
-              内容
+              内容 <span className="small muted">{draft.contentEn.length}/{CONTENT_MAX}</span>
               <textarea lang="en" required={wantsEnglish} maxLength={CONTENT_MAX} {...field("contentEn")} />
             </label>
           </fieldset>

@@ -92,6 +92,7 @@ lib/
 **容易踩的坑**
 - `itinerary_day.packet_id`、`marker.packet_id`、`packet_favorites.packet_id`、`packet_purchase.item_id` 是 **text**，而 `packet.id` 是 integer；写原生 SQL 关联时要 `::text` / `::int`。
 - 没有迁移（没有 `lib/migrations/`，`synchronize: false`）。空库首次请求时，`lib/creator-tables.ts` 里的 `ensureCreatorTables()` 会自动建出全部表（11 张实体表 + 下面的辅助表）。新表、新列都写成幂等的 `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 放进去；改实体字段时要同步改那里建表语句里的列。
+- TypeORM 的 `query()` 对 `UPDATE` / `DELETE ... RETURNING` 返回 `[行数组, 影响行数]`，对 `SELECT` / `INSERT ... RETURNING` 直接返回行数组；解构时不要弄混。
 - 生产环境连库开 SSL（`rejectUnauthorized: false`）。
 
 **`lib/creator-tables.ts` 建的表**（下面这些没有 TypeORM 实体，用原生 SQL 读写；另含 11 张实体表的建表语句）
