@@ -72,6 +72,17 @@ const nextConfig = {
   swcMinify: true,
   reactStrictMode: true,
   output: 'standalone',
+  // Invite links sent out before /invite/[uid] existed
+  async redirects() {
+    return [
+      {
+        source: '/',
+        has: [{ type: 'query', key: 'invite', value: '(?<uid>\\d{1,15})' }],
+        destination: '/invite/:uid',
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {

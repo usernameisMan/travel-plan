@@ -17,10 +17,8 @@ export interface MyReferrals {
   invited: boolean;
 }
 
-/** The query parameter an invite link carries: the inviter's numeric user ID */
-export const INVITE_PARAM = "invite";
 const PENDING_INVITE_KEY = "ppg-pending-invite";
-// An invite link seen more than this long ago is no longer bound (the backend also limits it to new accounts)
+// An invite accepted more than this long ago is no longer bound (the backend also limits it to new accounts)
 const PENDING_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const INTRO_SEEN_KEY = "ppg-invite-intro-seen";
 
@@ -33,16 +31,13 @@ export function openInvite() {
 
 export function inviteLink(uid: number): string {
   const origin = typeof window !== "undefined" ? window.location.origin : "https://www.planpingo.site";
-  return `${origin}/?${INVITE_PARAM}=${uid}`;
+  return `${origin}/invite/${uid}`;
 }
 
-/** Remembers the inviter from the current URL, so it survives the round trip through Auth0 */
-export function rememberInviteFromUrl() {
-  if (typeof window === "undefined") return;
-  const raw = new URLSearchParams(window.location.search).get(INVITE_PARAM);
-  if (!raw || !/^\d{1,15}$/.test(raw)) return;
+/** Remembers the inviter once the visitor accepts, so it survives the round trip through Auth0 */
+export function rememberInvite(uid: number) {
   try {
-    localStorage.setItem(PENDING_INVITE_KEY, JSON.stringify({ uid: Number(raw), at: Date.now() }));
+    localStorage.setItem(PENDING_INVITE_KEY, JSON.stringify({ uid, at: Date.now() }));
   } catch {
     // private mode: the invite is simply not bound
   }

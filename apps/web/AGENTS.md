@@ -35,6 +35,7 @@ src/app/
 ├── travelPlans/page.tsx        # 精选路线（免费 + 凭码解锁，可看评价）
 ├── travelPlans/[id]/page.tsx   # 路线详情（未解锁时隐藏地图和站点）
 ├── creators/[id]/page.tsx      # 创作者公开主页：名片 + 全部公开路线（免费的排前面），无需登录；联系方式只给登录用户看
+├── invite/[uid]/page.tsx       # 被邀请页面：接受邀请后去注册（见「邀请好友」）
 ├── redeem/page.tsx             # 旧兑换地址，跳转到 /travelPlans 并打开兑换弹窗（创作者已把它发给读者，不能删）
 ├── creator/page.tsx            # 分享码管理（买额度、生码、导出）+ 授权用户（按用户名直接授权、好友）
 ├── credits/page.tsx            # 购买积分；「积分可以用来」列出生码、授权、AI 点数，并可兑换 AI 点数
@@ -69,7 +70,7 @@ src/components/
 ├── CheckoutProgress.tsx        # 打开支付页（Creem 或支付宝）前的分步进度弹窗（useCheckoutStage），用在购买积分和个人中心「继续支付」；所有跳转支付页的地方都用它
 ├── AlipayQrDialog.tsx          # 电脑上的支付宝（虎皮椒）扫码弹窗，每 5 秒同步一次订单直到到账；手机直接跳支付宝，不用它
 ├── FeedbackDialog.tsx          # 意见反馈弹窗（FeedbackDialogHost 挂在 layout 里，全站只有一个）；入口一律调 lib/feedback.ts 的 openFeedback()：桌面顶栏「意见反馈」、手机菜单、账户菜单、个人中心
-├── InviteFriends.tsx           # 邀请好友：InviteHost（挂在 layout 里：记下邀请链接、登录后绑定、新账号首次进入弹一次、账户菜单 openInvite() 打开）和积分页的 InviteCard
+├── InviteFriends.tsx           # 邀请好友：InviteHost（挂在 layout 里：登录后绑定已接受的邀请、新账号首次进入弹一次、账户菜单 openInvite() 打开）和积分页的 InviteCard
 ├── MyFeedback.tsx              # 个人中心「我的反馈」：自己提交的反馈和管理员标的状态（待处理 / 已受理 / 已解决）；后端还没有反馈接口（404）时不显示
 ├── route-viewer/               # 路线查看器，三个看路线的页面共用；「到过」章在 useStopStamps.ts 和 StopStamp.tsx，见「到过章」
 ├── AnnouncementDialog.tsx      # 公告弹窗（AnnouncementHost 挂在 layout 里），见「公告」
@@ -183,7 +184,8 @@ src/components/
 ## 邀请好友
 
 - 规则在后端（`apps/api/AGENTS.md` 的「邀请好友」）：通过邀请链接首次注册的新账号分享第一条攻略后，邀请人得积分；被邀请人没有奖励。积分数、每月上限、站点数从 `GET /api/referrals/me` 读，不要在前端写死。
-- 邀请链接是 `/?invite=<uid>`；任意页面带这个参数都会记在 localStorage（7 天），登录后由 `InviteHost` 调 `POST /api/referrals/claim` 绑定，接口和类型在 `lib/referral.ts`。
+- 邀请链接是 `/invite/<uid>`：被邀请页面，点「接受邀请」才把邀请人记在 localStorage（7 天）并打开 Auth0 注册页，登录后由 `InviteHost` 调 `POST /api/referrals/claim` 绑定，接口和类型在 `lib/referral.ts`。旧链接 `/?invite=<uid>` 由 `next.config.js` 跳到新页面，已经发出去了，不能删。页面不显示邀请人名字：uid 是连续数字，公开按 uid 查名字会让人批量抓取用户名字。
+- 复制和发送的是推广文案 + 链接（`i18n.ts` 的 `inviteMessage`）；文案不要写被邀请人有奖励。
 - 入口：新账号（注册不到 24 小时）登录后第一次进入任意页面弹一次邀请弹窗；账户菜单「邀请好友」（只有这里显示已邀请人数）；购买积分页的邀请卡片（只有链接和规则）。后端还没有接口（404）时都不显示。
 
 ## AI 对话额度

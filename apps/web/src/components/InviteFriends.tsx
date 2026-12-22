@@ -2,18 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
-import { Check, Copy, Gift } from "lucide-react";
+import { Check, Copy, Gift, Share2 } from "lucide-react";
 import {
   OPEN_INVITE_EVENT,
   claimPendingInvite,
   hasSeenInviteIntro,
   inviteLink,
   markInviteIntroSeen,
-  rememberInviteFromUrl,
   useMyReferrals,
   type MyReferrals,
 } from "@/lib/referral";
 import { useAnnouncementOpen } from "@/lib/announcement";
+import { canUseShareSheet, copyText, shareLink } from "@/lib/shareLink";
 import { useTranslation } from "@/lib/i18n";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
@@ -30,18 +30,23 @@ function fill(text: string, info: Pick<MyReferrals, "rewardCredits" | "minStopsP
     .replace("{cap}", String(info.monthlyCap));
 }
 
-/** The invite link with a copy button */
+/** The invite link; copying or sending it adds the promo text in front */
 function InviteLinkField({ uid, t }: { uid: number; t: Strings }) {
   const [copied, setCopied] = useState(false);
   const link = inviteLink(uid);
+  const message = t.inviteMessage.replace("{link}", link);
+  const showCopied = () => {
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error(t.inviteCopyFailed);
-    }
+    if (await copyText(message)) showCopied();
+    else toast.error(t.inviteCopyFailed);
+  };
+  const send = async () => {
+    const result = await shareLink({ url: link, text: message });
+    if (result === "copied") showCopied();
+    else if (result === "failed") toast.error(t.inviteCopyFailed);
   };
   return (
     <div>
@@ -61,6 +66,13 @@ function InviteLinkField({ uid, t }: { uid: number; t: Strings }) {
           {copied ? t.inviteCopied : t.inviteCopy}
         </JournalButton>
       </div>
+      <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{t.inviteCopyHint}</p>
+      {canUseShareSheet() && (
+        <JournalButton type="button" variant="paper" onClick={send} className="mt-2 w-full">
+          <Share2 className="h-4 w-4" aria-hidden="true" />
+          {t.inviteSend}
+        </JournalButton>
+      )}
       <span role="status" className="sr-only">
         {copied ? t.inviteCopied : ""}
       </span>
@@ -83,8 +95,8 @@ function InviteRules({ info, t }: { info: MyReferrals; t: Strings }) {
 }
 
 /**
- * Mounted once in the root layout: remembers an invite link's inviter, binds it after sign-in, shows
- * the invite dialog once to a brand-new account, and opens it from openInvite() (the account menu).
+ * Mounted once in the root layout: binds an accepted invite (/invite/[uid]) after sign-in, shows the
+ * invite dialog once to a brand-new account, and opens it from openInvite() (the account menu).
  */
 export function InviteHost() {
   const { isAuthenticated } = useAuth0();
@@ -99,10 +111,6 @@ export function InviteHost() {
   const { reload } = referrals;
   // One dialog at a time: the invite waits until the announcement is closed
   const announcementOpen = useAnnouncementOpen((state) => state.open);
-
-  useEffect(() => {
-    rememberInviteFromUrl();
-  }, []);
 
   // Bind first, then read the numbers, so a just-bound account is already counted
   useEffect(() => {

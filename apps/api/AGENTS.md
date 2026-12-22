@@ -315,7 +315,7 @@ pnpm start  # node dist/api/index.js
 
 ## 邀请好友
 
-- 规则（需求方在 #208 定的）：通过邀请链接（`/?invite=<邀请人 uid>`）首次注册的账号，完成并分享自己的第一条攻略后，邀请人得 2 积分（`REFERRAL_REWARD_CREDITS`）；被邀请人没有奖励。奖励的积分和购买的是同一个余额，流水 `tx_type = 'referral_reward'`。
+- 规则（需求方在 #208 定的）：通过邀请链接（`/invite/<邀请人 uid>`，旧的 `/?invite=` 会跳过去）首次注册的账号，完成并分享自己的第一条攻略后，邀请人得 2 积分（`REFERRAL_REWARD_CREDITS`）；被邀请人没有奖励。奖励的积分和购买的是同一个余额，流水 `tx_type = 'referral_reward'`。
 - 「新注册」：`user_accounts.created_at` 不到 24 小时（`REFERRAL_BIND_WINDOW_MS`）才能绑定，一个账号只绑定一次，不能邀请自己。
 - 「完成攻略」：被邀请人自己的路线（不算保存的副本，即 `guide_clone_logs.cloned_packet_id`）里有一天至少 2 个站点（`REFERRAL_MIN_STOPS_PER_DAY`），访问方式是免费公开或凭码解锁，且没被下架。
 - 防刷：被邀请人的邮箱必须在 Auth0 已验证（镜像里不是 true 时，用用户自己的 token 再问一次 `/userinfo`）；每位邀请人每个北京时间自然月最多 10 次有积分的奖励（`REFERRAL_MONTHLY_CAP`），超出的记 `reward_credits = 0`、不再补发。
