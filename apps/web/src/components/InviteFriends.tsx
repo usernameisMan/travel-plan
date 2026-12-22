@@ -13,6 +13,7 @@ import {
   useMyReferrals,
   type MyReferrals,
 } from "@/lib/referral";
+import { useAnnouncementOpen } from "@/lib/announcement";
 import { useTranslation } from "@/lib/i18n";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
@@ -96,6 +97,8 @@ export function InviteHost() {
   const claimed = useRef(false);
   const referrals = useMyReferrals(ready);
   const { reload } = referrals;
+  // One dialog at a time: the invite waits until the announcement is closed
+  const announcementOpen = useAnnouncementOpen((state) => state.open);
 
   useEffect(() => {
     rememberInviteFromUrl();
@@ -127,7 +130,7 @@ export function InviteHost() {
   }, [reload]);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open && !announcementOpen} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-md max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-start gap-2 pr-6 text-left font-display text-[22px] font-normal leading-snug text-ink sm:text-[26px]">

@@ -22,6 +22,7 @@ import { AppLoading } from "@/components/AppLoading";
 import { PageTitle } from "@/components/PageTitle";
 import { FeedbackDialogHost } from "@/components/FeedbackDialog";
 import { InviteHost } from "@/components/InviteFriends";
+import { AnnouncementHost } from "@/components/AnnouncementDialog";
 import { openFeedback } from "@/lib/feedback";
 import { MessageSquare } from "lucide-react";
 import { useLanguageStore } from "@/store/languageStore";
@@ -328,6 +329,7 @@ export default function RootLayout({
             <main className="w-full flex-1 relative z-10 overflow-y-auto">{children}</main>
             <FeedbackDialogHost />
             <InviteHost />
+            <AnnouncementHost />
             <Toaster />
             <LanguageDetectionStatus />
           </AuthProvider>

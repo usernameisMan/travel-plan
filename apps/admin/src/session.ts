@@ -118,7 +118,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
   const body = await resp.json().catch(() => ({}));
-  if (resp.status === 401 || (resp.status === 403 && body?.code === "NOT_ADMIN")) {
+  // Only requireAdmin's own 401 ends the session: a route the backend does not have yet falls through
+  // to its Auth0 check, which also answers 401 but without this code
+  if ((resp.status === 401 && body?.code === "ADMIN_SESSION_INVALID") || (resp.status === 403 && body?.code === "NOT_ADMIN")) {
     clearSession();
     onExpired?.();
   }

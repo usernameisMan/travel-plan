@@ -40,6 +40,7 @@ api/
 ├── admin.ts              # /api/admin 管理后台接口（见「管理后台」）
 ├── feedback.ts           # /api/feedback 用户反馈（提交、我的反馈）
 ├── referrals.ts          # /api/referrals 邀请好友（绑定邀请人、我的邀请数据）
+├── announcements.ts      # /api/announcements 公告（当前公告、标记已读；发布和撤下在 admin.ts）
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
     ├── admin.ts          # 后台 token 签发和校验（requireAdmin / requireSuperAdmin）
@@ -91,6 +92,7 @@ lib/
 **容易踩的坑**
 - `itinerary_day.packet_id`、`marker.packet_id`、`packet_favorites.packet_id`、`packet_purchase.item_id` 是 **text**，而 `packet.id` 是 integer；写原生 SQL 关联时要 `::text` / `::int`。
 - 没有迁移（没有 `lib/migrations/`，`synchronize: false`）。空库首次请求时，`lib/creator-tables.ts` 里的 `ensureCreatorTables()` 会自动建出全部表（11 张实体表 + 下面的辅助表）。新表、新列都写成幂等的 `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 放进去；改实体字段时要同步改那里建表语句里的列。
+- TypeORM 的 `query()` 对 `UPDATE` / `DELETE ... RETURNING` 返回 `[行数组, 影响行数]`，对 `SELECT` / `INSERT ... RETURNING` 直接返回行数组；解构时不要弄混。
 - 生产环境连库开 SSL（`rejectUnauthorized: false`）。
 
 **`lib/creator-tables.ts` 建的表**（下面这些没有 TypeORM 实体，用原生 SQL 读写；另含 11 张实体表的建表语句）
@@ -120,6 +122,8 @@ lib/
 | `admin_audit_log` | 管理后台的每一次写操作（谁、什么、改前改后、原因） |
 | `user_referrals` | 邀请关系：`invitee_user_id`（主键，一个账号只绑定一次）、`inviter_user_id`、`created_at`（绑定时间）、`rewarded_at`（达成条件的时间）、`reward_credits`（发了几积分，到月上限时为 0）、`pending_reason`（`email_unverified` / `monthly_cap`） |
 | `user_feedback` | 用户反馈：`content`、`page_path`（提交时所在页面的路径）、`status`（`open` 待处理 / `accepted` 已受理 / `resolved` 已解决）、受理和解决时间、`updated_by`（操作的管理员邮箱）。部分唯一索引 `user_feedback_one_unresolved_idx` 保证每人最多一条未解决（非 `resolved`）的反馈 |
+| `announcements` | 公告，每次发布新增一行，`id` 就是版本号，内容不原地修改；`withdrawn_at` 不为空 = 已撤下。只展示 `id` 最大的一行，它被撤下后不展示任何公告（旧版本不恢复） |
+| `announcement_reads` | 每个登录用户已读到的最新公告版本（`user_id` 主键、`version`）；未登录访客的已读只存在浏览器里 |
 
 ---
 
@@ -132,6 +136,7 @@ lib/
   GET  /api/marketplace/:id        # 路线详情（未解锁时不返回站点内容）
   GET  /api/marketplace/creators/:creatorId # 创作者主页：名片和全部公开路线
   GET  /api/marketplace/:id/extras # 路线评价和创作者名片
+  GET  /api/announcements/current  # 当前公告 { version, titleZh, contentZh, titleEn, contentEn, publishedAt, read }，没有或已撤下时 data 为 null；英文没填时为 null；read 只对登录用户有意义，未登录恒为 false
   # 以上精选路线 / 创作者接口：联系方式（creatorContact / contactInfo）只返回给登录用户，未登录时为空并带 contactRequiresLogin: true
   GET  /api/credits/packs          # 积分包、每种码消耗的积分（codeCosts，含已下架的码型）、还能生成的码型（mintablePassTypes，目前只有 7day）、支付是否开通（missingConfig 列出缺少的变量）；alipayEnabled / alipayMissingConfig 是虎皮椒支付宝
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
@@ -179,6 +184,7 @@ lib/
   POST   /api/feedback                   # 提交反馈（body: { content, pagePath? }）：content 5–1000 字；pagePath 只存站内路径（去掉查询串）；已有未解决的反馈返回 409 FEEDBACK_PENDING
   GET    /api/referrals/me              # { uid, invitedCount, rewardedCount, earnedCredits, rewardCredits, monthlyCap, minStopsPerDay, newAccount, invited }：邀请链接用 uid；newAccount = 账号创建不到 24 小时
   POST   /api/referrals/claim           # body: { inviterUid }，把当前账号绑定到邀请人，返回 { bound }；已绑定过返回 bound: false；账号创建超过 24 小时 409 NOT_NEW_ACCOUNT，邀请人不存在 404 INVITER_NOT_FOUND，邀请自己 400 SELF_INVITE
+  POST   /api/announcements/read        # body: { version }，把当前账号标为已读到该版本（只增不减）；版本不存在返回 404 ANNOUNCEMENT_NOT_FOUND
   GET    /api/uploads/config             # 照片存储是否已开通（missingConfig 列出缺少的变量）
   POST   /api/uploads/photos             # 上传一张地点照片（body: { image: dataURL }），返回公开地址
   GET    /user/profile             # 当前用户信息
@@ -197,6 +203,9 @@ lib/
   POST   /api/admin/routes/:id/enable        # { reason } 解除下架，路线保持私密
   GET    /api/admin/feedback?status=all|unresolved|open|accepted|resolved&q=&page=  # 反馈列表（未解决的排前面），带用户 ID、用户名、昵称、邮箱；q 匹配内容、用户名、Auth0 ID、uid、邮箱
   POST   /api/admin/feedback/:id/status      # { status: accepted | resolved }，只能往前走（open → accepted → resolved，也可直接解决），已解决不能改回；记 admin_audit_log
+  GET    /api/admin/announcements?page=       # 公告的全部版本，新的在前；latestVersion 是最新版本号
+  POST   /api/admin/announcements             # { titleZh, contentZh, titleEn?, contentEn? } 发布新版本；标题最多 60 字、内容最多 2000 字，英文要么都填要么都不填；记 admin_audit_log（announcement_publish）
+  POST   /api/admin/announcements/:version/withdraw # 撤下当前公告；不是正在展示的版本返回 409 NOT_CURRENT；记 admin_audit_log（announcement_withdraw）
   GET    /api/admin/admins
   POST   /api/admin/admins                   # { email, role }，仅超级管理员
   DELETE /api/admin/admins/:id               # 仅超级管理员；不能删自己和环境变量里的超级管理员
@@ -311,7 +320,8 @@ pnpm start  # node dist/api/index.js
 
 - 积分调整：改 `user_code_credits.day_credits`，记一条 `credit_transactions`（`tx_type = 'admin_adjust'`，note 是「管理员邮箱: 原因」）和一条 `admin_audit_log`。用户自己的 `GET /api/credits/me` 过滤掉 `admin_adjust`，用户看不到这条（需求方的决定：紧急修 bug 时不打扰用户）。
 - 强制下架：`is_public = false`、`share_type = 'private'`，并写 `admin_disabled_*`。效果：精选路线、创作者主页、免费分享链接都不再出现；`resolveRouteAccess` 对非作者一律锁定（已兑换的码、阅读订阅都不行）；「我的路线」的已兑换列表不列出；兑换、生码、直接授权、评价、改访问权限（`PATCH /publish`）、开启分享都返回 403 `ROUTE_DISABLED`；作者编辑保存时 `isPublic` 被忽略。作者仍能查看、编辑、删除自己的路线。只有管理员能解除，解除后路线保持私密。
-- 账号迁移（`api/admin.ts` 的 `PLAIN_USER_COLUMNS` / `MERGED_USER_COLUMNS`）：业务表的 `user_id` 是 Auth0 sub，换 Auth0 租户或登录方式后新登录是空账号，超级管理员在后台把旧 sub 的数据改到新 sub。普通引用直接改；有唯一约束的合并：保留旧账号的 `user_accounts`（用户名和 uid，删掉新账号自动生成的那行，新 sub 的 `user_identities.uid` 改成旧 uid）、旧的创作者名片优先、积分余额和 AI 点数相加、阅读订阅取较晚到期、好友去重、每日免费 AI 次数取较大值、两边都有未解决反馈时旧的先标为已解决。不动 `admin_users`（超级管理员按已验证邮箱自动改绑）和已停用的 `user` / `payment_log` / `seller_payout`。**新加带用户 ID 的表或列时，要同时加进这两个列表。**
+- 账号迁移（`api/admin.ts` 的 `PLAIN_USER_COLUMNS` / `MERGED_USER_COLUMNS`）：业务表的 `user_id` 是 Auth0 sub，换 Auth0 租户或登录方式后新登录是空账号，超级管理员在后台把旧 sub 的数据改到新 sub。普通引用直接改；有唯一约束的合并：保留旧账号的 `user_accounts`（用户名和 uid，删掉新账号自动生成的那行，新 sub 的 `user_identities.uid` 改成旧 uid）、旧的创作者名片优先、积分余额和 AI 点数相加、阅读订阅取较晚到期、好友去重、每日免费 AI 次数取较大值、两边都有未解决反馈时旧的先标为已解决、公告已读取较新版本。不动 `admin_users`（超级管理员按已验证邮箱自动改绑）和已停用的 `user` / `payment_log` / `seller_payout`。**新加带用户 ID 的表或列时，要同时加进这两个列表。**
 - 登不进管理后台时的账号迁移：`scripts/account-migration.sql`，由需求方自己在 Neon 控制台的 SQL Editor 里执行（先跑只读的预览，再跑迁移；迁移是一个 `DO` 块、一个事务，规则与后台完全相同，用同一把 advisory lock，写一条 `admin_audit_log`，`admin_id = 0`、`admin_email = 'sql-console'`）。agent 不执行它。改迁移规则或上面两个列表时，这个脚本要一起改。文件里只留占位符，不写真实 ID 或邮箱。
+- 公告：所有管理员都能发布和撤下。没有「原地修改」：改错字也要发新版本，所有人会重新看到。内容是纯文本，前端和后台都不解析 HTML。
 - 后台登录被拒（403 `NOT_ADMIN`）时，message 里带 Auth0 返回给登录者本人的邮箱和是否已验证，方便对照 `ADMIN_SUPER_EMAILS`；判断规则不变（必须已验证邮箱）。
 - 读者通过「保存副本」或永久卡得到的副本是他们自己的路线，不随原路线下架；需要时在后台单独下架。

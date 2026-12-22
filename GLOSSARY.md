@@ -24,6 +24,10 @@ _Avoid_: 解锁码, 短码, 卡密, 钥匙, 兑换码, 订阅码 (say 阅读订�
 A sharing mode where a route is listed in 精选路线 but its stops are hidden until the reader redeems a Share Code. Generating a code for a route switches it to this mode.
 _Avoid_: 付费路线, 上锁, locked route (in UI copy)
 
+**Announcement（公告）**:
+A message admins publish to everyone on the site. Each publish is a new version; a person stops seeing a version once they press 已读, and only the newest version is ever shown.
+_Avoid_: 通知, 消息, 弹窗 (that is only how it is displayed); English: notice, notification
+
 ### 账号
 
 **User ID（用户 ID）**:
