@@ -10,11 +10,17 @@ const RETURN_TO_KEY = "ppg-login-return-to";
 /**
  * Sends the visitor straight to Auth0 and back to `returnTo` afterwards (query included, so a
  * typed prompt survives). `replace` drops the current page from history, so Back on the Auth0
- * page does not land on a page that would only send the visitor to Auth0 again.
+ * page does not land on a page that would only send the visitor to Auth0 again. `signUp` opens
+ * Auth0's sign-up form instead of the sign-in one (it links to sign-in for existing accounts).
  */
 export function startLogin(
   loginWithRedirect: LoginWithRedirect,
-  { returnTo, language, replace = false }: { returnTo?: string; language: Language; replace?: boolean }
+  {
+    returnTo,
+    language,
+    replace = false,
+    signUp = false,
+  }: { returnTo?: string; language: Language; replace?: boolean; signUp?: boolean }
 ) {
   const target = isSafeReturnTo(returnTo) ? returnTo : "/packets";
   try {
@@ -24,7 +30,10 @@ export function startLogin(
   }
   return loginWithRedirect({
     appState: { returnTo: target },
-    authorizationParams: { ui_locales: getAuth0UiLocale(language) },
+    authorizationParams: {
+      ui_locales: getAuth0UiLocale(language),
+      ...(signUp ? { screen_hint: "signup" } : {}),
+    },
     ...(replace ? { openUrl: (url: string) => window.location.replace(url) } : {}),
   });
 }

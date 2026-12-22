@@ -1432,7 +1432,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 28px;
 }
-.types li {
+.types a {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1441,16 +1441,33 @@
   border: 2px solid var(--ink);
   border-radius: 14px;
   overflow: hidden;
+  height: 100%;
+  text-decoration: none;
+  transition: translate 0.3s var(--ease), box-shadow 0.3s var(--ease);
+}
+.types a:hover,
+.types a:focus-visible,
+.packs a:hover,
+.packs a:focus-visible {
+  translate: 0 -3px;
+  box-shadow: 0 12px 22px -12px rgba(58, 53, 50, 0.45);
+}
+/* Keep their own corners under the shared focus ring */
+.types a:focus-visible {
+  border-radius: 14px;
+}
+.packs a:focus-visible {
+  border-radius: 12px;
 }
 /* The ticket's colour band, with a perforation under it */
-.types li::before {
+.types a::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
   height: 10px;
   background: var(--c);
 }
-.types li::after {
+.types a::after {
   content: "";
   position: absolute;
   left: 18px;
@@ -1518,7 +1535,10 @@
   grid-template-columns: repeat(4, minmax(96px, 1fr));
   gap: 10px;
 }
-.packs li {
+.packs a {
+  display: block;
+  text-decoration: none;
+  transition: translate 0.3s var(--ease), box-shadow 0.3s var(--ease);
   border: 1.5px solid var(--ink);
   border-radius: 12px;
   padding: 9px 4px 8px;
@@ -1920,7 +1940,7 @@
   .types {
     gap: 20px;
   }
-  .types li {
+  .types a {
     padding: 28px 20px 22px;
   }
   .cards {
@@ -2324,7 +2344,7 @@
     width: 100%;
     grid-template-columns: repeat(2, 1fr);
   }
-  .packs li {
+  .packs a {
     padding: 10px 4px;
   }
   .fine {
