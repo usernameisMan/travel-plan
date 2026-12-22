@@ -14,6 +14,7 @@ import { creatorPublicRouter, creatorAuthRouter } from "./creator";
 import grantsRouter from "./grants";
 import feedbackRouter from "./feedback";
 import referralsRouter from "./referrals";
+import { announcementsPublicRouter, announcementsAuthRouter } from "./announcements";
 import adminRouter from "./admin";
 import { trackUserAccount } from "../lib/user-accounts";
 import { initializeDatabase } from "../lib/data-source";
@@ -82,6 +83,9 @@ app.use("/api/shared", ensureDbReady, sharedRouter);
 // Register public marketplace routes (browse & detail with optional auth)
 app.use("/api/marketplace", ensureDbReady, marketplacePublicRouter);
 
+// The announcement on show; visitors see it too
+app.use("/api/announcements", ensureDbReady, announcementsPublicRouter);
+
 // Register public creator/review/webhook routes
 app.use("/api", ensureDbReady, creatorPublicRouter);
 
@@ -113,6 +117,9 @@ app.use("/api/feedback", ensureDbReady, feedbackRouter);
 
 // Invite links: bind a new account to its inviter, and the inviter's own numbers
 app.use("/api/referrals", ensureDbReady, referralsRouter);
+
+// Mark an announcement version as read
+app.use("/api/announcements", ensureDbReady, announcementsAuthRouter);
 
 // Editor place search (Gaode input tips); signed-in only so the shared quota is not open to anyone
 app.use("/api/places", placesRouter);

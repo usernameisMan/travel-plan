@@ -54,7 +54,8 @@ UNION ALL SELECT 'creator_subscriptions.creator_id', (SELECT COUNT(*)::text FROM
 UNION ALL SELECT 'user_friends.user_id', (SELECT COUNT(*)::text FROM user_friends, ids WHERE user_id = ids.old_id)
 UNION ALL SELECT 'user_friends.friend_id', (SELECT COUNT(*)::text FROM user_friends, ids WHERE friend_id = ids.old_id)
 UNION ALL SELECT 'user_feedback.user_id', (SELECT COUNT(*)::text FROM user_feedback, ids WHERE user_id = ids.old_id)
-UNION ALL SELECT 'user_referrals.invitee_user_id', (SELECT COUNT(*)::text FROM user_referrals, ids WHERE invitee_user_id = ids.old_id);
+UNION ALL SELECT 'user_referrals.invitee_user_id', (SELECT COUNT(*)::text FROM user_referrals, ids WHERE invitee_user_id = ids.old_id)
+UNION ALL SELECT 'announcement_reads.user_id', (SELECT COUNT(*)::text FROM announcement_reads, ids WHERE user_id = ids.old_id);
 
 -- ─── STEP 2: migrate (one transaction) ──────────────────────────────────────
 
@@ -81,7 +82,7 @@ DECLARE
     ['ai_wallets', 'user_id'], ['ai_daily_usage', 'user_id'],
     ['creator_subscriptions', 'user_id'], ['creator_subscriptions', 'creator_id'],
     ['user_friends', 'user_id'], ['user_friends', 'friend_id'], ['user_feedback', 'user_id'],
-    ['user_referrals', 'invitee_user_id']
+    ['user_referrals', 'invitee_user_id'], ['announcement_reads', 'user_id']
   ];
 
   i int;
@@ -201,6 +202,12 @@ BEGIN
     AND EXISTS (SELECT 1 FROM user_referrals WHERE invitee_user_id = old_id);
   UPDATE user_referrals SET invitee_user_id = new_id WHERE invitee_user_id = old_id;
   DELETE FROM user_referrals WHERE invitee_user_id = new_id AND inviter_user_id = new_id AND rewarded_at IS NULL;
+
+  -- Announcements already read on either account stay read
+  INSERT INTO announcement_reads (user_id, version, read_at)
+  SELECT new_id, version, read_at FROM announcement_reads WHERE user_id = old_id
+  ON CONFLICT (user_id) DO UPDATE SET version = GREATEST(announcement_reads.version, EXCLUDED.version);
+  DELETE FROM announcement_reads WHERE user_id = old_id;
 
   -- Shows up in the admin console's audit log; admin_id 0 marks "not done through the console"
   INSERT INTO admin_audit_log (admin_id, admin_email, action, target_type, target_id, detail, reason)

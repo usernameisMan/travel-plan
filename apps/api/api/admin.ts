@@ -568,6 +568,106 @@ router.post(
   })
 );
 
+// ─── Announcements ──────────────────────────────────────────────────────────
+// Publishing always adds a row, so an edit is a new version that everyone sees again. Versions are
+// never changed in place.
+
+// Same limits as apps/admin/src/views/AnnouncementsView.tsx
+const ANNOUNCEMENT_TITLE_MAX = 60;
+const ANNOUNCEMENT_CONTENT_MAX = 2000;
+
+const ANNOUNCEMENT_COLUMNS = `id AS "version", title_zh AS "titleZh", content_zh AS "contentZh",
+  title_en AS "titleEn", content_en AS "contentEn", published_at AS "publishedAt",
+  published_by AS "publishedBy", withdrawn_at AS "withdrawnAt", withdrawn_by AS "withdrawnBy"`;
+
+const readText = (raw: unknown) => (typeof raw === "string" ? raw.trim() : "");
+
+// GET /api/admin/announcements?page= — every version, newest first
+router.get(
+  "/announcements",
+  wrap(async (req, res) => {
+    const page = pageOf(req);
+    const [rows, [{ total, latestVersion }]] = await Promise.all([
+      AppDataSource.query(
+        `SELECT ${ANNOUNCEMENT_COLUMNS} FROM announcements
+         ORDER BY id DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`
+      ),
+      AppDataSource.query(`SELECT COUNT(*)::int AS total, MAX(id) AS "latestVersion" FROM announcements`),
+    ]);
+    res.json({ success: true, data: rows, count: rows.length, total, latestVersion, page, pageSize: PAGE_SIZE });
+  })
+);
+
+// POST /api/admin/announcements — { titleZh, contentZh, titleEn?, contentEn? }: publish a new version
+router.post(
+  "/announcements",
+  wrap(async (req, res) => {
+    const titleZh = readText(req.body?.titleZh);
+    const contentZh = readText(req.body?.contentZh);
+    const titleEn = readText(req.body?.titleEn);
+    const contentEn = readText(req.body?.contentEn);
+    if (!titleZh || !contentZh) return fail(res, 400, "INVALID_ANNOUNCEMENT", "请填写中文标题和内容");
+    if (Boolean(titleEn) !== Boolean(contentEn)) {
+      return fail(res, 400, "INVALID_ANNOUNCEMENT", "英文标题和内容要么都填，要么都不填");
+    }
+    if (titleZh.length > ANNOUNCEMENT_TITLE_MAX || titleEn.length > ANNOUNCEMENT_TITLE_MAX) {
+      return fail(res, 400, "INVALID_ANNOUNCEMENT", `标题最多 ${ANNOUNCEMENT_TITLE_MAX} 字`);
+    }
+    if (contentZh.length > ANNOUNCEMENT_CONTENT_MAX || contentEn.length > ANNOUNCEMENT_CONTENT_MAX) {
+      return fail(res, 400, "INVALID_ANNOUNCEMENT", `内容最多 ${ANNOUNCEMENT_CONTENT_MAX} 字`);
+    }
+
+    const created = await AppDataSource.transaction(async (manager) => {
+      const [row] = await manager.query(
+        `INSERT INTO announcements (title_zh, content_zh, title_en, content_en, published_by)
+         VALUES ($1, $2, $3, $4, $5) RETURNING ${ANNOUNCEMENT_COLUMNS}`,
+        [titleZh, contentZh, titleEn || null, contentEn || null, req.admin!.email]
+      );
+      await audit(manager, req, {
+        action: "announcement_publish",
+        targetType: "announcement",
+        targetId: row.version,
+        detail: { title: titleZh },
+      });
+      return row;
+    });
+    res.status(201).json({ success: true, data: created });
+  })
+);
+
+// POST /api/admin/announcements/:version/withdraw — stop showing the current version. Older versions
+// do not come back.
+router.post(
+  "/announcements/:version/withdraw",
+  wrap(async (req, res) => {
+    const version = parseId(req.params.version);
+    if (version === null) return fail(res, 400, "INVALID_ID", "公告版本无效");
+
+    const outcome = await AppDataSource.transaction(async (manager) => {
+      const [latest] = await manager.query(
+        `SELECT id, title_zh AS "titleZh", withdrawn_at AS "withdrawnAt"
+         FROM announcements ORDER BY id DESC LIMIT 1 FOR UPDATE`
+      );
+      if (!latest || latest.id !== version || latest.withdrawnAt) return "NOT_CURRENT";
+      await manager.query(`UPDATE announcements SET withdrawn_at = NOW(), withdrawn_by = $2 WHERE id = $1`, [
+        version,
+        req.admin!.email,
+      ]);
+      await audit(manager, req, {
+        action: "announcement_withdraw",
+        targetType: "announcement",
+        targetId: version,
+        detail: { title: latest.titleZh },
+      });
+      return "OK";
+    });
+    if (outcome === "NOT_CURRENT") {
+      return fail(res, 409, "NOT_CURRENT", "这个版本已不是正在展示的公告，请刷新后再看");
+    }
+    res.json({ success: true, data: { version } });
+  })
+);
+
 // ─── Account migration ──────────────────────────────────────────────────────
 // Business tables key on the Auth0 ID (sub), so a new Auth0 login (e.g. after moving to another Auth0
 // tenant) starts with an empty account. Super admins can move everything from the old ID to the new
@@ -614,6 +714,7 @@ const MERGED_USER_COLUMNS: UserColumn[] = [
   { table: "user_friends", column: "friend_id", label: "好友（加我的）" },
   { table: "user_feedback", column: "user_id", label: "反馈" },
   { table: "user_referrals", column: "invitee_user_id", label: "邀请记录（被邀请，旧的优先）" },
+  { table: "announcement_reads", column: "user_id", label: "公告已读（取较新版本）" },
 ];
 
 const ALL_USER_COLUMNS = [...PLAIN_USER_COLUMNS, ...MERGED_USER_COLUMNS];
@@ -763,6 +864,15 @@ async function mergeUserRows(manager: EntityManager, from: string, to: string, a
   );
   await manager.query(`UPDATE user_referrals SET invitee_user_id = $2 WHERE invitee_user_id = $1`, [from, to]);
   await manager.query(`DELETE FROM user_referrals WHERE invitee_user_id = $1 AND inviter_user_id = $1 AND rewarded_at IS NULL`, [to]);
+
+  // Announcements already read on either account stay read
+  await manager.query(
+    `INSERT INTO announcement_reads (user_id, version, read_at)
+     SELECT $2, version, read_at FROM announcement_reads WHERE user_id = $1
+     ON CONFLICT (user_id) DO UPDATE SET version = GREATEST(announcement_reads.version, EXCLUDED.version)`,
+    [from, to]
+  );
+  await manager.query(`DELETE FROM announcement_reads WHERE user_id = $1`, [from]);
 }
 
 // POST /api/admin/account-migration/preview — { fromUserId, toUserId } (super admins only). Changes nothing.

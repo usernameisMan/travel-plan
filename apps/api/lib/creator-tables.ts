@@ -457,6 +457,27 @@ export async function ensureCreatorTables(): Promise<void> {
       CREATE INDEX IF NOT EXISTS user_feedback_user_idx ON user_feedback (user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS user_feedback_created_idx ON user_feedback (created_at DESC);
     `);
+
+    // Announcements: one row per published version (id = version, rows are never edited); the newest is
+    // the one on show. announcement_reads keeps the newest version each user has marked as read
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS announcements (
+        id SERIAL PRIMARY KEY,
+        title_zh TEXT NOT NULL,
+        content_zh TEXT NOT NULL,
+        title_en TEXT,
+        content_en TEXT,
+        published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        published_by TEXT NOT NULL,
+        withdrawn_at TIMESTAMPTZ,
+        withdrawn_by TEXT
+      );
+      CREATE TABLE IF NOT EXISTS announcement_reads (
+        user_id TEXT PRIMARY KEY,
+        version INTEGER NOT NULL,
+        read_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
   })();
   try {
     await tablesReadyPromise;
