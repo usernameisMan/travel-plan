@@ -72,6 +72,7 @@ src/components/
 ├── FeedbackDialog.tsx          # 意见反馈弹窗（FeedbackDialogHost 挂在 layout 里，全站只有一个）；入口一律调 lib/feedback.ts 的 openFeedback()：桌面顶栏「意见反馈」、手机菜单、账户菜单、个人中心
 ├── InviteFriends.tsx           # 邀请好友：InviteHost（挂在 layout 里：登录后绑定已接受的邀请、新账号首次进入弹一次、账户菜单 openInvite() 打开）和积分页的 InviteCard
 ├── MyFeedback.tsx              # 个人中心「我的反馈」：自己提交的反馈和管理员标的状态（待处理 / 已受理 / 已解决）；后端还没有反馈接口（404）时不显示
+├── route-viewer/               # 路线查看器，三个看路线的页面共用；「到过」章在 useStopStamps.ts 和 StopStamp.tsx，见「到过章」
 ├── AnnouncementDialog.tsx      # 公告弹窗（AnnouncementHost 挂在 layout 里），见「公告」
 ├── journal/                    # 「橡皮章手账」公共组件（Paper、Washi、JournalButton、CodeTag、InkDefs、PinMark），所有页面都用它
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
@@ -172,6 +173,13 @@ src/components/
 - 已读：登录用户记在账号上（`POST /api/announcements/read`），所有人另在 localStorage 记一份（`ppg-announcement-read`，存版本号）。接口和类型在 `lib/announcement.ts`；后端还没有接口时不弹。
 - 公告正文按语言取中文或英文，没有英文时显示中文；一律按纯文本渲染（保留换行），不要用 `dangerouslySetInnerHTML`。
 - 其他会自动弹出的弹窗要等公告关闭：读 `useAnnouncementOpen`（邀请弹窗已这样做）。
+
+## 到过章
+
+- 路线查看器里读者给站点盖「到过」章，显示「已走 5 / 12 站」（按整条路线算）；站内导航到达时提示盖章。查看器只在路线已解锁时渲染，所以未解锁的凭码路线没有盖章和进度，不要把它们加到锁定页。
+- 章先写本机（`lib/stopStamps.ts`，localStorage，按账号和路线分开），再同步到账号。数据库和 Vercel 是免费个人版，要省读写：打开路线只请求一次，盖章停手 3 秒后合并成一次写入（离开页面时立即发），只传变化；不要改成每盖一次就请求。
+- 没登录时只存本机；登录后打开同一条路线时并入账号（取并集）并清掉本机的未登录记录。
+- 同步失败（断网、后端还没有接口）不提示，章留在本机，下次打开或联网时补传。
 
 ## 邀请好友
 

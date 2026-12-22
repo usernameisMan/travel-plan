@@ -232,6 +232,7 @@ const ViewPacketPage = () => {
   return (
     <>
       <RouteViewer
+        routeId={packet.id}
         days={days}
         description={packet.description}
         initialProfile={guessTransportMode(routeText(packet.name, packet.description, days)) as TravelProfile}

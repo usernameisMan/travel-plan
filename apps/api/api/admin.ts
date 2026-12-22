@@ -715,6 +715,7 @@ const MERGED_USER_COLUMNS: UserColumn[] = [
   { table: "user_feedback", column: "user_id", label: "反馈" },
   { table: "user_referrals", column: "invitee_user_id", label: "邀请记录（被邀请，旧的优先）" },
   { table: "announcement_reads", column: "user_id", label: "公告已读（取较新版本）" },
+  { table: "route_stamps", column: "user_id", label: "到过章（两边合并）" },
 ];
 
 const ALL_USER_COLUMNS = [...PLAIN_USER_COLUMNS, ...MERGED_USER_COLUMNS];
@@ -873,6 +874,17 @@ async function mergeUserRows(manager: EntityManager, from: string, to: string, a
     [from, to]
   );
   await manager.query(`DELETE FROM announcement_reads WHERE user_id = $1`, [from]);
+
+  // Stops stamped on either account stay stamped
+  await manager.query(
+    `INSERT INTO route_stamps (packet_id, user_id, stop_ids, updated_at)
+     SELECT packet_id, $2, stop_ids, updated_at FROM route_stamps WHERE user_id = $1
+     ON CONFLICT (packet_id, user_id) DO UPDATE SET
+       stop_ids = ARRAY(SELECT DISTINCT x FROM unnest(route_stamps.stop_ids || EXCLUDED.stop_ids) AS x),
+       updated_at = GREATEST(route_stamps.updated_at, EXCLUDED.updated_at)`,
+    [from, to]
+  );
+  await manager.query(`DELETE FROM route_stamps WHERE user_id = $1`, [from]);
 }
 
 // POST /api/admin/account-migration/preview — { fromUserId, toUserId } (super admins only). Changes nothing.

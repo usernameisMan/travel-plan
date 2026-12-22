@@ -55,7 +55,8 @@ UNION ALL SELECT 'user_friends.user_id', (SELECT COUNT(*)::text FROM user_friend
 UNION ALL SELECT 'user_friends.friend_id', (SELECT COUNT(*)::text FROM user_friends, ids WHERE friend_id = ids.old_id)
 UNION ALL SELECT 'user_feedback.user_id', (SELECT COUNT(*)::text FROM user_feedback, ids WHERE user_id = ids.old_id)
 UNION ALL SELECT 'user_referrals.invitee_user_id', (SELECT COUNT(*)::text FROM user_referrals, ids WHERE invitee_user_id = ids.old_id)
-UNION ALL SELECT 'announcement_reads.user_id', (SELECT COUNT(*)::text FROM announcement_reads, ids WHERE user_id = ids.old_id);
+UNION ALL SELECT 'announcement_reads.user_id', (SELECT COUNT(*)::text FROM announcement_reads, ids WHERE user_id = ids.old_id)
+UNION ALL SELECT 'route_stamps.user_id', (SELECT COUNT(*)::text FROM route_stamps, ids WHERE user_id = ids.old_id);
 
 -- ─── STEP 2: migrate (one transaction) ──────────────────────────────────────
 
@@ -82,7 +83,8 @@ DECLARE
     ['ai_wallets', 'user_id'], ['ai_daily_usage', 'user_id'],
     ['creator_subscriptions', 'user_id'], ['creator_subscriptions', 'creator_id'],
     ['user_friends', 'user_id'], ['user_friends', 'friend_id'], ['user_feedback', 'user_id'],
-    ['user_referrals', 'invitee_user_id'], ['announcement_reads', 'user_id']
+    ['user_referrals', 'invitee_user_id'], ['announcement_reads', 'user_id'],
+    ['route_stamps', 'user_id']
   ];
 
   i int;
@@ -208,6 +210,14 @@ BEGIN
   SELECT new_id, version, read_at FROM announcement_reads WHERE user_id = old_id
   ON CONFLICT (user_id) DO UPDATE SET version = GREATEST(announcement_reads.version, EXCLUDED.version);
   DELETE FROM announcement_reads WHERE user_id = old_id;
+
+  -- Stops stamped on either account stay stamped
+  INSERT INTO route_stamps (packet_id, user_id, stop_ids, updated_at)
+  SELECT packet_id, new_id, stop_ids, updated_at FROM route_stamps WHERE user_id = old_id
+  ON CONFLICT (packet_id, user_id) DO UPDATE SET
+    stop_ids = ARRAY(SELECT DISTINCT x FROM unnest(route_stamps.stop_ids || EXCLUDED.stop_ids) AS x),
+    updated_at = GREATEST(route_stamps.updated_at, EXCLUDED.updated_at);
+  DELETE FROM route_stamps WHERE user_id = old_id;
 
   -- Shows up in the admin console's audit log; admin_id 0 marks "not done through the console"
   INSERT INTO admin_audit_log (admin_id, admin_email, action, target_type, target_id, detail, reason)

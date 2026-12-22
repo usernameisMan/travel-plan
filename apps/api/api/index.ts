@@ -14,6 +14,7 @@ import { creatorPublicRouter, creatorAuthRouter } from "./creator";
 import grantsRouter from "./grants";
 import feedbackRouter from "./feedback";
 import referralsRouter from "./referrals";
+import stampsRouter from "./stamps";
 import { announcementsPublicRouter, announcementsAuthRouter } from "./announcements";
 import adminRouter from "./admin";
 import { trackUserAccount } from "../lib/user-accounts";
@@ -120,6 +121,9 @@ app.use("/api/referrals", ensureDbReady, referralsRouter);
 
 // Mark an announcement version as read
 app.use("/api/announcements", ensureDbReady, announcementsAuthRouter);
+
+// "Been here" stamps a reader puts on the stops of a route
+app.use("/api/stamps", ensureDbReady, stampsRouter);
 
 // Editor place search (Gaode input tips); signed-in only so the shared quota is not open to anyone
 app.use("/api/places", placesRouter);

@@ -10,7 +10,9 @@ import { DAY_COLORS } from "@/lib/dayColors";
 import { parseMarkerDescription } from "@/lib/markerMeta";
 import { cn } from "@/lib/utils";
 import { customDayName, dayTabLabel, formatDistance, formatDuration, stopCount } from "./format";
+import { StampButton, StampMark } from "./StopStamp";
 import { OVERVIEW, type ViewerDay, type ViewerLeg } from "./types";
+import type { StopStamps } from "./useStopStamps";
 
 interface Props {
   days: ViewerDay[];
@@ -20,6 +22,7 @@ interface Props {
   onSelectStop: (dayIndex: number, stopIndex: number) => void;
   onNavigate: (dayIndex: number, stopIndex: number) => void;
   onSelectDay: (dayIndex: number) => void;
+  stamps: StopStamps;
   isZh: boolean;
 }
 
@@ -116,7 +119,7 @@ function NavButton({ title, onClick, isZh, small }: { title: string; onClick: ()
 }
 
 /** The stops of one day as cards with travel legs between them, or every day grouped (overview) */
-export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onNavigate, onSelectDay, isZh }: Props) {
+export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onNavigate, onSelectDay, stamps, isZh }: Props) {
   if (selectedDay === OVERVIEW) {
     return (
       // The day sections arrive in order, in step with the pins on the map
@@ -169,6 +172,7 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
                       >
                         {stop.title}
                       </button>
+                      {stamps.isStamped(stop.id) && <StampMark />}
                       <PhotoCount count={parseMarkerDescription(stop.description).images?.length} />
                       <span className="text-micro text-ink-muted flex-shrink-0">{getMarkerLabel(stop.type, isZh ? "zh" : "en")}</span>
                       <NavButton title={stop.title} onClick={() => onNavigate(dIdx, sIdx)} isZh={isZh} small />
@@ -263,6 +267,11 @@ export function StopList({ days, selectedDay, legs, activeKey, onSelectStop, onN
                           {isZh ? "有贴士" : "Tips"}
                         </span>
                       )}
+                    </div>
+                  )}
+                  {stamps.ready && (
+                    <div className="mt-2">
+                      <StampButton title={stop.title} stamped={stamps.isStamped(stop.id)} onToggle={() => stamps.toggle(stop.id)} />
                     </div>
                   )}
                 </div>

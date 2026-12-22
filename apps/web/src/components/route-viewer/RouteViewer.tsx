@@ -15,10 +15,12 @@ import { cn } from "@/lib/utils";
 import { DayTabs } from "./DayTabs";
 import { NavChooserDialog, type NavTarget } from "./NavChooserDialog";
 import { StopList } from "./StopList";
+import { StampGuestNote, StampProgress } from "./StopStamp";
 import { TravelModeToggle } from "./TravelModeToggle";
 import { customDayName, dayCount, dayTabLabel, formatDistance, formatDuration, stopCount } from "./format";
 import { OVERVIEW, type TravelProfile, type ViewerDay } from "./types";
 import { useRouteMap } from "./useRouteMap";
+import { useStopStamps } from "./useStopStamps";
 
 /** Phone sheet heights: the map is always above, the list grows upward */
 type SheetSize = "map" | "half" | "list";
@@ -31,6 +33,8 @@ export interface ViewerTab {
 }
 
 interface RouteViewerProps {
+  /** The route's own id, the same on every page that shows it: the reader's stamps are kept under it */
+  routeId: number;
   days: ViewerDay[];
   description?: string;
   initialProfile: TravelProfile;
@@ -54,6 +58,7 @@ interface RouteViewerProps {
  * rules and actions and pass them in.
  */
 export function RouteViewer({
+  routeId,
   days,
   description,
   initialProfile,
@@ -66,6 +71,8 @@ export function RouteViewer({
 }: RouteViewerProps) {
   const isZh = useLanguageStore((s) => s.language) === "zh";
   const map = useMapStore((s) => s.mapboxInstance);
+  // Pages render the viewer only for an unlocked route, so a locked one never shows stamps or progress
+  const stamps = useStopStamps(String(routeId), days);
 
   const [selectedDay, setSelectedDay] = useState<number>(days.length > 1 ? OVERVIEW : 0);
   const [profile, setProfile] = useState<TravelProfile>(initialProfile);
@@ -134,7 +141,7 @@ export function RouteViewer({
 
   const openNav = (day: number, idx: number) => {
     const stop = days[day]?.stops[idx];
-    if (stop) setNavTarget({ title: stop.title, lng: stop.lng, lat: stop.lat });
+    if (stop) setNavTarget({ title: stop.title, lng: stop.lng, lat: stop.lat, stopId: stop.id });
   };
 
   const startInApp = (target: NavTarget) => {
@@ -172,6 +179,13 @@ export function RouteViewer({
           : `${selectedDay === OVERVIEW ? `Day ${active.day + 1} · ` : ""}Stop ${active.idx + 1} of ${activeDayStops}`,
       }
     : {};
+
+  const activeStopId = active ? days[active.day]?.stops[active.idx]?.id : undefined;
+  const stampProps =
+    stamps.ready && activeStopId
+      ? { stamped: stamps.isStamped(activeStopId), onToggleStamp: () => stamps.toggle(activeStopId) }
+      : {};
+  const navStopId = stamps.ready ? activeNav?.stopId : undefined;
 
   // Totals for what is on the map right now
   const isOverview = selectedDay === OVERVIEW;
@@ -233,6 +247,7 @@ export function RouteViewer({
             </p>
             <TravelModeToggle value={profile} onChange={setProfile} isZh={isZh} />
           </div>
+          {stamps.ready && stamps.total > 0 && <StampProgress stamps={stamps} />}
           {overseasNote && profile === "transit" && (
             <p className="text-micro text-ink bg-butter/[0.18] border-[1.5px] border-dashed border-butter-deep/60 rounded-card px-2.5 py-1.5">
               {isZh
@@ -243,6 +258,7 @@ export function RouteViewer({
         </div>
       </div>
       <div id={`${layerPrefix}-stops`} role={days.length > 1 ? "tabpanel" : undefined}>
+        {stamps.isGuest && stamps.done > 0 && <StampGuestNote />}
         {currentDay?.description && (
           <p className="px-4 pt-3 text-xs text-ink-soft leading-relaxed whitespace-pre-wrap">{currentDay.description}</p>
         )}
@@ -254,6 +270,7 @@ export function RouteViewer({
           onSelectStop={selectStop}
           onNavigate={openNav}
           onSelectDay={selectDay}
+          stamps={stamps}
           isZh={isZh}
         />
         {footer && <div className="px-3 pb-4">{footer}</div>}
@@ -339,8 +356,9 @@ export function RouteViewer({
                 variant="sheet"
                 spot={spot}
                 onClose={() => setActive(null)}
-                onNavigate={(s) => setNavTarget({ title: s.title, lng: s.lng, lat: s.lat })}
+                onNavigate={() => active && openNav(active.day, active.idx)}
                 {...stepProps}
+                {...stampProps}
               />
             </div>
           )}
@@ -403,14 +421,22 @@ export function RouteViewer({
               mapInstance={map}
               variant="floating"
               hideOnMobile
+              {...stampProps}
               onClose={() => setActive(null)}
-              onNavigate={(s) => setNavTarget({ title: s.title, lng: s.lng, lat: s.lat })}
+              onNavigate={() => active && openNav(active.day, active.idx)}
               {...stepProps}
             />
           )}
 
           {activeNav && (
-            <InAppNavigator mapInstance={map} destination={activeNav} initialMode={profile} onClose={() => setActiveNav(null)} />
+            <InAppNavigator
+              mapInstance={map}
+              destination={activeNav}
+              initialMode={profile}
+              onClose={() => setActiveNav(null)}
+              onStamp={navStopId ? () => stamps.toggle(navStopId) : undefined}
+              stamped={navStopId ? stamps.isStamped(navStopId) : false}
+            />
           )}
 
           {!activeNav && totalStops > 0 && (

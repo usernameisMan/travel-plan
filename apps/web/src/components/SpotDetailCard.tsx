@@ -5,6 +5,7 @@ import type mapboxgl from "mapbox-gl";
 import { parseMarkerDescription, sanitizeHttpUrl } from "@/lib/markerMeta";
 import { getMarkerLabel } from "@/constant";
 import { useLanguageStore } from "@/store/languageStore";
+import { useTranslation } from "@/lib/i18n";
 import { toast } from "@/components/ui/toaster";
 import { JournalButton } from "@/components/journal";
 import { SpotPhotoGallery } from "@/components/SpotPhotos";
@@ -26,6 +27,7 @@ import {
   Plus,
   ChevronLeft,
   ChevronRight,
+  Stamp,
 } from "lucide-react";
 
 export interface SpotDetailData {
@@ -52,6 +54,9 @@ interface Props {
   /** Step through the day's stops without going back to the list */
   onPrev?: () => void;
   onNext?: () => void;
+  /** Stamp the stop as visited, or take the stamp off; left out where stamps are not available */
+  onToggleStamp?: () => void;
+  stamped?: boolean;
   /** e.g. "2 / 5" */
   position?: string;
 }
@@ -66,9 +71,12 @@ export const SpotDetailCard: React.FC<Props> = ({
   onNavigate,
   onPrev,
   onNext,
+  onToggleStamp,
+  stamped = false,
   position,
 }) => {
   const { language } = useLanguageStore();
+  const t = useTranslation(language);
   const cardRef = useRef<HTMLDivElement>(null);
   const [anchorPos, setAnchorPos] = useState<CardPosition | null>(null);
 
@@ -368,6 +376,21 @@ export const SpotDetailCard: React.FC<Props> = ({
           >
             <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
             {language === "zh" ? "实时导航" : "Navigate"}
+          </JournalButton>
+        )}
+        {onToggleStamp && (
+          <JournalButton
+            variant="paper"
+            size="sm"
+            onClick={onToggleStamp}
+            aria-label={(stamped ? t.stampDoneLabel : t.stampAddLabel).replace("{name}", () => spot.title)}
+            className={cn(
+              "min-h-11 md:min-h-9 text-xs !px-3 gap-1.5 flex-shrink-0",
+              stamped && "!border-mint-deep !bg-mint/[0.14] !font-bold !text-mint-deep"
+            )}
+          >
+            <Stamp className="w-3.5 h-3.5" aria-hidden="true" />
+            {stamped ? t.stampDone : t.stampAdd}
           </JournalButton>
         )}
         {(onPrev || onNext) && (

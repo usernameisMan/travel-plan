@@ -288,6 +288,18 @@ export const translations = {
     announcementRead: 'Mark as read',
     announcementHint: 'If you close this without marking it as read, it will show again next time.',
 
+    // "Been here" stamps on the stops of a route (#226). {name} {done} {total} are filled in by the caller
+    stampAdd: 'Stamp',
+    stampDone: 'Been here',
+    stampAddLabel: 'Stamp: I have been to {name}',
+    stampDoneLabel: 'Been here: {name}. Press to undo',
+    stampProgress: '{done} / {total} stops visited',
+    stampAllDone: 'Every stop visited',
+    stampOnArrival: 'Stamp this stop',
+    stampOnArrivalDone: 'Stamped',
+    stampGuestNote: 'Your stamps are only on this device.',
+    stampGuestLogin: 'Sign in to save them',
+
     // Invite friends (#208). {credits} {stops} {cap} {count} are filled in by the caller
     inviteEntry: 'Invite friends',
     inviteMenuCount: '{count} invited',
@@ -614,6 +626,18 @@ export const translations = {
     // 公告弹窗（#221），公告正文来自后端
     announcementRead: '已读',
     announcementHint: '没点「已读」就关闭的话，下次进入还会显示。',
+
+    // 站点的「到过」章（#226）。{name} {done} {total} 由调用方填入
+    stampAdd: '盖章',
+    stampDone: '到过',
+    stampAddLabel: '盖章：到过{name}',
+    stampDoneLabel: '到过：{name}，再点一次撤销',
+    stampProgress: '已走 {done} / {total} 站',
+    stampAllDone: '{total} 站都走完了',
+    stampOnArrival: '给这一站盖章',
+    stampOnArrivalDone: '已盖章',
+    stampGuestNote: '盖的章只存在这台设备上。',
+    stampGuestLogin: '登录后保存到账号',
 
     // 邀请好友（#208）。{credits} {stops} {cap} {count} 由调用方填入
     inviteEntry: '邀请好友',
