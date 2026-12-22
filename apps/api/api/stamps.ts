@@ -89,7 +89,10 @@ router.post("/:packetId", async (req: Request, res: Response) => {
     if (packetId === null) return res.status(400).json({ success: false, code: "INVALID_ROUTE", message: "路线 ID 无效" });
     const add = parseStopIds(req.body?.add);
     const remove = parseStopIds(req.body?.remove);
-    if (!add || !remove) return res.status(400).json({ success: false, code: "INVALID_STOPS", message: "站点列表无效" });
+    // Nothing to change: refuse rather than store an empty row
+    if (!add || !remove || add.length + remove.length === 0) {
+      return res.status(400).json({ success: false, code: "INVALID_STOPS", message: "站点列表无效" });
+    }
     if (!(await requireUnlocked(packetId, userId, res))) return;
 
     // Only stops the route still has are kept, so a row never outgrows its route
