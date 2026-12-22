@@ -1043,6 +1043,8 @@ router.delete("/:id", async (req: Request, res: Response) => {
 
       // Clean up share access logs to prevent FK constraint failures
       await shareAccessRepository.delete({ packetId: existingPacket.id });
+      // Readers' "been here" stamps mean nothing without the route
+      await queryRunner.manager.query(`DELETE FROM route_stamps WHERE packet_id = $1`, [existingPacket.id]);
 
       await packetRepository.remove(existingPacket);
 
