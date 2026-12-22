@@ -47,6 +47,7 @@ DESIGN.md    设计系统：颜色、字体、动效、组件规则（前端改�
 | 地点类型的 key（13 种，存在数据库里，不能改名）和 AI 别名 | `apps/web/src/lib/placeTypes.ts` | `apps/api/api/ai.ts`（AI 返回的类型） |
 | WGS-84 ↔ GCJ-02 坐标换算 | `apps/web/src/lib/mapUtils.ts` | `apps/api/lib/gcj.ts` |
 | 反馈内容长度（5–1000 字）和状态 `open` / `accepted` / `resolved` | `apps/web/src/lib/feedback.ts` | `apps/api/api/feedback.ts` |
+| 公告标题（60 字）和内容（2000 字）的长度上限 | `apps/admin/src/views/AnnouncementsView.tsx` | `apps/api/api/admin.ts` |
 | 接口的请求和返回字段 | `apps/web/src/lib/*.ts` 里的类型 | `apps/api/AGENTS.md` 的「API 路由」 |
 
 积分包价格、每种码消耗的积分只在后端定义，前端从 `GET /api/credits/packs` 读，不要在前端写死。数据库里存的坐标是 WGS-84。

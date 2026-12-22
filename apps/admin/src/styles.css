@@ -78,6 +78,11 @@ input[type="number"] { width: 120px; }
 .feedback-content { white-space: pre-wrap; word-break: break-word; max-width: 520px; }
 .tag.danger { color: rgb(var(--peach-deep)); border-color: rgb(var(--peach-deep) / 0.6); }
 
+.lang-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.lang-fields fieldset { border: 1.5px solid rgb(var(--ink) / 0.2); border-radius: 10px; padding: 12px; margin: 0; min-width: 0; }
+.lang-fields label { display: block; }
+.lang-fields textarea { min-height: 160px; }
+
 .login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
 .login-card { width: min(420px, 100%); }
 .login-card > * + * { margin-top: 14px; }

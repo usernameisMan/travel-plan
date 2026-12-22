@@ -12,15 +12,17 @@ import {
 import UsersView from "./views/UsersView";
 import RoutesView from "./views/RoutesView";
 import FeedbackView from "./views/FeedbackView";
+import AnnouncementsView from "./views/AnnouncementsView";
 import AdminsView from "./views/AdminsView";
 import AuditView from "./views/AuditView";
 
-type Tab = "users" | "routes" | "feedback" | "admins" | "audit";
+type Tab = "users" | "routes" | "feedback" | "announcements" | "admins" | "audit";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "users", label: "账号与积分" },
   { id: "routes", label: "路线" },
   { id: "feedback", label: "用户反馈" },
+  { id: "announcements", label: "公告" },
   { id: "admins", label: "管理员" },
   { id: "audit", label: "操作日志" },
 ];
@@ -111,6 +113,7 @@ export default function App() {
         {tab === "users" && <UsersView isSuper={isSuper} />}
         {tab === "routes" && <RoutesView />}
         {tab === "feedback" && <FeedbackView />}
+        {tab === "announcements" && <AnnouncementsView />}
         {tab === "admins" && <AdminsView isSuper={isSuper} selfEmail={session.admin.email} />}
         {tab === "audit" && <AuditView />}
       </main>

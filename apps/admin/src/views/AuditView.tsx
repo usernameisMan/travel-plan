@@ -20,6 +20,7 @@ function describe(row: AuditRow): string {
   if (row.action === "admin_add" || row.action === "admin_remove") {
     return detail.role === "super" ? "超级管理员" : "管理员";
   }
+  if (row.targetType === "announcement") return String(detail.title ?? "");
   return "";
 }
 
@@ -58,7 +59,11 @@ export default function AuditView() {
                   <td>{row.adminEmail}</td>
                   <td>{AUDIT_ACTION_LABELS[row.action] || row.action}</td>
                   <td className="mono">
-                    {row.targetType === "route" ? `路线 #${row.targetId}` : row.targetId}
+                    {row.targetType === "route"
+                      ? `路线 #${row.targetId}`
+                      : row.targetType === "announcement"
+                        ? `公告 v${row.targetId}`
+                        : row.targetId}
                   </td>
                   <td>{describe(row)}</td>
                   <td>{row.reason}</td>
