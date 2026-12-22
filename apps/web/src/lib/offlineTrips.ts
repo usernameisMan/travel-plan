@@ -89,6 +89,15 @@ export function claimOfflineCopies(owner: string) {
   }
 }
 
+/** Who last signed in on this device; signing out clears it */
+export function offlineOwner(): string | null {
+  try {
+    return window.localStorage.getItem(OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** Keep this page and the files it loaded; moving between pages inside the app never requests them as documents. */
 async function keepPage() {
   if (process.env.NODE_ENV !== "production" || !("caches" in window)) return;

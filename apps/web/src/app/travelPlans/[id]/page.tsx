@@ -493,6 +493,7 @@ export default function RouteDetailPage() {
   return (
     <>
       <RouteViewer
+        routeId={guide.id}
         days={days}
         description={guide.description}
         initialProfile={initialProfileRef.current || "driving"}
