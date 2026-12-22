@@ -10,6 +10,8 @@ export interface NavTarget {
   title: string;
   lng: number;
   lat: number;
+  /** The stop to stamp on arrival */
+  stopId?: string;
 }
 
 /** How to get to a stop: in-app navigation first, then the phone's map apps (Chinese apps first in China) */

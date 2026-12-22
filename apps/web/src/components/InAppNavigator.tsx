@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import { API_BASE_URL } from "@/lib/http";
 import { useLanguageStore } from "@/store/languageStore";
+import { useTranslation } from "@/lib/i18n";
 import { toast } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -25,12 +26,15 @@ import {
   CornerUpLeft,
   CornerUpRight,
   Undo2,
+  Stamp,
 } from "lucide-react";
 
 export interface NavDestination {
   title: string;
   lng: number;
   lat: number;
+  /** Set for a stop of a route, so arriving can offer its stamp */
+  stopId?: string;
 }
 
 export { requestCompassPermission };
@@ -49,6 +53,9 @@ interface Props {
   destination: NavDestination | null;
   initialMode?: "walking" | "driving" | "cycling" | "transit";
   onClose: () => void;
+  /** Shown on arrival: stamp the stop as visited. Left out where stamps are not available. */
+  onStamp?: () => void;
+  stamped?: boolean;
 }
 
 function haversineMeters(a: [number, number], b: [number, number]): number {
@@ -117,8 +124,11 @@ export const InAppNavigator: React.FC<Props> = ({
   destination,
   initialMode = "walking",
   onClose,
+  onStamp,
+  stamped = false,
 }) => {
   const { language } = useLanguageStore();
+  const t = useTranslation(language);
   const [mode, setMode] = useState<"walking" | "driving" | "cycling" | "transit">(initialMode);
   const [loading, setLoading] = useState(true);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
@@ -996,12 +1006,28 @@ export const InAppNavigator: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Quick Exit Pill */}
+      {/* Arrived: stamp the stop, then leave */}
       {arrived && (
-        <div className="mt-2 flex justify-center">
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+          {onStamp && !stamped && (
+            <Button size="sm" onClick={onStamp} className="h-11 rounded-full px-5 text-xs">
+              <Stamp className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+              {t.stampOnArrival}
+            </Button>
+          )}
+          {onStamp && stamped && (
+            <span
+              role="status"
+              className="inline-flex h-11 items-center gap-1.5 rounded-full border-2 border-mint-deep bg-paper px-4 text-xs font-bold text-mint-deep shadow-lift"
+            >
+              <Stamp className="w-3.5 h-3.5" aria-hidden="true" />
+              {t.stampOnArrivalDone}
+            </span>
+          )}
           <Button
             size="sm"
             onClick={onClose}
+            variant={onStamp && !stamped ? "outline" : "default"}
             className="h-11 rounded-full px-5 text-xs"
           >
             <Navigation className="w-3.5 h-3.5 mr-1.5" />

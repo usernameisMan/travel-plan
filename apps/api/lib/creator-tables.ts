@@ -478,6 +478,18 @@ export async function ensureCreatorTables(): Promise<void> {
         read_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+
+    // "Been here" stamps: one row per reader and route, holding the marker ids they have visited.
+    // packet_id leads the key so deleting a route finds its rows; only account migration looks up by user_id
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS route_stamps (
+        packet_id INTEGER NOT NULL,
+        user_id TEXT NOT NULL,
+        stop_ids UUID[] NOT NULL DEFAULT '{}',
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (packet_id, user_id)
+      );
+    `);
   })();
   try {
     await tablesReadyPromise;

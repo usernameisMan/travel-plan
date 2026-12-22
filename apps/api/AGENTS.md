@@ -41,6 +41,7 @@ api/
 ├── feedback.ts           # /api/feedback 用户反馈（提交、我的反馈）
 ├── referrals.ts          # /api/referrals 邀请好友（绑定邀请人、我的邀请数据）
 ├── announcements.ts      # /api/announcements 公告（当前公告、标记已读；发布和撤下在 admin.ts）
+├── stamps.ts             # /api/stamps 读者给站点盖的「到过」章
 └── middleware/
     ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
     ├── admin.ts          # 后台 token 签发和校验（requireAdmin / requireSuperAdmin）
@@ -124,6 +125,7 @@ lib/
 | `user_feedback` | 用户反馈：`content`、`page_path`（提交时所在页面的路径）、`status`（`open` 待处理 / `accepted` 已受理 / `resolved` 已解决）、受理和解决时间、`updated_by`（操作的管理员邮箱）。部分唯一索引 `user_feedback_one_unresolved_idx` 保证每人最多一条未解决（非 `resolved`）的反馈 |
 | `announcements` | 公告，每次发布新增一行，`id` 就是版本号，内容不原地修改；`withdrawn_at` 不为空 = 已撤下。只展示 `id` 最大的一行，它被撤下后不展示任何公告（旧版本不恢复） |
 | `announcement_reads` | 每个登录用户已读到的最新公告版本（`user_id` 主键、`version`）；未登录访客的已读只存在浏览器里 |
+| `route_stamps` | 读者的「到过」章：每人每条路线一行（主键 `packet_id` + `user_id`），`stop_ids` 是盖过章的 `marker.id` 数组；写入时只保留路线里还有的站点，删除路线时一起删 |
 
 ---
 
@@ -185,6 +187,9 @@ lib/
   GET    /api/referrals/me              # { uid, invitedCount, rewardedCount, earnedCredits, rewardCredits, monthlyCap, minStopsPerDay, newAccount, invited }：邀请链接用 uid；newAccount = 账号创建不到 24 小时
   POST   /api/referrals/claim           # body: { inviterUid }，把当前账号绑定到邀请人，返回 { bound }；已绑定过返回 bound: false；账号创建超过 24 小时 409 NOT_NEW_ACCOUNT，邀请人不存在 404 INVITER_NOT_FOUND，邀请自己 400 SELF_INVITE
   POST   /api/announcements/read        # body: { version }，把当前账号标为已读到该版本（只增不减）；版本不存在返回 404 ANNOUNCEMENT_NOT_FOUND
+  GET    /api/stamps/:packetId          # { stopIds }：我在这条路线盖过「到过」章的站点（marker.id）；前端每次打开路线只读一次
+  POST   /api/stamps/:packetId          # body: { add?, remove? }（marker.id 数组，各最多 1000 个），只传变化、可重复发送，返回合并后的 { stopIds }；路线里没有的站点会被忽略
+  # 两个「到过」章接口都先过 resolveRouteAccess：凭码未解锁返回 403 ROUTE_LOCKED，不存在或私密返回 404 ROUTE_NOT_FOUND，都不带站数或站点信息
   GET    /api/uploads/config             # 照片存储是否已开通（missingConfig 列出缺少的变量）
   POST   /api/uploads/photos             # 上传一张地点照片（body: { image: dataURL }），返回公开地址
   GET    /user/profile             # 当前用户信息
@@ -320,7 +325,7 @@ pnpm start  # node dist/api/index.js
 
 - 积分调整：改 `user_code_credits.day_credits`，记一条 `credit_transactions`（`tx_type = 'admin_adjust'`，note 是「管理员邮箱: 原因」）和一条 `admin_audit_log`。用户自己的 `GET /api/credits/me` 过滤掉 `admin_adjust`，用户看不到这条（需求方的决定：紧急修 bug 时不打扰用户）。
 - 强制下架：`is_public = false`、`share_type = 'private'`，并写 `admin_disabled_*`。效果：精选路线、创作者主页、免费分享链接都不再出现；`resolveRouteAccess` 对非作者一律锁定（已兑换的码、阅读订阅都不行）；「我的路线」的已兑换列表不列出；兑换、生码、直接授权、评价、改访问权限（`PATCH /publish`）、开启分享都返回 403 `ROUTE_DISABLED`；作者编辑保存时 `isPublic` 被忽略。作者仍能查看、编辑、删除自己的路线。只有管理员能解除，解除后路线保持私密。
-- 账号迁移（`api/admin.ts` 的 `PLAIN_USER_COLUMNS` / `MERGED_USER_COLUMNS`）：业务表的 `user_id` 是 Auth0 sub，换 Auth0 租户或登录方式后新登录是空账号，超级管理员在后台把旧 sub 的数据改到新 sub。普通引用直接改；有唯一约束的合并：保留旧账号的 `user_accounts`（用户名和 uid，删掉新账号自动生成的那行，新 sub 的 `user_identities.uid` 改成旧 uid）、旧的创作者名片优先、积分余额和 AI 点数相加、阅读订阅取较晚到期、好友去重、每日免费 AI 次数取较大值、两边都有未解决反馈时旧的先标为已解决、公告已读取较新版本。不动 `admin_users`（超级管理员按已验证邮箱自动改绑）和已停用的 `user` / `payment_log` / `seller_payout`。**新加带用户 ID 的表或列时，要同时加进这两个列表。**
+- 账号迁移（`api/admin.ts` 的 `PLAIN_USER_COLUMNS` / `MERGED_USER_COLUMNS`）：业务表的 `user_id` 是 Auth0 sub，换 Auth0 租户或登录方式后新登录是空账号，超级管理员在后台把旧 sub 的数据改到新 sub。普通引用直接改；有唯一约束的合并：保留旧账号的 `user_accounts`（用户名和 uid，删掉新账号自动生成的那行，新 sub 的 `user_identities.uid` 改成旧 uid）、旧的创作者名片优先、积分余额和 AI 点数相加、阅读订阅取较晚到期、好友去重、每日免费 AI 次数取较大值、两边都有未解决反馈时旧的先标为已解决、公告已读取较新版本、同一条路线的「到过」章取并集。不动 `admin_users`（超级管理员按已验证邮箱自动改绑）和已停用的 `user` / `payment_log` / `seller_payout`。**新加带用户 ID 的表或列时，要同时加进这两个列表。**
 - 登不进管理后台时的账号迁移：`scripts/account-migration.sql`，由需求方自己在 Neon 控制台的 SQL Editor 里执行（先跑只读的预览，再跑迁移；迁移是一个 `DO` 块、一个事务，规则与后台完全相同，用同一把 advisory lock，写一条 `admin_audit_log`，`admin_id = 0`、`admin_email = 'sql-console'`）。agent 不执行它。改迁移规则或上面两个列表时，这个脚本要一起改。文件里只留占位符，不写真实 ID 或邮箱。
 - 公告：所有管理员都能发布和撤下。没有「原地修改」：改错字也要发新版本，所有人会重新看到。内容是纯文本，前端和后台都不解析 HTML。
 - 后台登录被拒（403 `NOT_ADMIN`）时，message 里带 Auth0 返回给登录者本人的邮箱和是否已验证，方便对照 `ADMIN_SUPER_EMAILS`；判断规则不变（必须已验证邮箱）。
