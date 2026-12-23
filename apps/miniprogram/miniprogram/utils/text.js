@@ -81,7 +81,6 @@ const t = {
   fromPrevious: (distance) => `距上一站直线 ${distance}`,
   offlineCopy: (time) => `没有连上网络，显示的是 ${time} 保存的内容`,
 
-  creatorTitle: "创作者",
   creatorRoutes: "路线",
   creatorNote: "这里列出免费路线和你已解锁的路线。",
   creatorEmpty: "这位创作者还没有免费路线",
