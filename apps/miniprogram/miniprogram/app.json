@@ -1,5 +1,5 @@
 {
-  "pages": ["pages/index/index", "pages/mine/index", "pages/route/index"],
+  "pages": ["pages/index/index", "pages/mine/index", "pages/route/index", "pages/creator/index", "pages/checklist/index", "pages/feedback/index"],
   "window": {
     "navigationBarTitleText": "PlanPinGo",
     "navigationBarBackgroundColor": "#DCEFE5",

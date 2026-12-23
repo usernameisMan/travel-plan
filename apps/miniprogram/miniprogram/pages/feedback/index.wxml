@@ -1,0 +1,35 @@
+<view class="page">
+  <view class="paper">
+    <view class="title">{{t.feedback}}</view>
+    <view class="soft intro">{{t.feedbackIntro}}</view>
+
+    <block wx:if="{{!signedIn}}">
+      <view class="small intro">{{t.feedbackSignIn}}</view>
+      <button class="button mint" hover-class="button-pressed" loading="{{loading}}" disabled="{{loading}}" bindtap="signIn">{{t.signIn}}</button>
+    </block>
+    <view wx:elif="{{pending}}">{{t.feedbackPending}}</view>
+    <block wx:elif="{{loaded}}">
+      <textarea
+        class="field content"
+        value="{{content}}"
+        placeholder="{{t.feedbackPlaceholder}}"
+        placeholder-class="placeholder"
+        aria-label="{{t.feedbackPlaceholder}}"
+        maxlength="1000"
+        bindinput="onInput"
+      />
+      <button class="button" hover-class="button-pressed" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">{{t.feedbackSubmit}}</button>
+    </block>
+    <view wx:elif="{{loading}}" class="small">{{t.loading}}</view>
+    <view wx:if="{{error}}" class="error" role="alert">{{error}}</view>
+    <view wx:if="{{error && signedIn && !loaded}}" class="link" role="button" bindtap="load">{{t.retry}}</view>
+  </view>
+
+  <block wx:if="{{items.length}}">
+    <view class="section-head"><view class="section-title">{{t.myFeedback}}</view></view>
+    <view wx:for="{{items}}" wx:key="id" class="paper">
+      <view class="small">{{item.meta}}</view>
+      <text>{{item.content}}</text>
+    </view>
+  </block>
+</view>

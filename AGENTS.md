@@ -4,7 +4,7 @@
 
 ## 项目是什么
 
-PlanPinGo（https://www.planpingo.site/）把旅行攻略做成地图上的逐日路线：创作者在地图上排好每天的站点（位置、地点类型、照片、顺序），用分享码或阅读订阅分发；读者解锁后在路上跟着走。也能用 AI 对话生成行程。中文用户为主，界面中英双语、默认中文。平台只卖积分，路线本身没有价格。
+PlanPinGo（https://www.planpingo.site/）把旅行攻略做成地图上的逐日路线：创作者在地图上排好每天的站点（位置、地点类型、照片、顺序），用分享码或阅读订阅分发；读者解锁后在路上跟着走。也能用 AI 对话生成行程。中文用户为主，网站界面中英双语、默认中文，微信小程序只有中文。平台只卖积分，路线本身没有价格。
 
 还在开发阶段，两个人协作：需求方 `usernameisMan` 在 GitHub Issues 提 Ticket，agent 实施并开 PR，PR 由用户合并，合并后立即上线。
 
@@ -48,7 +48,7 @@ DESIGN.md    设计系统：颜色、字体、动效、组件规则（前端改�
 | 码型 `PassType`：`7day`（唯一能新生成的）/ 已下架的 `1day` / `permanent` / `creator_month`，以及 `MINTABLE_PASS_TYPES` | `apps/web/src/lib/access.ts` | `apps/api/lib/access.ts` |
 | 地点类型的 key（13 种，存在数据库里，不能改名）和 AI 别名 | `apps/web/src/lib/placeTypes.ts` | `apps/api/api/ai.ts`（AI 返回的类型） |
 | WGS-84 ↔ GCJ-02 坐标换算 | `apps/web/src/lib/mapUtils.ts`、`apps/miniprogram/miniprogram/utils/gcj.js` | `apps/api/lib/gcj.ts` |
-| 反馈内容长度（5–1000 字）和状态 `open` / `accepted` / `resolved` | `apps/web/src/lib/feedback.ts` | `apps/api/api/feedback.ts` |
+| 反馈内容长度（5–1000 字）和状态 `open` / `accepted` / `resolved` | `apps/web/src/lib/feedback.ts`、`apps/miniprogram/miniprogram/pages/feedback/` | `apps/api/api/feedback.ts` |
 | 公告标题（60 字）和内容（2000 字）的长度上限 | `apps/admin/src/views/AnnouncementsView.tsx` | `apps/api/api/admin.ts` |
 | 地点类型的名称、站点说明里附带的信息（`PLANPINGO_META`）、分享码格式和兑换错误码 | `apps/web/src/lib/placeTypes.ts`、`markerMeta.ts`、`redeem.ts`；小程序在 `apps/miniprogram/miniprogram/utils/` 另有一份 | `apps/api/api/creator.ts`（分享码格式和错误码） |
 | 接口的请求和返回字段 | `apps/web/src/lib/*.ts` 里的类型 | `apps/api/AGENTS.md` 的「API 路由」 |
@@ -59,7 +59,7 @@ DESIGN.md    设计系统：颜色、字体、动效、组件规则（前端改�
 
 - 本仓库是公开仓库：密钥、连接串、token 只放在 Vercel 环境变量或本地 `.env`（已被 git 忽略），代码里不写默认值。
 - 返回给前端或显示给用户的内容里，不出现 AI 的模型名、厂商、token 单价或加价比例。
-- 用户可见的文字都要有中英文两份（前端用 `apps/web/src/lib/i18n.ts`，小程序用 `utils/i18n.js`），不要把中文文案改成只有英文。
+- 网站上用户可见的文字都要有中英文两份（`apps/web/src/lib/i18n.ts`），不要把中文文案改成只有英文。微信小程序只有中文（需求方 2026-12-23 决定，travel-plan#230），文案在 `utils/text.js`。
 - 用 pnpm，不用 npm / yarn。每个应用有自己的 `package.json` 和 `pnpm-lock.yaml`（根目录 `.npmrc` 设了 `shared-workspace-lockfile=false` 和 `recursive-install=false`：在应用目录里 `pnpm install` 只装这个应用，Vercel 各项目也只装自己的依赖；在不是应用的目录里执行时，`fail-if-no-match=true` 让它报错，而不是什么都不装却返回成功），加依赖时在对应应用目录里执行 `pnpm add`。
 - 凭码路线的锁定页不露出任何路线内容（站数、地点类型分布、模糊地图都不行）。
 

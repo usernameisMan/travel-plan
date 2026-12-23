@@ -12,11 +12,17 @@
       <view class="link" role="button" bindtap="load">{{t.retry}}</view>
     </view>
     <view wx:elif="{{!loaded}}" class="state">{{t.loading}}</view>
-    <view wx:elif="{{!unlocked.length && !own.length}}" class="state">{{t.mineEmpty}}</view>
+    <view wx:elif="{{!unlocked.length && !favorites.length && !own.length}}" class="state">{{t.mineEmpty}}</view>
 
     <block wx:if="{{unlocked.length}}">
       <view class="section-head"><view class="section-title">{{t.unlockedRoutes}}</view></view>
       <block wx:for="{{unlocked}}" wx:key="id">
+        <template is="card" data="{{...item}}" />
+      </block>
+    </block>
+    <block wx:if="{{favorites.length}}">
+      <view class="section-head"><view class="section-title">{{t.favoriteRoutes}}</view></view>
+      <block wx:for="{{favorites}}" wx:key="id">
         <template is="card" data="{{...item}}" />
       </block>
     </block>
@@ -26,6 +32,24 @@
         <template is="card" data="{{...item}}" />
       </block>
     </block>
+    <block wx:if="{{subscriptions.length}}">
+      <view class="section-head"><view class="section-title">{{t.subscriptions}}</view></view>
+      <view class="paper rows">
+        <view wx:for="{{subscriptions}}" wx:key="id" class="row" hover-class="row-pressed" role="button" data-id="{{item.id}}" bindtap="openCreator">
+          <view>{{item.name}}</view>
+          <view class="small">{{item.until}}</view>
+        </view>
+      </view>
+    </block>
   </block>
+
+  <view class="section-head"><view class="section-title">{{t.tools}}</view></view>
+  <view class="paper rows">
+    <view class="row" hover-class="row-pressed" role="button" bindtap="openChecklist">{{t.checklist}}</view>
+    <view class="row" hover-class="row-pressed" role="button" bindtap="openFeedback">{{t.feedback}}</view>
+  </view>
+  <view wx:if="{{signedIn && account}}" class="small">
+    <text user-select>{{t.username}}：{{account.username}}　{{t.userId}}：{{account.uid}}</text>
+  </view>
   <view class="small">{{t.accountNote}}</view>
 </view>

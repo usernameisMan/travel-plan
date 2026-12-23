@@ -1,0 +1,20 @@
+<import src="../../templates/card.wxml" />
+<view class="page">
+  <view wx:if="{{error}}" class="state">
+    <view>{{error}}</view>
+    <view class="link" role="button" bindtap="load">{{t.retry}}</view>
+  </view>
+  <view wx:elif="{{!creator}}" class="state">{{t.loading}}</view>
+  <block wx:else>
+    <view class="paper">
+      <view class="title">{{creator.name}}</view>
+      <text wx:if="{{creator.bio}}" class="soft">{{creator.bio}}</text>
+    </view>
+    <view class="section-head"><view class="section-title">{{t.creatorRoutes}}</view></view>
+    <block wx:for="{{routes}}" wx:key="id">
+      <template is="card" data="{{...item}}" />
+    </block>
+    <view wx:if="{{!routes.length}}" class="state">{{t.creatorEmpty}}</view>
+    <view wx:else class="small">{{t.creatorNote}}</view>
+  </block>
+</view>
