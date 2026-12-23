@@ -29,6 +29,8 @@ const FILTER_LABELS: Record<Filter, string> = {
 };
 
 const SITE = "https://www.planpingo.site";
+/** Sent with feedback from the mini program (its pages/feedback); the website has no such page */
+const MINI_PROGRAM_PATH = "/miniprogram";
 
 export default function FeedbackView() {
   const [query, setQuery] = useState("");
@@ -130,8 +132,7 @@ export default function FeedbackView() {
                     {row.pagePath && (
                       <div className="small muted">
                         页面：
-                        {/* The mini program sends this fixed path; the website has no such page */}
-                        {row.pagePath === "/miniprogram" ? (
+                        {row.pagePath === MINI_PROGRAM_PATH ? (
                           "微信小程序"
                         ) : (
                           <a href={`${SITE}${row.pagePath}`} target="_blank" rel="noreferrer">{row.pagePath}</a>
