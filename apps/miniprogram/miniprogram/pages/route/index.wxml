@@ -7,7 +7,7 @@
 <view wx:elif="{{!route.unlocked}}" class="page">
   <view class="paper">
     <view class="title">{{route.name}}</view>
-    <view wx:if="{{route.creator}}" class="small">{{route.creator}}</view>
+    <view wx:if="{{route.creator}}" class="{{route.creatorId && !inMoments ? 'link' : 'small'}}" role="{{route.creatorId && !inMoments ? 'button' : ''}}" bindtap="openCreator">{{route.creator}}</view>
     <text wx:if="{{route.description}}" class="soft intro">{{route.description}}</text>
   </view>
   <view class="paper">
@@ -33,21 +33,47 @@
   <map id="map" class="map" longitude="{{markers.length ? markers[0].longitude : 104.06}}" latitude="{{markers.length ? markers[0].latitude : 30.66}}" scale="12" markers="{{markers}}" polyline="{{polyline}}" bindmarkertap="onMarkerTap" bindcallouttap="onMarkerTap" />
   <scroll-view wx:if="{{days.length > 1}}" class="tabs" scroll-x enable-flex>
     <view class="tab {{activeDay === -1 ? 'tab-active' : ''}}" role="button" aria-selected="{{activeDay === -1}}" data-day="-1" bindtap="chooseDay">{{t.overview}}</view>
-    <view wx:for="{{days}}" wx:key="index" class="tab {{activeDay === item.index ? 'tab-active' : ''}}" role="button" aria-selected="{{activeDay === item.index}}" data-day="{{item.index}}" bindtap="chooseDay">{{item.label}}</view>
+    <view wx:for="{{days}}" wx:key="index" class="tab {{activeDay === item.index ? 'tab-active' : ''}}" role="button" aria-selected="{{activeDay === item.index}}" data-day="{{item.index}}" bindtap="chooseDay">{{item.isToday ? t.today : item.label}}{{item.shortDate ? ' ' + item.shortDate : ''}}</view>
   </scroll-view>
 
   <scroll-view class="list" scroll-y scroll-with-animation scroll-into-view="{{scrollTarget}}">
     <view class="page">
+      <view wx:if="{{route.offline}}" class="offline">
+        <view>{{route.offline}}</view>
+        <view class="link" role="button" bindtap="load">{{t.retry}}</view>
+      </view>
       <view class="paper">
         <view class="title">{{route.name}}</view>
-        <view wx:if="{{route.creator}}" class="small">{{route.creator}}</view>
+        <view wx:if="{{route.creator}}" class="{{route.creatorId && !inMoments ? 'link' : 'small'}}" role="{{route.creatorId && !inMoments ? 'button' : ''}}" bindtap="openCreator">{{route.creator}}</view>
         <view wx:if="{{route.until}}" class="until">{{route.until}}</view>
         <view wx:if="{{route.description}}" class="soft intro {{introOpen ? '' : 'intro-folded'}}" bindtap="toggleIntro">{{route.description}}</view>
-        <view class="small">{{t.mapNote}}</view>
+        <view wx:if="{{!inMoments}}" class="chips actions">
+          <button class="chip {{route.favorite ? 'chip-on' : ''}}" hover-class="chip-pressed" disabled="{{favoriteBusy}}" aria-pressed="{{route.favorite}}" bindtap="toggleFavorite">{{route.favorite ? t.favorited : t.favorite}}</button>
+          <button wx:if="{{route.shareable}}" class="chip" hover-class="chip-pressed" open-type="share">{{t.share}}</button>
+          <button wx:if="{{route.canCopy}}" class="chip" hover-class="chip-pressed" disabled="{{copyBusy || copied}}" bindtap="saveCopy">{{copied ? t.copySaved : t.saveCopy}}</button>
+        </view>
+      </view>
+
+      <view wx:if="{{days.length && !inMoments}}" class="paper rows">
+        <view class="row">
+          <view>{{t.departure}}</view>
+          <view class="row-end">
+            <picker mode="date" value="{{departure || today}}" bindchange="chooseDeparture">
+              <view class="link">{{departure || t.chooseDeparture}}</view>
+            </picker>
+            <view wx:if="{{departure}}" class="link clear" role="button" bindtap="clearDeparture">{{t.clearDeparture}}</view>
+          </view>
+        </view>
+        <view wx:if="{{nextStop}}" class="row" hover-class="row-pressed" role="button" bindtap="openNextStop">
+          <view class="next">{{t.nextStop}}：{{nextStop.title}}</view>
+          <view class="small progress">{{stampProgress}}</view>
+        </view>
+        <view wx:elif="{{stampProgress}}" class="row">{{stampProgress}}</view>
+        <view wx:if="{{stampNote}}" class="small note">{{stampNote}}</view>
       </view>
 
       <view wx:for="{{shownDays}}" wx:for-item="day" wx:key="index" class="paper">
-        <view class="section-title" style="color: {{day.color}}">{{day.label}}</view>
+        <view class="section-title" style="color: {{day.color}}">{{day.label}}{{day.date ? ' · ' + day.date : ''}}</view>
         <view wx:if="{{day.name}}" class="day-name">{{day.name}}</view>
         <text wx:if="{{day.description}}" class="soft intro">{{day.description}}</text>
         <view wx:if="{{!day.stops.length}}" class="small">{{t.noStops}}</view>
@@ -59,9 +85,11 @@
               <view class="stop-text">
                 <view class="stop-title">{{stop.title}}</view>
                 <view class="small">{{stop.typeName}}</view>
+                <view wx:if="{{stop.fromPrevious}}" class="small">{{stop.fromPrevious}}</view>
               </view>
             </view>
-            <view class="stop-nav" role="button" hover-class="stop-nav-pressed" data-id="{{stop.markerId}}" bindtap="navigate">{{t.navigate}}</view>
+            <view wx:if="{{!inMoments && stop.id}}" class="stop-stamp {{stamped[stop.id] ? 'stop-stamp-on' : ''}}" role="button" aria-label="{{stamped[stop.id] ? t.stampDone : t.stampAdd}}{{stop.title}}" data-id="{{stop.markerId}}" bindtap="toggleStamp">{{stamped[stop.id] ? t.stampDone : t.stampAdd}}</view>
+            <view wx:if="{{!inMoments}}" class="stop-nav" role="button" hover-class="stop-nav-pressed" data-id="{{stop.markerId}}" bindtap="navigate">{{t.navigate}}</view>
           </view>
           <text wx:if="{{stop.summary}}" class="stop-summary">{{stop.summary}}</text>
           <view wx:for="{{stop.details}}" wx:for-item="detail" wx:key="label" class="stop-detail">
@@ -72,6 +100,7 @@
           </scroll-view>
         </view>
       </view>
+      <view class="small">{{t.mapNote}}</view>
     </view>
   </scroll-view>
 </view>

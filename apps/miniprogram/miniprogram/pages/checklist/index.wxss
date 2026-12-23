@@ -1,0 +1,60 @@
+.progress {
+  margin-top: 12rpx;
+  color: var(--mint-deep);
+  font-weight: 600;
+}
+
+.item {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 96rpx;
+}
+
+.box {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 44rpx;
+  height: 44rpx;
+  margin-right: 24rpx;
+  border: 4rpx solid var(--ink);
+  border-radius: 10rpx;
+}
+
+.box-done {
+  border-color: var(--mint-deep);
+  background: var(--mint-deep);
+}
+
+.box-done::after {
+  position: absolute;
+  top: 2rpx;
+  left: 11rpx;
+  width: 10rpx;
+  height: 20rpx;
+  border: solid var(--paper);
+  border-width: 0 5rpx 5rpx 0;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+.name-done {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.remove {
+  flex: none;
+  padding-left: 28rpx;
+}
+
+.add-field {
+  margin-top: 0;
+}

@@ -1,0 +1,37 @@
+<view class="page">
+  <view class="paper">
+    <view class="title">{{t.checklist}}</view>
+    <view class="soft">{{t.checklistIntro}}</view>
+    <view class="progress">{{progress}}</view>
+  </view>
+
+  <view class="paper rows">
+    <view wx:for="{{items}}" wx:key="id" class="row">
+      <view class="item" role="checkbox" aria-checked="{{item.done}}" data-id="{{item.id}}" bindtap="toggle">
+        <view class="box {{item.done ? 'box-done' : ''}}"></view>
+        <view class="name {{item.done ? 'name-done' : ''}}">{{item.name}}</view>
+      </view>
+      <view class="link remove" role="button" aria-label="{{t.remove}}{{item.name}}" data-id="{{item.id}}" bindtap="remove">{{t.remove}}</view>
+    </view>
+  </view>
+
+  <view class="paper">
+    <input
+      class="field add-field"
+      value="{{input}}"
+      placeholder="{{t.checklistPlaceholder}}"
+      placeholder-class="placeholder"
+      aria-label="{{t.checklistPlaceholder}}"
+      maxlength="30"
+      confirm-type="done"
+      bindinput="onInput"
+      bindconfirm="add"
+    />
+    <button class="button mint" hover-class="button-pressed" bindtap="add">{{t.add}}</button>
+  </view>
+
+  <view class="chips">
+    <view class="chip" role="button" hover-class="chip-pressed" bindtap="uncheckAll">{{t.uncheckAll}}</view>
+    <view class="chip" role="button" hover-class="chip-pressed" bindtap="reset">{{t.resetChecklist}}</view>
+  </view>
+</view>

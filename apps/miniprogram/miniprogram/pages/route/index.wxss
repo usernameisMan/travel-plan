@@ -58,6 +58,49 @@
   font-size: 26rpx;
 }
 
+.actions {
+  margin: 24rpx 0 0;
+}
+
+.offline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24rpx;
+  padding: 0 28rpx;
+  border: 3rpx solid #d99a1e;
+  border-radius: 16rpx;
+  background: rgba(242, 193, 78, 0.22);
+  font-size: 28rpx;
+}
+
+.offline .link {
+  flex: none;
+  margin-left: 20rpx;
+}
+
+.row-end {
+  display: flex;
+}
+
+.clear {
+  margin-left: 28rpx;
+}
+
+.next {
+  flex: 1;
+  min-width: 0;
+}
+
+.progress {
+  flex: none;
+  margin-left: 20rpx;
+}
+
+.note {
+  padding-bottom: 20rpx;
+}
+
 .day-name {
   font-weight: 600;
 }
@@ -108,12 +151,32 @@
 
 .stop-nav {
   flex: none;
-  margin-left: 20rpx;
-  padding: 0 28rpx;
+  margin-left: 12rpx;
+  padding: 0 22rpx;
   border: 3rpx solid var(--ink);
   border-radius: 999rpx;
   font-size: 28rpx;
   line-height: 82rpx;
+}
+
+/* The website's been-here stamp: a dashed outline until it is pressed on, slightly askew after */
+.stop-stamp {
+  flex: none;
+  margin-left: 12rpx;
+  padding: 0 22rpx;
+  border: 3rpx dashed rgba(58, 53, 50, 0.55);
+  border-radius: 16rpx;
+  color: var(--ink-soft);
+  font-size: 28rpx;
+  line-height: 82rpx;
+}
+
+.stop-stamp-on {
+  border: 4rpx solid var(--mint-deep);
+  color: var(--mint-deep);
+  font-weight: 600;
+  line-height: 80rpx;
+  transform: rotate(-3deg);
 }
 
 .stop-nav-pressed {
