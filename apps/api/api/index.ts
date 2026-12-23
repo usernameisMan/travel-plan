@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import "dotenv/config";
 import express, { Express } from "express";
-import { checkJwt, handleAuthError, extractUser } from "./middleware/auth";
+import { checkSignedIn, handleAuthError, extractUser } from "./middleware/auth";
 import { requestLoggingMiddleware, errorLoggingMiddleware } from "./middleware/logging";
 import packetsRouter from "./packets";
 import sharedRouter from "./shared";
@@ -17,6 +17,7 @@ import referralsRouter from "./referrals";
 import stampsRouter from "./stamps";
 import { announcementsPublicRouter, announcementsAuthRouter } from "./announcements";
 import adminRouter from "./admin";
+import wechatRouter from "./wechat";
 import { trackUserAccount } from "../lib/user-accounts";
 import { initializeDatabase } from "../lib/data-source";
 import { ensureCreatorTables } from "../lib/creator-tables";
@@ -94,11 +95,14 @@ app.use("/api", ensureDbReady, creatorPublicRouter);
 app.use("/api/route", routeRouter);
 
 // Admin console: takes its own admin token (only POST /api/admin/session takes an Auth0 token),
-// so it is registered before the global checkJwt
+// so it is registered before the global checkSignedIn
 app.use("/api/admin", ensureDbReady, adminRouter);
 
-// Apply Auth0 middleware to authenticated routes
-app.use(checkJwt);
+// Sign-in for the WeChat mini program: hands out the session checkSignedIn accepts
+app.use("/api/wechat", ensureDbReady, wechatRouter);
+
+// Everything below needs a signed-in user: an Auth0 token or our own session
+app.use(checkSignedIn);
 app.use(extractUser); // Extract user information
 app.use(handleAuthError);
 // Gives every signed-in user a username, so creators can find them

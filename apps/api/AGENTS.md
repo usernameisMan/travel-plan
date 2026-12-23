@@ -42,8 +42,9 @@ api/
 ├── referrals.ts          # /api/referrals 邀请好友（绑定邀请人、我的邀请数据）
 ├── announcements.ts      # /api/announcements 公告（当前公告、标记已读；发布和撤下在 admin.ts）
 ├── stamps.ts             # /api/stamps 读者给站点盖的「到过」章
+├── wechat.ts             # /api/wechat 微信小程序登录
 └── middleware/
-    ├── auth.ts           # Auth0 checkJwt + extractUser + handleAuthError
+    ├── auth.ts           # checkSignedIn（Auth0 或自己的会话）、checkJwt（只认 Auth0）、extractUser、handleAuthError
     ├── admin.ts          # 后台 token 签发和校验（requireAdmin / requireSuperAdmin）
     ├── logging.ts        # 请求/错误日志中间件
     └── validation.ts     # DTO 校验中间件
@@ -55,6 +56,7 @@ lib/
 ├── contact.ts            # 创作者联系方式：保存时清洗（sanitizeContact），未登录不返回（visibleContact）
 ├── referrals.ts          # 邀请好友：绑定、判断是否完成攻略、给邀请人发积分（见「邀请好友」）
 ├── user-accounts.ts      # 用户名（首次请求时自动分配，可修改）、数字用户 ID、昵称、Auth0 资料镜像
+├── user-sessions.ts      # 自己签发的登录会话（现在只有微信小程序用）：签名、校验、查到对应账号
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
 ├── xunhupay.ts           # 虎皮椒支付宝：签名、验签、发起付款、查询订单
 ├── gcj.ts                # WGS-84 与 GCJ-02（高德）坐标互转，route.ts 和 places.ts 共用
@@ -111,7 +113,7 @@ lib/
 | `guide_clone_logs` | 保存副本记录，用于 `copiedFrom`；`source_type = 'redeem'` 是兑换永久卡时自动生成的副本 |
 | `quick_markers` | 用户的快捷标记点 |
 | `user_accounts` | 用户名（唯一性靠 `username_lower`）；`uid` 是我们自己的数字用户 ID（序列 `user_accounts_uid_seq`，从 100001 起，建列时已有账号按注册时间补号），对外显示、不可改。其他表的 `user_id` 目前仍是 Auth0 sub，靠这张表对应 |
-| `user_identities` | 登录身份镜像：`uid`、`provider`（现在只有 `auth0`，以后加微信）+ `provider_user_id`（唯一）、`connection`（sub 的前缀，如 `google-oauth2`）、`email`、`email_verified`、`name`、`nickname`、`picture`、`profile`（/userinfo 原始 JSON）、`last_login_at`、`synced_at`。邮箱只给管理后台，不返回给前台接口 |
+| `user_identities` | 登录身份镜像：`uid`、`provider`（`auth0`，或微信小程序的 `wechat_mp`，后者的 `provider_user_id` 是 openid，不能返回给任何接口）+ `provider_user_id`（唯一）、`connection`（sub 的前缀，如 `google-oauth2`）、`email`、`email_verified`、`name`、`nickname`、`picture`、`profile`（/userinfo 原始 JSON）、`last_login_at`、`synced_at`。邮箱只给管理后台，不返回给前台接口 |
 | `user_friends` | 单向好友 |
 | `creator_grants` | 直接授权记录，每条对应消耗的一张卡密（`code_id`） |
 | `ai_daily_usage` | 每人每天已用的免费 AI 次数 |
@@ -143,9 +145,10 @@ lib/
   GET  /api/credits/packs          # 积分包、每种码消耗的积分（codeCosts，含已下架的码型）、还能生成的码型（mintablePassTypes，目前只有 7day）、支付是否开通（missingConfig 列出缺少的变量）；alipayEnabled / alipayMissingConfig 是虎皮椒支付宝
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
   POST /api/payments/xunhupay/notify # 虎皮椒支付宝异步通知（表单），验签、核对 appid 和金额后发放积分，回纯文本 success；退款状态只记日志
+  POST /api/wechat/session         # 微信小程序登录（body: { code }，来自 wx.login），返回 { token, expiresAt }，第一次登录自动建账号；没配环境变量返回 503 WECHAT_NOT_CONFIGURED，code 无效 400 INVALID_CODE，微信接口不可用 502 UNAVAILABLE
   POST /api/route/transit          # 两点间公交路线（body: { origin: {lng, lat}, destination: {lng, lat} }，WGS-84），走高德，返回 WGS-84 折线；没配 AMAP_MAPS_API_KEY 返回 503
 
-认证路由（需 Bearer JWT）：
+认证路由（需 Bearer token：Auth0 的 JWT，或 /api/wechat/session 签发的会话）：
   GET    /api/packets              # 当前用户的计划列表；redeemed 是凭码解锁、仍在有效期内的他人路线（带 creator）；复制来的路线带 copiedFrom（原标题和创作者），副本标题与原路线相同、不加后缀
   POST   /api/packets              # 创建新计划；dayNumber 按数组顺序重写为 1..n，客户端传的 day 被忽略
   GET    /api/packets/:id          # 计划详情
@@ -228,14 +231,17 @@ lib/
 
 ## 认证
 
-- 中间件顺序：`checkJwt` → `extractUser` → `handleAuthError`
-- 路由中取用户：`req.user?.sub`（Auth0 用户 ID）、`req.user?.email`
+- 中间件顺序：`checkSignedIn` → `extractUser` → `handleAuthError`
+- `checkSignedIn` 认两种 token：Auth0 的 JWT（交给 `checkJwt`），和自己签发的会话 `ppgs.<内容>.<签名>`（`lib/user-sessions.ts`，HMAC-SHA256，密钥 `SESSION_TOKEN_SECRET`，7 天过期）。会话只记 `user_identities.id`，每次请求查出它现在属于哪个账号，所以换绑、账号迁移立即生效。用会话登录时没有 `req.auth`，不会去问 Auth0 `/userinfo`。
+- 管理后台登录只用 `checkJwt`，不认自己签发的会话。
+- 在小程序里新建的账号，`user_id` 是 `wxmp|随机串`，不含 openid。这类用户没有邮箱，邀请奖励要求的「邮箱已验证」对他们不成立。小程序账号和网站账号目前各自独立，要等手机号绑定做好才能打通（travel-plan#230）；在那之前可以由超级管理员用「账号迁移」合并。
+- 路由中取用户：`req.user?.sub`（Auth0 用户 ID，或 `wxmp|…`）、`req.user?.email`
 - `extractUser` 直接从 JWT payload 取用户信息，不请求 Auth0 的 `/userinfo`；access token 里通常没有邮箱和名字。
 - Auth0 资料镜像：`trackUserAccount`（全局中间件）在每个 serverless 实例第一次见到某个用户时，若 `user_identities.synced_at` 超过 24 小时或为空，就用用户自己的 token 调一次 `/userinfo`（3 秒超时，同一用户并发只调一次），写进 `user_identities`；新用户的默认用户名也用这次拿到的名字。失败不影响请求。只镜像登录过的人，不从 Auth0 管理接口批量导出。
 - `optionalAuth`：带了有效 token 就挂上 `req.user`，无效或没带也放行。用在精选路线列表、详情、创作者主页和 extras 这些公开接口上，用来决定是否返回联系方式、是否已解锁。
 - 管理后台不直接用 Auth0 token：`POST /api/admin/session` 换出的后台 token 是 HS256（Node 自带 crypto 签名，密钥 `ADMIN_TOKEN_SECRET`），8 小时过期，只被 `/api/admin/*` 接受。后台判断身份只信 Auth0 `/userinfo` 返回的已验证邮箱，不信前端传的邮箱。
 - `checkJwt` 的 audience（`https://travel-plan-api`）和 issuer 是**写死在 `api/middleware/auth.ts` 里的**，不读 `AUTH0_AUDIENCE` / `AUTH0_ISSUER_BASE_URL`；换 Auth0 租户时要改代码。
-- 公开路由（`/api/shared`、`/api/marketplace` 的公开部分、积分包和 webhook、`/api/route`）在认证中间件之前注册，无需 token；新增公开接口必须注册在 `app.use(checkJwt)` 之前
+- 公开路由（`/api/shared`、`/api/marketplace` 的公开部分、积分包和 webhook、`/api/route`）在认证中间件之前注册，无需 token；新增公开接口必须注册在 `app.use(checkSignedIn)` 之前
 
 ---
 
@@ -278,6 +284,9 @@ AI_POINTS_PER_CACHED_INPUT_TOKEN=0.001 # 命中缓存的输入
 AI_POINTS_PER_OUTPUT_TOKEN=0.04       # 输出
 AI_BILLING_MARKUP=1           # 成本保底的加价比例：每轮至少扣 成本 ×（1 + 它），只在后端，不能返回给前端
 AI_CNY_PER_CREDIT=2.7         # 换算成本保底时 1 积分算多少元；取最便宜积分包的单价（50 积分 ¥135）
+WECHAT_MP_APPID=       # 微信小程序 AppID；三个变量缺任何一个，小程序登录和分享码都关闭，免费路线照常可看
+WECHAT_MP_SECRET=      # 微信小程序 AppSecret
+SESSION_TOKEN_SECRET=  # 自己签发的登录会话的签名密钥，至少 32 个字符；换掉它会让所有小程序用户重新登录（自动完成）
 ADMIN_TOKEN_SECRET=    # 管理后台 token 的签名密钥，至少 32 个字符；没配时管理后台不可用。这两个变量都设在后端 Vercel 项目（不是 apps/admin 的项目），设完要 Redeploy
 ADMIN_SUPER_EMAILS=    # 超级管理员邮箱，逗号分隔；只放在 Vercel 环境变量里，不写进代码
 ```
@@ -325,7 +334,7 @@ pnpm start  # node dist/api/index.js
 
 - 积分调整：改 `user_code_credits.day_credits`，记一条 `credit_transactions`（`tx_type = 'admin_adjust'`，note 是「管理员邮箱: 原因」）和一条 `admin_audit_log`。用户自己的 `GET /api/credits/me` 过滤掉 `admin_adjust`，用户看不到这条（需求方的决定：紧急修 bug 时不打扰用户）。
 - 强制下架：`is_public = false`、`share_type = 'private'`，并写 `admin_disabled_*`。效果：精选路线、创作者主页、免费分享链接都不再出现；`resolveRouteAccess` 对非作者一律锁定（已兑换的码、阅读订阅都不行）；「我的路线」的已兑换列表不列出；兑换、生码、直接授权、评价、改访问权限（`PATCH /publish`）、开启分享都返回 403 `ROUTE_DISABLED`；作者编辑保存时 `isPublic` 被忽略。作者仍能查看、编辑、删除自己的路线。只有管理员能解除，解除后路线保持私密。
-- 账号迁移（`api/admin.ts` 的 `PLAIN_USER_COLUMNS` / `MERGED_USER_COLUMNS`）：业务表的 `user_id` 是 Auth0 sub，换 Auth0 租户或登录方式后新登录是空账号，超级管理员在后台把旧 sub 的数据改到新 sub。普通引用直接改；有唯一约束的合并：保留旧账号的 `user_accounts`（用户名和 uid，删掉新账号自动生成的那行，新 sub 的 `user_identities.uid` 改成旧 uid）、旧的创作者名片优先、积分余额和 AI 点数相加、阅读订阅取较晚到期、好友去重、每日免费 AI 次数取较大值、两边都有未解决反馈时旧的先标为已解决、公告已读取较新版本、同一条路线的「到过」章取并集。不动 `admin_users`（超级管理员按已验证邮箱自动改绑）和已停用的 `user` / `payment_log` / `seller_payout`。**新加带用户 ID 的表或列时，要同时加进这两个列表。**
+- 账号迁移（`api/admin.ts` 的 `PLAIN_USER_COLUMNS` / `MERGED_USER_COLUMNS`）：业务表的 `user_id` 是 Auth0 sub，换 Auth0 租户或登录方式后新登录是空账号，超级管理员在后台把旧 sub 的数据改到新 sub。普通引用直接改；有唯一约束的合并：保留旧账号的 `user_accounts`（用户名和 uid，删掉新账号自动生成的那行，新账号的所有登录身份的 `user_identities.uid` 改成旧 uid）、旧的创作者名片优先、积分余额和 AI 点数相加、阅读订阅取较晚到期、好友去重、每日免费 AI 次数取较大值、两边都有未解决反馈时旧的先标为已解决、公告已读取较新版本、同一条路线的「到过」章取并集。不动 `admin_users`（超级管理员按已验证邮箱自动改绑）和已停用的 `user` / `payment_log` / `seller_payout`。**新加带用户 ID 的表或列时，要同时加进这两个列表。**
 - 登不进管理后台时的账号迁移：`scripts/account-migration.sql`，由需求方自己在 Neon 控制台的 SQL Editor 里执行（先跑只读的预览，再跑迁移；迁移是一个 `DO` 块、一个事务，规则与后台完全相同，用同一把 advisory lock，写一条 `admin_audit_log`，`admin_id = 0`、`admin_email = 'sql-console'`）。agent 不执行它。改迁移规则或上面两个列表时，这个脚本要一起改。文件里只留占位符，不写真实 ID 或邮箱。
 - 公告：所有管理员都能发布和撤下。没有「原地修改」：改错字也要发新版本，所有人会重新看到。内容是纯文本，前端和后台都不解析 HTML。
 - 后台登录被拒（403 `NOT_ADMIN`）时，message 里带 Auth0 返回给登录者本人的邮箱和是否已验证，方便对照 `ADMIN_SUPER_EMAILS`；判断规则不变（必须已验证邮箱）。

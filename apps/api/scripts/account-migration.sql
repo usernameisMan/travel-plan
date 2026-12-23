@@ -129,10 +129,12 @@ BEGIN
       USING old_id, new_id;
   END LOOP;
 
-  -- Keep the old username and user ID; the new login's identity now points at the old user ID
+  -- Keep the old username and user ID; every sign-in of the new account now points at the old user ID
   SELECT uid INTO kept_uid FROM user_accounts WHERE user_id = old_id FOR UPDATE;
   IF kept_uid IS NOT NULL THEN
-    UPDATE user_identities SET uid = kept_uid WHERE provider = 'auth0' AND provider_user_id = new_id;
+    UPDATE user_identities SET uid = kept_uid
+    WHERE (provider = 'auth0' AND provider_user_id = new_id)
+       OR uid = (SELECT uid FROM user_accounts WHERE user_id = new_id);
     DELETE FROM user_accounts WHERE user_id = new_id;
     UPDATE user_accounts SET user_id = new_id, updated_at = NOW() WHERE user_id = old_id;
   END IF;

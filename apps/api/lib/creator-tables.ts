@@ -315,7 +315,7 @@ export async function ensureCreatorTables(): Promise<void> {
       WHERE a.user_id = s.user_id AND a.uid IS NULL;
     `);
     await AppDataSource.query(`CREATE UNIQUE INDEX IF NOT EXISTS user_accounts_uid_key ON user_accounts (uid);`);
-    // Mirror of each way a user signs in (today only Auth0; WeChat later), so we can move off a provider
+    // Mirror of each way a user signs in (Auth0, WeChat mini program), so we can move off a provider
     await AppDataSource.query(`
       CREATE TABLE IF NOT EXISTS user_identities (
         id SERIAL PRIMARY KEY,

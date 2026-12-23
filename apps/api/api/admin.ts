@@ -759,11 +759,13 @@ async function countUserRows(manager: EntityManager, userId: string) {
 
 /** Moves the rows that sit under a unique key, merging them with what the new account already has */
 async function mergeUserRows(manager: EntityManager, from: string, to: string, adminEmail: string) {
-  // Keep the old username and user ID; the new login's identity now points at the old user ID
+  // Keep the old username and user ID; every sign-in of the new account now points at the old user ID
   const [oldAccount] = await manager.query(`SELECT uid FROM user_accounts WHERE user_id = $1 FOR UPDATE`, [from]);
   if (oldAccount?.uid != null) {
     await manager.query(
-      `UPDATE user_identities SET uid = $1 WHERE provider = 'auth0' AND provider_user_id = $2`,
+      `UPDATE user_identities SET uid = $1
+       WHERE (provider = 'auth0' AND provider_user_id = $2)
+          OR uid = (SELECT uid FROM user_accounts WHERE user_id = $2)`,
       [oldAccount.uid, to]
     );
     await manager.query(`DELETE FROM user_accounts WHERE user_id = $1`, [to]);
