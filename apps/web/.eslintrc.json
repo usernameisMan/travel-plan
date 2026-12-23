@@ -1,3 +1,22 @@
 {
-  "extends": "next/core-web-vitals"
+  "extends": "next/core-web-vitals",
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@auth0/auth0-react",
+            "message": "Use useAuth() from @/lib/auth instead."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/lib/auth.ts", "src/app/AuthProvider.tsx"],
+      "rules": { "no-restricted-imports": "off" }
+    }
+  ]
 }

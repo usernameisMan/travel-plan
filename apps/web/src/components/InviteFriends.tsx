@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { Check, Copy, Gift, Share2 } from "lucide-react";
 import {
   OPEN_INVITE_EVENT,
@@ -99,7 +99,7 @@ function InviteRules({ info, t }: { info: MyReferrals; t: Strings }) {
  * invite dialog once to a brand-new account, and opens it from openInvite() (the account menu).
  */
 export function InviteHost() {
-  const { isAuthenticated } = useAuth0();
+  const { isAuthenticated } = useAuth();
   const token = useAuthStore((state) => state.token);
   const { language } = useLanguageStore();
   const t = useTranslation(language);
@@ -166,7 +166,7 @@ export function InviteHost() {
 
 /** The invite card on the credits page: link and rules only (the invited count lives in the account menu) */
 export function InviteCard() {
-  const { isAuthenticated } = useAuth0();
+  const { isAuthenticated } = useAuth();
   const token = useAuthStore((state) => state.token);
   const { language } = useLanguageStore();
   const t = useTranslation(language);

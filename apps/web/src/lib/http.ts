@@ -1,4 +1,3 @@
-import { useAuth0 } from "@auth0/auth0-react";
 import { useAuthStore } from "@/store/authStore";
 
 // Support local development mode
@@ -41,14 +40,14 @@ type SessionRefresher = () => Promise<string | null>;
 let refresher: SessionRefresher | null = null;
 let pendingRefresh: Promise<string | null> | null = null;
 
-/** TokenGuard plugs in here, since only it can talk to Auth0. */
+/** TokenGuard plugs in here, since only it has the signed-in session. */
 export const setSessionRefresher = (next: SessionRefresher | null) => {
   refresher = next;
 };
 
 /**
  * Get a new token after the server rejected the old one. Resolves to null when the session is over
- * and rejects when Auth0 cannot be reached, so being offline never signs anyone out.
+ * and rejects when the login service cannot be reached, so being offline never signs anyone out.
  */
 export const refreshSession: SessionRefresher = () => {
   if (!refresher) return Promise.resolve(null);

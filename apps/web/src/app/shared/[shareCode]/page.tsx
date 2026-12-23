@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { BookmarkPlus, Check, Eye, Share2 } from "lucide-react";
 import { JournalButton, journalButtonClass } from "@/components/journal";
 import { cn } from "@/lib/utils";
@@ -37,7 +37,7 @@ interface SharedPacket {
 }
 
 const SharedPacketPage = () => {
-  const { isAuthenticated, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, getToken } = useAuth();
   const params = useParams();
   const router = useRouter();
   const shareCode = params.shareCode as string;
@@ -100,7 +100,7 @@ const SharedPacketPage = () => {
     try {
       setSaving(true);
       if (!useAuthStore.getState().token) {
-        useAuthStore.getState().setToken(await getAccessTokenSilently());
+        useAuthStore.getState().setToken(await getToken());
       }
       const response = (await http.post(`/api/packets/clone/${shareCode}`, {})) as any;
       if (response?.data?.id) setSavedId(response.data.id);
@@ -110,7 +110,7 @@ const SharedPacketPage = () => {
     } finally {
       setSaving(false);
     }
-  }, [packet, isAuthenticated, shareCode, isZh, getAccessTokenSilently]);
+  }, [packet, isAuthenticated, shareCode, isZh, getToken]);
 
   if (loading) {
     return <TripDetailSkeleton label={isZh ? "正在加载路线" : "Loading route"} />;

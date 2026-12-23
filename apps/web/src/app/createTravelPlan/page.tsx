@@ -31,7 +31,7 @@ import {
 import { reverseGeocode } from "@/lib/reverseGeocode";
 import { UnsavedChangesDialog } from "@/components/UnsavedChangesDialog";
 import { DayTrack } from "@/components/traveTracks/Track";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import Link from "next/link";
 import { getAccessLabel, getShareMode } from "@/lib/access";
 import { http, API_BASE_URL } from "@/lib/http";
@@ -143,7 +143,7 @@ const mapControl = cn(
 const SHEET_PEEK_PX = 78;
 
 const TravelPlanWithSearchParams = () => {
-  const { isAuthenticated, isLoading, user, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading, user, getToken } = useAuth();
   const { language } = useLanguageStore();
   const t = useTranslation(language);
   const mapInstance = useMapStore((state) => state.mapboxInstance);
@@ -400,7 +400,7 @@ const TravelPlanWithSearchParams = () => {
     try {
       let token = useAuthStore.getState().token;
       if (!token) {
-        token = await getAccessTokenSilently();
+        token = await getToken();
         useAuthStore.getState().setToken(token);
       }
 
@@ -428,7 +428,7 @@ const TravelPlanWithSearchParams = () => {
       console.error("Error fetching markers:", error);
       throw error;
     }
-  }, [packetId, getAccessTokenSilently]);
+  }, [packetId, getToken]);
 
   // Must stay above the loading effect. Effects run in order, and a new plan finishes loading
   // within the same pass, so resetting afterwards would leave the page uninitialized for good

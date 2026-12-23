@@ -76,7 +76,7 @@ src/components/
 ├── AnnouncementDialog.tsx      # 公告弹窗（AnnouncementHost 挂在 layout 里），见「公告」
 ├── journal/                    # 「橡皮章手账」公共组件（Paper、Washi、JournalButton、CodeTag、InkDefs、PinMark），所有页面都用它
 ├── AiPlanner/                  # AI 对话面板；额度显示和兑换用 lib/aiQuota.ts
-├── TokenGuard.tsx              # Auth0 token 注入 Zustand store 的守卫
+├── TokenGuard.tsx              # 把登录 token 注入 Zustand store 的守卫
 └── ui/                         # shadcn/ui 组件库
 ```
 
@@ -84,7 +84,7 @@ src/components/
 
 ## 状态管理（Zustand）
 
-- `src/store/authStore.ts` — 存储 Auth0 JWT token；后续 API 请求从 `useAuthStore.getState().token` 取
+- `src/store/authStore.ts` — 存储登录 token（现在是 Auth0 JWT）；后续 API 请求从 `useAuthStore.getState().token` 取
 - `src/store/languageStore.ts` — 语言切换（`zh` / `en`）
 - `src/app/store/mapStore.ts` — 地图状态
 
@@ -225,6 +225,7 @@ pnpm lint
 ## 注意事项
 
 - 使用 **pnpm**，不要用 npm/yarn
-- Auth0 token 由 `TokenGuard` 注入，不要直接在组件里调 `getAccessTokenSilently` 而绕过 store
+- 登录一律用 `src/lib/auth.ts` 的 `useAuth()`（`login` / `logout` / `getToken` / `user`）。只有它和 `src/app/AuthProvider.tsx` 能引用 `@auth0/auth0-react`，其他文件引用会被 ESLint 拦下，构建失败；要加新的登录方式也加在这里
+- 登录 token 由 `TokenGuard` 注入 store，请求从 store 取；组件里只在 store 还没有 token 时用 `getToken()` 补上
 - Mapbox 相关代码集中在 `src/components/mapbox/`
 - 请求一律走 `lib/http.ts`，路径以 `/api/` 开头；接口清单和返回字段以 `apps/api/AGENTS.md` 的「API 路由」为准

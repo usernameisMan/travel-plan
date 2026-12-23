@@ -1,5 +1,5 @@
 "use client";
-import { useAuth0 } from "@auth0/auth0-react";
+import { clearSavedSession, isSessionOver, useAuth } from "@/lib/auth";
 import { useAuthStore } from "@/store/authStore";
 import { setSessionRefresher } from "@/lib/http";
 import { claimOfflineCopies } from "@/lib/offlineTrips";
@@ -9,13 +9,8 @@ interface TokenGuardProps {
   children: React.ReactNode;
 }
 
-// The session itself is over, as opposed to Auth0 being unreachable
-const isSessionOver = (error: any) =>
-  ['login_required', 'consent_required', 'invalid_grant', 'missing_refresh_token'].includes(error?.error) ||
-  String(error?.message || '').includes('Missing Refresh Token');
-
 export default function TokenGuard({ children }: TokenGuardProps) {
-  const { isAuthenticated, isLoading, logout, user, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading, logout, user, getToken } = useAuth();
   const { token, setToken, clearAuth } = useAuthStore();
   const tokenCheckInterval = useRef<NodeJS.Timeout | null>(null);
   const latestTokenRef = useRef(token);
@@ -29,9 +24,7 @@ export default function TokenGuard({ children }: TokenGuardProps) {
     }
 
     try {
-      const freshToken = await getAccessTokenSilently({
-        cacheMode: 'on',
-      });
+      const freshToken = await getToken();
 
       if (freshToken !== latestTokenRef.current) {
         setToken(freshToken);
@@ -41,19 +34,8 @@ export default function TokenGuard({ children }: TokenGuardProps) {
       // Force clean re-auth on genuine session expiration or missing refresh token
       if (isSessionOver(error)) {
         clearAuth();
-        // Clear stale Auth0 localStorage keys so user isn't stuck in a zombie logged-in state
-        if (typeof window !== 'undefined') {
-          try {
-            Object.keys(window.localStorage).forEach((k) => {
-              if (k.startsWith('@@auth0spajs@@')) {
-                window.localStorage.removeItem(k);
-              }
-            });
-          } catch {}
-        }
-        logout({
-          logoutParams: { returnTo: window.location.origin },
-        });
+        clearSavedSession();
+        logout();
       }
     }
   };
@@ -97,7 +79,7 @@ export default function TokenGuard({ children }: TokenGuardProps) {
     if (!isAuthenticated) return;
     setSessionRefresher(async () => {
       try {
-        const freshToken = await getAccessTokenSilently({ cacheMode: 'off' });
+        const freshToken = await getToken({ fresh: true });
         setToken(freshToken);
         return freshToken;
       } catch (error) {
@@ -106,7 +88,7 @@ export default function TokenGuard({ children }: TokenGuardProps) {
       }
     });
     return () => setSessionRefresher(null);
-  }, [isAuthenticated, getAccessTokenSilently, setToken]);
+  }, [isAuthenticated, getToken, setToken]);
 
   const userId = user?.sub;
   useEffect(() => {
@@ -119,18 +101,8 @@ export default function TokenGuard({ children }: TokenGuardProps) {
       if (isAuthenticated) {
         console.warn('Unauthorized access detected, logging out...');
         clearAuth();
-        if (typeof window !== 'undefined') {
-          try {
-            Object.keys(window.localStorage).forEach((k) => {
-              if (k.startsWith('@@auth0spajs@@')) {
-                window.localStorage.removeItem(k);
-              }
-            });
-          } catch {}
-        }
-        logout({
-          logoutParams: { returnTo: window.location.origin },
-        });
+        clearSavedSession();
+        logout();
       }
     };
 

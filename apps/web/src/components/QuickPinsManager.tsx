@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
@@ -70,7 +70,7 @@ export const QuickPinsManager: React.FC<Props> = ({
   targetDayLabel,
   onPickMarker,
 }) => {
-  const { isAuthenticated, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, getToken } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -109,11 +109,11 @@ export const QuickPinsManager: React.FC<Props> = ({
   const ensureToken = useCallback(async () => {
     let token = useAuthStore.getState().token;
     if (!token) {
-      token = await getAccessTokenSilently({ cacheMode: "on" });
+      token = await getToken();
       useAuthStore.getState().setToken(token);
     }
     return token;
-  }, [getAccessTokenSilently]);
+  }, [getToken]);
 
   const fetchQuickPins = useCallback(async () => {
     if (!isAuthenticated) return;

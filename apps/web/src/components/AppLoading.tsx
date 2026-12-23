@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect } from "react";
 import { usePathname } from "next/navigation";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { expectsSignIn, finishAppLoading, isHomeRequested } from "@/lib/appLoading";
 import { useLanguageStore } from "@/store/languageStore";
 import { PinMark } from "@/components/journal";
@@ -13,7 +13,7 @@ const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLa
 /** The loading sign of the first visit; see lib/appLoading. */
 export function AppLoading() {
   const pathname = usePathname();
-  const { isAuthenticated, isLoading } = useAuth0();
+  const { isAuthenticated, isLoading } = useAuth();
   const initialized = useLanguageStore((state) => state.initialized);
 
   useBrowserLayoutEffect(() => {

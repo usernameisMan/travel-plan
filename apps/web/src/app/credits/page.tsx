@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { http, HttpError } from "@/lib/http";
 import { getCodeTypeName, getPassDescription, type PassType } from "@/lib/access";
 import {
@@ -18,7 +18,7 @@ import {
 } from "@/lib/credits";
 import { AlipayQrDialog, type AlipayQrPayment } from "@/components/AlipayQrDialog";
 import { useAuthStore } from "@/store/authStore";
-import { useLanguageStore, getAuth0UiLocale } from "@/store/languageStore";
+import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { JournalButton, Paper, Washi } from "@/components/journal";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ function Num({ children, className }: { children: React.ReactNode; className?: s
 const CONFIRM_TIMEOUT_MS = 5000;
 
 export default function CreditsPage() {
-  const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
+  const { isAuthenticated, isLoading, getToken, login } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -84,8 +84,8 @@ export default function CreditsPage() {
 
   const ensureToken = useCallback(async () => {
     if (useAuthStore.getState().token) return;
-    useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
-  }, [getAccessTokenSilently]);
+    useAuthStore.getState().setToken(await getToken());
+  }, [getToken]);
 
   const loadStore = useCallback(async () => {
     try {
@@ -196,10 +196,7 @@ export default function CreditsPage() {
   }, [isLoading, isAuthenticated, loadAccount, ensureToken, isZh]);
 
   const signIn = () =>
-    loginWithRedirect({
-      appState: { returnTo: "/credits" },
-      authorizationParams: { ui_locales: getAuth0UiLocale(language) },
-    });
+    login({ returnTo: "/credits" });
 
   const handleBuy = async (pack: CreditPack) => {
     if (!isAuthenticated) {

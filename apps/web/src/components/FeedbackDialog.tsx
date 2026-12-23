@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { CheckCircle2, Clock, MessageSquare } from "lucide-react";
 import {
   FEEDBACK_MAX_LENGTH,
@@ -36,7 +36,7 @@ export function FeedbackDialogHost() {
 }
 
 function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { isAuthenticated, isLoading, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading, getToken } = useAuth();
   const { language } = useLanguageStore();
   const t = useTranslation(language);
   // Only asks the server while the dialog is open
@@ -70,7 +70,7 @@ function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
     setError(null);
     try {
       if (!useAuthStore.getState().token) {
-        useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+        useAuthStore.getState().setToken(await getToken());
       }
       await submitFeedback(trimmed);
       setContent("");

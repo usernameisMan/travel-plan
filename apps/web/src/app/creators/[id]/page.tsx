@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { BookOpen, KeyRound, Loader2, MessageCircle, Pencil, UserRound } from "lucide-react";
 import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
@@ -58,7 +58,7 @@ function getFreeRoutesMapUrl(routes: RouteCardData[]): string | null {
 
 export default function CreatorPage() {
   const creatorId = useParams()?.id as string;
-  const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading: authLoading, getToken } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -73,7 +73,7 @@ export default function CreatorPage() {
     try {
       if (isAuthenticated && !useAuthStore.getState().token) {
         // Without a token the page still loads, as a visitor sees it
-        await getAccessTokenSilently({ cacheMode: "on" })
+        await getToken()
           .then((token) => useAuthStore.getState().setToken(token))
           .catch(() => undefined);
       }
@@ -102,7 +102,7 @@ export default function CreatorPage() {
       }
       setError(kind);
     }
-  }, [creatorId, isAuthenticated, getAccessTokenSilently]);
+  }, [creatorId, isAuthenticated, getToken]);
 
   useEffect(() => {
     if (!authLoading) fetchCreator();

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import AuthButton from "@/components/AuthButton";
 import { LoginLink } from "@/components/LoginLink";
 import { useLanguageStore } from "@/store/languageStore";
@@ -24,7 +24,7 @@ function Globe() {
  * app/layout.tsx (which steps aside on this page); on narrow screens they fold into a paper sheet.
  */
 export function HomeHeader() {
-  const { isAuthenticated, isLoading } = useAuth0();
+  const { isAuthenticated, isLoading } = useAuth();
   const { language, setLanguage } = useLanguageStore();
   const isZh = language === "zh";
   const [menuOpen, setMenuOpen] = useState(false);

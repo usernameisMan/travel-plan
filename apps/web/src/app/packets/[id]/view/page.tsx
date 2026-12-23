@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import Link from "next/link";
 import { Eye, KeyRound, Pencil, Share2 } from "lucide-react";
 import { journalButtonClass } from "@/components/journal";
@@ -46,7 +46,7 @@ interface PacketDetail {
 }
 
 const ViewPacketPage = () => {
-  const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading: authLoading, getToken } = useAuth();
   const params = useParams();
   const router = useRouter();
   const packetId = params.id as string;
@@ -63,11 +63,11 @@ const ViewPacketPage = () => {
   const ensureToken = useCallback(async () => {
     let token = useAuthStore.getState().token;
     if (!token) {
-      token = await getAccessTokenSilently({ cacheMode: "on" });
+      token = await getToken();
       useAuthStore.getState().setToken(token);
     }
     return token;
-  }, [getAccessTokenSilently]);
+  }, [getToken]);
 
   const fetchPacket = useCallback(async () => {
     if (!packetId) return;

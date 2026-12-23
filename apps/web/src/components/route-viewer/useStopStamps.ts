@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { http } from "@/lib/http";
 import { offlineOwner } from "@/lib/offlineTrips";
 import {
@@ -37,7 +37,7 @@ export interface StopStamps {
  * read once per visit; stamps are sent a few seconds after the last one, or when the page is left.
  */
 export function useStopStamps(routeId: string, days: ViewerDay[]): StopStamps {
-  const { user, isLoading } = useAuth0();
+  const { user, isLoading } = useAuth();
   const hasToken = useAuthStore((s) => Boolean(s.token));
   const sub = user?.sub ?? null;
 

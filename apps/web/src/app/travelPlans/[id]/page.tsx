@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { BookmarkPlus, Eye, KeyRound, Lock, MessageSquare, MoreHorizontal, Pencil, Share2 } from "lucide-react";
 import { http } from "@/lib/http";
 import { loadWithOfflineCopy } from "@/lib/offlineTrips";
@@ -11,7 +11,7 @@ import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/Lo
 import { getPassLabel, isPassActive, type PassType } from "@/lib/access";
 import type { CreatorRef } from "@/lib/creators";
 import { useAuthStore } from "@/store/authStore";
-import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { JournalButton, journalButtonClass } from "@/components/journal";
 import { Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarTrigger } from "@/components/ui/menubar";
@@ -69,7 +69,7 @@ export default function RouteDetailPage() {
   const router = useRouter();
   const guideId = params?.id as string;
 
-  const { isAuthenticated, isLoading: authLoading, user, getAccessTokenSilently, loginWithRedirect } = useAuth0();
+  const { isAuthenticated, isLoading: authLoading, user, getToken, login } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -96,14 +96,14 @@ export default function RouteDetailPage() {
     let token = useAuthStore.getState().token;
     if (!token) {
       try {
-        token = await getAccessTokenSilently({ cacheMode: "on" });
+        token = await getToken();
         useAuthStore.getState().setToken(token);
       } catch {
         return null;
       }
     }
     return token;
-  }, [isAuthenticated, getAccessTokenSilently]);
+  }, [isAuthenticated, getToken]);
 
   const fetchGuide = useCallback(async () => {
     if (!guideId) return;
@@ -185,10 +185,7 @@ export default function RouteDetailPage() {
   const days = useMemo(() => normalizeDays(guide?.itineraryDays), [guide?.itineraryDays]);
 
   const handleLogin = () =>
-    loginWithRedirect({
-      appState: { returnTo: `/travelPlans/${guideId}` },
-      authorizationParams: { ui_locales: getAuth0UiLocale(language) },
-    });
+    login({ returnTo: `/travelPlans/${guideId}` });
 
   const handleShare = async () => {
     const result = await shareLink({ title: guide?.name, url: window.location.href });

@@ -4,7 +4,7 @@ import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
 import { clearOfflineCopies } from "@/lib/offlineTrips";
 
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
@@ -18,8 +18,7 @@ export default function AuthButton() {
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const { language } = useLanguageStore();
   const t = useTranslation(language);
-  const { isAuthenticated, logout, isLoading, user, getAccessTokenSilently } =
-    useAuth0();
+  const { isAuthenticated, logout, isLoading, user, getToken } = useAuth();
   const [imageError, setImageError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -31,14 +30,14 @@ export default function AuthButton() {
     if (!isAuthenticated) return;
     const fetchToken = async () => {
       try {
-        const token = await getAccessTokenSilently();
+        const token = await getToken();
         setToken(token as string);
       } catch (error) {
         console.error("Failed to get access token:", error);
       }
     };
     fetchToken();
-  }, [getAccessTokenSilently, setToken, isAuthenticated]);
+  }, [getToken, setToken, isAuthenticated]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -165,9 +164,7 @@ export default function AuthButton() {
                 setMenuOpen(false);
                 clearAuth();
                 clearOfflineCopies();
-                logout({
-                  logoutParams: { returnTo: window.location.origin },
-                });
+                logout();
               }}
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />

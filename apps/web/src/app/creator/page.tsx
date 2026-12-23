@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { http, HttpError } from "@/lib/http";
 import { getCreatorHref } from "@/lib/creators";
 import { getCodeTypeName, getPassDescription, getShareMode, MINTABLE_PASS_TYPES, type PassType } from "@/lib/access";
@@ -170,7 +170,7 @@ function downloadFile(filename: string, content: string, mimeType: string) {
 }
 
 export default function AccessCodesPage() {
-  const { isAuthenticated, isLoading, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading, getToken } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -201,8 +201,8 @@ export default function AccessCodesPage() {
 
   const ensureToken = useCallback(async () => {
     if (useAuthStore.getState().token) return;
-    useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
-  }, [getAccessTokenSilently]);
+    useAuthStore.getState().setToken(await getToken());
+  }, [getToken]);
 
   const fetchDashboard = useCallback(async (): Promise<Dashboard | null> => {
     try {

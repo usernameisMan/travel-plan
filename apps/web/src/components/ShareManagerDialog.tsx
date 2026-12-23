@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import {
   AlertTriangle,
   ArrowRight,
@@ -103,7 +103,7 @@ const isCopy = (packet: ShareManagerPacket | null) =>
 
 /** One place for who can open a plan and for the link to send them. */
 export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: ShareManagerDialogProps) {
-  const { getAccessTokenSilently } = useAuth0();
+  const { getToken } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -143,7 +143,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
 
   const ensureToken = async () => {
     if (!useAuthStore.getState().token) {
-      useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+      useAuthStore.getState().setToken(await getToken());
     }
   };
 

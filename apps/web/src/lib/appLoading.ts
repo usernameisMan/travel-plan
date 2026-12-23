@@ -1,3 +1,5 @@
+import { hasSavedSession } from "@/lib/auth";
+
 // The first visit shows a small loading sign until the page works and its text is in the right
 // language. The script runs before the first paint, components/AppLoading ends the loading, and the
 // timer shows the page anyway if the bundles never arrive. Without JavaScript nothing is hidden.
@@ -47,9 +49,5 @@ export const isHomeRequested = () => new URLSearchParams(window.location.search)
 export const expectsSignIn = () => {
   const params = new URLSearchParams(window.location.search);
   if (params.has("code") && params.has("state")) return true;
-  try {
-    return Object.keys(window.localStorage).some((key) => key.startsWith("@@auth0spajs@@"));
-  } catch {
-    return false;
-  }
+  return hasSavedSession();
 };

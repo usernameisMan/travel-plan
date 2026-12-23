@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { ContactLoginPrompt } from "@/components/ContactLoginPrompt";
 import { getCreatorHref, type CreatorRef } from "@/lib/creators";
 import { useLanguageStore } from "@/store/languageStore";
@@ -24,7 +24,7 @@ export function NoCodeHelp({
   align?: "center" | "left";
   className?: string;
 }) {
-  const { isAuthenticated, isLoading } = useAuth0();
+  const { isAuthenticated, isLoading } = useAuth();
   const isZh = useLanguageStore((state) => state.language) === "zh";
   const textAlign = align === "center" ? "text-center" : "text-left";
 

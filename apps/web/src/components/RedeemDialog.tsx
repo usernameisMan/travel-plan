@@ -2,13 +2,13 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { CheckCircle2, KeyRound, Navigation } from "lucide-react";
 import { getRedeemedHref, getRedeemErrorMessage, redeemCode, type RedeemResult } from "@/lib/redeem";
 import { formatPassEnd, getPassDescription } from "@/lib/access";
 import { getCreatorName, type CreatorRef } from "@/lib/creators";
 import { useAuthStore } from "@/store/authStore";
-import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore } from "@/store/languageStore";
 import { JournalButton, journalButtonClass } from "@/components/journal";
 import { CodeTypeList, RedeemForm } from "@/components/RedeemForm";
 import { NoCodeHelp } from "@/components/NoCodeHelp";
@@ -68,7 +68,7 @@ interface RedeemDialogProps {
  * the route page all open this dialog, so the words, the code types and the success screen match.
  */
 export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", autoSubmit, onRedeemed, closeOnDone }: RedeemDialogProps) {
-  const { isAuthenticated, isLoading, getAccessTokenSilently, loginWithRedirect } = useAuth0();
+  const { isAuthenticated, isLoading, getToken, login } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -86,7 +86,7 @@ export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", auto
       setError(null);
       try {
         if (!useAuthStore.getState().token) {
-          useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+          useAuthStore.getState().setToken(await getToken());
         }
         const res = await redeemCode(rawCode, guideId);
         setResult(res);
@@ -98,7 +98,7 @@ export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", auto
         setSubmitting(false);
       }
     },
-    [getAccessTokenSilently, guideId, isZh]
+    [getToken, guideId, isZh]
   );
 
   // Fresh state every time the dialog opens
@@ -134,10 +134,7 @@ export function RedeemDialog({ open, onOpenChange, guide, initialCode = "", auto
     }
     if (!isAuthenticated) {
       savePendingRedeem(trimmed, guideId);
-      loginWithRedirect({
-        appState: { returnTo: window.location.pathname },
-        authorizationParams: { ui_locales: getAuth0UiLocale(language) },
-      });
+      login({ returnTo: window.location.pathname });
       return;
     }
     submit(trimmed);

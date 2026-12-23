@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useLayoutEffect } from "react";
-import { Auth0Provider, useAuth0, type AppState } from "@auth0/auth0-react";
+import { Auth0Provider, type AppState } from "@auth0/auth0-react";
 import TokenGuard from "@/components/TokenGuard";
+import { useAuth } from "@/lib/auth";
 import { keepLoadingUntilReload } from "@/lib/appLoading";
 import { isSafeReturnTo } from "@/lib/loginHref";
 
@@ -26,7 +27,7 @@ const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLa
  * to the error card on /login. replace() also drops the error query from the address and history.
  */
 function CallbackErrorRedirect() {
-  const { isLoading, error } = useAuth0();
+  const { isLoading, error } = useAuth();
   // A layout effect placed before the app, so the loading sign stays up instead of the home page flashing
   useBrowserLayoutEffect(() => {
     if (isLoading || typeof window === "undefined") return;

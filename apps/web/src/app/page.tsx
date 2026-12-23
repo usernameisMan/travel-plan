@@ -3,13 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { http } from "@/lib/http";
 import { isHomeRequested } from "@/lib/appLoading";
 import { getRedeemEntryHref } from "@/lib/redeem";
 import type { CreditStore } from "@/lib/credits";
-import { startLogin } from "@/lib/startLogin";
 import { useAuthStore } from "@/store/authStore";
 import { useLanguageStore } from "@/store/languageStore";
 import { translations } from "@/lib/i18n";
@@ -72,7 +71,7 @@ function ToolsStillLife() {
 
 export default function Home() {
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading, loginWithRedirect, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading: authLoading, login, getToken } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
   const signedOut = !authLoading && !isAuthenticated;
@@ -113,7 +112,7 @@ export default function Home() {
     const load = async () => {
       if (isAuthenticated && !useAuthStore.getState().token) {
         try {
-          useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+          useAuthStore.getState().setToken(await getToken());
         } catch {
           // fine: the list is public
         }
@@ -134,20 +133,20 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, isAuthenticated, getAccessTokenSilently]);
+  }, [authLoading, isAuthenticated, getToken]);
 
   // Signed-out visitors go straight to sign-in and come back to the editor with what they typed
   const startRoute = (prompt: string) => {
     const target = getStartRouteHref(prompt);
     if (signedOut) {
-      startLogin(loginWithRedirect, { returnTo: target, language });
+      login({ returnTo: target });
       return;
     }
     router.push(target);
   };
 
   // Signed-out visitors create an account first and come back to the credits page
-  const signUpForCredits = () => startLogin(loginWithRedirect, { returnTo: CREDITS_PATH, language, signUp: true });
+  const signUpForCredits = () => login({ returnTo: CREDITS_PATH, signUp: true });
 
   const freeChats = isZh ? "每天 3 次免费 AI 对话。" : "3 free AI chats a day.";
   const signInNote = signedOut ? (isZh ? "开始前需要先登录，你写的内容会保留。" : " You'll sign in first; what you typed is kept.") : "";
