@@ -1,15 +1,38 @@
-const { errorText, redeemCode, redeemErrorText, requestPublic } = require("../../utils/api");
-const { t, texts } = require("../../utils/i18n");
+const { errorText, hasSession, redeemCode, redeemErrorText, requestPublic, requestSignedIn } = require("../../utils/api");
+const { t, texts } = require("../../utils/text");
+const { listCopies } = require("../../utils/copies");
 const { recognize } = require("../../utils/recognize");
 const { toCard } = require("../../utils/route");
+const { read, write } = require("../../utils/storage");
 
 const PAGE_SIZE = 20;
+const MAX_RECENT = 5;
+/** The newest announcement version closed on this phone */
+const ANNOUNCEMENT_KEY = "announcementRead";
 
 Page({
-  data: { t: texts, input: "", error: "", busy: false, query: "", routes: [], loading: true, listError: "", hasMore: false },
+  data: {
+    t: texts,
+    input: "",
+    error: "",
+    busy: false,
+    query: "",
+    sort: "newest",
+    routes: [],
+    loading: true,
+    listError: "",
+    hasMore: false,
+    recent: [],
+    announcement: null,
+  },
 
   onLoad() {
     this.loadRoutes("");
+    this.loadAnnouncement();
+  },
+
+  onShow() {
+    this.setData({ recent: listCopies().slice(0, MAX_RECENT) });
   },
 
   onPullDownRefresh() {
@@ -33,6 +56,7 @@ Page({
     else if (found.type === "code") this.redeem(found.code);
     else if (found.type === "shared") wx.navigateTo({ url: `/pages/route/index?share=${found.shareCode}` });
     else if (found.type === "route") wx.navigateTo({ url: `/pages/route/index?id=${found.id}` });
+    else if (found.type === "creator") wx.navigateTo({ url: `/pages/creator/index?id=${found.id}` });
     else this.loadRoutes(found.q);
   },
 
@@ -59,7 +83,7 @@ Page({
     this.setData({ query, loading: true, listError: "", ...(offset ? {} : { routes: [], hasMore: false }) });
     try {
       const body = await requestPublic(
-        `/api/marketplace?price=free&limit=${PAGE_SIZE}&offset=${offset}&q=${encodeURIComponent(query)}`
+        `/api/marketplace?price=free&sort=${this.data.sort}&limit=${PAGE_SIZE}&offset=${offset}&q=${encodeURIComponent(query)}`
       );
       if (request !== this.listRequest) return;
       this.nextOffset = body.nextOffset;
@@ -68,6 +92,32 @@ Page({
     } catch (error) {
       if (request === this.listRequest) this.setData({ loading: false, listError: errorText(error) });
     }
+  },
+
+  /** Extra information: when it cannot be loaded the page simply goes without it */
+  async loadAnnouncement() {
+    try {
+      const { data } = await requestPublic("/api/announcements/current");
+      if (data && !data.read && data.version > read(ANNOUNCEMENT_KEY, 0)) this.setData({ announcement: data });
+    } catch (error) {
+      // Shown next time
+    }
+  },
+
+  closeAnnouncement() {
+    const { version } = this.data.announcement;
+    write(ANNOUNCEMENT_KEY, version);
+    this.setData({ announcement: null });
+    if (hasSession()) {
+      requestSignedIn("/api/announcements/read", { method: "POST", data: { version } }).catch(() => {});
+    }
+  },
+
+  chooseSort(e) {
+    const { sort } = e.currentTarget.dataset;
+    if (sort === this.data.sort) return;
+    this.setData({ sort });
+    this.loadRoutes(this.data.query);
   },
 
   retry() {

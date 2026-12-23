@@ -1,5 +1,5 @@
 // Turns what the route endpoints return into what the pages show.
-const { t } = require("./i18n");
+const { t } = require("./text");
 const { wgs84ToGcj02 } = require("./gcj");
 const { placeTypeName } = require("./placeTypes");
 
@@ -35,6 +35,19 @@ function parseDescription(raw) {
   };
 }
 
+const EARTH_RADIUS_M = 6371000;
+const radians = (degrees) => (degrees * Math.PI) / 180;
+
+/** Straight line between two stops, such as 350 米 or 1.2 公里 */
+function distanceText(a, b) {
+  const h =
+    Math.sin(radians(b.latitude - a.latitude) / 2) ** 2 +
+    Math.cos(radians(a.latitude)) * Math.cos(radians(b.latitude)) * Math.sin(radians(b.longitude - a.longitude) / 2) ** 2;
+  const metres = 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
+  if (metres < 995) return `${Math.max(10, Math.round(metres / 10) * 10)} 米`;
+  return `${(metres / 1000).toFixed(metres < 99500 ? 1 : 0)} 公里`;
+}
+
 const pad = (n) => String(n).padStart(2, "0");
 
 /** 2026-12-23 18:05 in the phone's own time zone */
@@ -53,9 +66,13 @@ function toDays(itineraryDays) {
       const lat = parseFloat(m.lat);
       if (m.locked || Number.isNaN(lng) || Number.isNaN(lat) || (lng === 0 && lat === 0)) return;
       const [longitude, latitude] = wgs84ToGcj02(lng, lat);
+      const previous = stops[stops.length - 1];
       markerId += 1;
       stops.push({
         markerId,
+        // The id in the database, which stamps are kept under
+        id: String(m.id || "").toLowerCase(),
+        fromPrevious: previous ? t.fromPrevious(distanceText(previous, { longitude, latitude })) : "",
         number: stops.length + 1,
         title: text(m.title),
         typeName: placeTypeName(m.type),
@@ -116,11 +133,12 @@ function toMapLayers(days) {
   return { markers, polyline };
 }
 
-/** One row of a route list. Code-gated routes that are still locked show no counts. */
+/** One row of a route list. Code-gated routes that are still locked show no counts, only that they need a code. */
 function toCard(route, unlocked = true) {
   const meta = [];
   if (unlocked && route.days) meta.push(t.dayCount(route.days));
   if (unlocked && route.places) meta.push(t.stopCount(route.places));
+  if (!unlocked) meta.push(t.needsCode);
   if (route.creator && route.creator.name) meta.push(t.by(route.creator.name));
   return {
     id: route.id,

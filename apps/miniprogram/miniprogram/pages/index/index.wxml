@@ -1,5 +1,11 @@
 <import src="../../templates/card.wxml" />
 <view class="page">
+  <view wx:if="{{announcement}}" class="paper announcement">
+    <view class="section-title">{{announcement.titleZh}}</view>
+    <text class="soft announcement-text">{{announcement.contentZh}}</text>
+    <view class="link" role="button" bindtap="closeAnnouncement">{{t.announcementRead}}</view>
+  </view>
+
   <view class="paper">
     <view class="title">{{t.heading}}</view>
     <view class="soft">{{t.inputLabel}}</view>
@@ -19,9 +25,20 @@
     <view class="small note">{{t.codeNote}}</view>
   </view>
 
+  <block wx:if="{{!query && recent.length}}">
+    <view class="section-head"><view class="section-title">{{t.recentRoutes}}</view></view>
+    <view class="paper rows">
+      <view wx:for="{{recent}}" wx:key="id" class="row" hover-class="row-pressed" role="button" data-id="{{item.id}}" bindtap="openRoute">{{item.name}}</view>
+    </view>
+  </block>
+
   <view class="section-head">
     <view class="section-title">{{query ? t.searchResults : t.freeRoutes}}</view>
     <view wx:if="{{query}}" class="link" role="button" bindtap="clearSearch">{{t.clearSearch}}</view>
+  </view>
+  <view class="chips">
+    <view class="chip {{sort === 'newest' ? 'chip-on' : ''}}" role="button" aria-selected="{{sort === 'newest'}}" data-sort="newest" bindtap="chooseSort">{{t.newest}}</view>
+    <view class="chip {{sort === 'popular' ? 'chip-on' : ''}}" role="button" aria-selected="{{sort === 'popular'}}" data-sort="popular" bindtap="chooseSort">{{t.popular}}</view>
   </view>
   <block wx:for="{{routes}}" wx:key="id">
     <template is="card" data="{{...item}}" />

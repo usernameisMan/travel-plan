@@ -1,5 +1,14 @@
 @import "../../templates/card.wxss";
 
+.announcement {
+  padding-bottom: 12rpx;
+}
+
+.announcement-text {
+  display: block;
+  margin-top: 12rpx;
+}
+
 .note {
   margin-top: 28rpx;
 }

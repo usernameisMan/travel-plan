@@ -1,7 +1,7 @@
 // Requests to the backend, and the WeChat sign-in that goes with them.
 
 const { API_ORIGIN } = require("../config");
-const { t } = require("./i18n");
+const { t } = require("./text");
 
 const SESSION_KEY = "session";
 // Renew before the token runs out, so it does not end in the middle of a visit
