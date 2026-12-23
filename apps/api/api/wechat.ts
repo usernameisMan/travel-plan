@@ -86,6 +86,10 @@ async function signInWechatUser(openid: string, unionid: string | null): Promise
 router.post("/session", async (req: Request, res: Response) => {
   const config = getWechatConfig();
   if (!config) {
+    // Only in the server log: which variable to check in the backend's Vercel project (names, never values)
+    const missing = ["WECHAT_MP_APPID", "WECHAT_MP_SECRET"].filter((name) => !process.env[name]?.trim());
+    if (!getSessionSecret()) missing.push("SESSION_TOKEN_SECRET (at least 32 characters)");
+    console.warn("[wechat] sign-in is not configured, missing:", missing.join(", "));
     return res.status(503).json({ success: false, code: "WECHAT_NOT_CONFIGURED", message: "微信登录还没有开通" });
   }
   const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
