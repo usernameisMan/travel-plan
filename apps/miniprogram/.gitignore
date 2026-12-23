@@ -1,0 +1,4 @@
+# Personal settings of WeChat DevTools, including the real AppID
+project.private.config.json
+node_modules
+miniprogram_npm

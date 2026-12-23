@@ -1,0 +1,23 @@
+{
+  "pages": ["pages/index/index", "pages/mine/index", "pages/route/index"],
+  "window": {
+    "navigationBarTitleText": "PlanPinGo",
+    "navigationBarBackgroundColor": "#DCEFE5",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#DCEFE5"
+  },
+  "tabBar": {
+    "color": "#6E6560",
+    "selectedColor": "#B4452E",
+    "backgroundColor": "#FFFDF9",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/index/index", "text": "查攻略" },
+      { "pagePath": "pages/mine/index", "text": "我的路线" }
+    ]
+  },
+  "networkTimeout": { "request": 20000 },
+  "lazyCodeLoading": "requiredComponents",
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

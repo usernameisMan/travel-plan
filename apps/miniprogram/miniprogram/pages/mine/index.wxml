@@ -1,0 +1,31 @@
+<import src="../../templates/card.wxml" />
+<view class="page">
+  <view wx:if="{{!signedIn}}" class="paper">
+    <view class="soft prompt">{{t.signInPrompt}}</view>
+    <button class="button mint" hover-class="button-pressed" loading="{{loading}}" disabled="{{loading}}" bindtap="signIn">{{t.signIn}}</button>
+    <view wx:if="{{error}}" class="error" role="alert">{{error}}</view>
+  </view>
+
+  <block wx:else>
+    <view wx:if="{{error}}" class="state">
+      <view>{{error}}</view>
+      <view class="link" role="button" bindtap="load">{{t.retry}}</view>
+    </view>
+    <view wx:elif="{{!loaded}}" class="state">{{t.loading}}</view>
+    <view wx:elif="{{!unlocked.length && !own.length}}" class="state">{{t.mineEmpty}}</view>
+
+    <block wx:if="{{unlocked.length}}">
+      <view class="section-head"><view class="section-title">{{t.unlockedRoutes}}</view></view>
+      <block wx:for="{{unlocked}}" wx:key="id">
+        <template is="card" data="{{...item}}" />
+      </block>
+    </block>
+    <block wx:if="{{own.length}}">
+      <view class="section-head"><view class="section-title">{{t.ownRoutes}}</view></view>
+      <block wx:for="{{own}}" wx:key="id">
+        <template is="card" data="{{...item}}" />
+      </block>
+    </block>
+  </block>
+  <view class="small">{{t.accountNote}}</view>
+</view>

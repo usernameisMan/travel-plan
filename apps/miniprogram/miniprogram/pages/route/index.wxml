@@ -1,0 +1,77 @@
+<view wx:if="{{loading && !route}}" class="state">{{t.loading}}</view>
+<view wx:elif="{{error}}" class="state">
+  <view>{{error}}</view>
+  <view class="link" role="button" bindtap="load">{{t.retry}}</view>
+</view>
+
+<view wx:elif="{{!route.unlocked}}" class="page">
+  <view class="paper">
+    <view class="title">{{route.name}}</view>
+    <view wx:if="{{route.creator}}" class="small">{{route.creator}}</view>
+    <text wx:if="{{route.description}}" class="soft intro">{{route.description}}</text>
+  </view>
+  <view class="paper">
+    <view class="section-title">{{t.locked}}</view>
+    <view class="soft">{{route.passExpired ? t.passExpired : t.lockedNote}}</view>
+    <input
+      class="field"
+      value="{{code}}"
+      placeholder="{{t.codePlaceholder}}"
+      placeholder-class="placeholder"
+      aria-label="{{t.lockedNote}}"
+      maxlength="-1"
+      confirm-type="done"
+      bindinput="onCodeInput"
+      bindconfirm="unlock"
+    />
+    <button class="button mint" hover-class="button-pressed" loading="{{busy}}" disabled="{{busy}}" bindtap="unlock">{{t.unlock}}</button>
+    <view wx:if="{{codeError}}" class="error" role="alert">{{codeError}}</view>
+  </view>
+</view>
+
+<view wx:else class="viewer">
+  <map id="map" class="map" longitude="{{markers.length ? markers[0].longitude : 104.06}}" latitude="{{markers.length ? markers[0].latitude : 30.66}}" scale="12" markers="{{markers}}" polyline="{{polyline}}" bindmarkertap="onMarkerTap" bindcallouttap="onMarkerTap" />
+  <scroll-view wx:if="{{days.length > 1}}" class="tabs" scroll-x enable-flex>
+    <view class="tab {{activeDay === -1 ? 'tab-active' : ''}}" role="button" aria-selected="{{activeDay === -1}}" data-day="-1" bindtap="chooseDay">{{t.overview}}</view>
+    <view wx:for="{{days}}" wx:key="index" class="tab {{activeDay === item.index ? 'tab-active' : ''}}" role="button" aria-selected="{{activeDay === item.index}}" data-day="{{item.index}}" bindtap="chooseDay">{{item.label}}</view>
+  </scroll-view>
+
+  <scroll-view class="list" scroll-y scroll-with-animation scroll-into-view="{{scrollTarget}}">
+    <view class="page">
+      <view class="paper">
+        <view class="title">{{route.name}}</view>
+        <view wx:if="{{route.creator}}" class="small">{{route.creator}}</view>
+        <view wx:if="{{route.until}}" class="until">{{route.until}}</view>
+        <view wx:if="{{route.description}}" class="soft intro {{introOpen ? '' : 'intro-folded'}}" bindtap="toggleIntro">{{route.description}}</view>
+        <view class="small">{{t.mapNote}}</view>
+      </view>
+
+      <view wx:for="{{shownDays}}" wx:for-item="day" wx:key="index" class="paper">
+        <view class="section-title" style="color: {{day.color}}">{{day.label}}</view>
+        <view wx:if="{{day.name}}" class="day-name">{{day.name}}</view>
+        <text wx:if="{{day.description}}" class="soft intro">{{day.description}}</text>
+        <view wx:if="{{!day.stops.length}}" class="small">{{t.noStops}}</view>
+
+        <view wx:for="{{day.stops}}" wx:for-item="stop" wx:key="markerId" id="stop-{{stop.markerId}}" class="stop {{selected === stop.markerId ? 'stop-selected' : ''}}">
+          <view class="stop-head">
+            <view class="stop-main" data-id="{{stop.markerId}}" bindtap="focusStop">
+              <view class="stop-number" style="background: {{day.color}}">{{stop.number}}</view>
+              <view class="stop-text">
+                <view class="stop-title">{{stop.title}}</view>
+                <view class="small">{{stop.typeName}}</view>
+              </view>
+            </view>
+            <view class="stop-nav" role="button" hover-class="stop-nav-pressed" data-id="{{stop.markerId}}" bindtap="navigate">{{t.navigate}}</view>
+          </view>
+          <text wx:if="{{stop.summary}}" class="stop-summary">{{stop.summary}}</text>
+          <view wx:for="{{stop.details}}" wx:for-item="detail" wx:key="label" class="stop-detail">
+            <text class="stop-detail-label">{{detail.label}}</text>{{detail.value}}
+          </view>
+          <scroll-view wx:if="{{stop.photos.length}}" class="photos" scroll-x enable-flex>
+            <image wx:for="{{stop.photos}}" wx:for-item="photo" wx:key="*this" class="photo" src="{{photo}}" mode="aspectFill" lazy-load data-id="{{stop.markerId}}" data-url="{{photo}}" bindtap="previewPhoto" />
+          </scroll-view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+</view>

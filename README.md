@@ -6,6 +6,7 @@
 |------|------|
 | `apps/web` | Next.js 14 前端 |
 | `apps/api` | Express + TypeORM + PostgreSQL 后端（Vercel serverless） |
+| `apps/miniprogram` | 微信小程序（用微信开发者工具打开） |
 
 ```bash
 pnpm install        # installs both apps

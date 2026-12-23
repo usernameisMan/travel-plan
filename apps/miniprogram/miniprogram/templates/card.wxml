@@ -1,0 +1,9 @@
+<template name="card">
+  <view class="card" hover-class="card-pressed" data-id="{{id}}" bindtap="openRoute">
+    <image wx:if="{{cover}}" class="card-cover" src="{{cover}}" mode="aspectFill" lazy-load />
+    <view class="card-name">{{name}}</view>
+    <view wx:if="{{description}}" class="card-intro">{{description}}</view>
+    <view wx:if="{{meta}}" class="small">{{meta}}</view>
+    <view wx:if="{{until}}" class="card-until">{{until}}</view>
+  </view>
+</template>

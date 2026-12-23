@@ -1,0 +1,154 @@
+.viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.map {
+  flex: none;
+  width: 100%;
+  height: 40vh;
+}
+
+.tabs {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  box-sizing: border-box;
+  width: 100%;
+  height: 104rpx;
+  padding: 0 24rpx;
+  background: var(--paper);
+  white-space: nowrap;
+}
+
+.tab {
+  flex: none;
+  padding: 0 28rpx;
+  color: var(--ink-soft);
+  line-height: 96rpx;
+}
+
+.tab-active {
+  border-bottom: 6rpx solid var(--peach);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.list {
+  flex: 1;
+  height: 0;
+}
+
+.intro {
+  display: block;
+  margin: 16rpx 0;
+}
+
+/* The stops matter more here than a long intro; a tap opens the rest */
+.intro-folded {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.until {
+  color: var(--mint-deep);
+  font-size: 26rpx;
+}
+
+.day-name {
+  font-weight: 600;
+}
+
+.stop {
+  margin: 0 -16rpx;
+  padding: 28rpx 16rpx;
+  border-top: 3rpx dashed rgba(58, 53, 50, 0.2);
+}
+
+.stop-selected {
+  background: rgba(242, 193, 78, 0.22);
+}
+
+.stop-head,
+.stop-main {
+  display: flex;
+  align-items: center;
+}
+
+.stop-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.stop-number {
+  flex: none;
+  width: 52rpx;
+  height: 52rpx;
+  margin-right: 20rpx;
+  border-radius: 50%;
+  color: var(--paper);
+  font-size: 26rpx;
+  font-weight: 600;
+  line-height: 52rpx;
+  text-align: center;
+}
+
+.stop-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.stop-title {
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.stop-nav {
+  flex: none;
+  margin-left: 20rpx;
+  padding: 0 28rpx;
+  border: 3rpx solid var(--ink);
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  line-height: 82rpx;
+}
+
+.stop-nav-pressed {
+  background: rgba(242, 193, 78, 0.22);
+}
+
+.stop-summary {
+  display: block;
+  margin-top: 16rpx;
+}
+
+.stop-detail {
+  margin-top: 8rpx;
+  color: var(--ink-soft);
+  font-size: 28rpx;
+}
+
+.stop-detail-label {
+  margin-right: 16rpx;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.photos {
+  display: flex;
+  flex-direction: row;
+  height: 220rpx;
+  margin-top: 20rpx;
+  white-space: nowrap;
+}
+
+.photo {
+  flex: none;
+  width: 280rpx;
+  height: 220rpx;
+  margin-right: 16rpx;
+  border-radius: 12rpx;
+}
