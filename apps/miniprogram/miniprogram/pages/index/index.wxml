@@ -1,0 +1,35 @@
+<import src="../../templates/card.wxml" />
+<view class="page">
+  <view class="paper">
+    <view class="title">{{t.heading}}</view>
+    <view class="soft">{{t.inputLabel}}</view>
+    <input
+      class="field"
+      value="{{input}}"
+      placeholder="{{t.inputPlaceholder}}"
+      placeholder-class="placeholder"
+      aria-label="{{t.inputLabel}}"
+      maxlength="-1"
+      confirm-type="search"
+      bindinput="onInput"
+      bindconfirm="submit"
+    />
+    <button class="button" hover-class="button-pressed" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">{{t.submit}}</button>
+    <view wx:if="{{error}}" class="error" role="alert">{{error}}</view>
+    <view class="small note">{{t.codeNote}}</view>
+  </view>
+
+  <view class="section-head">
+    <view class="section-title">{{query ? t.searchResults : t.freeRoutes}}</view>
+    <view wx:if="{{query}}" class="link" role="button" bindtap="clearSearch">{{t.clearSearch}}</view>
+  </view>
+  <block wx:for="{{routes}}" wx:key="id">
+    <template is="card" data="{{...item}}" />
+  </block>
+  <view wx:if="{{loading}}" class="state">{{t.loading}}</view>
+  <view wx:elif="{{listError}}" class="state">
+    <view>{{listError}}</view>
+    <view class="link" role="button" bindtap="retry">{{t.retry}}</view>
+  </view>
+  <view wx:elif="{{!routes.length}}" class="state">{{query ? t.noResults : t.noFreeRoutes}}</view>
+</view>

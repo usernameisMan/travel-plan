@@ -1,0 +1,121 @@
+/* The journal world of DESIGN.md in WeChat's own units: a mint cutting mat with sheets of paper on it.
+   System fonts only; the web fonts would each need a download domain. */
+page {
+  --mat: #dcefe5;
+  --paper: #fffdf9;
+  --ink: #3a3532;
+  --ink-soft: #5a524d;
+  --ink-muted: #6e6560;
+  --peach: #f2836b;
+  --peach-deep: #b4452e;
+  --mint: #4cb89a;
+  --mint-deep: #2a7d66;
+  background: var(--mat);
+  color: var(--ink);
+  font-size: 30rpx;
+  line-height: 1.7;
+}
+
+.page {
+  padding: 24rpx 24rpx calc(64rpx + env(safe-area-inset-bottom));
+}
+
+.paper {
+  margin-bottom: 32rpx;
+  padding: 40rpx 36rpx;
+  border-radius: 16rpx;
+  background: var(--paper);
+  box-shadow: 0 44rpx 80rpx -44rpx rgba(36, 80, 64, 0.42), 0 4rpx 10rpx rgba(36, 80, 64, 0.12);
+}
+
+.title {
+  font-size: 44rpx;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.section-title {
+  font-size: 34rpx;
+  font-weight: 600;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 88rpx;
+  padding: 0 8rpx;
+}
+
+.soft {
+  color: var(--ink-soft);
+}
+
+.small {
+  color: var(--ink-muted);
+  font-size: 26rpx;
+}
+
+.error {
+  margin-top: 16rpx;
+  color: var(--peach-deep);
+  font-size: 28rpx;
+}
+
+.link {
+  min-height: 88rpx;
+  color: var(--mint-deep);
+  font-size: 28rpx;
+  line-height: 88rpx;
+}
+
+.field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 104rpx;
+  margin: 24rpx 0;
+  padding: 0 28rpx;
+  border: 4rpx solid var(--ink);
+  border-radius: 28rpx;
+  background: #fff;
+  font-size: 32rpx;
+}
+
+.placeholder {
+  color: #857b75;
+}
+
+/* button.button outranks WeChat's own button styles */
+button.button {
+  width: 100%;
+  height: 100rpx;
+  margin: 0;
+  padding: 0 28rpx;
+  border: 4rpx solid var(--ink);
+  border-radius: 28rpx;
+  background: var(--peach);
+  box-shadow: 0 8rpx 0 -2rpx rgba(58, 53, 50, 0.85);
+  color: var(--ink);
+  font-size: 34rpx;
+  font-weight: 600;
+  line-height: 92rpx;
+}
+
+button.button::after {
+  border: 0;
+}
+
+button.button.mint {
+  background: var(--mint);
+}
+
+.button-pressed {
+  box-shadow: 0 2rpx 0 -2rpx rgba(58, 53, 50, 0.85) !important;
+  transform: translateY(6rpx);
+}
+
+.state {
+  padding: 48rpx 24rpx;
+  color: var(--ink-soft);
+  text-align: center;
+}

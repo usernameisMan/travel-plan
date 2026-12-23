@@ -1,0 +1,5 @@
+@import "../../templates/card.wxss";
+
+.note {
+  margin-top: 28rpx;
+}

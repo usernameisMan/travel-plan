@@ -209,7 +209,8 @@ async function syncUserAccount(req: Request): Promise<void> {
 
 /** Makes sure every signed-in user can be found by username and is mirrored. Never blocks the request on failure. */
 export async function trackUserAccount(req: Request, _res: Response, next: NextFunction) {
-  const userId = req.user?.sub;
+  // Our own sessions (no req.auth) made their account at sign-in and have no Auth0 profile to mirror
+  const userId = req.auth ? req.user?.sub : undefined;
   if (userId && !knownUsers.has(userId) && AppDataSource.isInitialized) {
     try {
       let sync = syncsInFlight.get(userId);

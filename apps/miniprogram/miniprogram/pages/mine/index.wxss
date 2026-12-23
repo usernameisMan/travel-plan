@@ -1,0 +1,5 @@
+@import "../../templates/card.wxss";
+
+.prompt {
+  margin-bottom: 28rpx;
+}

@@ -1,0 +1,15 @@
+{
+  "description": "PlanPinGo WeChat mini program. The real AppID goes into project.private.config.json (git-ignored).",
+  "compileType": "miniprogram",
+  "miniprogramRoot": "miniprogram/",
+  "appid": "touristappid",
+  "projectname": "planpingo-miniprogram",
+  "libVersion": "3.0.0",
+  "setting": {
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "urlCheck": true
+  }
+}

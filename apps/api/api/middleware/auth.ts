@@ -1,5 +1,6 @@
 import { auth } from "express-oauth2-jwt-bearer";
 import { Request, Response, NextFunction } from "express";
+import { readSessionToken, resolveSessionUser } from "../../lib/user-sessions";
 
 // Auth0 config
 const auth0Config = {
@@ -12,7 +13,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: {
-        sub: string; // Auth0 user ID
+        sub: string; // Auth0 user ID, or "wxmp|…" for accounts made in the WeChat mini program
         email?: string;
         name?: string;
         [key: string]: any;
@@ -30,6 +31,22 @@ export const checkJwt = auth({
   issuerBaseURL: AUTH0_ISSUER,
   tokenSigningAlg: "RS256",
 });
+
+/**
+ * Accepts either an Auth0 token or one of our own sessions (WeChat mini program), which sets req.user and
+ * leaves req.auth empty. The admin console keeps using checkJwt, so our own sessions never get in there.
+ */
+export const checkSignedIn = (req: Request, res: Response, next: NextFunction) => {
+  const token = readSessionToken(req);
+  if (!token) return checkJwt(req, res, next);
+  resolveSessionUser(token).then(
+    (user) => {
+      req.user = user;
+      next();
+    },
+    (error) => next(error)
+  );
+};
 
 // Middleware to extract user information from verified JWT claims (avoids per-request /userinfo latency)
 export const extractUser = async (req: Request, res: any, next: any) => {
@@ -55,7 +72,7 @@ export const optionalAuth = (req: Request, res: Response, next: NextFunction) =>
   if (!req.headers.authorization?.startsWith("Bearer ")) {
     return next();
   }
-  checkJwt(req, res, (err?: any) => {
+  checkSignedIn(req, res, (err?: any) => {
     if (err) return next(); // Invalid/expired token still allowed for public browsing
     extractUser(req, res, () => next());
   });
