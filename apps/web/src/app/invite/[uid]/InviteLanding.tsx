@@ -2,14 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { Gift } from "lucide-react";
 import { JournalButton, Paper, Washi, journalButtonClass } from "@/components/journal";
 import { ShellStamp } from "@/components/ShellStamp";
 import { toast } from "@/components/ui/toaster";
 import { useTranslation } from "@/lib/i18n";
 import { rememberInvite } from "@/lib/referral";
-import { startLogin } from "@/lib/startLogin";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { useLanguageStore } from "@/store/languageStore";
 
@@ -17,7 +16,7 @@ import { useLanguageStore } from "@/store/languageStore";
 const AFTER_SIGN_UP = "/createTravelPlan";
 
 export function InviteLanding({ inviterUid }: { inviterUid: number }) {
-  const { isAuthenticated, isLoading, loginWithRedirect } = useAuth0();
+  const { isAuthenticated, isLoading, login } = useAuth();
   const { language } = useLanguageStore();
   const t = useTranslation(language);
   const [leaving, setLeaving] = useState(false);
@@ -26,7 +25,7 @@ export function InviteLanding({ inviterUid }: { inviterUid: number }) {
   const leaveForAuth = async (signUp: boolean) => {
     setLeaving(true);
     try {
-      await startLogin(loginWithRedirect, { returnTo: signUp ? AFTER_SIGN_UP : "/packets", language, signUp });
+      await login({ returnTo: signUp ? AFTER_SIGN_UP : "/packets", signUp });
     } catch (error) {
       console.error("Could not open the sign-in page:", error);
       toast.error(t.inviteLandingFailed);

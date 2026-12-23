@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { http, HttpError } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 
@@ -102,7 +102,7 @@ export function markInviteIntroSeen(uid: number) {
  * referral API yet (404), so callers hide the invite entry instead of showing an error.
  */
 export function useMyReferrals(enabled = true) {
-  const { isAuthenticated, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, getToken } = useAuth();
   const [data, setData] = useState<MyReferrals | null>(null);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -110,7 +110,7 @@ export function useMyReferrals(enabled = true) {
     if (!isAuthenticated) return;
     try {
       if (!useAuthStore.getState().token) {
-        useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+        useAuthStore.getState().setToken(await getToken());
       }
       const res = await http.get<{ data: MyReferrals }>("/api/referrals/me");
       setData(res?.data || null);
@@ -119,7 +119,7 @@ export function useMyReferrals(enabled = true) {
       if (error instanceof HttpError && error.status === 404) setUnavailable(true);
       else console.error("Failed to load invite info:", error);
     }
-  }, [isAuthenticated, getAccessTokenSilently]);
+  }, [isAuthenticated, getToken]);
 
   useEffect(() => {
     if (enabled) reload();

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { BookOpen, ChevronRight } from "lucide-react";
 import { formatPassEnd, isPassActive } from "@/lib/access";
 import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators";
@@ -25,7 +25,7 @@ interface MySubscriptionsProps {
 
 /** Creators the reader subscribed to. Shows nothing until there is at least one. */
 export function MySubscriptions({ reloadKey, activeOnly = false, className }: MySubscriptionsProps) {
-  const { isAuthenticated, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, getToken } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
@@ -36,7 +36,7 @@ export function MySubscriptions({ reloadKey, activeOnly = false, className }: My
     (async () => {
       try {
         if (!useAuthStore.getState().token) {
-          useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+          useAuthStore.getState().setToken(await getToken());
         }
         const res = await http.get<{ data?: Subscription[] }>("/api/marketplace/my/subscriptions");
         if (!cancelled) setSubscriptions(res?.data || []);
@@ -48,7 +48,7 @@ export function MySubscriptions({ reloadKey, activeOnly = false, className }: My
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, getAccessTokenSilently, reloadKey]);
+  }, [isAuthenticated, getToken, reloadKey]);
 
   const shown = activeOnly ? subscriptions.filter((item) => isPassActive(item.expiresAt)) : subscriptions;
   if (shown.length === 0) return null;

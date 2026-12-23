@@ -1,25 +1,22 @@
 "use client";
 
 import React from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { LogIn } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getAuth0UiLocale, useLanguageStore } from "@/store/languageStore";
+import { useLanguageStore } from "@/store/languageStore";
 
 /**
  * Creator contact info is only sent to signed-in users; visitors see this sign-in link in its place.
  * Renders nothing once signed in.
  */
 export function ContactLoginPrompt({ className }: { className?: string }) {
-  const { isAuthenticated, isLoading, loginWithRedirect } = useAuth0();
+  const { isAuthenticated, isLoading, login } = useAuth();
   const { language } = useLanguageStore();
   if (isLoading || isAuthenticated) return null;
 
   const handleLogin = () =>
-    loginWithRedirect({
-      appState: { returnTo: `${window.location.pathname}${window.location.search}` },
-      authorizationParams: { ui_locales: getAuth0UiLocale(language) },
-    });
+    login({ returnTo: `${window.location.pathname}${window.location.search}` });
 
   return (
     <button

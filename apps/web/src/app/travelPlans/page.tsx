@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { http } from "@/lib/http";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
@@ -26,7 +26,7 @@ const PAGE_SIZE = 12;
 const LOAD_MORE_FROM_END = 5;
 
 export default function RoutesPage() {
-  const { isAuthenticated, isLoading: authLoading, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading: authLoading, getToken } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 
@@ -50,11 +50,11 @@ export default function RoutesPage() {
   const ensureOptionalToken = useCallback(async () => {
     if (!isAuthenticated || useAuthStore.getState().token) return;
     try {
-      useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+      useAuthStore.getState().setToken(await getToken());
     } catch {
       // non-fatal for public browsing
     }
-  }, [isAuthenticated, getAccessTokenSilently]);
+  }, [isAuthenticated, getToken]);
 
   // Only the latest request may update the list; slower earlier ones are dropped
   const requestIdRef = useRef(0);

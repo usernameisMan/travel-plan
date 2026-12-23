@@ -16,7 +16,7 @@ import AuthProvider from "./AuthProvider";
 import AuthButton from "@/components/AuthButton";
 import { Wordmark } from "@/components/Wordmark";
 import { Washi } from "@/components/journal";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { useEffect, useRef, useState } from "react";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { LanguageSwitcher } from "@/components/language-switcher";
@@ -77,7 +77,7 @@ function NavigationBar() {
   const isPacketsPage = passName === "/packets" || Boolean(passName?.startsWith("/packets/"));
   // The editor is a focused workspace: only the logo (a way home) and the account menu stay
   const isEditor = passName === "/createTravelPlan" || Boolean(passName?.startsWith("/createTravelPlan/"));
-  const { isAuthenticated } = useAuth0();
+  const { isAuthenticated } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { language } = useLanguageStore();
   const t = useTranslation(language);

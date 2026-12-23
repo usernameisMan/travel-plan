@@ -61,7 +61,7 @@ import {
 import { SortableTrack } from "./SortableTrack";
 import { http, HttpError } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 import { useLanguageStore } from "@/store/languageStore";
 import { useTranslation } from "@/lib/i18n";
@@ -246,7 +246,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
   useEffect(() => {
     onSavingChange?.(isSaving);
   }, [isSaving, onSavingChange]);
-  const { getAccessTokenSilently } = useAuth0();
+  const { getToken } = useAuth();
   const router = useRouter();
 
   const safeDayIndex = Math.min(Math.max(0, currentDayIndex), Math.max(0, tracks.length - 1));
@@ -375,7 +375,7 @@ const TravelTracksWithSearchParams: React.FC<Props> = ({
     try {
       let token = useAuthStore.getState().token;
       if (!token) {
-        token = await getAccessTokenSilently();
+        token = await getToken();
         useAuthStore.getState().setToken(token);
       }
 

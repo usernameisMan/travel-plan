@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { toast } from "@/components/ui/toaster";
 import { http } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
@@ -12,7 +12,7 @@ interface FavoriteState {
 
 /** Saves or removes a favorite route and reports the new state, so each page can update its own lists. */
 export function useToggleFavorite(onChange: (routeId: number, next: FavoriteState) => void) {
-  const { isAuthenticated, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, getToken } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
   // A second tap while the first request runs would flip the favorite back, so it is ignored
@@ -28,7 +28,7 @@ export function useToggleFavorite(onChange: (routeId: number, next: FavoriteStat
       pending.current.add(route.id);
       try {
         if (!useAuthStore.getState().token) {
-          useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+          useAuthStore.getState().setToken(await getToken());
         }
         const endpoint = `/api/marketplace/${route.id}/favorite`;
         const res = route.isFavorited
@@ -45,6 +45,6 @@ export function useToggleFavorite(onChange: (routeId: number, next: FavoriteStat
         pending.current.delete(route.id);
       }
     },
-    [isAuthenticated, getAccessTokenSilently, isZh, onChange]
+    [isAuthenticated, getToken, isZh, onChange]
   );
 }

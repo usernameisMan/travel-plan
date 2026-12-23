@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { Megaphone } from "lucide-react";
 import {
   fetchAnnouncement,
@@ -24,7 +24,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
  */
 export function AnnouncementHost() {
   const pathname = usePathname();
-  const { isAuthenticated, isLoading } = useAuth0();
+  const { isAuthenticated, isLoading } = useAuth();
   const hasToken = useAuthStore((state) => Boolean(state.token));
   const { language } = useLanguageStore();
   const t = useTranslation(language);

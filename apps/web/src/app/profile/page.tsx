@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { http, HttpError } from "@/lib/http";
 import { LoadError, getLoadErrorKind, type LoadErrorKind } from "@/components/LoadError";
 import { useAuthStore } from "@/store/authStore";
@@ -92,7 +92,7 @@ interface CloneLogItem {
 }
 
 export default function ProfilePage() {
-  const { isAuthenticated, isLoading, user, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading, user, getToken } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
   const myAccount = useMyAccount();
@@ -138,7 +138,7 @@ export default function ProfilePage() {
     try {
       let token = useAuthStore.getState().token;
       if (!token) {
-        token = await getAccessTokenSilently({ cacheMode: "on" });
+        token = await getToken();
         useAuthStore.getState().setToken(token);
       }
       // Not awaited: the summary is extra, the records below must not wait for it
@@ -160,7 +160,7 @@ export default function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, getAccessTokenSilently]);
+  }, [isAuthenticated, getToken]);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {

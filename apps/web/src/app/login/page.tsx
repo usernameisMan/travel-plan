@@ -1,5 +1,4 @@
 "use client";
-import { useAuth0 } from "@auth0/auth0-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
@@ -9,7 +8,7 @@ import { ShellStamp } from "@/components/ShellStamp";
 import { Wordmark } from "@/components/Wordmark";
 import { useLanguageStore } from "@/store/languageStore";
 import { isSafeReturnTo } from "@/lib/loginHref";
-import { readLastLoginReturnTo, startLogin } from "@/lib/startLogin";
+import { readLastLoginReturnTo, useAuth } from "@/lib/auth";
 
 /** How long the hand-off to Auth0 may take before the visitor gets buttons to act on */
 const FALLBACK_DELAY_MS = 3000;
@@ -53,7 +52,7 @@ function LoginSheet({ children, role, washi = "stripe" }: { children: ReactNode;
 }
 
 export default function LoginPage() {
-  const { loginWithRedirect, isAuthenticated, isLoading, error, getAccessTokenSilently } = useAuth0();
+  const { login, isAuthenticated, isLoading, error, getToken } = useAuth();
   const setToken = useAuthStore((state) => state.setToken);
   const { language, initialized: languageInitialized } = useLanguageStore();
   const isZh = language === "zh";
@@ -75,7 +74,7 @@ export default function LoginPage() {
   const returnTo = query?.returnTo ?? "/packets";
 
   // replace: Back on the Auth0 page returns to the page before /login, not to this spinner
-  const login = () => startLogin(loginWithRedirect, { returnTo, language, replace: true });
+  const signIn = () => login({ returnTo, replace: true });
 
   const hasError = Boolean(error || callbackError);
 
@@ -83,7 +82,7 @@ export default function LoginPage() {
     if (startedRef.current || !query) return;
     if (languageInitialized && !isLoading && !isAuthenticated && !hasError) {
       startedRef.current = true;
-      login();
+      signIn();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, languageInitialized, isLoading, isAuthenticated, hasError]);
@@ -107,7 +106,7 @@ export default function LoginPage() {
     const finishLogin = async () => {
       if (isAuthenticated) {
         try {
-          const token = await getAccessTokenSilently();
+          const token = await getToken();
           if (!cancelled) {
             setToken(token);
           }
@@ -126,7 +125,7 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, getAccessTokenSilently, setToken]);
+  }, [isAuthenticated, getToken, setToken]);
 
   if (hasError && !isAuthenticated) {
     // The raw message is for debugging, not for the visitor
@@ -148,7 +147,7 @@ export default function LoginPage() {
             : "The sign-in page may have timed out, or the connection dropped. Trying again usually works; if not, write to l2025y@foxmail.com."}
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <button type="button" onClick={login} className={primaryButtonClass}>
+          <button type="button" onClick={signIn} className={primaryButtonClass}>
             {isZh ? "重新登录" : "Try again"}
           </button>
           <Link href="/?home=1" className={secondaryButtonClass}>
@@ -193,7 +192,7 @@ export default function LoginPage() {
       </div>
       {showFallback && (
         <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
-          <button type="button" onClick={login} className={primaryButtonClass}>
+          <button type="button" onClick={signIn} className={primaryButtonClass}>
             {isZh ? "没有跳转？去登录" : "Not moving? Sign in"}
           </button>
           <Link href="/?home=1" className={secondaryButtonClass}>

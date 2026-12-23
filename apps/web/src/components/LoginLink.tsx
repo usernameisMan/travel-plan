@@ -3,19 +3,16 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { currentPath, getLoginHref } from "@/lib/loginHref";
-import { startLogin } from "@/lib/startLogin";
-import { useLanguageStore } from "@/store/languageStore";
 
 /**
- * Signs in and brings the visitor back to this page (query included). A click goes straight to
- * Auth0; the /login address stays as the href for new tabs and for clicks before Auth0 is ready.
+ * Signs in and brings the visitor back to this page (query included). A click starts the
+ * login at once; /login stays as the href for new tabs and for clicks before the session is known.
  */
 export function LoginLink({ className, children }: { className?: string; children: ReactNode }) {
   const pathname = usePathname();
-  const { loginWithRedirect, isLoading } = useAuth0();
-  const language = useLanguageStore((state) => state.language);
+  const { login, isLoading } = useAuth();
   const [href, setHref] = useState("/login");
   // Read the URL after mount: the server render has no window
   useEffect(() => {
@@ -30,7 +27,7 @@ export function LoginLink({ className, children }: { className?: string; childre
       window.location.assign(getLoginHref(currentPath()));
       return;
     }
-    startLogin(loginWithRedirect, { returnTo: currentPath(), language });
+    login({ returnTo: currentPath() });
   };
 
   return (

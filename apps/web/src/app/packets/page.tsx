@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { isSessionOver, useAuth } from "@/lib/auth";
 import Link from "next/link";
 import { JournalButton, Paper, Washi, journalButtonClass } from "@/components/journal";
 import { ShareModeBadge } from "@/components/ShareModeBadge";
@@ -70,7 +70,7 @@ const getViewHref = (packet: Packet) =>
 const getTime = (date?: string) => (date ? new Date(date).getTime() || 0 : 0);
 
 const PacketsPage = () => {
-  const { isAuthenticated, isLoading, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, isLoading, getToken } = useAuth();
   const { language } = useLanguageStore();
   const t = useTranslation(language);
   const [packets, setPackets] = useState<Packet[]>([]);
@@ -95,21 +95,11 @@ const PacketsPage = () => {
         let token = useAuthStore.getState().token;
         if (!token) {
           try {
-            token = await getAccessTokenSilently({
-              cacheMode: 'on'  // Use cached token if available
-          });
+            token = await getToken();
           useAuthStore.getState().setToken(token);
         } catch (tokenError: any) {
           console.error("Failed to get access token:", tokenError);
-          const code = tokenError?.error;
-          const msg = String(tokenError?.message || "");
-          if (
-            code === "login_required" ||
-            code === "consent_required" ||
-            code === "invalid_grant" ||
-            code === "missing_refresh_token" ||
-            msg.includes("Missing Refresh Token")
-          ) {
+          if (isSessionOver(tokenError)) {
             if (typeof window !== "undefined") {
               window.dispatchEvent(new CustomEvent("auth-unauthorized"));
             }
@@ -138,7 +128,7 @@ const PacketsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [getAccessTokenSilently]);
+  }, [getToken]);
 
   useEffect(() => {
     // Without a connection the session may not load either; the saved copy still can
@@ -204,7 +194,7 @@ const PacketsPage = () => {
       let token = useAuthStore.getState().token;
       if (!token) {
         try {
-          token = await getAccessTokenSilently({ cacheMode: 'on' });
+          token = await getToken();
           useAuthStore.getState().setToken(token);
         } catch (tokenError) {
           console.error("Failed to get access token:", tokenError);

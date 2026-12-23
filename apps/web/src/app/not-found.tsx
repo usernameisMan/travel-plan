@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { MapPinOff } from "lucide-react";
 import { Paper, Washi, journalButtonClass } from "@/components/journal";
 import { ShellStamp } from "@/components/ShellStamp";
 import { useLanguageStore } from "@/store/languageStore";
 
 export default function NotFound() {
-  const { isAuthenticated } = useAuth0();
+  const { isAuthenticated } = useAuth();
   const { language } = useLanguageStore();
   const isZh = language === "zh";
 

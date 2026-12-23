@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { http, HttpError } from "@/lib/http";
 import { useAuthStore } from "@/store/authStore";
 
@@ -63,7 +63,7 @@ export function getFeedbackSubmitError(error: unknown): FeedbackSubmitError {
  * feedback API yet (404), so callers can hide the list instead of showing an error.
  */
 export function useMyFeedback(enabled = true) {
-  const { isAuthenticated, getAccessTokenSilently } = useAuth0();
+  const { isAuthenticated, getToken } = useAuth();
   const [items, setItems] = useState<FeedbackItem[]>([]);
   const [hasPending, setHasPending] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -74,7 +74,7 @@ export function useMyFeedback(enabled = true) {
     if (!isAuthenticated) return;
     try {
       if (!useAuthStore.getState().token) {
-        useAuthStore.getState().setToken(await getAccessTokenSilently({ cacheMode: "on" }));
+        useAuthStore.getState().setToken(await getToken());
       }
       const result = await fetchMyFeedback();
       setItems(result.items);
@@ -88,7 +88,7 @@ export function useMyFeedback(enabled = true) {
     } finally {
       setLoaded(true);
     }
-  }, [isAuthenticated, getAccessTokenSilently]);
+  }, [isAuthenticated, getToken]);
 
   useEffect(() => {
     if (!enabled) return;

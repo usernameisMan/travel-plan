@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
+import { useAuth } from "@/lib/auth";
 import { KeyRound } from "lucide-react";
 import { JournalButton } from "@/components/journal";
 import { RedeemDialog, takePendingRedeem, type RedeemTarget } from "@/components/RedeemDialog";
@@ -16,7 +16,7 @@ interface RedeemCodeButtonProps {
 
 /** Opens the shared RedeemDialog. Links made by getRedeemEntryHref open it on arrival. */
 export function RedeemCodeButton({ onRedeemed, className }: RedeemCodeButtonProps) {
-  const { isAuthenticated, isLoading } = useAuth0();
+  const { isAuthenticated, isLoading } = useAuth();
   const isZh = useLanguageStore((s) => s.language) === "zh";
   const [open, setOpen] = useState(false);
   const [initialCode, setInitialCode] = useState("");
