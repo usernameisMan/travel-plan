@@ -130,7 +130,12 @@ export default function FeedbackView() {
                     {row.pagePath && (
                       <div className="small muted">
                         页面：
-                        <a href={`${SITE}${row.pagePath}`} target="_blank" rel="noreferrer">{row.pagePath}</a>
+                        {/* The mini program sends this fixed path; the website has no such page */}
+                        {row.pagePath === "/miniprogram" ? (
+                          "微信小程序"
+                        ) : (
+                          <a href={`${SITE}${row.pagePath}`} target="_blank" rel="noreferrer">{row.pagePath}</a>
+                        )}
                       </div>
                     )}
                   </td>
