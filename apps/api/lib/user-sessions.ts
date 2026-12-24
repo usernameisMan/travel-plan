@@ -3,14 +3,17 @@ import type { Request } from "express";
 import { AppDataSource, initializeDatabase } from "./data-source";
 import { ensureCreatorTables } from "./creator-tables";
 
-// Our own sign-in sessions, for sign-in methods that do not go through Auth0 (today: the WeChat mini
-// program). The token names a row of user_identities, not an account: the account is looked up on every
+// Our own sign-in sessions, for sign-in methods that do not go through Auth0 (the WeChat mini program
+// and phone numbers on the website). The token names a row of user_identities, not an account: the account is looked up on every
 // request, so moving the identity to another account (account migration) takes effect at once.
 
 /** Auth0 access tokens are JWTs and start with "eyJ", so the prefix tells the two kinds apart */
 const TOKEN_PREFIX = "ppgs";
 const MIN_SECRET_LENGTH = 32;
+/** The mini program signs in again silently, so its sessions can be short */
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+/** On the website a new sign-in costs a text message; an active visitor's session is renewed (api/auth.ts) */
+export const WEB_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 /** The signing secret, or null when our own sessions are not configured */
 export function getSessionSecret(): string | null {
@@ -34,10 +37,10 @@ interface SessionPayload {
 const sign = (secret: string, body: string) =>
   crypto.createHmac("sha256", secret).update(`${TOKEN_PREFIX}.${body}`).digest();
 
-export function signSessionToken(identityId: number): { token: string; expiresAt: Date } {
+export function signSessionToken(identityId: number, ttlSeconds = SESSION_TTL_SECONDS): { token: string; expiresAt: Date } {
   const secret = getSessionSecret();
   if (!secret) throw new Error("SESSION_TOKEN_SECRET is not configured");
-  const payload: SessionPayload = { iid: identityId, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS };
+  const payload: SessionPayload = { iid: identityId, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return {
     token: `${TOKEN_PREFIX}.${body}.${sign(secret, body).toString("base64url")}`,
@@ -66,6 +69,12 @@ function verifySessionToken(token: string): SessionPayload | null {
   } catch {
     return null;
   }
+}
+
+/** user_identities.id of the request's own session, or null when it has no valid one */
+export function readSessionIdentity(req: Request): number | null {
+  const token = readSessionToken(req);
+  return (token && verifySessionToken(token)?.iid) || null;
 }
 
 /** The account the token signs in to. Throws SessionInvalidError when it signs in to none. */

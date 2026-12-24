@@ -228,6 +228,48 @@ export async function trackUserAccount(req: Request, _res: Response, next: NextF
   next();
 }
 
+/**
+ * Signs in an identity we checked ourselves (WeChat, phone), making its account the first time.
+ * The account's user_id is `<userIdPrefix>|<random>` and never holds the provider's own ID.
+ * Returns user_identities.id, which our sessions name.
+ */
+export async function signInIdentity(identity: {
+  provider: string;
+  providerUserId: string;
+  userIdPrefix: string;
+  profile?: Record<string, unknown> | null;
+}): Promise<number> {
+  const { provider, providerUserId, userIdPrefix, profile } = identity;
+  const [known] = await AppDataSource.query(
+    `SELECT i.id FROM user_identities i JOIN user_accounts a ON a.uid = i.uid
+     WHERE i.provider = $1 AND i.provider_user_id = $2`,
+    [provider, providerUserId]
+  );
+  if (known) {
+    await AppDataSource.query(`UPDATE user_identities SET last_login_at = NOW() WHERE id = $1`, [known.id]);
+    return Number(known.id);
+  }
+
+  const userId = `${userIdPrefix}|${crypto.randomUUID().replace(/-/g, "")}`;
+  const account = await ensureUserAccount({ sub: userId });
+  if (!account?.uid) throw new Error(`Could not create an account for the ${provider} user`);
+  // Two first sign-ins at once: the identity keeps the account it already has
+  const [row] = await AppDataSource.query(
+    `INSERT INTO user_identities (uid, provider, provider_user_id, connection, profile, last_login_at, synced_at)
+     VALUES ($1, $2, $3, $2, $4, NOW(), NOW())
+     ON CONFLICT (provider, provider_user_id) DO UPDATE SET
+       uid = CASE WHEN EXISTS (SELECT 1 FROM user_accounts a WHERE a.uid = user_identities.uid)
+                  THEN user_identities.uid ELSE EXCLUDED.uid END,
+       last_login_at = NOW()
+     RETURNING id, uid::int AS "uid"`,
+    [account.uid, provider, providerUserId, profile ? JSON.stringify(profile) : null]
+  );
+  if (row.uid !== account.uid) {
+    await AppDataSource.query(`DELETE FROM user_accounts WHERE user_id = $1`, [userId]);
+  }
+  return Number(row.id);
+}
+
 /** The signed-in user's own account for the profile page */
 export async function getMyAccount(user: Request["user"]): Promise<MyAccount | null> {
   const account = await ensureUserAccount(user);

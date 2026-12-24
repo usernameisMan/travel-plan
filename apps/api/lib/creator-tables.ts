@@ -490,6 +490,19 @@ export async function ensureCreatorTables(): Promise<void> {
         PRIMARY KEY (packet_id, user_id)
       );
     `);
+
+    // Texted sign-in codes: one row per message sent and per code tried, for the limits in
+    // lib/phone-limits.ts. Keyed hashes only, deleted after a day
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS phone_code_events (
+        id BIGSERIAL PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('send', 'check')),
+        phone_hash TEXT NOT NULL,
+        ip_hash TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS phone_code_events_created_idx ON phone_code_events (created_at);
+    `);
   })();
   try {
     await tablesReadyPromise;
