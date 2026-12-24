@@ -3,8 +3,8 @@ import type { Router as ExpressRouter } from "express";
 import { AppDataSource } from "../lib/data-source";
 import { CODE_LENGTH, RESEND_SECONDS, checkSmsCode, getMissingSmsConfig, sendSmsCode } from "../lib/aliyun-sms";
 import {
+  PHONE_PROVIDER,
   clearChecks,
-  hasPhoneSecret,
   hashClientIp,
   hashPhone,
   releaseSend,
@@ -25,7 +25,6 @@ import {
 
 const router: ExpressRouter = Router();
 
-const PHONE_PROVIDER = "phone";
 /** Prefix of the user_id given to accounts first made by phone; never contains the number */
 const PHONE_USER_PREFIX = "phone";
 
@@ -42,7 +41,6 @@ function readPhone(raw: unknown): string | null {
 /** Answers 503 and returns true when a variable is missing. The reply names the variables, never their values. */
 function replyIfNotConfigured(res: Response): boolean {
   const missing = getMissingSmsConfig();
-  if (!hasPhoneSecret()) missing.push("PHONE_HASH_SECRET");
   if (!getSessionSecret()) missing.push("SESSION_TOKEN_SECRET");
   if (missing.length === 0) return false;
   console.warn("[phone] sign-in is not configured, missing:", missing.join(", "));
@@ -73,7 +71,7 @@ router.post("/phone/code", async (req: Request, res: Response) => {
   const phone = readPhone(req.body?.phone);
   if (!phone) return fail(res, 400, "INVALID_PHONE", "手机号格式不对");
   try {
-    const slot = await reserveSend(hashPhone(phone), hashClientIp(req));
+    const slot = await reserveSend(await hashPhone(phone), await hashClientIp(req));
     if (!slot.ok) {
       if (slot.reason === "too_soon") {
         return fail(res, 429, "CODE_TOO_SOON", "验证码刚发过，请稍后再试", { retryAfter: slot.retryAfter });
@@ -103,8 +101,8 @@ router.post("/phone/session", async (req: Request, res: Response) => {
   const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
   if (!new RegExp(`^\\d{${CODE_LENGTH}}$`).test(code)) return fail(res, 400, "INVALID_CODE", "验证码不对或已过期");
   try {
-    const phoneHash = hashPhone(phone);
-    if (!(await reserveCheck(phoneHash, hashClientIp(req)))) {
+    const phoneHash = await hashPhone(phone);
+    if (!(await reserveCheck(phoneHash, await hashClientIp(req)))) {
       return fail(res, 429, "TOO_MANY_CHECKS", "输错次数太多，请 10 分钟后再试");
     }
     const result = await checkSmsCode(phone, code);

@@ -503,6 +503,16 @@ export async function ensureCreatorTables(): Promise<void> {
       );
       CREATE INDEX IF NOT EXISTS phone_code_events_created_idx ON phone_code_events (created_at);
     `);
+
+    // Keys the backend makes for itself (lib/phone-limits.ts). Never return them from an endpoint, and
+    // always copy this table when moving to another database
+    await AppDataSource.query(`
+      CREATE TABLE IF NOT EXISTS app_secrets (
+        name TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
   })();
   try {
     await tablesReadyPromise;

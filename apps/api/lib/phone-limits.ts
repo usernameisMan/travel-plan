@@ -7,6 +7,9 @@ import { RESEND_SECONDS } from "./aliyun-sms";
 // Every text message costs money and anyone can ask for one, so sends and guesses are counted in
 // phone_code_events. Rows hold keyed hashes of the number and the IP, and are deleted after a day.
 
+/** user_identities.provider of phone sign-ins */
+export const PHONE_PROVIDER = "phone";
+
 const PHONE_HOURLY_SENDS = 5;
 const PHONE_DAILY_SENDS = 10;
 const IP_DAILY_SENDS = 60;
@@ -15,26 +18,44 @@ const SITE_DAILY_SENDS = 300;
 const MAX_CHECKS = 5;
 const CHECK_WINDOW_MINUTES = 10;
 
-const MIN_SECRET_LENGTH = 32;
+const HASH_KEY_NAME = "phone_hash";
+let cachedHashKey: string | null = null;
 
-function getPhoneSecret(): string | null {
-  const secret = process.env.PHONE_HASH_SECRET?.trim();
-  return secret && secret.length >= MIN_SECRET_LENGTH ? secret : null;
+/**
+ * The key of every hash below. It is made once, on first use, and kept in app_secrets so it moves with
+ * the data. If phone accounts exist but their key does not (a partial migration), this throws: a new
+ * key would silently give every returning user an empty account.
+ */
+async function getHashKey(): Promise<string> {
+  if (cachedHashKey) return cachedHashKey;
+  const readKey = () => AppDataSource.query(`SELECT value FROM app_secrets WHERE name = $1`, [HASH_KEY_NAME]);
+  let [row] = await readKey();
+  if (!row) {
+    // Parallel first requests: one insert wins, and everyone reads that row back
+    await AppDataSource.query(
+      `INSERT INTO app_secrets (name, value)
+       SELECT $1::text, $2::text
+       WHERE NOT EXISTS (SELECT 1 FROM user_identities WHERE provider = $3)
+       ON CONFLICT (name) DO NOTHING`,
+      [HASH_KEY_NAME, crypto.randomBytes(32).toString("hex"), PHONE_PROVIDER]
+    );
+    [row] = await readKey();
+  }
+  if (!row) throw new Error("app_secrets has no phone_hash key but phone accounts exist; restore it from the old database");
+  const key: string = row.value;
+  cachedHashKey = key;
+  return key;
 }
 
-export const hasPhoneSecret = () => getPhoneSecret() !== null;
-
-function keyedHash(kind: "phone" | "ip", value: string): string {
-  const secret = getPhoneSecret();
-  if (!secret) throw new Error("PHONE_HASH_SECRET is not configured");
-  return crypto.createHmac("sha256", secret).update(`${kind}:${value}`).digest("hex");
+async function keyedHash(kind: "phone" | "ip", value: string): Promise<string> {
+  return crypto.createHmac("sha256", await getHashKey()).update(`${kind}:${value}`).digest("hex");
 }
 
-/** The only form in which a phone number is stored. Changing PHONE_HASH_SECRET orphans every phone account. */
+/** The only form in which a phone number is stored */
 export const hashPhone = (phone: string) => keyedHash("phone", phone);
 
 /** Vercel sets these headers itself, so a client cannot fake them */
-export function hashClientIp(req: Request): string {
+export function hashClientIp(req: Request): Promise<string> {
   const header = req.headers["x-vercel-forwarded-for"] || req.headers["x-forwarded-for"] || req.socket.remoteAddress || "";
   return keyedHash("ip", String(header).split(",")[0].trim());
 }
