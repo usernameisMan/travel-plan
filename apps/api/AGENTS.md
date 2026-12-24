@@ -57,7 +57,7 @@ lib/
 ├── contact.ts            # 创作者联系方式：保存时清洗（sanitizeContact），未登录不返回（visibleContact）
 ├── referrals.ts          # 邀请好友：绑定、判断是否完成攻略、给邀请人发积分（见「邀请好友」）
 ├── user-accounts.ts      # 用户名（首次请求时自动分配，可修改）、数字用户 ID、昵称、Auth0 资料镜像
-├── user-sessions.ts      # 自己签发的登录会话（微信小程序和网站的手机号登录用）：签名、校验、查到对应账号
+├── user-sessions.ts      # 自己签发的登录会话（微信小程序和网站的手机号登录用）：生成、校验、查到对应账号
 ├── aliyun-sms.ts         # 阿里云短信认证：请求签名、发码、核对（验证码由阿里云生成，我们看不到也不存）
 ├── phone-limits.ts       # 手机号和 IP 的哈希、发送和输错次数的限制
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
@@ -125,6 +125,8 @@ lib/
 | `packet_purchase.access_expires_at` | 补到实体表上的列：凭码解锁的到期时间 |
 | `packet.admin_disabled_*` | 补到实体表上的列：管理员强制下架的时间、原因、操作人 |
 | `phone_code_events` | 短信登录的发送和核对记录，只用来限次数：`kind`（`send` / `check`）、`phone_hash`、`ip_hash`；超过一天的在下次发送时删除 |
+| `login_sessions` | 自己签发的登录会话：`token_hash`（主键）、`identity_id`（`user_identities.id`）、`expires_at`；过期的在下次有人登录时删除。丢了这张表，用户重新登录即可 |
+| `app_secrets` | 程序自己生成的密钥（`name`、`value`），目前只有手机号哈希的 `phone_hash`；任何接口都不能返回它，迁移数据库时必须一起带走 |
 | `admin_users` | 管理员名单：`email_lower`、`user_id`（首次登录时绑定 Auth0 sub）、`role`（`super` / `admin`） |
 | `admin_audit_log` | 管理后台的每一次写操作（谁、什么、改前改后、原因） |
 | `user_referrals` | 邀请关系：`invitee_user_id`（主键，一个账号只绑定一次）、`inviter_user_id`、`created_at`（绑定时间）、`rewarded_at`（达成条件的时间）、`reward_credits`（发了几积分，到月上限时为 0）、`pending_reason`（`email_unverified` / `monthly_cap`） |
@@ -239,9 +241,9 @@ lib/
 ## 认证
 
 - 中间件顺序：`checkSignedIn` → `extractUser` → `handleAuthError`
-- `checkSignedIn` 认两种 token：Auth0 的 JWT（交给 `checkJwt`），和自己签发的会话 `ppgs.<内容>.<签名>`（`lib/user-sessions.ts`，HMAC-SHA256，密钥 `SESSION_TOKEN_SECRET`；小程序 7 天、网站手机号登录 30 天过期，服务器上不能单独作废，退出登录只删本机的）。会话只记 `user_identities.id`，每次请求查出它现在属于哪个账号，所以换绑、账号迁移立即生效。用会话登录时没有 `req.auth`，不会去问 Auth0 `/userinfo`。
+- `checkSignedIn` 认两种 token：Auth0 的 JWT（交给 `checkJwt`），和自己签发的会话 `ppgs.<随机串>`（`lib/user-sessions.ts`；`login_sessions` 表只存它的 SHA-256，所以不需要签名密钥，数据库泄露也伪造不了登录；小程序 7 天、网站手机号登录 30 天过期，删掉那一行就立即失效，但目前退出登录只删本机的）。会话只记 `user_identities.id`，每次请求查出它现在属于哪个账号，所以换绑、账号迁移立即生效。用会话登录时没有 `req.auth`，不会去问 Auth0 `/userinfo`。
 - 管理后台登录只用 `checkJwt`，不认自己签发的会话。
-- 手机号登录的账号，`user_id` 是 `phone|随机串`。号码原文不入库、不写日志，只存 `PHONE_HASH_SECRET` 算出的哈希，所以这个密钥配好后不能再换，换了所有手机号账号都认不出来。
+- 手机号登录的账号，`user_id` 是 `phone|随机串`。号码原文不入库、不写日志，只存带密钥的哈希。密钥由程序第一次用到时自动生成，存在 `app_secrets` 表（`phone_hash`），不用配环境变量（需求方 2026-12-24 决定，travel-plan#234；代价是数据库泄露时号码容易被还原）。这一行不能改也不能删，迁移数据库时必须一起带走；手机号账号还在而这一行没了时，发码和登录会报错，不会另生成一个，否则老用户会登录成新账号。
 - 短信防刷（`lib/phone-limits.ts`）：同一号码 60 秒一条、每小时 5 条、24 小时 10 条；同一 IP 24 小时 60 条；全站 24 小时 300 条；同一号码 10 分钟内最多核对 5 次。阿里云明确拒绝的发送不计次数。
 - 在小程序里新建的账号，`user_id` 是 `wxmp|随机串`，不含 openid。这类用户没有邮箱，邀请奖励要求的「邮箱已验证」对他们不成立。小程序账号和网站账号目前各自独立，要等手机号绑定做好才能打通（travel-plan#230）；在那之前可以由超级管理员用「账号迁移」合并。
 - 路由中取用户：`req.user?.sub`（Auth0 用户 ID，或 `wxmp|…`、`phone|…`）、`req.user?.email`
@@ -293,15 +295,13 @@ AI_POINTS_PER_CACHED_INPUT_TOKEN=0.001 # 命中缓存的输入
 AI_POINTS_PER_OUTPUT_TOKEN=0.04       # 输出
 AI_BILLING_MARKUP=1           # 成本保底的加价比例：每轮至少扣 成本 ×（1 + 它），只在后端，不能返回给前端
 AI_CNY_PER_CREDIT=2.7         # 换算成本保底时 1 积分算多少元；取最便宜积分包的单价（50 积分 ¥135）
-WECHAT_MP_APPID=       # 微信小程序 AppID；三个变量缺任何一个，小程序登录和分享码都关闭，免费路线照常可看
+WECHAT_MP_APPID=       # 微信小程序 AppID；两个变量缺任何一个，小程序登录和分享码都关闭，免费路线照常可看
 WECHAT_MP_SECRET=      # 微信小程序 AppSecret
-SESSION_TOKEN_SECRET=  # 自己签发的登录会话的签名密钥，至少 32 个字符；换掉它会让所有小程序用户重新登录（自动完成），手机号登录的网站用户也要重新登录
-# 网站手机号登录（阿里云号码认证服务 → 短信认证）；下面五个加上 SESSION_TOKEN_SECRET 缺任何一个，发码和登录都返回 503
+# 网站手机号登录（阿里云号码认证服务 → 短信认证）；下面前三个缺任何一个，发码和登录都返回 503
 ALIYUN_ACCESS_KEY_ID=     # 只授权 dypns:SendSmsVerifyCode 和 dypns:CheckSmsVerifyCode 的 RAM 用户
 ALIYUN_ACCESS_KEY_SECRET=
 ALIYUN_SMS_SIGN_NAME=     # 控制台「赠送签名配置」里的签名
-ALIYUN_SMS_TEMPLATE_CODE= # 控制台「赠送模板配置」里的模板 CODE，变量须是 code 和 min
-PHONE_HASH_SECRET=        # 至少 32 个字符的随机串；配好后不能再换
+ALIYUN_SMS_TEMPLATE_CODE= # 可选，默认 100001（阿里云赠送的「登录/注册模板」）；换别的模板时变量须是 code 和 min
 ADMIN_TOKEN_SECRET=    # 管理后台 token 的签名密钥，至少 32 个字符；没配时管理后台不可用。这两个变量都设在后端 Vercel 项目（不是 apps/admin 的项目），设完要 Redeploy
 ADMIN_SUPER_EMAILS=    # 超级管理员邮箱，逗号分隔；只放在 Vercel 环境变量里，不写进代码
 ```
