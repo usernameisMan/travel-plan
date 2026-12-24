@@ -15,9 +15,8 @@ import { signInIdentity } from "../lib/user-accounts";
 import {
   SessionInvalidError,
   WEB_SESSION_TTL_SECONDS,
-  getSessionSecret,
+  createSession,
   readSessionIdentity,
-  signSessionToken,
 } from "../lib/user-sessions";
 
 // The website's own sign-in (/api/auth): a mainland China phone number and a texted code. The first
@@ -41,7 +40,6 @@ function readPhone(raw: unknown): string | null {
 /** Answers 503 and returns true when a variable is missing. The reply names the variables, never their values. */
 function replyIfNotConfigured(res: Response): boolean {
   const missing = getMissingSmsConfig();
-  if (!getSessionSecret()) missing.push("SESSION_TOKEN_SECRET");
   if (missing.length === 0) return false;
   console.warn("[phone] sign-in is not configured, missing:", missing.join(", "));
   fail(res, 503, "SMS_NOT_CONFIGURED", "短信登录还没有开通", { missingConfig: missing });
@@ -61,7 +59,7 @@ async function sessionResponse(identityId: number) {
   if (!account) throw new SessionInvalidError();
   return {
     success: true,
-    data: { ...signSessionToken(identityId, WEB_SESSION_TTL_SECONDS), user: { sub: account.userId, name: account.name } },
+    data: { ...(await createSession(identityId, WEB_SESSION_TTL_SECONDS)), user: { sub: account.userId, name: account.name } },
   };
 }
 
@@ -124,7 +122,7 @@ router.post("/phone/session", async (req: Request, res: Response) => {
 // POST /api/auth/session/renew — a session that is still valid → a new one with the full lifetime
 router.post("/session/renew", async (req: Request, res: Response) => {
   try {
-    const identityId = readSessionIdentity(req);
+    const identityId = await readSessionIdentity(req);
     if (identityId === null) throw new SessionInvalidError();
     return res.json(await sessionResponse(identityId));
   } catch (error) {

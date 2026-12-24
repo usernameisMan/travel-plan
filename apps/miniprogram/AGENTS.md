@@ -56,5 +56,5 @@ miniprogram/
 
 1. 复制 `project.private.config.example.json` 为 `project.private.config.json`，填 AppID；里面的 `urlCheck: false` 让开发者工具不检查域名。
 2. 正式版要在微信后台「服务器域名」的 request 合法域名里加上 `config.js` 的域名。微信要求这个域名已备案。
-3. 后端要配好 `WECHAT_MP_APPID`、`WECHAT_MP_SECRET`、`SESSION_TOKEN_SECRET`。
+3. 后端要配好 `WECHAT_MP_APPID`、`WECHAT_MP_SECRET`。
 4. 上传和提交审核由需求方在微信开发者工具和微信后台完成。

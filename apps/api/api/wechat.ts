@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { ensureCreatorTables } from "../lib/creator-tables";
 import { signInIdentity } from "../lib/user-accounts";
-import { getSessionSecret, signSessionToken } from "../lib/user-sessions";
+import { createSession } from "../lib/user-sessions";
 
 // Sign-in for the WeChat mini program (/api/wechat): a wx.login code is exchanged for our own session.
 
@@ -15,7 +15,7 @@ const WECHAT_USER_PREFIX = "wxmp";
 function getWechatConfig(): { appId: string; secret: string } | null {
   const appId = process.env.WECHAT_MP_APPID?.trim();
   const secret = process.env.WECHAT_MP_SECRET?.trim();
-  return appId && secret && getSessionSecret() ? { appId, secret } : null;
+  return appId && secret ? { appId, secret } : null;
 }
 
 type CodeExchange = { openid: string; unionid: string | null } | { error: "INVALID_CODE" | "UNAVAILABLE" };
@@ -54,7 +54,6 @@ router.post("/session", async (req: Request, res: Response) => {
   if (!config) {
     // Only in the server log: which variable to check in the backend's Vercel project (names, never values)
     const missing = ["WECHAT_MP_APPID", "WECHAT_MP_SECRET"].filter((name) => !process.env[name]?.trim());
-    if (!getSessionSecret()) missing.push("SESSION_TOKEN_SECRET (at least 32 characters)");
     console.warn("[wechat] sign-in is not configured, missing:", missing.join(", "));
     return res.status(503).json({ success: false, code: "WECHAT_NOT_CONFIGURED", message: "微信登录还没有开通" });
   }
@@ -75,7 +74,7 @@ router.post("/session", async (req: Request, res: Response) => {
       userIdPrefix: WECHAT_USER_PREFIX,
       profile: exchange.unionid ? { unionid: exchange.unionid } : null,
     });
-    const session = signSessionToken(identityId);
+    const session = await createSession(identityId);
     res.json({ success: true, data: session });
   } catch (error) {
     console.error("Error in POST /wechat/session:", error);
