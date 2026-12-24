@@ -21,8 +21,13 @@ const CONFIG_VARIABLES = [
   "ALIYUN_ACCESS_KEY_ID",
   "ALIYUN_ACCESS_KEY_SECRET",
   "ALIYUN_SMS_SIGN_NAME",
-  "ALIYUN_SMS_TEMPLATE_CODE",
 ] as const;
+
+/**
+ * The sign-in template (登录/注册模板) among the five Alibaba provides; its variables are code and min.
+ * Listed in https://help.aliyun.com/zh/pnvs/user-guide/sms-authentication-service
+ */
+const DEFAULT_TEMPLATE_CODE = "100001";
 
 /** Names of the variables still to be set, never their values */
 export function getMissingSmsConfig(): string[] {
@@ -32,9 +37,8 @@ export function getMissingSmsConfig(): string[] {
 function getSmsConfig(): SmsConfig {
   const missing = getMissingSmsConfig();
   if (missing.length > 0) throw new Error(`SMS is not configured, missing: ${missing.join(", ")}`);
-  const [accessKeyId, accessKeySecret, signName, templateCode] = CONFIG_VARIABLES.map((name) =>
-    String(process.env[name]).trim()
-  );
+  const [accessKeyId, accessKeySecret, signName] = CONFIG_VARIABLES.map((name) => String(process.env[name]).trim());
+  const templateCode = process.env.ALIYUN_SMS_TEMPLATE_CODE?.trim() || DEFAULT_TEMPLATE_CODE;
   return { accessKeyId, accessKeySecret, signName, templateCode };
 }
 
