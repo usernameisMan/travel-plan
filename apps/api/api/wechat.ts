@@ -1,9 +1,7 @@
-import crypto from "crypto";
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
-import { AppDataSource } from "../lib/data-source";
 import { ensureCreatorTables } from "../lib/creator-tables";
-import { ensureUserAccount } from "../lib/user-accounts";
+import { signInIdentity } from "../lib/user-accounts";
 import { getSessionSecret, signSessionToken } from "../lib/user-sessions";
 
 // Sign-in for the WeChat mini program (/api/wechat): a wx.login code is exchanged for our own session.
@@ -50,38 +48,6 @@ async function exchangeCode(config: { appId: string; secret: string }, code: str
   }
 }
 
-/** The identity row of this WeChat user, with an account made the first time. Returns user_identities.id. */
-async function signInWechatUser(openid: string, unionid: string | null): Promise<number> {
-  const [known] = await AppDataSource.query(
-    `SELECT i.id FROM user_identities i JOIN user_accounts a ON a.uid = i.uid
-     WHERE i.provider = $1 AND i.provider_user_id = $2`,
-    [WECHAT_PROVIDER, openid]
-  );
-  if (known) {
-    await AppDataSource.query(`UPDATE user_identities SET last_login_at = NOW() WHERE id = $1`, [known.id]);
-    return Number(known.id);
-  }
-
-  const userId = `${WECHAT_USER_PREFIX}|${crypto.randomUUID().replace(/-/g, "")}`;
-  const account = await ensureUserAccount({ sub: userId });
-  if (!account?.uid) throw new Error("Could not create an account for the WeChat user");
-  // Two first sign-ins at once: the identity keeps the account it already has
-  const [identity] = await AppDataSource.query(
-    `INSERT INTO user_identities (uid, provider, provider_user_id, connection, profile, last_login_at, synced_at)
-     VALUES ($1, $2, $3, $2, $4, NOW(), NOW())
-     ON CONFLICT (provider, provider_user_id) DO UPDATE SET
-       uid = CASE WHEN EXISTS (SELECT 1 FROM user_accounts a WHERE a.uid = user_identities.uid)
-                  THEN user_identities.uid ELSE EXCLUDED.uid END,
-       last_login_at = NOW()
-     RETURNING id, uid::int AS "uid"`,
-    [account.uid, WECHAT_PROVIDER, openid, unionid ? JSON.stringify({ unionid }) : null]
-  );
-  if (identity.uid !== account.uid) {
-    await AppDataSource.query(`DELETE FROM user_accounts WHERE user_id = $1`, [userId]);
-  }
-  return Number(identity.id);
-}
-
 // POST /api/wechat/session — { code } from wx.login → { token, expiresAt }
 router.post("/session", async (req: Request, res: Response) => {
   const config = getWechatConfig();
@@ -103,7 +69,13 @@ router.post("/session", async (req: Request, res: Response) => {
       return res.status(status).json({ success: false, code: exchange.error, message: "微信登录失败，请重试" });
     }
     await ensureCreatorTables();
-    const session = signSessionToken(await signInWechatUser(exchange.openid, exchange.unionid));
+    const identityId = await signInIdentity({
+      provider: WECHAT_PROVIDER,
+      providerUserId: exchange.openid,
+      userIdPrefix: WECHAT_USER_PREFIX,
+      profile: exchange.unionid ? { unionid: exchange.unionid } : null,
+    });
+    const session = signSessionToken(identityId);
     res.json({ success: true, data: session });
   } catch (error) {
     console.error("Error in POST /wechat/session:", error);

@@ -51,6 +51,7 @@ DESIGN.md    设计系统：颜色、字体、动效、组件规则（前端改�
 | 反馈内容长度（5–1000 字）和状态 `open` / `accepted` / `resolved` | `apps/web/src/lib/feedback.ts`、`apps/miniprogram/miniprogram/pages/feedback/` | `apps/api/api/feedback.ts` |
 | 公告标题（60 字）和内容（2000 字）的长度上限 | `apps/admin/src/views/AnnouncementsView.tsx` | `apps/api/api/admin.ts` |
 | 地点类型的名称、站点说明里附带的信息（`PLANPINGO_META`）、分享码格式和兑换错误码 | `apps/web/src/lib/placeTypes.ts`、`markerMeta.ts`、`redeem.ts`；小程序在 `apps/miniprogram/miniprogram/utils/` 另有一份 | `apps/api/api/creator.ts`（分享码格式和错误码） |
+| 手机号格式、6 位验证码和短信登录的错误码 | `apps/web/src/components/PhoneLoginForm.tsx`、`apps/web/src/lib/phoneSession.ts` | `apps/api/api/auth.ts`、`apps/api/lib/aliyun-sms.ts` |
 | 接口的请求和返回字段 | `apps/web/src/lib/*.ts` 里的类型 | `apps/api/AGENTS.md` 的「API 路由」 |
 
 积分包价格、每种码消耗的积分只在后端定义，前端从 `GET /api/credits/packs` 读，不要在前端写死。数据库里存的坐标是 WGS-84。

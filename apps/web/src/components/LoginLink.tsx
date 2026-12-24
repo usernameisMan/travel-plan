@@ -8,7 +8,8 @@ import { currentPath, getLoginHref } from "@/lib/loginHref";
 
 /**
  * Signs in and brings the visitor back to this page (query included). A click starts the
- * login at once; /login stays as the href for new tabs and for clicks before the session is known.
+ * login at once (see useAuth: the phone form on Chinese pages, Auth0 on English ones); /login stays as the
+ * href for new tabs and for clicks before the session is known.
  */
 export function LoginLink({ className, children }: { className?: string; children: ReactNode }) {
   const pathname = usePathname();

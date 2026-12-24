@@ -131,8 +131,17 @@ async function hasQualifyingRoute(userId: string): Promise<boolean> {
   return Boolean(row?.ok);
 }
 
-/** Auth0 says the email is verified. Asks Auth0 again when the mirror does not say so yet. */
-async function hasVerifiedEmail(req: Request, userId: string): Promise<boolean> {
+/**
+ * The invitee signed in with a texted code, or Auth0 says their email is verified (asked again when the
+ * mirror does not say so yet).
+ */
+async function hasVerifiedContact(req: Request, userId: string): Promise<boolean> {
+  const [phone] = await AppDataSource.query(
+    `SELECT 1 FROM user_identities i JOIN user_accounts a ON a.uid = i.uid
+     WHERE a.user_id = $1 AND i.provider = 'phone'`,
+    [userId]
+  );
+  if (phone) return true;
   const [row] = await AppDataSource.query(
     `SELECT email_verified AS "verified" FROM user_identities WHERE provider = 'auth0' AND provider_user_id = $1`,
     [userId]
@@ -163,7 +172,7 @@ export async function rewardReferralIfQualified(req: Request): Promise<void> {
     );
     if (!pending) return;
     if (!(await hasQualifyingRoute(inviteeId))) return;
-    if (!(await hasVerifiedEmail(req, inviteeId))) {
+    if (!(await hasVerifiedContact(req, inviteeId))) {
       await AppDataSource.query(
         `UPDATE user_referrals SET pending_reason = 'email_unverified' WHERE invitee_user_id = $1 AND rewarded_at IS NULL`,
         [inviteeId]

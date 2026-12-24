@@ -39,7 +39,7 @@ Our own numeric ID for a person (`user_accounts.uid`, from 100001 up), shown on 
 _Avoid_: 账号 ID; calling the Auth0 sub 用户 ID (say 登录身份 / Auth0 ID)
 
 **Sign-in Identity（登录身份）**:
-One way a person signs in (Auth0 on the website, WeChat in the mini program), mirrored in `user_identities` with its provider, the provider's own ID, email and profile. One User ID can have several.
+One way a person signs in (Auth0 or a phone number on the website, WeChat in the mini program), mirrored in `user_identities` with its provider, the provider's own ID, email and profile. One User ID can have several.
 _Avoid_: 账户, 第三方账号
 
 **Username（用户名）**:

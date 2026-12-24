@@ -18,6 +18,7 @@ import stampsRouter from "./stamps";
 import { announcementsPublicRouter, announcementsAuthRouter } from "./announcements";
 import adminRouter from "./admin";
 import wechatRouter from "./wechat";
+import authRouter from "./auth";
 import { trackUserAccount } from "../lib/user-accounts";
 import { initializeDatabase } from "../lib/data-source";
 import { ensureCreatorTables } from "../lib/creator-tables";
@@ -100,6 +101,9 @@ app.use("/api/admin", ensureDbReady, adminRouter);
 
 // Sign-in for the WeChat mini program: hands out the session checkSignedIn accepts
 app.use("/api/wechat", ensureDbReady, wechatRouter);
+
+// The website's phone sign-in: hands out the same kind of session
+app.use("/api/auth", ensureDbReady, authRouter);
 
 // Everything below needs a signed-in user: an Auth0 token or our own session
 app.use(checkSignedIn);

@@ -27,7 +27,7 @@ monorepo 的 `apps/web`；后端在 `../api/`。仓库级说明（项目概况�
 ```
 src/app/
 ├── page.tsx                    # 首页：橡皮章手账风格，组件和样式在 components/home/；全站顶栏在首页让位给 HomeHeader
-├── login/page.tsx              # 登录页
+├── login/page.tsx              # 登录页：中文界面是手机号登录（下方有老用户的 Auth0 入口），英文界面直接转去 Auth0
 ├── packets/
 │   ├── page.tsx                # 我的路线列表（CRUD + 分享管理 + 凭码解锁的他人路线，后者只能查看）
 │   └── [id]/view/page.tsx      # 查看单个计划详情
@@ -84,7 +84,7 @@ src/components/
 
 ## 状态管理（Zustand）
 
-- `src/store/authStore.ts` — 存储登录 token（现在是 Auth0 JWT）；后续 API 请求从 `useAuthStore.getState().token` 取
+- `src/store/authStore.ts` — 存储登录 token（Auth0 JWT，或手机号登录的会话）；后续 API 请求从 `useAuthStore.getState().token` 取
 - `src/store/languageStore.ts` — 语言切换（`zh` / `en`）
 - `src/app/store/mapStore.ts` — 地图状态
 
@@ -139,7 +139,7 @@ src/components/
 
 ## 核心业务流程
 
-1. 用户登录（Auth0） → `TokenGuard` 把 token 写入 Zustand store
+1. 用户登录（手机号或 Auth0） → `TokenGuard` 把 token 写入 Zustand store
 2. `/createTravelPlan` — Mapbox 地图上添加标记、安排天数 → 保存为 Packet（调 `POST /api/packets`）
 3. `/packets` — 列表页：查看 / 编辑 / 分享 / 删除
 4. 分享：生成 `shareCode` → `/shared/:shareCode` 无需登录可查看
@@ -184,7 +184,7 @@ src/components/
 ## 邀请好友
 
 - 规则在后端（`apps/api/AGENTS.md` 的「邀请好友」）：通过邀请链接首次注册的新账号分享第一条攻略后，邀请人得积分；被邀请人没有奖励。积分数、每月上限、站点数从 `GET /api/referrals/me` 读，不要在前端写死。
-- 邀请链接是 `/invite/<uid>`：被邀请页面，点「接受邀请」才把邀请人记在 localStorage（7 天）并打开 Auth0 注册页，登录后由 `InviteHost` 调 `POST /api/referrals/claim` 绑定，接口和类型在 `lib/referral.ts`。旧链接 `/?invite=<uid>` 由 `next.config.js` 跳到新页面，已经发出去了，不能删。页面不显示邀请人名字：uid 是连续数字，公开按 uid 查名字会让人批量抓取用户名字。
+- 邀请链接是 `/invite/<uid>`：被邀请页面，点「接受邀请」才把邀请人记在 localStorage（7 天）并去注册（中文是 `/login` 的手机号登录，英文是 Auth0 注册页），登录后由 `InviteHost` 调 `POST /api/referrals/claim` 绑定，接口和类型在 `lib/referral.ts`。旧链接 `/?invite=<uid>` 由 `next.config.js` 跳到新页面，已经发出去了，不能删。页面不显示邀请人名字：uid 是连续数字，公开按 uid 查名字会让人批量抓取用户名字。
 - 复制和发送的是推广文案 + 链接（`i18n.ts` 的 `inviteMessage`）；文案不要写被邀请人有奖励。
 - 入口：新账号（注册不到 24 小时）登录后第一次进入任意页面弹一次邀请弹窗；账户菜单「邀请好友」（只有这里显示已邀请人数）；购买积分页的邀请卡片（只有链接和规则）。后端还没有接口（404）时都不显示。
 
@@ -226,6 +226,7 @@ pnpm lint
 
 - 使用 **pnpm**，不要用 npm/yarn
 - 登录一律用 `src/lib/auth.ts` 的 `useAuth()`（`login` / `logout` / `getToken` / `user`）。只有它和 `src/app/AuthProvider.tsx` 能引用 `@auth0/auth0-react`，其他文件引用会被 ESLint 拦下，构建失败；要加新的登录方式也加在这里
+- 手机号登录：`lib/phoneSession.ts`（会话存在 localStorage 的 `ppg-phone-session`，30 天有效，用着的时候每天续期一次）和 `components/PhoneLoginForm.tsx`。`login()` 在中文界面打开 `/login`，英文界面去 Auth0；只有 `/login` 传 `auth0: true`。不看环境变量：后端没配好短信时表单照样显示，点「获取验证码」才提示还没开通，缺哪些变量写在浏览器控制台（travel-plan#234）
 - 登录 token 由 `TokenGuard` 注入 store，请求从 store 取；组件里只在 store 还没有 token 时用 `getToken()` 补上
 - Mapbox 相关代码集中在 `src/components/mapbox/`
 - 请求一律走 `lib/http.ts`，路径以 `/api/` 开头；接口清单和返回字段以 `apps/api/AGENTS.md` 的「API 路由」为准

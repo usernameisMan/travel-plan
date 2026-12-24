@@ -43,6 +43,7 @@ api/
 ├── announcements.ts      # /api/announcements 公告（当前公告、标记已读；发布和撤下在 admin.ts）
 ├── stamps.ts             # /api/stamps 读者给站点盖的「到过」章
 ├── wechat.ts             # /api/wechat 微信小程序登录
+├── auth.ts               # /api/auth 网站的手机号登录：发码、登录、会话续期
 └── middleware/
     ├── auth.ts           # checkSignedIn（Auth0 或自己的会话）、checkJwt（只认 Auth0）、extractUser、handleAuthError
     ├── admin.ts          # 后台 token 签发和校验（requireAdmin / requireSuperAdmin）
@@ -56,7 +57,9 @@ lib/
 ├── contact.ts            # 创作者联系方式：保存时清洗（sanitizeContact），未登录不返回（visibleContact）
 ├── referrals.ts          # 邀请好友：绑定、判断是否完成攻略、给邀请人发积分（见「邀请好友」）
 ├── user-accounts.ts      # 用户名（首次请求时自动分配，可修改）、数字用户 ID、昵称、Auth0 资料镜像
-├── user-sessions.ts      # 自己签发的登录会话（现在只有微信小程序用）：签名、校验、查到对应账号
+├── user-sessions.ts      # 自己签发的登录会话（微信小程序和网站的手机号登录用）：签名、校验、查到对应账号
+├── aliyun-sms.ts         # 阿里云短信认证：请求签名、发码、核对（验证码由阿里云生成，我们看不到也不存）
+├── phone-limits.ts       # 手机号和 IP 的哈希、发送和输错次数的限制
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
 ├── xunhupay.ts           # 虎皮椒支付宝：签名、验签、发起付款、查询订单
 ├── gcj.ts                # WGS-84 与 GCJ-02（高德）坐标互转，route.ts 和 places.ts 共用
@@ -113,7 +116,7 @@ lib/
 | `guide_clone_logs` | 保存副本记录，用于 `copiedFrom`；`source_type = 'redeem'` 是兑换永久卡时自动生成的副本 |
 | `quick_markers` | 用户的快捷标记点 |
 | `user_accounts` | 用户名（唯一性靠 `username_lower`）；`uid` 是我们自己的数字用户 ID（序列 `user_accounts_uid_seq`，从 100001 起，建列时已有账号按注册时间补号），对外显示、不可改。其他表的 `user_id` 目前仍是 Auth0 sub，靠这张表对应 |
-| `user_identities` | 登录身份镜像：`uid`、`provider`（`auth0`，或微信小程序的 `wechat_mp`，后者的 `provider_user_id` 是 openid，不能返回给任何接口）+ `provider_user_id`（唯一）、`connection`（sub 的前缀，如 `google-oauth2`）、`email`、`email_verified`、`name`、`nickname`、`picture`、`profile`（/userinfo 原始 JSON）、`last_login_at`、`synced_at`。邮箱只给管理后台，不返回给前台接口 |
+| `user_identities` | 登录身份镜像：`uid`、`provider`（`auth0`，或微信小程序的 `wechat_mp`，后者的 `provider_user_id` 是 openid，不能返回给任何接口；或手机号登录的 `phone`，`provider_user_id` 是号码的带密钥哈希）+ `provider_user_id`（唯一）、`connection`（sub 的前缀，如 `google-oauth2`）、`email`、`email_verified`、`name`、`nickname`、`picture`、`profile`（/userinfo 原始 JSON）、`last_login_at`、`synced_at`。邮箱只给管理后台，不返回给前台接口 |
 | `user_friends` | 单向好友 |
 | `creator_grants` | 直接授权记录，每条对应消耗的一张卡密（`code_id`） |
 | `ai_daily_usage` | 每人每天已用的免费 AI 次数 |
@@ -121,6 +124,7 @@ lib/
 | `ai_usage_logs` | 每轮 AI 对话的 token、成本和扣点 |
 | `packet_purchase.access_expires_at` | 补到实体表上的列：凭码解锁的到期时间 |
 | `packet.admin_disabled_*` | 补到实体表上的列：管理员强制下架的时间、原因、操作人 |
+| `phone_code_events` | 短信登录的发送和核对记录，只用来限次数：`kind`（`send` / `check`）、`phone_hash`、`ip_hash`；超过一天的在下次发送时删除 |
 | `admin_users` | 管理员名单：`email_lower`、`user_id`（首次登录时绑定 Auth0 sub）、`role`（`super` / `admin`） |
 | `admin_audit_log` | 管理后台的每一次写操作（谁、什么、改前改后、原因） |
 | `user_referrals` | 邀请关系：`invitee_user_id`（主键，一个账号只绑定一次）、`inviter_user_id`、`created_at`（绑定时间）、`rewarded_at`（达成条件的时间）、`reward_credits`（发了几积分，到月上限时为 0）、`pending_reason`（`email_unverified` / `monthly_cap`） |
@@ -146,9 +150,12 @@ lib/
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
   POST /api/payments/xunhupay/notify # 虎皮椒支付宝异步通知（表单），验签、核对 appid 和金额后发放积分，回纯文本 success；退款状态只记日志
   POST /api/wechat/session         # 微信小程序登录（body: { code }，来自 wx.login），返回 { token, expiresAt }，第一次登录自动建账号；没配环境变量返回 503 WECHAT_NOT_CONFIGURED，code 无效 400 INVALID_CODE，微信接口不可用 502 UNAVAILABLE
+  POST /api/auth/phone/code        # 网站手机号登录：发验证码（body: { phone }，中国大陆 11 位），返回 { retryAfter } 秒；没配环境变量返回 503 SMS_NOT_CONFIGURED（missingConfig 列出缺少的变量），另有 400 INVALID_PHONE、429 CODE_TOO_SOON（带 retryAfter）/ PHONE_LIMIT / SITE_LIMIT、502 SMS_UNAVAILABLE
+  POST /api/auth/phone/session     # 核对验证码并登录（body: { phone, code }），返回 { token, expiresAt, user: { sub, name } }，第一次登录自动建账号；400 INVALID_CODE、429 TOO_MANY_CHECKS
+  POST /api/auth/session/renew     # 用还有效的会话换一个新的 30 天会话，返回同上；失效返回 401 SESSION_INVALID
   POST /api/route/transit          # 两点间公交路线（body: { origin: {lng, lat}, destination: {lng, lat} }，WGS-84），走高德，返回 WGS-84 折线；没配 AMAP_MAPS_API_KEY 返回 503
 
-认证路由（需 Bearer token：Auth0 的 JWT，或 /api/wechat/session 签发的会话）：
+认证路由（需 Bearer token：Auth0 的 JWT，或 /api/wechat/session、/api/auth/phone/session 签发的会话）：
   GET    /api/packets              # 当前用户的计划列表；redeemed 是凭码解锁、仍在有效期内的他人路线（带 creator）；复制来的路线带 copiedFrom（原标题和创作者），副本标题与原路线相同、不加后缀
   POST   /api/packets              # 创建新计划；dayNumber 按数组顺序重写为 1..n，客户端传的 day 被忽略
   GET    /api/packets/:id          # 计划详情
@@ -232,10 +239,12 @@ lib/
 ## 认证
 
 - 中间件顺序：`checkSignedIn` → `extractUser` → `handleAuthError`
-- `checkSignedIn` 认两种 token：Auth0 的 JWT（交给 `checkJwt`），和自己签发的会话 `ppgs.<内容>.<签名>`（`lib/user-sessions.ts`，HMAC-SHA256，密钥 `SESSION_TOKEN_SECRET`，7 天过期）。会话只记 `user_identities.id`，每次请求查出它现在属于哪个账号，所以换绑、账号迁移立即生效。用会话登录时没有 `req.auth`，不会去问 Auth0 `/userinfo`。
+- `checkSignedIn` 认两种 token：Auth0 的 JWT（交给 `checkJwt`），和自己签发的会话 `ppgs.<内容>.<签名>`（`lib/user-sessions.ts`，HMAC-SHA256，密钥 `SESSION_TOKEN_SECRET`；小程序 7 天、网站手机号登录 30 天过期，服务器上不能单独作废，退出登录只删本机的）。会话只记 `user_identities.id`，每次请求查出它现在属于哪个账号，所以换绑、账号迁移立即生效。用会话登录时没有 `req.auth`，不会去问 Auth0 `/userinfo`。
 - 管理后台登录只用 `checkJwt`，不认自己签发的会话。
+- 手机号登录的账号，`user_id` 是 `phone|随机串`。号码原文不入库、不写日志，只存 `PHONE_HASH_SECRET` 算出的哈希，所以这个密钥配好后不能再换，换了所有手机号账号都认不出来。
+- 短信防刷（`lib/phone-limits.ts`）：同一号码 60 秒一条、每小时 5 条、24 小时 10 条；同一 IP 24 小时 60 条；全站 24 小时 300 条；同一号码 10 分钟内最多核对 5 次。阿里云明确拒绝的发送不计次数。
 - 在小程序里新建的账号，`user_id` 是 `wxmp|随机串`，不含 openid。这类用户没有邮箱，邀请奖励要求的「邮箱已验证」对他们不成立。小程序账号和网站账号目前各自独立，要等手机号绑定做好才能打通（travel-plan#230）；在那之前可以由超级管理员用「账号迁移」合并。
-- 路由中取用户：`req.user?.sub`（Auth0 用户 ID，或 `wxmp|…`）、`req.user?.email`
+- 路由中取用户：`req.user?.sub`（Auth0 用户 ID，或 `wxmp|…`、`phone|…`）、`req.user?.email`
 - `extractUser` 直接从 JWT payload 取用户信息，不请求 Auth0 的 `/userinfo`；access token 里通常没有邮箱和名字。
 - Auth0 资料镜像：`trackUserAccount`（全局中间件）在每个 serverless 实例第一次见到某个用户时，若 `user_identities.synced_at` 超过 24 小时或为空，就用用户自己的 token 调一次 `/userinfo`（3 秒超时，同一用户并发只调一次），写进 `user_identities`；新用户的默认用户名也用这次拿到的名字。失败不影响请求。只镜像登录过的人，不从 Auth0 管理接口批量导出。
 - `optionalAuth`：带了有效 token 就挂上 `req.user`，无效或没带也放行。用在精选路线列表、详情、创作者主页和 extras 这些公开接口上，用来决定是否返回联系方式、是否已解锁。
@@ -286,7 +295,13 @@ AI_BILLING_MARKUP=1           # 成本保底的加价比例：每轮至少扣 �
 AI_CNY_PER_CREDIT=2.7         # 换算成本保底时 1 积分算多少元；取最便宜积分包的单价（50 积分 ¥135）
 WECHAT_MP_APPID=       # 微信小程序 AppID；三个变量缺任何一个，小程序登录和分享码都关闭，免费路线照常可看
 WECHAT_MP_SECRET=      # 微信小程序 AppSecret
-SESSION_TOKEN_SECRET=  # 自己签发的登录会话的签名密钥，至少 32 个字符；换掉它会让所有小程序用户重新登录（自动完成）
+SESSION_TOKEN_SECRET=  # 自己签发的登录会话的签名密钥，至少 32 个字符；换掉它会让所有小程序用户重新登录（自动完成），手机号登录的网站用户也要重新登录
+# 网站手机号登录（阿里云号码认证服务 → 短信认证）；下面五个加上 SESSION_TOKEN_SECRET 缺任何一个，发码和登录都返回 503
+ALIYUN_ACCESS_KEY_ID=     # 只授权 dypns:SendSmsVerifyCode 和 dypns:CheckSmsVerifyCode 的 RAM 用户
+ALIYUN_ACCESS_KEY_SECRET=
+ALIYUN_SMS_SIGN_NAME=     # 控制台「赠送签名配置」里的签名
+ALIYUN_SMS_TEMPLATE_CODE= # 控制台「赠送模板配置」里的模板 CODE，变量须是 code 和 min
+PHONE_HASH_SECRET=        # 至少 32 个字符的随机串；配好后不能再换
 ADMIN_TOKEN_SECRET=    # 管理后台 token 的签名密钥，至少 32 个字符；没配时管理后台不可用。这两个变量都设在后端 Vercel 项目（不是 apps/admin 的项目），设完要 Redeploy
 ADMIN_SUPER_EMAILS=    # 超级管理员邮箱，逗号分隔；只放在 Vercel 环境变量里，不写进代码
 ```
@@ -327,7 +342,7 @@ pnpm start  # node dist/api/index.js
 - 规则（需求方在 #208 定的）：通过邀请链接（`/invite/<邀请人 uid>`，旧的 `/?invite=` 会跳过去）首次注册的账号，完成并分享自己的第一条攻略后，邀请人得 2 积分（`REFERRAL_REWARD_CREDITS`）；被邀请人没有奖励。奖励的积分和购买的是同一个余额，流水 `tx_type = 'referral_reward'`。
 - 「新注册」：`user_accounts.created_at` 不到 24 小时（`REFERRAL_BIND_WINDOW_MS`）才能绑定，一个账号只绑定一次，不能邀请自己。
 - 「完成攻略」：被邀请人自己的路线（不算保存的副本，即 `guide_clone_logs.cloned_packet_id`）里有一天至少 2 个站点（`REFERRAL_MIN_STOPS_PER_DAY`），访问方式是免费公开或凭码解锁，且没被下架。
-- 防刷：被邀请人的邮箱必须在 Auth0 已验证（镜像里不是 true 时，用用户自己的 token 再问一次 `/userinfo`）；每位邀请人每个北京时间自然月最多 10 次有积分的奖励（`REFERRAL_MONTHLY_CAP`），超出的记 `reward_credits = 0`、不再补发。
+- 防刷：被邀请人必须用手机号登录（`user_identities` 里有 `phone`），或邮箱在 Auth0 已验证（镜像里不是 true 时，用用户自己的 token 再问一次 `/userinfo`）；每位邀请人每个北京时间自然月最多 10 次有积分的奖励（`REFERRAL_MONTHLY_CAP`），超出的记 `reward_credits = 0`、不再补发。
 - 检查时机：`rewardReferralIfQualified` 在新建 / 保存路线、改访问权限、开启分享成功后各调一次，失败只记日志、不影响保存；按邀请人加 advisory lock，同一个被邀请人只发一次。
 
 ## 管理后台

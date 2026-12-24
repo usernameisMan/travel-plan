@@ -13,7 +13,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: {
-        sub: string; // Auth0 user ID, or "wxmp|…" for accounts made in the WeChat mini program
+        sub: string; // Auth0 user ID, or "wxmp|…" / "phone|…" for accounts first made in the mini program / by phone
         email?: string;
         name?: string;
         [key: string]: any;
@@ -33,7 +33,7 @@ export const checkJwt = auth({
 });
 
 /**
- * Accepts either an Auth0 token or one of our own sessions (WeChat mini program), which sets req.user and
+ * Accepts either an Auth0 token or one of our own sessions (mini program, phone), which sets req.user and
  * leaves req.auth empty. The admin console keeps using checkJwt, so our own sessions never get in there.
  */
 export const checkSignedIn = (req: Request, res: Response, next: NextFunction) => {

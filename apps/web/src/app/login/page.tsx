@@ -5,10 +5,12 @@ import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { Paper, Washi, journalButtonClass } from "@/components/journal";
 import { ShellStamp } from "@/components/ShellStamp";
+import { toast } from "@/components/ui/toaster";
 import { Wordmark } from "@/components/Wordmark";
 import { useLanguageStore } from "@/store/languageStore";
 import { isSafeReturnTo } from "@/lib/loginHref";
-import { readLastLoginReturnTo, useAuth } from "@/lib/auth";
+import { hasSavedSession, readLastLoginReturnTo, useAuth } from "@/lib/auth";
+import { PhoneLoginForm } from "@/components/PhoneLoginForm";
 
 /** How long the hand-off to Auth0 may take before the visitor gets buttons to act on */
 const FALLBACK_DELAY_MS = 3000;
@@ -24,6 +26,11 @@ function readReturnTo(): string | undefined {
 function readCallbackError(): string | null {
   if (typeof window === "undefined") return null;
   return new URLSearchParams(window.location.search).get("error");
+}
+
+/** Where this sign-in leads; after a failed Auth0 login the page that started it is remembered */
+function readDestination(): string {
+  return readReturnTo() ?? (readCallbackError() ? readLastLoginReturnTo() : undefined) ?? "/packets";
 }
 
 /** A short name for where the visitor goes next, so the status line can say it */
@@ -58,34 +65,33 @@ export default function LoginPage() {
   const isZh = language === "zh";
 
   // Read after mount (the server render has no URL); it never changes while this page is open
-  const [query, setQuery] = useState<{ callbackError: string | null; returnTo: string } | null>(null);
+  const [query, setQuery] = useState<{ callbackError: string | null; returnTo: string; savedSession: boolean } | null>(null);
   const [showFallback, setShowFallback] = useState(false);
   const startedRef = useRef(false);
 
   useEffect(() => {
-    const callbackError = readCallbackError();
-    setQuery({
-      callbackError,
-      returnTo: readReturnTo() ?? (callbackError ? readLastLoginReturnTo() : undefined) ?? "/packets",
-    });
+    setQuery({ callbackError: readCallbackError(), returnTo: readDestination(), savedSession: hasSavedSession() });
   }, []);
 
   const callbackError = query?.callbackError ?? null;
   const returnTo = query?.returnTo ?? "/packets";
 
   // replace: Back on the Auth0 page returns to the page before /login, not to this spinner
-  const signIn = () => login({ returnTo, replace: true });
+  const signIn = () => login({ returnTo, replace: true, auth0: true });
+
+  // Chinese pages sign in right here with a phone number; Auth0 is only the way in for older accounts
+  const phoneFirst = languageInitialized && isZh;
 
   const hasError = Boolean(error || callbackError);
 
   useEffect(() => {
     if (startedRef.current || !query) return;
-    if (languageInitialized && !isLoading && !isAuthenticated && !hasError) {
+    if (languageInitialized && !phoneFirst && !isLoading && !isAuthenticated && !hasError) {
       startedRef.current = true;
       signIn();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, languageInitialized, isLoading, isAuthenticated, hasError]);
+  }, [query, languageInitialized, phoneFirst, isLoading, isAuthenticated, hasError]);
 
   // If the hand-off stalls, or the page comes back from the back-forward cache with the spinner
   // frozen, offer buttons instead of spinning forever
@@ -115,7 +121,7 @@ export default function LoginPage() {
         } finally {
           if (!cancelled && typeof window !== "undefined") {
             // replace: Back from the destination skips this page
-            window.location.replace(readReturnTo() ?? "/packets");
+            window.location.replace(readDestination());
           }
         }
       }
@@ -127,7 +133,49 @@ export default function LoginPage() {
     };
   }, [isAuthenticated, getToken, setToken]);
 
-  if (hasError && !isAuthenticated) {
+  // Without a saved session there is nothing to wait for, and Auth0 may take long to answer from China
+  if (phoneFirst && !isAuthenticated && query && (!isLoading || !query.savedSession)) {
+    return (
+      <LoginSheet>
+        <Wordmark className="justify-center" />
+        <h1 className="mt-4 mb-6 font-display font-normal text-[26px] tracking-[0.03em] text-ink">
+          {isZh ? "手机号登录" : "Sign in with your phone"}
+        </h1>
+        {callbackError && (
+          <p role="alert" className="mb-5 rounded-card border-[1.5px] border-dashed border-peach-deep px-3.5 py-3 text-left text-sm text-peach-deep">
+            {isZh
+              ? "刚才的邮箱登录没有完成，可以再试一次；一直不行请联系 l2025y@foxmail.com。"
+              : "The email sign-in was not completed. Try again; if it keeps failing, write to l2025y@foxmail.com."}
+          </p>
+        )}
+        <PhoneLoginForm />
+        <div className="mt-6 border-t-[1.5px] border-dashed border-ink/20 pt-5">
+          <button
+            type="button"
+            onClick={() => {
+              login({ returnTo, auth0: true }).catch((err) => {
+                console.error("Could not open the Auth0 sign-in page:", err);
+                toast.error(isZh ? "没能打开邮箱登录页，请再试一次。" : "Could not open the email sign-in page. Please try again.");
+              });
+            }}
+            className={journalButtonClass("paper", "md", "w-full")}
+          >
+            {isZh ? "老用户用邮箱登录" : "Existing users: sign in by email"}
+          </button>
+          <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+            {isZh
+              ? "以前注册过的账号请从这里登录（会打开 auth0.com）。改用手机号会得到一个新的空账号。"
+              : "Use this for an account you already have (opens auth0.com). A phone number gives you a new, empty account."}
+          </p>
+        </div>
+        <Link href="/?home=1" className="tap-area mt-4 inline-block text-sm font-semibold text-mint-deep underline-offset-2 hover:underline">
+          {isZh ? "回到首页" : "Back to home"}
+        </Link>
+      </LoginSheet>
+    );
+  }
+
+  if (hasError && !isAuthenticated && !phoneFirst) {
     // The raw message is for debugging, not for the visitor
     console.error("Login failed:", error ?? callbackError);
     const denied = callbackError === "access_denied";
@@ -167,6 +215,17 @@ export default function LoginPage() {
             ? `已登录，正在打开${describeDestination(returnTo, true)}…`
             : `Signed in. Opening ${describeDestination(returnTo, false)}…`}
         </p>
+      </LoginSheet>
+    );
+  }
+
+  // The language or a saved session is still being looked up
+  if (!languageInitialized || phoneFirst) {
+    return (
+      <LoginSheet role="status">
+        <Wordmark className="justify-center" />
+        <Loader2 className="mx-auto mt-6 w-7 h-7 text-peach-deep animate-spin" aria-hidden="true" />
+        <p className="mt-4 text-base font-bold text-ink">{isZh ? "正在检查登录状态…" : "Checking your sign-in…"}</p>
       </LoginSheet>
     );
   }
