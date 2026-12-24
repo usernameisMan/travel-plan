@@ -26,6 +26,8 @@ import {
 const router: ExpressRouter = Router();
 
 const PHONE_PROVIDER = "phone";
+/** Prefix of the user_id given to accounts first made by phone; never contains the number */
+const PHONE_USER_PREFIX = "phone";
 
 const fail = (res: Response, status: number, code: string, message: string, extra: object = {}) =>
   res.status(status).json({ success: false, code, message, ...extra });
@@ -109,7 +111,12 @@ router.post("/phone/session", async (req: Request, res: Response) => {
     if (result === "wrong") return fail(res, 400, "INVALID_CODE", "验证码不对或已过期");
     if (result === "unavailable") return fail(res, 502, "SMS_UNAVAILABLE", "暂时无法核对验证码，请稍后再试");
     await clearChecks(phoneHash);
-    return res.json(await sessionResponse(await signInIdentity({ provider: PHONE_PROVIDER, providerUserId: phoneHash, userIdPrefix: "phone" })));
+    const identityId = await signInIdentity({
+      provider: PHONE_PROVIDER,
+      providerUserId: phoneHash,
+      userIdPrefix: PHONE_USER_PREFIX,
+    });
+    return res.json(await sessionResponse(identityId));
   } catch (error) {
     console.error("Error in POST /auth/phone/session:", error);
     return fail(res, 500, "INTERNAL", "Internal server error");
