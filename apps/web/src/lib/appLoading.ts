@@ -45,7 +45,7 @@ export const finishAppLoading = () => {
 /** The home page sends signed-in visitors to /packets, unless the address asks for the home page. */
 export const isHomeRequested = () => new URLSearchParams(window.location.search).get("home") === "1";
 
-/** True when Auth0 will probably sign the visitor in: a saved session, or the return from its login page. */
+/** True when the visitor will probably turn out to be signed in: a saved session, or the return from Auth0's login page. */
 export const expectsSignIn = () => {
   const params = new URLSearchParams(window.location.search);
   if (params.has("code") && params.has("state")) return true;

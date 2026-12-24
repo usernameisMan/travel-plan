@@ -5,6 +5,7 @@ import TokenGuard from "@/components/TokenGuard";
 import { useAuth } from "@/lib/auth";
 import { keepLoadingUntilReload } from "@/lib/appLoading";
 import { isSafeReturnTo } from "@/lib/loginHref";
+import { usePhoneSession, watchPhoneSession } from "@/lib/phoneSession";
 
 // Auth0 always returns to the site root; send the user back to the page that started the login
 function handleRedirectCallback(appState?: AppState) {
@@ -40,6 +41,15 @@ function CallbackErrorRedirect() {
   return null;
 }
 
+/** Looks up the phone session saved in this browser; useAuth() reports loading until then */
+function PhoneSessionLoader() {
+  useBrowserLayoutEffect(() => {
+    usePhoneSession.getState().load();
+    return watchPhoneSession();
+  }, []);
+  return null;
+}
+
 export default function AuthProvider({ children }: { children: React.ReactNode }) {
   const domain = process.env.NEXT_PUBLIC_AUTH0_DOMAIN || "planpingo.jp.auth0.com";
   const clientId = process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID || "JM6xKdyVXshdnMgz4GrOTYbvzysAWpHu";
@@ -70,6 +80,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       useRefreshTokens={true}
       useRefreshTokensFallback={true}
     >
+      <PhoneSessionLoader />
       <CallbackErrorRedirect />
       <TokenGuard>
         {children}
