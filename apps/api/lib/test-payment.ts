@@ -7,7 +7,8 @@ import { AppDataSource } from "./data-source";
  *
  * To remove it: delete this file and everything that uses it (search both apps for "testPack" and
  * "TEST_PACK"), and add `test_pack: 1` to LEGACY_PACK_CREDITS in api/creator.ts so old orders keep
- * their credits in the order list.
+ * their credits in the order list. A test order still unpaid at that point then grants its credit
+ * whenever it is paid, without the once-per-account check; check for pending ones first.
  */
 export const TEST_PACK = { id: "test_pack", credits: 1, priceCny: 0.01 };
 
