@@ -206,7 +206,7 @@ export function PhoneLoginForm() {
         />
         <span>
           {isZh
-            ? "我同意用手机号注册和登录：号码会交给阿里云用来发送和核对验证码；PlanPinGo 不保存号码原文，只保存加密后的标识，存放在中国大陆以外的服务器上。新号码会自动注册。"
+            ? "我同意用手机号注册和登录：号码会交给阿里云用来发送和核对验证码；PlanPinGo 不保存号码原文，只保存加密后的标识，存放在服务器上。新号码会自动注册。"
             : "I agree to sign up and sign in with my phone number. It is passed to Alibaba Cloud to text and check the code; PlanPinGo keeps only an encrypted identifier of it, not the number, on servers outside mainland China. A new number gets a new account."}
         </span>
       </label>
