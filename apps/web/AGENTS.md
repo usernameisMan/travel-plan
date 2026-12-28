@@ -71,6 +71,8 @@ src/components/
 ├── AlipayQrDialog.tsx          # 电脑上的支付宝（虎皮椒）扫码弹窗，每 5 秒同步一次订单直到到账；手机直接跳支付宝，不用它
 ├── FeedbackDialog.tsx          # 意见反馈弹窗（FeedbackDialogHost 挂在 layout 里，全站只有一个）；入口一律调 lib/feedback.ts 的 openFeedback()：桌面顶栏「意见反馈」、手机菜单、账户菜单、个人中心
 ├── InviteFriends.tsx           # 邀请好友：InviteHost（挂在 layout 里：登录后绑定已接受的邀请、新账号首次进入弹一次、账户菜单 openInvite() 打开）和积分页的 InviteCard
+├── MiniProgramLogin.tsx       # 个人中心「在微信小程序里用这个账号」：设置小程序登录密码、解除微信绑定；后端没返回 signIns 时不显示
+├── RouteQr.tsx                # 给小程序扫的二维码图片（可保存），用在分享弹窗和分享码管理；内容是普通网址，小程序的 utils/recognize.js 能识别
 ├── MyFeedback.tsx              # 个人中心「我的反馈」：自己提交的反馈和管理员标的状态（待处理 / 已受理 / 已解决）；后端还没有反馈接口（404）时不显示
 ├── route-viewer/               # 路线查看器，三个看路线的页面共用；「到过」章在 useStopStamps.ts 和 StopStamp.tsx，见「到过章」
 ├── AnnouncementDialog.tsx      # 公告弹窗（AnnouncementHost 挂在 layout 里），见「公告」
