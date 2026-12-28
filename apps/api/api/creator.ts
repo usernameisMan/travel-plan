@@ -28,6 +28,7 @@ import {
   queryXunhupayOrder,
   verifyXunhupayHash,
 } from "../lib/xunhupay";
+import { claimTestPackCredit, hasPaidTestPack, TEST_PACK } from "../lib/test-payment";
 
 const publicRouter: ExpressRouter = Router();
 const authRouter: ExpressRouter = Router();
@@ -78,12 +79,15 @@ const LEGACY_PACK_CREDITS: Record<string, number> = {
 
 /** Current packs have a fixed USD price; older orders only stored the CNY price */
 function getOrderPriceUsd(itemType: string, itemId: string, totalPriceCny: number, rate: number): number {
+  // Never sold in USD, and the USD floor below would show ¥0.01 as $1.00
+  if (itemType === "credit_pack" && itemId === TEST_PACK.id) return 0;
   const pack = itemType === "credit_pack" ? CREDIT_PACKS.find((p) => p.id === itemId) : undefined;
   if (pack && totalPriceCny === pack.priceCny) return pack.priceUsdCents / 100;
   return totalPriceCny > 0 ? cnyToUsdCents(totalPriceCny, rate) / 100 : 0;
 }
 
 function getPackCredits(packId: string): number | null {
+  if (packId === TEST_PACK.id) return TEST_PACK.credits;
   return CREDIT_PACKS.find((p) => p.id === packId)?.credits ?? LEGACY_PACK_CREDITS[packId] ?? null;
 }
 
@@ -301,6 +305,8 @@ publicRouter.get("/credits/packs", async (_req: Request, res: Response) => {
       codeCosts: CODE_CREDIT_COST,
       mintablePassTypes: MINTABLE_PASS_TYPES,
       packs: CREDIT_PACKS.map(formatPack),
+      // Kept out of packs so it never counts towards the price per credit. Alipay only
+      testPack: alipay.enabled ? TEST_PACK : null,
     },
   });
 });
@@ -458,6 +464,11 @@ async function grantCreditPackOrder(orderId: number, note: (packId: string) => s
 
     await manager.query(`UPDATE orders SET status = 'paid', updated_at = NOW() WHERE id = $1`, [orderId]);
 
+    if (packId === TEST_PACK.id && !(await claimTestPackCredit(manager, order.buyerId, orderId))) {
+      console.warn(`[Credits] Test order ${orderId} paid, but its account already had the test credit — none added`);
+      return "ignored";
+    }
+
     await manager.query(
       `INSERT INTO user_code_credits (user_id, day_credits, total_day_purchased, updated_at)
        VALUES ($1, $2, $2, NOW())
@@ -542,7 +553,8 @@ authRouter.get("/credits/me", async (req: Request, res: Response) => {
 
     // Sequential on purpose: reading the account may add a conversion entry to the history
     const { balance } = await ensureUserCreditAccount(userId);
-    res.json({ success: true, data: { balance, transactions: await listCreditTransactions(userId) } });
+    const [transactions, testPackUsed] = await Promise.all([listCreditTransactions(userId), hasPaidTestPack(userId)]);
+    res.json({ success: true, data: { balance, transactions, testPackUsed } });
   } catch (error) {
     console.error("Error fetching credits:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
@@ -707,7 +719,11 @@ function getXunhupayNotifyUrl(req: Request): string {
 }
 
 /** Creates a pending credit-pack order and a Xunhupay Alipay payment for it, charged in CNY */
-async function createAlipayCheckout(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
+async function createAlipayCheckout(
+  req: Request,
+  userId: string,
+  pack: Pick<CreditPackDef, "id" | "credits" | "priceCny">
+): Promise<CheckoutResult> {
   const orderRepo = AppDataSource.getRepository(Orders);
   const pendingOrder = await orderRepo.save(
     orderRepo.create({
@@ -752,11 +768,40 @@ async function createAlipayCheckout(req: Request, userId: string, pack: CreditPa
 }
 
 /** Chinese-language visitors pay with Alipay when it is configured; everyone else uses Creem */
-function createCheckoutForLocale(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
+function paysWithAlipay(req: Request): boolean {
   const rawLocale = req.body?.locale;
   const lang = typeof rawLocale === "string" ? rawLocale.trim().toLowerCase().split(/[-_]/)[0] : "";
-  if (lang === "zh" && getXunhupayConfig().enabled) return createAlipayCheckout(req, userId, pack);
-  return createCreemCheckout(req, userId, pack);
+  return lang === "zh" && getXunhupayConfig().enabled;
+}
+
+function createCheckoutForLocale(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
+  return paysWithAlipay(req) ? createAlipayCheckout(req, userId, pack) : createCreemCheckout(req, userId, pack);
+}
+
+/** The ¥0.01 test purchase: Alipay only, once per account (enforced again when the credit is granted) */
+async function createTestPackCheckout(req: Request, userId: string): Promise<CheckoutResult> {
+  if (!paysWithAlipay(req)) {
+    return {
+      ok: false,
+      status: 400,
+      body: { success: false, code: "TEST_PACK_ALIPAY_ONLY", message: "测试支付只能在中文页面用支付宝付款" },
+    };
+  }
+  if (await hasPaidTestPack(userId)) {
+    return {
+      ok: false,
+      status: 409,
+      body: { success: false, code: "TEST_PACK_USED", message: "每个账号只能测试支付一次" },
+    };
+  }
+  return createAlipayCheckout(req, userId, TEST_PACK);
+}
+
+/** Checkout for a pack on sale or the test pack; null when the pack is not sold */
+async function createPackCheckout(req: Request, userId: string, packId: string): Promise<CheckoutResult | null> {
+  if (packId === TEST_PACK.id) return createTestPackCheckout(req, userId);
+  const pack = CREDIT_PACKS.find((p) => p.id === packId);
+  return pack ? createCheckoutForLocale(req, userId, pack) : null;
 }
 
 async function createCreemCheckout(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
@@ -815,12 +860,10 @@ authRouter.post("/credits/checkout", async (req: Request, res: Response) => {
     if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
 
     const packId = typeof req.body?.packId === "string" ? req.body.packId.trim() : "";
-    const pack = CREDIT_PACKS.find((p) => p.id === packId);
-    if (!pack) {
+    const result = await createPackCheckout(req, userId, packId);
+    if (!result) {
       return res.status(400).json({ success: false, message: "无效的积分包选项" });
     }
-
-    const result = await createCheckoutForLocale(req, userId, pack);
     if (!result.ok) return res.status(result.status).json(result.body);
     res.json({ success: true, data: result.data });
   } catch (error) {
@@ -875,12 +918,10 @@ authRouter.post("/credits/orders/:id/resume", async (req: Request, res: Response
     if (!order) {
       return res.status(404).json({ success: false, message: "订单不存在或已支付" });
     }
-    const pack = CREDIT_PACKS.find((p) => p.id === String(order.itemId));
-    if (!pack) {
+    const result = await createPackCheckout(req, userId, String(order.itemId));
+    if (!result) {
       return res.status(410).json({ success: false, message: "该积分包已下架，请重新选择积分包" });
     }
-
-    const result = await createCheckoutForLocale(req, userId, pack);
     if (!result.ok) return res.status(result.status).json(result.body);
     await cancelPendingCreditOrder(order.id);
     res.json({ success: true, data: result.data });

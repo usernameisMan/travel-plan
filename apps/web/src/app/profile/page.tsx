@@ -12,7 +12,7 @@ import { toast } from "@/components/ui/toaster";
 import { JournalButton, Paper, Washi, journalButtonClass } from "@/components/journal";
 import { cn } from "@/lib/utils";
 import { indicatorClass, useSlidingIndicator } from "@/lib/motion";
-import { formatPrice, isPhoneDevice, resumeCreditCheckout } from "@/lib/credits";
+import { formatPrice, getTestPackError, isPhoneDevice, resumeCreditCheckout } from "@/lib/credits";
 import { AlipayQrDialog, type AlipayQrPayment } from "@/components/AlipayQrDialog";
 import { getCreatorHref, getCreatorName, type CreatorRef } from "@/lib/creators";
 import { MySubscriptions } from "@/components/MySubscriptions";
@@ -203,7 +203,10 @@ export default function ProfilePage() {
       } else if (err instanceof HttpError && err.status === 410) {
         toast.error(isZh ? "这个积分包已下架，请到购买积分页重新选择" : "This pack is no longer sold. Pick one on the credits page");
       } else {
-        toast.error(isZh ? "无法打开支付页面，请稍后重试" : "Could not open checkout, please try again");
+        toast.error(
+          getTestPackError(err, isZh) ??
+            (isZh ? "无法打开支付页面，请稍后重试" : "Could not open checkout, please try again")
+        );
       }
     }
   };

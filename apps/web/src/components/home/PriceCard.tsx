@@ -3,7 +3,7 @@
 import type { CSSProperties, MouseEvent } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { formatPrice, type CreditPack, type CreditStore } from "@/lib/credits";
+import { formatPrice, getTestPack, type CreditPack, type CreditStore } from "@/lib/credits";
 import { getCodeTypeName, type PassType } from "@/lib/access";
 import { PASS_TYPES } from "@/lib/passTypeIcons";
 import s from "./home.module.css";
@@ -62,6 +62,7 @@ interface PriceCardProps {
  */
 export function PriceCard({ isZh, store, failed, onSignUp }: PriceCardProps) {
   const L = isZh ? 0 : 1;
+  const testPack = getTestPack(store, isZh);
   const perCredit = store ? perCreditRange(store.packs, isZh) : null;
 
   // Clicks that open a new tab keep the plain link: the credits page is public and asks for sign-in on purchase
@@ -126,6 +127,21 @@ export function PriceCard({ isZh, store, failed, onSignUp }: PriceCardProps) {
                   </Link>
                 </li>
               ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Temporary ¥0.01 test purchase (travel-plan#242); only ever set on Chinese pages */}
+        {testPack && (
+          <div className={s.packsRow}>
+            <p className={s.packsT}>付 1 分钱走一遍支付流程，每个账号一次</p>
+            <ul className={s.packs}>
+              <li>
+                <Link href={CREDITS_PATH} onClick={handleBuyClick}>
+                  <b>测试支付</b>
+                  <span>{formatPrice({ cny: testPack.priceCny, usd: 0 }, true)}</span>
+                </Link>
+              </li>
             </ul>
           </div>
         )}
