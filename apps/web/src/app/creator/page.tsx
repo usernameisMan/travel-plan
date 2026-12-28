@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import GrantAccessPanel, { type GenerateCodesPreset } from "@/components/GrantAccessPanel";
 import { PageGuide } from "@/components/PageGuide";
 import { CreatorProtectionNote } from "@/components/CreatorProtectionNote";
+import { RouteQr } from "@/components/RouteQr";
 import { PassTypePicker } from "@/components/PassTypePicker";
 import { ShareManagerDialog, type ShareManagerPacket, type ShareManagerUpdate } from "@/components/ShareManagerDialog";
 import {
@@ -36,6 +37,7 @@ import {
   Loader2,
   MapPin,
   Plus,
+  QrCode,
   RotateCw,
   Save,
   Share2,
@@ -192,6 +194,8 @@ export default function AccessCodesPage() {
   const [note, setNote] = useState("");
   const [minting, setMinting] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  /** The code whose QR code is open */
+  const [qrCode, setQrCode] = useState<string | null>(null);
   /** Bumped after codes are generated, so the grant panel reloads what is left */
   const [codesVersion, setCodesVersion] = useState(0);
   /** The user's plans by id, for the share dialog and the route maps; empty until loaded */
@@ -1149,7 +1153,8 @@ export default function AccessCodesPage() {
             ) : (
               <ul className="divide-y-[1.5px] divide-dashed divide-ink/15 max-h-72 overflow-y-auto">
                 {codes.map((c) => (
-                  <li key={c.id} className="py-2 flex items-center justify-between gap-3 text-sm">
+                  <li key={c.id} className="py-2 text-sm">
+                  <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       {c.usedBy ? (
                         <span translate="no" className="font-round font-semibold tracking-[0.06em] text-ink-muted line-through">
@@ -1196,8 +1201,33 @@ export default function AccessCodesPage() {
                             <Link2 className="w-4 h-4" aria-hidden="true" />
                           )}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            // Whoever sees the QR code can redeem it, so showing it counts as handing it out
+                            if (qrCode !== c.code) markCodesHandedOut([c.code]);
+                            setQrCode(qrCode === c.code ? null : c.code);
+                          }}
+                          aria-expanded={qrCode === c.code}
+                          aria-label={isZh ? `${c.code} 的小程序二维码` : `Mini program QR code for ${c.code}`}
+                          title={isZh ? "小程序二维码" : "Mini program QR code"}
+                          className={cn(ICON_BUTTON, "text-ink-soft hover:text-ink hover:bg-butter/25")}
+                        >
+                          <QrCode className="w-4 h-4" aria-hidden="true" />
+                        </button>
                       </div>
                     )}
+                  </div>
+                  {qrCode === c.code && !c.usedBy && (
+                    <div className="py-3">
+                      <RouteQr
+                        url={redeemLink(c.code)}
+                        title={activeRoute?.name || (isZh ? "阅读订阅" : "Reading subscription")}
+                        code={c.code}
+                        isZh={isZh}
+                      />
+                    </div>
+                  )}
                   </li>
                 ))}
               </ul>
