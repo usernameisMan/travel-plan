@@ -21,8 +21,10 @@
       bindconfirm="submit"
     />
     <button class="button" hover-class="button-pressed" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">{{t.submit}}</button>
+    <button class="chip scan" hover-class="chip-pressed" disabled="{{busy}}" bindtap="scan">{{t.scan}}</button>
     <view wx:if="{{error}}" class="error" role="alert">{{error}}</view>
-    <view class="small note">{{t.codeNote}}</view>
+    <view class="small note">{{t.scanNote}}</view>
+    <view class="small">{{t.codeNote}}</view>
   </view>
 
   <block wx:if="{{!query && recent.length}}">

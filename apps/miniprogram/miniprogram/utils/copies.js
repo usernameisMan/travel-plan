@@ -44,4 +44,10 @@ function readCopy(id) {
   return copy;
 }
 
-module.exports = { listCopies, readCopy, removeCopy, saveCopy };
+/** The next person signed in on this phone must not find routes only the last one unlocked */
+function clearCopies() {
+  read(LIST_KEY, []).forEach((entry) => remove(copyKey(entry.id)));
+  remove(LIST_KEY);
+}
+
+module.exports = { clearCopies, listCopies, readCopy, removeCopy, saveCopy };

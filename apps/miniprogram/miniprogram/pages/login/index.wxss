@@ -1,0 +1,65 @@
+.intro {
+  margin: 12rpx 0 28rpx;
+}
+
+.label {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.field {
+  margin: 12rpx 0 28rpx;
+}
+
+.code-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.code {
+  flex: 1;
+  min-width: 0;
+}
+
+button.send {
+  flex-shrink: 0;
+  height: 104rpx;
+  margin-top: 12rpx;
+  line-height: 98rpx;
+}
+
+.consent {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 20rpx;
+  padding: 12rpx 0;
+}
+
+.box {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 44rpx;
+  height: 44rpx;
+  border: 3rpx solid var(--ink);
+  border-radius: 10rpx;
+  font-size: 30rpx;
+  line-height: 38rpx;
+  text-align: center;
+}
+
+.box-on {
+  background: var(--mint);
+}
+
+.consent-text {
+  flex: 1;
+}
+
+button.submit {
+  margin-top: 28rpx;
+}
+
+.note {
+  margin-top: 28rpx;
+}

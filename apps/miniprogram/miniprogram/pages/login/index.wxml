@@ -1,0 +1,38 @@
+<view class="page">
+  <view class="paper">
+    <view class="title">{{t.loginTitle}}</view>
+    <view class="soft intro">{{t.loginIntro}}</view>
+
+    <view class="chips">
+      <view class="chip {{method === 'phone' ? 'chip-on' : ''}}" role="button" aria-selected="{{method === 'phone'}}" data-method="phone" bindtap="chooseMethod">{{t.byPhone}}</view>
+      <view class="chip {{method === 'password' ? 'chip-on' : ''}}" role="button" aria-selected="{{method === 'password'}}" data-method="password" bindtap="chooseMethod">{{t.byPassword}}</view>
+    </view>
+
+    <block wx:if="{{method === 'phone'}}">
+      <view class="label">{{t.phone}}</view>
+      <input class="field" type="number" value="{{phone}}" maxlength="14" aria-label="{{t.phone}}" data-field="phone" bindinput="onInput" />
+      <view class="label">{{t.smsCode}}</view>
+      <view class="code-row">
+        <input class="field code" type="number" value="{{code}}" maxlength="6" aria-label="{{t.smsCode}}" data-field="code" bindinput="onInput" />
+        <button class="chip send" hover-class="chip-pressed" loading="{{sending}}" disabled="{{sending || busy || resend}}" bindtap="sendCode">{{resend || t.sendCode}}</button>
+      </view>
+      <view wx:if="{{notice}}" class="small" role="status">{{notice}}</view>
+    </block>
+    <block wx:else>
+      <view class="label">{{t.usernameField}}</view>
+      <input class="field" value="{{username}}" maxlength="21" aria-label="{{t.usernameField}}" data-field="username" bindinput="onInput" />
+      <view class="label">{{t.password}}</view>
+      <input class="field" password value="{{password}}" maxlength="72" aria-label="{{t.password}}" data-field="password" bindinput="onInput" bindconfirm="submit" />
+      <view class="small">{{t.passwordNote}}</view>
+    </block>
+
+    <view wx:if="{{error}}" class="error" role="alert">{{error}}</view>
+    <view wx:if="{{method === 'phone'}}" class="consent" role="checkbox" aria-checked="{{consent}}" bindtap="toggleConsent">
+      <view class="box {{consent ? 'box-on' : ''}}">{{consent ? '✓' : ''}}</view>
+      <view class="small consent-text">{{t.phoneConsent}}</view>
+    </view>
+    <button class="button submit" hover-class="button-pressed" loading="{{busy}}" disabled="{{busy}}" bindtap="submit">{{t.submitLogin}}</button>
+    <view class="small note">{{note}}</view>
+    <view wx:if="{{canSkip}}" class="link" role="button" bindtap="skip">{{t.skipLogin}}</view>
+  </view>
+</view>
