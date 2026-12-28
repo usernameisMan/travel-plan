@@ -12,7 +12,7 @@
 project.config.json                  # 公开的工程配置，appid 是占位的 touristappid
 project.private.config.example.json  # 复制成 project.private.config.json 后填真实 AppID（已被 git 忽略）
 miniprogram/
-├── config.js             # 后端地址 API_ORIGIN（开发者工具的模拟器直接连后端域名，其余连网站域名）
+├── config.js             # 请求地址 API_ORIGIN，所有环境都是网站域名
 ├── utils/
 │   ├── api.js            # 请求封装、微信登录、手机号 / 密码登录并绑定微信、会话续期、兑换分享码
 │   ├── recognize.js      # 识别输入框里的内容：分享码 / 路线或创作者链接 / 搜索词
@@ -50,7 +50,8 @@ miniprogram/
 - AppID 只写在 `project.private.config.json`，AppSecret 只放后端的 Vercel 环境变量，都不提交。
 - 提交审核的版本和线上版本必须一样，不按版本或审核状态隐藏功能；输入框要写明可以输入分享码（微信小程序运营规范 2.5.19，讨论见 travel-plan#230）。
 - 文案只写中文，加在 `utils/text.js`。
-- 不要按 `envVersion` 切换后端地址：微信审核用的就是 `develop` 版本，审核员会连到没加白名单的域名。
+- 请求只能走 `planpingo.site` 或其子域名，不能用后端的 vercel.app 域名，开发者工具的模拟器也一样（travel-plan#239）。这个域名要把 `/api/*` 转发到后端，没接通时模拟器和手机都没有数据。
+- 不要按 `envVersion` 切换请求地址：微信审核用的就是 `develop` 版本，审核员会连到没加白名单的域名。
 - 凭码路线只有解锁后才存到本机（`copies.js`），到期或重新锁上就删掉；断网时也不能看过期的。锁定的路线在列表里只写「需要分享码」。
 - 不做公开评论、不在小程序里发布路线（要接内容安全检测，2.5.18）、不做 AI 规划（深度合成类目要算法备案）。意见反馈只有管理员能看到。
 - 小程序里不出现买码、积分、付款的入口，不显示创作者联系方式，也不引导去网站付款（虚拟商品只能走微信的虚拟支付）。搜索和创作者主页只列免费路线，创作者主页另外列出读者已解锁的。
