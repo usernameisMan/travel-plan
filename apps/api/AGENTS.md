@@ -152,7 +152,7 @@ lib/
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
   POST /api/payments/xunhupay/notify # 虎皮椒支付宝异步通知（表单），验签、核对 appid 和金额后发放积分，回纯文本 success；退款状态只记日志
   POST /api/wechat/session         # 微信小程序登录（body: { code }，来自 wx.login），返回 { token, expiresAt }，第一次登录自动建账号；没配环境变量返回 503 WECHAT_NOT_CONFIGURED，code 无效 400 INVALID_CODE，微信接口不可用 502 UNAVAILABLE
-  POST /api/auth/phone/code        # 网站手机号登录：发验证码（body: { phone }，中国大陆 11 位），返回 { retryAfter } 秒；没配环境变量返回 503 SMS_NOT_CONFIGURED（missingConfig 列出缺少的变量），另有 400 INVALID_PHONE、429 CODE_TOO_SOON（带 retryAfter）/ PHONE_LIMIT / SITE_LIMIT、502 SMS_UNAVAILABLE
+  POST /api/auth/phone/code        # 网站手机号登录：发验证码（body: { phone }，中国大陆 11 位），返回 { retryAfter（秒）, signName（短信签名，前端用来提示短信由谁代发） }；没配环境变量返回 503 SMS_NOT_CONFIGURED（missingConfig 列出缺少的变量），另有 400 INVALID_PHONE、429 CODE_TOO_SOON（带 retryAfter）/ PHONE_LIMIT / BURST_LIMIT / SITE_LIMIT、502 SMS_UNAVAILABLE
   POST /api/auth/phone/session     # 核对验证码并登录（body: { phone, code }），返回 { token, expiresAt, user: { sub, name } }，第一次登录自动建账号；400 INVALID_CODE、429 TOO_MANY_CHECKS
   POST /api/auth/session/renew     # 用还有效的会话换一个新的 30 天会话，返回同上；失效返回 401 SESSION_INVALID
   POST /api/route/transit          # 两点间公交路线（body: { origin: {lng, lat}, destination: {lng, lat} }，WGS-84），走高德，返回 WGS-84 折线；没配 AMAP_MAPS_API_KEY 返回 503
@@ -244,7 +244,7 @@ lib/
 - `checkSignedIn` 认两种 token：Auth0 的 JWT（交给 `checkJwt`），和自己签发的会话 `ppgs.<随机串>`（`lib/user-sessions.ts`；`login_sessions` 表只存它的 SHA-256，所以不需要签名密钥，数据库泄露也伪造不了登录；小程序 7 天、网站手机号登录 30 天过期，删掉那一行就立即失效，但目前退出登录只删本机的）。会话只记 `user_identities.id`，每次请求查出它现在属于哪个账号，所以换绑、账号迁移立即生效。用会话登录时没有 `req.auth`，不会去问 Auth0 `/userinfo`。
 - 管理后台登录只用 `checkJwt`，不认自己签发的会话。
 - 手机号登录的账号，`user_id` 是 `phone|随机串`。号码原文不入库、不写日志，只存带密钥的哈希。密钥由程序第一次用到时自动生成，存在 `app_secrets` 表（`phone_hash`），不用配环境变量（需求方 2026-12-24 决定，travel-plan#234；代价是数据库泄露时号码容易被还原）。这一行不能改也不能删，迁移数据库时必须一起带走；手机号账号还在而这一行没了时，发码和登录会报错，不会另生成一个，否则老用户会登录成新账号。
-- 短信防刷（`lib/phone-limits.ts`）：同一号码 60 秒一条、每小时 5 条、24 小时 10 条；同一 IP 24 小时 60 条；全站 24 小时 300 条；同一号码 10 分钟内最多核对 5 次。阿里云明确拒绝的发送不计次数。
+- 短信防刷（`lib/phone-limits.ts`）：同一号码每小时 5 条、24 小时 10 条，1 小时内第 1、2 条后分别等 60、120 秒，之后每次等 300 秒；同一 IP 10 分钟 10 条、24 小时 60 条；全站 10 分钟 30 条、24 小时 300 条；网站的请求经过 Vercel rewrite，后端拿到的可能不是访客真实 IP（没有验证过），所以 IP 的限制不要调得太紧；同一号码 10 分钟内最多核对 5 次。阿里云明确拒绝的发送不计次数。
 - 在小程序里新建的账号，`user_id` 是 `wxmp|随机串`，不含 openid。这类用户没有邮箱，邀请奖励要求的「邮箱已验证」对他们不成立。小程序账号和网站账号目前各自独立，要等手机号绑定做好才能打通（travel-plan#230）；在那之前可以由超级管理员用「账号迁移」合并。
 - 路由中取用户：`req.user?.sub`（Auth0 用户 ID，或 `wxmp|…`、`phone|…`）、`req.user?.email`
 - `extractUser` 直接从 JWT payload 取用户信息，不请求 Auth0 的 `/userinfo`；access token 里通常没有邮箱和名字。

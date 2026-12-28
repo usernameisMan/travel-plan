@@ -10,11 +10,20 @@ import { RESEND_SECONDS } from "./aliyun-sms";
 /** user_identities.provider of phone sign-ins */
 export const PHONE_PROVIDER = "phone";
 
+/** Seconds to wait after a number's 1st, 2nd, and every later send within an hour */
+const RESEND_WAITS = [RESEND_SECONDS, 120, 300];
 const PHONE_HOURLY_SENDS = 5;
 const PHONE_DAILY_SENDS = 10;
 const IP_DAILY_SENDS = 60;
 /** The whole site's cap for 24 hours, so an attack from many numbers cannot run up the bill */
 const SITE_DAILY_SENDS = 300;
+/**
+ * Caps for BURST_MINUTES, so a script that keeps changing numbers cannot use up the day's messages at once.
+ * The website reaches us through a Vercel rewrite, so visitors may share an IP here: keep the IP cap mild.
+ */
+const BURST_MINUTES = 10;
+const IP_BURST_SENDS = 10;
+const SITE_BURST_SENDS = 30;
 const MAX_CHECKS = 5;
 const CHECK_WINDOW_MINUTES = 10;
 
@@ -68,9 +77,10 @@ const withLock = <T>(run: (manager: EntityManager) => Promise<T>) =>
   });
 
 export type SendSlot =
-  | { ok: true; id: number }
+  /** retryAfter: seconds until this number may ask again */
+  | { ok: true; id: number; retryAfter: number }
   | { ok: false; reason: "too_soon"; retryAfter: number }
-  | { ok: false; reason: "phone_limit" | "site_limit" };
+  | { ok: false; reason: "phone_limit" | "burst_limit" | "site_limit" };
 
 /** Counts a send before it happens. Give the slot back with releaseSend when no message went out. */
 export function reserveSend(phoneHash: string, ipHash: string): Promise<SendSlot> {
@@ -79,25 +89,32 @@ export function reserveSend(phoneHash: string, ipHash: string): Promise<SendSlot
     const [n] = await manager.query(
       `SELECT COUNT(*)::int AS "site",
               COUNT(*) FILTER (WHERE ip_hash = $2)::int AS "ip",
+              COUNT(*) FILTER (WHERE created_at > NOW() - make_interval(mins => $3::int))::int AS "siteBurst",
+              COUNT(*) FILTER (WHERE ip_hash = $2 AND created_at > NOW() - make_interval(mins => $3::int))::int AS "ipBurst",
               COUNT(*) FILTER (WHERE phone_hash = $1)::int AS "phoneDay",
               COUNT(*) FILTER (WHERE phone_hash = $1 AND created_at > NOW() - INTERVAL '1 hour')::int AS "phoneHour",
               EXTRACT(EPOCH FROM NOW() - MAX(created_at) FILTER (WHERE phone_hash = $1))::float AS "sinceLast"
        FROM phone_code_events WHERE kind = 'send'`,
-      [phoneHash, ipHash]
+      [phoneHash, ipHash, BURST_MINUTES]
     );
-    if (n.sinceLast !== null && n.sinceLast < RESEND_SECONDS) {
-      return { ok: false, reason: "too_soon", retryAfter: Math.ceil(RESEND_SECONDS - n.sinceLast) };
+    const waitAfter = (sends: number) => RESEND_WAITS[Math.min(sends, RESEND_WAITS.length) - 1];
+    if (n.phoneHour > 0 && n.sinceLast < waitAfter(n.phoneHour)) {
+      return { ok: false, reason: "too_soon", retryAfter: Math.ceil(waitAfter(n.phoneHour) - n.sinceLast) };
     }
     if (n.phoneHour >= PHONE_HOURLY_SENDS || n.phoneDay >= PHONE_DAILY_SENDS) return { ok: false, reason: "phone_limit" };
     if (n.ip >= IP_DAILY_SENDS || n.site >= SITE_DAILY_SENDS) {
       console.warn("[phone] send limit reached:", { ip: n.ip, site: n.site });
       return { ok: false, reason: "site_limit" };
     }
+    if (n.ipBurst >= IP_BURST_SENDS || n.siteBurst >= SITE_BURST_SENDS) {
+      console.warn("[phone] burst limit reached:", { ip: n.ipBurst, site: n.siteBurst });
+      return { ok: false, reason: "burst_limit" };
+    }
     const [row] = await manager.query(
       `INSERT INTO phone_code_events (kind, phone_hash, ip_hash) VALUES ('send', $1, $2) RETURNING id`,
       [phoneHash, ipHash]
     );
-    return { ok: true, id: Number(row.id) };
+    return { ok: true, id: Number(row.id), retryAfter: waitAfter(n.phoneHour + 1) };
   });
 }
 

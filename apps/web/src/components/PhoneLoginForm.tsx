@@ -27,8 +27,8 @@ export function PhoneLoginForm() {
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState<"sending" | "signingIn" | null>(null);
   const [error, setError] = useState<{ message: string; field?: Field } | null>(null);
-  /** The number the last code went to and when it may be asked for again */
-  const [sent, setSent] = useState<{ phone: string; resendAt: number; delivered: boolean } | null>(null);
+  /** The number the last code went to, who the message is from, and when it may be asked for again */
+  const [sent, setSent] = useState<{ phone: string; resendAt: number; delivered: boolean; signName?: string } | null>(null);
   const [now, setNow] = useState(0);
   const phoneRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
@@ -48,9 +48,9 @@ export function PhoneLoginForm() {
   const sentHere = sent?.phone === phone ? sent : null;
   const secondsLeft = sentHere ? Math.max(0, Math.ceil((sentHere.resendAt - now) / 1000)) : 0;
 
-  const startCooldown = (seconds: number, delivered: boolean) => {
+  const startCooldown = (seconds: number, delivered: boolean, signName?: string) => {
     setNow(Date.now());
-    setSent({ phone, resendAt: Date.now() + seconds * 1000, delivered });
+    setSent({ phone, resendAt: Date.now() + seconds * 1000, delivered, signName });
   };
 
   const showFieldError = (field: Field, message: string) => {
@@ -84,12 +84,13 @@ export function PhoneLoginForm() {
     setBusy("sending");
     setError(null);
     try {
-      startCooldown(await sendPhoneCode(phone), true);
+      const { retryAfter, signName } = await sendPhoneCode(phone);
+      startCooldown(retryAfter, true, signName);
       setCode("");
       codeRef.current?.focus();
     } catch (err) {
       const retryAfter = err instanceof HttpError ? Number(err.body?.retryAfter) : 0;
-      if (retryAfter > 0) startCooldown(retryAfter, sentHere?.delivered ?? false);
+      if (retryAfter > 0) startCooldown(retryAfter, sentHere?.delivered ?? false, sentHere?.signName);
       showRequestError(err);
     } finally {
       setBusy(null);
@@ -112,6 +113,12 @@ export function PhoneLoginForm() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const sentNotice = () => {
+    const name = sentHere?.signName;
+    if (isZh) return `验证码已发送，5 分钟内有效。${name ? `短信由【${name}】代发，请留意查收。` : ""}`;
+    return `Code sent. It works for 5 minutes.${name ? ` The text message comes from 【${name}】 on our behalf.` : ""}`;
   };
 
   const describe = (field: Field) => (error?.field === field ? "phone-login-error" : undefined);
@@ -177,7 +184,7 @@ export function PhoneLoginForm() {
           </JournalButton>
         </div>
         <p role="status" className="text-sm text-mint-deep empty:hidden">
-          {sentHere?.delivered && !error ? (isZh ? "验证码已发送，5 分钟内有效。" : "Code sent. It works for 5 minutes.") : null}
+          {sentHere?.delivered && !error ? sentNotice() : null}
         </p>
       </div>
 

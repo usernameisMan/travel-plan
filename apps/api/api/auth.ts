@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { AppDataSource } from "../lib/data-source";
-import { CODE_LENGTH, RESEND_SECONDS, checkSmsCode, getMissingSmsConfig, sendSmsCode } from "../lib/aliyun-sms";
+import { CODE_LENGTH, checkSmsCode, getMissingSmsConfig, getSmsSignName, sendSmsCode } from "../lib/aliyun-sms";
 import {
   PHONE_PROVIDER,
   clearChecks,
@@ -74,12 +74,17 @@ router.post("/phone/code", async (req: Request, res: Response) => {
       if (slot.reason === "too_soon") {
         return fail(res, 429, "CODE_TOO_SOON", "验证码刚发过，请稍后再试", { retryAfter: slot.retryAfter });
       }
+      if (slot.reason === "burst_limit") {
+        return fail(res, 429, "BURST_LIMIT", "获取验证码的次数太多，请 10 分钟后再试");
+      }
       return slot.reason === "phone_limit"
         ? fail(res, 429, "PHONE_LIMIT", "这个号码获取验证码太频繁，请稍后再试")
         : fail(res, 429, "SITE_LIMIT", "短信发送已达上限，请明天再试");
     }
     const result = await sendSmsCode(phone);
-    if (result === "sent") return res.json({ success: true, data: { retryAfter: RESEND_SECONDS } });
+    if (result === "sent") {
+      return res.json({ success: true, data: { retryAfter: slot.retryAfter, signName: getSmsSignName() } });
+    }
     // After a timeout the message may still arrive, so that slot stays used
     if (result !== "unreachable") await releaseSend(slot.id);
     if (result === "invalid_phone") return fail(res, 400, "INVALID_PHONE", "手机号格式不对");
