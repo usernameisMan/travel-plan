@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { AppDataSource } from "../lib/data-source";
-import { CODE_LENGTH, checkSmsCode, getMissingSmsConfig, sendSmsCode } from "../lib/aliyun-sms";
+import { CODE_LENGTH, checkSmsCode, getMissingSmsConfig, getSmsSignName, sendSmsCode } from "../lib/aliyun-sms";
 import {
   PHONE_PROVIDER,
   clearChecks,
@@ -83,7 +83,7 @@ router.post("/phone/code", async (req: Request, res: Response) => {
     }
     const result = await sendSmsCode(phone);
     if (result === "sent") {
-      return res.json({ success: true, data: { retryAfter: slot.retryAfter } });
+      return res.json({ success: true, data: { retryAfter: slot.retryAfter, signName: getSmsSignName() } });
     }
     // After a timeout the message may still arrive, so that slot stays used
     if (result !== "unreachable") await releaseSend(slot.id);

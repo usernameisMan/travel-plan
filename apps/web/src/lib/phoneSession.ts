@@ -112,10 +112,17 @@ export async function getPhoneToken(fresh: boolean): Promise<string> {
   }
 }
 
-/** Texts a code to the number. Resolves to the seconds until another one can be asked for. */
-export async function sendPhoneCode(phone: string): Promise<number> {
-  const res = await http.post<{ data: { retryAfter: number } }>("/api/auth/phone/code", { phone }, { requiresAuth: false });
-  return res.data.retryAfter;
+export interface SentCode {
+  /** Seconds until another one can be asked for */
+  retryAfter: number;
+  /** The sender name the text message carries; missing from an older backend */
+  signName?: string;
+}
+
+/** Texts a code to the number */
+export async function sendPhoneCode(phone: string): Promise<SentCode> {
+  const res = await http.post<{ data: SentCode }>("/api/auth/phone/code", { phone }, { requiresAuth: false });
+  return res.data;
 }
 
 /** Signs in with the texted code, making the account the first time a number is seen */

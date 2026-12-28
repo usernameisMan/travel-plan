@@ -152,7 +152,7 @@ lib/
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
   POST /api/payments/xunhupay/notify # 虎皮椒支付宝异步通知（表单），验签、核对 appid 和金额后发放积分，回纯文本 success；退款状态只记日志
   POST /api/wechat/session         # 微信小程序登录（body: { code }，来自 wx.login），返回 { token, expiresAt }，第一次登录自动建账号；没配环境变量返回 503 WECHAT_NOT_CONFIGURED，code 无效 400 INVALID_CODE，微信接口不可用 502 UNAVAILABLE
-  POST /api/auth/phone/code        # 网站手机号登录：发验证码（body: { phone }，中国大陆 11 位），返回 { retryAfter（秒） }；没配环境变量返回 503 SMS_NOT_CONFIGURED（missingConfig 列出缺少的变量），另有 400 INVALID_PHONE、429 CODE_TOO_SOON（带 retryAfter）/ PHONE_LIMIT / BURST_LIMIT / SITE_LIMIT、502 SMS_UNAVAILABLE
+  POST /api/auth/phone/code        # 网站手机号登录：发验证码（body: { phone }，中国大陆 11 位），返回 { retryAfter（秒）, signName（短信签名，前端用来提示短信由谁代发） }；没配环境变量返回 503 SMS_NOT_CONFIGURED（missingConfig 列出缺少的变量），另有 400 INVALID_PHONE、429 CODE_TOO_SOON（带 retryAfter）/ PHONE_LIMIT / BURST_LIMIT / SITE_LIMIT、502 SMS_UNAVAILABLE
   POST /api/auth/phone/session     # 核对验证码并登录（body: { phone, code }），返回 { token, expiresAt, user: { sub, name } }，第一次登录自动建账号；400 INVALID_CODE、429 TOO_MANY_CHECKS
   POST /api/auth/session/renew     # 用还有效的会话换一个新的 30 天会话，返回同上；失效返回 401 SESSION_INVALID
   POST /api/route/transit          # 两点间公交路线（body: { origin: {lng, lat}, destination: {lng, lat} }，WGS-84），走高德，返回 WGS-84 折线；没配 AMAP_MAPS_API_KEY 返回 503

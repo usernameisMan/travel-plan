@@ -42,6 +42,9 @@ function getSmsConfig(): SmsConfig {
   return { accessKeyId, accessKeySecret, signName, templateCode };
 }
 
+/** The sender name (短信签名) our messages carry; every recipient sees it, so it is not a secret */
+export const getSmsSignName = () => getSmsConfig().signName;
+
 const sha256 = (text: string) => crypto.createHash("sha256").update(text).digest("hex");
 
 /** RFC 3986 encoding, which the signature requires; encodeURIComponent leaves !'()* alone */
