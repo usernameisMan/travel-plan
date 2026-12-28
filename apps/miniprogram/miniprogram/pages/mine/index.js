@@ -1,4 +1,4 @@
-const { errorText, hasSession, requestSignedIn, signIn } = require("../../utils/api");
+const { errorText, hasSession, isBound, requestSignedIn, signOut } = require("../../utils/api");
 const { t, texts } = require("../../utils/text");
 const { formatTime, toCard } = require("../../utils/route");
 
@@ -10,6 +10,9 @@ Page({
     loaded: false,
     error: "",
     account: null,
+    /** "" while unknown, else none (only WeChat opens it), bound, or accountOnly */
+    binding: "",
+    leaving: false,
     unlocked: [],
     favorites: [],
     own: [],
@@ -28,16 +31,29 @@ Page({
     else done();
   },
 
-  async signIn() {
-    if (this.data.loading) return;
-    this.setData({ loading: true, error: "" });
-    try {
-      await signIn();
-      this.setData({ signedIn: true });
-      await this.load();
-    } catch (error) {
-      this.setData({ loading: false, error: errorText(error) });
-    }
+  openLogin() {
+    const { binding } = this.data;
+    wx.navigateTo({ url: `/pages/login/index${binding ? `?binding=${binding}` : ""}` });
+  },
+
+  leaveAccount() {
+    if (this.data.leaving) return;
+    wx.showModal({
+      title: this.data.binding === "bound" ? t.unbind : t.signOut,
+      content: t.unbindConfirm,
+      success: async ({ confirm }) => {
+        if (!confirm) return;
+        this.setData({ leaving: true });
+        try {
+          await signOut();
+          this.setData({ signedIn: false, loaded: false, binding: "", account: null, error: "", unlocked: [], favorites: [], own: [], subscriptions: [] });
+        } catch (error) {
+          wx.showToast({ title: errorText(error, {}, t.actionFailed), icon: "none" });
+        } finally {
+          this.setData({ leaving: false });
+        }
+      },
+    });
   },
 
   async load() {
@@ -61,6 +77,7 @@ Page({
         favorites: library.data.favorites.map((route) => toCard(route, route.isPurchased)),
         own: packets.data.map((route) => toCard(route)),
         account: account && account.data,
+        binding: this.readBinding(account && account.data),
         subscriptions: ((subscriptions && subscriptions.data) || [])
           .filter(({ creator }) => creator)
           .map(({ creator, expiresAt }) => ({
@@ -72,8 +89,15 @@ Page({
         loaded: true,
       });
     } catch (error) {
-      this.setData({ loading: false, error: errorText(error) });
+      this.setData({ loading: false, error: errorText(error), signedIn: hasSession() });
     }
+  },
+
+  readBinding(account) {
+    // An older backend does not say how the account is signed in to
+    if (!account || !account.signIns) return "";
+    if (!isBound()) return "accountOnly";
+    return account.signIns.includes("phone") || account.signIns.includes("auth0") ? "bound" : "none";
   },
 
   openRoute(e) {

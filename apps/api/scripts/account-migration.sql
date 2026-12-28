@@ -14,7 +14,7 @@
 --
 -- Never commit real IDs or emails to this file: the repository is public.
 --
--- Keep in sync with PLAIN_USER_COLUMNS / MERGED_USER_COLUMNS / mergeUserRows in api/admin.ts.
+-- Keep in sync with PLAIN_USER_COLUMNS / MERGED_USER_COLUMNS / mergeUserRows in lib/account-merge.ts.
 
 -- ─── STEP 1: preview (read-only) ────────────────────────────────────────────
 

@@ -42,8 +42,8 @@ api/
 ├── referrals.ts          # /api/referrals 邀请好友（绑定邀请人、我的邀请数据）
 ├── announcements.ts      # /api/announcements 公告（当前公告、标记已读；发布和撤下在 admin.ts）
 ├── stamps.ts             # /api/stamps 读者给站点盖的「到过」章
-├── wechat.ts             # /api/wechat 微信小程序登录
-├── auth.ts               # /api/auth 网站的手机号登录：发码、登录、会话续期
+├── wechat.ts             # /api/wechat 微信小程序登录、把微信绑定到已有账号
+├── auth.ts               # /api/auth 手机号登录（网站和小程序）、用户名密码登录（小程序）、会话续期
 └── middleware/
     ├── auth.ts           # checkSignedIn（Auth0 或自己的会话）、checkJwt（只认 Auth0）、extractUser、handleAuthError
     ├── admin.ts          # 后台 token 签发和校验（requireAdmin / requireSuperAdmin）
@@ -58,6 +58,9 @@ lib/
 ├── referrals.ts          # 邀请好友：绑定、判断是否完成攻略、给邀请人发积分（见「邀请好友」）
 ├── user-accounts.ts      # 用户名（首次请求时自动分配，可修改）、数字用户 ID、昵称、Auth0 资料镜像
 ├── user-sessions.ts      # 自己签发的登录会话（微信小程序和网站的手机号登录用）：生成、校验、查到对应账号
+├── account-merge.ts      # 两个账号合并：带用户 ID 的表的清单和合并规则（后台账号迁移、小程序绑定共用）
+├── account-binding.ts    # 微信绑定到已有账号、解除绑定
+├── passwords.ts          # 小程序登录密码：scrypt 哈希、设置、核对
 ├── aliyun-sms.ts         # 阿里云短信认证：请求签名、发码、核对（验证码由阿里云生成，我们看不到也不存）
 ├── phone-limits.ts       # 手机号和 IP 的哈希、发送和输错次数的限制
 ├── ai-billing.ts         # AI 计费：每日免费次数、AI 点数钱包、按 token 成本扣点
@@ -116,7 +119,7 @@ lib/
 | `guide_clone_logs` | 保存副本记录，用于 `copiedFrom`；`source_type = 'redeem'` 是兑换永久卡时自动生成的副本 |
 | `quick_markers` | 用户的快捷标记点 |
 | `user_accounts` | 用户名（唯一性靠 `username_lower`）；`uid` 是我们自己的数字用户 ID（序列 `user_accounts_uid_seq`，从 100001 起，建列时已有账号按注册时间补号），对外显示、不可改。其他表的 `user_id` 目前仍是 Auth0 sub，靠这张表对应 |
-| `user_identities` | 登录身份镜像：`uid`、`provider`（`auth0`，或微信小程序的 `wechat_mp`，后者的 `provider_user_id` 是 openid，不能返回给任何接口；或手机号登录的 `phone`，`provider_user_id` 是号码的带密钥哈希）+ `provider_user_id`（唯一）、`connection`（sub 的前缀，如 `google-oauth2`）、`email`、`email_verified`、`name`、`nickname`、`picture`、`profile`（/userinfo 原始 JSON）、`last_login_at`、`synced_at`。邮箱只给管理后台，不返回给前台接口 |
+| `user_identities` | 登录身份镜像：`uid`、`provider`（`auth0`，或微信小程序的 `wechat_mp`，后者的 `provider_user_id` 是 openid，不能返回给任何接口；或手机号登录的 `phone`，`provider_user_id` 是号码的带密钥哈希；或小程序登录密码的 `password`，哈希在 `secret_hash` 列，不能返回给任何接口）+ `provider_user_id`（唯一）、`connection`（sub 的前缀，如 `google-oauth2`）、`email`、`email_verified`、`name`、`nickname`、`picture`、`profile`（/userinfo 原始 JSON）、`last_login_at`、`synced_at`。邮箱只给管理后台，不返回给前台接口 |
 | `user_friends` | 单向好友 |
 | `creator_grants` | 直接授权记录，每条对应消耗的一张卡密（`code_id`） |
 | `ai_daily_usage` | 每人每天已用的免费 AI 次数 |
@@ -154,6 +157,8 @@ lib/
   POST /api/wechat/session         # 微信小程序登录（body: { code }，来自 wx.login），返回 { token, expiresAt }，第一次登录自动建账号；没配环境变量返回 503 WECHAT_NOT_CONFIGURED，code 无效 400 INVALID_CODE，微信接口不可用 502 UNAVAILABLE
   POST /api/auth/phone/code        # 网站手机号登录：发验证码（body: { phone }，中国大陆 11 位），返回 { retryAfter（秒）, signName（短信签名，前端用来提示短信由谁代发） }；没配环境变量返回 503 SMS_NOT_CONFIGURED（missingConfig 列出缺少的变量），另有 400 INVALID_PHONE、429 CODE_TOO_SOON（带 retryAfter）/ PHONE_LIMIT / BURST_LIMIT / SITE_LIMIT、502 SMS_UNAVAILABLE
   POST /api/auth/phone/session     # 核对验证码并登录（body: { phone, code }），返回 { token, expiresAt, user: { sub, name } }，第一次登录自动建账号；400 INVALID_CODE、429 TOO_MANY_CHECKS
+  POST /api/auth/password/session  # 用户名 + 小程序登录密码（body: { username, password }），返回同上；用户名不存在、没设密码、密码错都是 400 WRONG_PASSWORD，429 TOO_MANY_CHECKS
+  POST /api/wechat/bind            # 带要绑定的账号的 token，body: { code }（wx.login）；返回 { token, expiresAt, outcome: linked | merged | switched }，原 token 作废。规则见「认证」
   POST /api/auth/session/renew     # 用还有效的会话换一个新的 30 天会话，返回同上；失效返回 401 SESSION_INVALID
   POST /api/route/transit          # 两点间公交路线（body: { origin: {lng, lat}, destination: {lng, lat} }，WGS-84），走高德，返回 WGS-84 折线；没配 AMAP_MAPS_API_KEY 返回 503
 
@@ -182,8 +187,10 @@ lib/
   GET    /api/marketplace/my/subscriptions # 我订阅的创作者和到期时间
   POST   /api/redeem                     # 兑换解锁码（单事务）
   GET    /api/me/activity                # 积分订单与兑换记录
-  GET    /api/me/account                 # { uid, username, displayName, providerName }：用户 ID、用户名（没有就自动分配）、可编辑的昵称（= creator_profiles.display_name，没设为空）、登录方式给的名字（像邮箱时为空）
+  GET    /api/me/account                 # { uid, username, displayName, providerName }：用户 ID、用户名（没有就自动分配）、可编辑的昵称（= creator_profiles.display_name，没设为空）、登录方式给的名字（像邮箱时为空）；另有 signIns：能登录这个账号的方式（auth0 / phone / password / wechat_mp）
   PUT    /api/me/account                 # body 可带 username 和 / 或 displayName，返回同 GET。username 2–20 位字母/数字/下划线/中文，重名返回 409；displayName 0–40 字，空 = 清除（和创作者中心「昵称」是同一字段）
+  PUT    /api/me/password                # body: { password }（8–72 个字符），设置或更换小程序登录密码，不问旧密码；只接受网站登录（Auth0 或手机号），否则 403 WEBSITE_ONLY；返回同 GET /me/account
+  DELETE /api/me/wechat                  # 解除微信绑定：小程序里调用只解除当前微信，网站上调用解除全部；没有手机号或 Auth0 登录的账号返回 409 NOT_BOUND
   GET    /api/users/lookup?username=     # 按用户名精确查找
   GET    /api/friends                    # 我的好友（单向联系人，对方不需要同意）
   POST   /api/friends                    # 加好友（body: { username }）
@@ -245,7 +252,9 @@ lib/
 - 管理后台登录只用 `checkJwt`，不认自己签发的会话。
 - 手机号登录的账号，`user_id` 是 `phone|随机串`。号码原文不入库、不写日志，只存带密钥的哈希。密钥由程序第一次用到时自动生成，存在 `app_secrets` 表（`phone_hash`），不用配环境变量（需求方 2026-12-24 决定，travel-plan#234；代价是数据库泄露时号码容易被还原）。这一行不能改也不能删，迁移数据库时必须一起带走；手机号账号还在而这一行没了时，发码和登录会报错，不会另生成一个，否则老用户会登录成新账号。
 - 短信防刷（`lib/phone-limits.ts`）：同一号码每小时 5 条、24 小时 10 条，1 小时内第 1、2 条后分别等 60、120 秒，之后每次等 300 秒；同一 IP 10 分钟 10 条、24 小时 60 条；全站 10 分钟 30 条、24 小时 300 条；网站的请求经过 Vercel rewrite，后端拿到的可能不是访客真实 IP（没有验证过），所以 IP 的限制不要调得太紧；同一号码 10 分钟内最多核对 5 次。阿里云明确拒绝的发送不计次数。
-- 在小程序里新建的账号，`user_id` 是 `wxmp|随机串`，不含 openid。这类用户没有邮箱，邀请奖励要求的「邮箱已验证」对他们不成立。小程序账号和网站账号目前各自独立，要等手机号绑定做好才能打通（travel-plan#230）；在那之前可以由超级管理员用「账号迁移」合并。
+- 在小程序里新建的账号，`user_id` 是 `wxmp|随机串`，不含 openid。这类用户没有邮箱，邀请奖励要求的「邮箱已验证」对他们不成立。读者在小程序用手机号或用户名密码登录后，微信就绑定到那个账号（travel-plan#239）。
+- 微信绑定（`lib/account-binding.ts`）：先用验证码或密码登录证明账号是本人的，再用新的 `wx.login` code 绑定。微信原来的账号只有微信能登录时，数据并入目标账号（保留目标账号的用户名和用户 ID，同一条路线的剩余解锁时间相加，记一条 `admin_audit_log`，`action = account_bind`、`admin_email = 'wechat-bind'`）；微信原来已绑在另一个完整账号上时，只改绑定，不合并。一个账号可以绑定多个微信。
+- 小程序登录密码（`lib/passwords.ts`）只用于小程序。同一用户名 10 分钟最多试 5 次，同一 IP 10 分钟 30 次，记录和短信的共用 `phone_code_events`。换密码会让用旧密码登录的会话失效，已绑定的微信不受影响，要在网站上另外解除。
 - 路由中取用户：`req.user?.sub`（Auth0 用户 ID，或 `wxmp|…`、`phone|…`）、`req.user?.email`
 - `extractUser` 直接从 JWT payload 取用户信息，不请求 Auth0 的 `/userinfo`；access token 里通常没有邮箱和名字。
 - Auth0 资料镜像：`trackUserAccount`（全局中间件）在每个 serverless 实例第一次见到某个用户时，若 `user_identities.synced_at` 超过 24 小时或为空，就用用户自己的 token 调一次 `/userinfo`（3 秒超时，同一用户并发只调一次），写进 `user_identities`；新用户的默认用户名也用这次拿到的名字。失败不影响请求。只镜像登录过的人，不从 Auth0 管理接口批量导出。
@@ -349,7 +358,7 @@ pnpm start  # node dist/api/index.js
 
 - 积分调整：改 `user_code_credits.day_credits`，记一条 `credit_transactions`（`tx_type = 'admin_adjust'`，note 是「管理员邮箱: 原因」）和一条 `admin_audit_log`。用户自己的 `GET /api/credits/me` 过滤掉 `admin_adjust`，用户看不到这条（需求方的决定：紧急修 bug 时不打扰用户）。
 - 强制下架：`is_public = false`、`share_type = 'private'`，并写 `admin_disabled_*`。效果：精选路线、创作者主页、免费分享链接都不再出现；`resolveRouteAccess` 对非作者一律锁定（已兑换的码、阅读订阅都不行）；「我的路线」的已兑换列表不列出；兑换、生码、直接授权、评价、改访问权限（`PATCH /publish`）、开启分享都返回 403 `ROUTE_DISABLED`；作者编辑保存时 `isPublic` 被忽略。作者仍能查看、编辑、删除自己的路线。只有管理员能解除，解除后路线保持私密。
-- 账号迁移（`api/admin.ts` 的 `PLAIN_USER_COLUMNS` / `MERGED_USER_COLUMNS`）：业务表的 `user_id` 是 Auth0 sub，换 Auth0 租户或登录方式后新登录是空账号，超级管理员在后台把旧 sub 的数据改到新 sub。普通引用直接改；有唯一约束的合并：保留旧账号的 `user_accounts`（用户名和 uid，删掉新账号自动生成的那行，新账号的所有登录身份的 `user_identities.uid` 改成旧 uid）、旧的创作者名片优先、积分余额和 AI 点数相加、阅读订阅取较晚到期、好友去重、每日免费 AI 次数取较大值、两边都有未解决反馈时旧的先标为已解决、公告已读取较新版本、同一条路线的「到过」章取并集。不动 `admin_users`（超级管理员按已验证邮箱自动改绑）和已停用的 `user` / `payment_log` / `seller_payout`。**新加带用户 ID 的表或列时，要同时加进这两个列表。**
+- 账号迁移（`lib/account-merge.ts` 的 `PLAIN_USER_COLUMNS` / `MERGED_USER_COLUMNS`）：业务表的 `user_id` 是 Auth0 sub，换 Auth0 租户或登录方式后新登录是空账号，超级管理员在后台把旧 sub 的数据改到新 sub。普通引用直接改；有唯一约束的合并：保留旧账号的 `user_accounts`（用户名和 uid，删掉新账号自动生成的那行，新账号的所有登录身份的 `user_identities.uid` 改成旧 uid）、旧的创作者名片优先、积分余额和 AI 点数相加、阅读订阅取较晚到期、好友去重、每日免费 AI 次数取较大值、两边都有未解决反馈时旧的先标为已解决、公告已读取较新版本、同一条路线的「到过」章取并集。不动 `admin_users`（超级管理员按已验证邮箱自动改绑）和已停用的 `user` / `payment_log` / `seller_payout`。**新加带用户 ID 的表或列时，要同时加进这两个列表。**
 - 登不进管理后台时的账号迁移：`scripts/account-migration.sql`，由需求方自己在 Neon 控制台的 SQL Editor 里执行（先跑只读的预览，再跑迁移；迁移是一个 `DO` 块、一个事务，规则与后台完全相同，用同一把 advisory lock，写一条 `admin_audit_log`，`admin_id = 0`、`admin_email = 'sql-console'`）。agent 不执行它。改迁移规则或上面两个列表时，这个脚本要一起改。文件里只留占位符，不写真实 ID 或邮箱。
 - 公告：所有管理员都能发布和撤下。没有「原地修改」：改错字也要发新版本，所有人会重新看到。内容是纯文本，前端和后台都不解析 HTML。
 - 后台登录被拒（403 `NOT_ADMIN`）时，message 里带 Auth0 返回给登录者本人的邮箱和是否已验证，方便对照 `ADMIN_SUPER_EMAILS`；判断规则不变（必须已验证邮箱）。

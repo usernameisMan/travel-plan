@@ -12,6 +12,7 @@ import {
   Eye,
   ImagePlus,
   KeyRound,
+  QrCode,
   Share2,
   X,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import { translations } from "@/lib/i18n";
 import { useLanguageStore } from "@/store/languageStore";
 import { toast } from "@/components/ui/toaster";
 import { JournalButton, journalButtonClass } from "@/components/journal";
+import { RouteQr } from "@/components/RouteQr";
 import { SHARE_MODE_INK } from "@/components/ShareModeBadge";
 import {
   Dialog,
@@ -115,6 +117,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
   const [showCoverUrl, setShowCoverUrl] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   // Read-only here: the name and default contact belong to the account and are edited on the creator card
   const [card, setCard] = useState<CreatorCard | null>(null);
   const [codeCosts, setCodeCosts] = useState<Record<PassType, number> | null>(null);
@@ -137,6 +140,7 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
     setShowCoverUrl(false);
     setStopPhotos(null);
     setCopied(false);
+    setShowQr(false);
     setRefusedUntil(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, packet?.id]);
@@ -535,6 +539,11 @@ export function ShareManagerDialog({ packet, open, onOpenChange, onSaved }: Shar
               <p className="text-xs text-ink-soft">
                 {isZh ? "复制时会带上路线标题和介绍，可以直接粘贴发出。" : "Copying adds the route's title and intro, ready to paste and send."}
               </p>
+              <JournalButton variant="paper" onClick={() => setShowQr((shown) => !shown)} aria-expanded={showQr} className="w-full">
+                <QrCode className="w-4 h-4" aria-hidden="true" />
+                {showQr ? (isZh ? "收起二维码" : "Hide QR code") : isZh ? "小程序二维码" : "Mini program QR code"}
+              </JournalButton>
+              {showQr && <RouteQr url={shareUrl} title={getTitle(packet)} isZh={isZh} />}
               {canUseShareSheet() && (
                 <JournalButton
                   variant="paper"

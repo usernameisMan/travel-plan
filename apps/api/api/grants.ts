@@ -3,6 +3,10 @@ import type { Router as ExpressRouter } from "express";
 import { AppDataSource } from "../lib/data-source";
 import { ensureCreatorTables } from "../lib/creator-tables";
 import type { PassType } from "../lib/access";
+import { WECHAT_PROVIDER, unbindWechat } from "../lib/account-binding";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, isAcceptablePassword, setPassword } from "../lib/passwords";
+import { PHONE_PROVIDER } from "../lib/phone-limits";
+import { readSessionSignIn } from "../lib/user-sessions";
 import {
   ensureUserAccount,
   findUserByUsername,
@@ -72,6 +76,45 @@ router.put("/me/account", async (req: Request, res: Response) => {
     res.json({ success: true, data: account, message });
   } catch (error) {
     handleUnexpected(res, "PUT /me/account", error);
+  }
+});
+
+// The password for signing in to the mini program with the username. Setting a new one does not ask for
+// the old one: a forgotten password is replaced the same way. That is why only a website sign-in may do
+// it, not a session that came from WeChat or from the password itself.
+router.put("/me/password", async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.sub;
+    if (!userId) return sendError(res, 401, "UNAUTHENTICATED", "请先登录");
+    const signIn = await readSessionSignIn(req);
+    if (!req.auth && signIn?.provider !== PHONE_PROVIDER) {
+      return sendError(res, 403, "WEBSITE_ONLY", "请在网站上用手机号或邮箱登录后设置密码");
+    }
+    const password = req.body?.password;
+    if (!isAcceptablePassword(password)) {
+      return sendError(res, 400, "INVALID_PASSWORD", `密码需要 ${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} 个字符`);
+    }
+    await ensureUserAccount(req.user);
+    await setPassword(userId, password);
+    res.json({ success: true, data: await getMyAccount(req.user), message: "密码已保存" });
+  } catch (error) {
+    handleUnexpected(res, "PUT /me/password", error);
+  }
+});
+
+// From the mini program: this WeChat user only. From the website: every WeChat user on the account.
+router.delete("/me/wechat", async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.sub;
+    if (!userId) return sendError(res, 401, "UNAUTHENTICATED", "请先登录");
+    const signIn = await readSessionSignIn(req);
+    const own = signIn?.provider === WECHAT_PROVIDER ? signIn.identityId : null;
+    if (!(await unbindWechat(userId, own))) {
+      return sendError(res, 409, "NOT_BOUND", "这个账号还没有绑定手机号或网站账号");
+    }
+    res.json({ success: true, data: await getMyAccount(req.user), message: "已解除微信绑定" });
+  } catch (error) {
+    handleUnexpected(res, "DELETE /me/wechat", error);
   }
 });
 

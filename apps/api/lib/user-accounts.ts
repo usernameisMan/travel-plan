@@ -22,6 +22,8 @@ export interface MyAccount {
   displayName: string;
   /** Fallback name from the sign-in provider, empty when it looks like an email */
   providerName: string;
+  /** The ways this account can be signed in to: auth0, phone, password, wechat_mp */
+  signIns: string[];
 }
 
 const ACCOUNT_COLUMNS = `user_id AS "userId", uid::int AS "uid", username, display_name AS "displayName"`;
@@ -276,7 +278,8 @@ export async function getMyAccount(user: Request["user"]): Promise<MyAccount | n
   if (!account) return null;
   const [row] = await AppDataSource.query(
     `SELECT COALESCE(p.display_name, '') AS "displayName",
-            COALESCE(NULLIF(i.name, ''), i.nickname, a.display_name, '') AS "providerName"
+            COALESCE(NULLIF(i.name, ''), i.nickname, a.display_name, '') AS "providerName",
+            ARRAY(SELECT DISTINCT s.provider FROM user_identities s WHERE s.uid = a.uid) AS "signIns"
      FROM user_accounts a
      LEFT JOIN creator_profiles p ON p.user_id = a.user_id
      LEFT JOIN user_identities i ON i.provider = $2 AND i.provider_user_id = a.user_id
@@ -289,6 +292,7 @@ export async function getMyAccount(user: Request["user"]): Promise<MyAccount | n
     username: account.username,
     displayName: String(row?.displayName || "").trim(),
     providerName: looksLikeEmail(providerName) ? "" : providerName.slice(0, 80),
+    signIns: row?.signIns || [],
   };
 }
 

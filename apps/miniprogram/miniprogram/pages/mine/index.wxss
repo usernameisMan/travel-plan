@@ -3,3 +3,8 @@
 .prompt {
   margin-bottom: 28rpx;
 }
+
+.account-actions {
+  display: flex;
+  gap: 48rpx;
+}

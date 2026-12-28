@@ -48,8 +48,28 @@ Page({
   },
 
   submit() {
+    if (!this.data.busy) this.open(recognize(this.data.input));
+  },
+
+  /** The scanner also takes a picture from the album (onlyFromCamera is off by default) */
+  scan() {
     if (this.data.busy) return;
-    const found = recognize(this.data.input);
+    this.setData({ error: "" });
+    wx.scanCode({
+      scanType: ["qrCode"],
+      success: ({ result }) => {
+        const found = recognize(result);
+        // Any other QR code: searching for its content would make no sense
+        if (["code", "shared", "route", "creator"].includes(found.type)) this.open(found);
+        else this.setData({ error: t.scanUnknown });
+      },
+      fail: ({ errMsg }) => {
+        if (!/cancel/.test(errMsg || "")) this.setData({ error: t.scanFailed });
+      },
+    });
+  },
+
+  open(found) {
     this.setData({ error: "" });
     if (found.type === "empty") this.setData({ error: t.emptyInput });
     else if (found.type === "incompleteCode") this.setData({ error: t.incompleteCode });

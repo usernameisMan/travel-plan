@@ -2,11 +2,16 @@
 <view class="page">
   <view wx:if="{{!signedIn}}" class="paper">
     <view class="soft prompt">{{t.signInPrompt}}</view>
-    <button class="button mint" hover-class="button-pressed" loading="{{loading}}" disabled="{{loading}}" bindtap="signIn">{{t.signIn}}</button>
+    <button class="button mint" hover-class="button-pressed" bindtap="openLogin">{{t.signIn}}</button>
     <view wx:if="{{error}}" class="error" role="alert">{{error}}</view>
   </view>
 
   <block wx:else>
+    <view wx:if="{{binding === 'none'}}" class="paper">
+      <view class="section-title">{{t.bindTitle}}</view>
+      <view class="soft prompt">{{t.bindPrompt}}</view>
+      <button class="button mint" hover-class="button-pressed" bindtap="openLogin">{{t.bind}}</button>
+    </view>
     <view wx:if="{{error}}" class="state">
       <view>{{error}}</view>
       <view class="link" role="button" bindtap="load">{{t.retry}}</view>
@@ -51,5 +56,11 @@
   <view wx:if="{{signedIn && account}}" class="small">
     <text user-select>{{t.username}}：{{account.username}}　{{t.userId}}：{{account.uid}}</text>
   </view>
-  <view class="small">{{t.accountNote}}</view>
+  <block wx:if="{{signedIn && (binding === 'bound' || binding === 'accountOnly')}}">
+    <view class="small">{{binding === 'bound' ? t.bound : t.accountOnly}}</view>
+    <view class="account-actions">
+      <view class="link" role="button" bindtap="openLogin">{{t.switchAccount}}</view>
+      <view class="link" role="button" bindtap="leaveAccount">{{binding === 'bound' ? t.unbind : t.signOut}}</view>
+    </view>
+  </block>
 </view>

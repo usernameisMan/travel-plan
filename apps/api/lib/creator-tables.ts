@@ -335,6 +335,8 @@ export async function ensureCreatorTables(): Promise<void> {
         UNIQUE (provider, provider_user_id)
       );
     `);
+    // Only for provider "password" (lib/passwords.ts); never return it from an endpoint
+    await AppDataSource.query(`ALTER TABLE user_identities ADD COLUMN IF NOT EXISTS secret_hash TEXT;`);
     await AppDataSource.query(`CREATE INDEX IF NOT EXISTS user_identities_uid_idx ON user_identities (uid);`);
     await AppDataSource.query(
       `CREATE INDEX IF NOT EXISTS user_identities_email_idx ON user_identities (LOWER(email));`
