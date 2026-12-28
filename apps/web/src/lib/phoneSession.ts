@@ -137,6 +137,8 @@ export function getPhoneLoginError(error: unknown, isZh: boolean): string {
       return isZh ? "验证码刚发过，请稍等再获取。" : "A code was just sent. Wait a moment before asking for another.";
     case "PHONE_LIMIT":
       return isZh ? "这个号码获取验证码太频繁，请过一段时间再试。" : "Too many codes for this number. Try again later.";
+    case "BURST_LIMIT":
+      return isZh ? "获取验证码的次数太多，请 10 分钟后再试。" : "Too many codes requested. Try again in 10 minutes.";
     case "SITE_LIMIT":
       return isZh ? "今天的短信已达上限，请明天再试。" : "Today's text message limit is reached. Try again tomorrow.";
     case "TOO_MANY_CHECKS":
