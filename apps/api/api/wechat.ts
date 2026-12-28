@@ -1,16 +1,15 @@
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
+import { WECHAT_PROVIDER, WECHAT_USER_PREFIX, bindWechat } from "../lib/account-binding";
 import { ensureCreatorTables } from "../lib/creator-tables";
 import { signInIdentity } from "../lib/user-accounts";
-import { createSession } from "../lib/user-sessions";
+import { createSession, endSession } from "../lib/user-sessions";
+import { checkSignedIn, extractUser } from "./middleware/auth";
 
-// Sign-in for the WeChat mini program (/api/wechat): a wx.login code is exchanged for our own session.
+// Sign-in for the WeChat mini program (/api/wechat): a wx.login code is exchanged for our own session,
+// and a WeChat user can be bound to an account that is signed in another way.
 
 const router: ExpressRouter = Router();
-
-const WECHAT_PROVIDER = "wechat_mp";
-/** Prefix of the user_id given to accounts first made in the mini program; never contains the openid */
-const WECHAT_USER_PREFIX = "wxmp";
 
 function getWechatConfig(): { appId: string; secret: string } | null {
   const appId = process.env.WECHAT_MP_APPID?.trim();
@@ -48,36 +47,58 @@ async function exchangeCode(config: { appId: string; secret: string }, code: str
   }
 }
 
-// POST /api/wechat/session — { code } from wx.login → { token, expiresAt }
-router.post("/session", async (req: Request, res: Response) => {
+/** Who the request's wx.login code belongs to, or null after answering with what went wrong */
+async function readWechatUser(req: Request, res: Response) {
   const config = getWechatConfig();
   if (!config) {
     // Only in the server log: which variable to check in the backend's Vercel project (names, never values)
     const missing = ["WECHAT_MP_APPID", "WECHAT_MP_SECRET"].filter((name) => !process.env[name]?.trim());
     console.warn("[wechat] sign-in is not configured, missing:", missing.join(", "));
-    return res.status(503).json({ success: false, code: "WECHAT_NOT_CONFIGURED", message: "微信登录还没有开通" });
+    res.status(503).json({ success: false, code: "WECHAT_NOT_CONFIGURED", message: "微信登录还没有开通" });
+    return null;
   }
   const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
-  if (!code || code.length > 200) {
-    return res.status(400).json({ success: false, code: "INVALID_CODE", message: "微信登录失败，请重试" });
+  const exchange = !code || code.length > 200 ? { error: "INVALID_CODE" as const } : await exchangeCode(config, code);
+  if ("error" in exchange) {
+    const status = exchange.error === "INVALID_CODE" ? 400 : 502;
+    res.status(status).json({ success: false, code: exchange.error, message: "微信登录失败，请重试" });
+    return null;
   }
+  return exchange;
+}
+
+// POST /api/wechat/session — { code } from wx.login → { token, expiresAt }
+router.post("/session", async (req: Request, res: Response) => {
   try {
-    const exchange = await exchangeCode(config, code);
-    if ("error" in exchange) {
-      const status = exchange.error === "INVALID_CODE" ? 400 : 502;
-      return res.status(status).json({ success: false, code: exchange.error, message: "微信登录失败，请重试" });
-    }
+    const wechat = await readWechatUser(req, res);
+    if (!wechat) return;
     await ensureCreatorTables();
     const identityId = await signInIdentity({
       provider: WECHAT_PROVIDER,
-      providerUserId: exchange.openid,
+      providerUserId: wechat.openid,
       userIdPrefix: WECHAT_USER_PREFIX,
-      profile: exchange.unionid ? { unionid: exchange.unionid } : null,
+      profile: wechat.unionid ? { unionid: wechat.unionid } : null,
     });
-    const session = await createSession(identityId);
-    res.json({ success: true, data: session });
+    res.json({ success: true, data: await createSession(identityId) });
   } catch (error) {
     console.error("Error in POST /wechat/session:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+// POST /api/wechat/bind — { code } from wx.login, with the token of the account to bind it to
+// → { token, expiresAt, outcome }. The token in the answer replaces the one sent.
+router.post("/bind", checkSignedIn, extractUser, async (req: Request, res: Response) => {
+  try {
+    const wechat = await readWechatUser(req, res);
+    if (!wechat) return;
+    const bound = await bindWechat(req.user!.sub, wechat);
+    if (!bound) return res.status(401).json({ success: false, code: "SESSION_INVALID", message: "登录已失效，请重新登录" });
+    const session = await createSession(bound.identityId);
+    await endSession(req);
+    res.json({ success: true, data: { ...session, outcome: bound.outcome } });
+  } catch (error) {
+    console.error("Error in POST /wechat/bind:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });

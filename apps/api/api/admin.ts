@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import type { Router as ExpressRouter } from "express";
 import type { EntityManager } from "typeorm";
 import { AppDataSource } from "../lib/data-source";
+import { countUserRows, lockAccountMerges, moveUserRows } from "../lib/account-merge";
 import { AUTH0_ISSUER, checkJwt, extractUser, handleAuthError } from "./middleware/auth";
 import {
   adminConfigProblem,
@@ -672,53 +673,7 @@ router.post(
 // Business tables key on the Auth0 ID (sub), so a new Auth0 login (e.g. after moving to another Auth0
 // tenant) starts with an empty account. Super admins can move everything from the old ID to the new
 // one. Running it again is harmless: the old ID has nothing left, so every count is 0.
-
-interface UserColumn {
-  table: string;
-  column: string;
-  label: string;
-}
-
-// Plain references: rewritten in place
-const PLAIN_USER_COLUMNS: UserColumn[] = [
-  { table: "packet", column: "user_id", label: "路线" },
-  { table: "marker", column: "user_id", label: "站点" },
-  { table: "packet_favorites", column: "user_id", label: "收藏" },
-  { table: "packet_purchase", column: "user_id", label: "解锁记录" },
-  { table: "packet_share_access", column: "visitor_user_id", label: "免费分享打开记录" },
-  { table: "orders", column: "buyer_id", label: "订单（买家）" },
-  { table: "orders", column: "seller_id", label: "订单（创作者）" },
-  { table: "guide_redeem_codes", column: "creator_id", label: "生成的分享码" },
-  { table: "guide_redeem_codes", column: "used_by", label: "兑换的分享码" },
-  { table: "credit_transactions", column: "user_id", label: "积分流水" },
-  { table: "packet_contacts", column: "user_id", label: "路线联系方式" },
-  { table: "guide_reviews", column: "user_id", label: "评价" },
-  { table: "guide_clone_logs", column: "user_id", label: "保存副本记录" },
-  { table: "quick_markers", column: "user_id", label: "快捷标记" },
-  { table: "creator_grants", column: "creator_id", label: "直接授权（授出）" },
-  { table: "creator_grants", column: "target_user_id", label: "直接授权（收到）" },
-  { table: "ai_usage_logs", column: "user_id", label: "AI 用量记录" },
-  { table: "user_referrals", column: "inviter_user_id", label: "邀请记录（邀请的）" },
-];
-
-// Under a unique key: merged into the new account's rows (see mergeUserRows)
-const MERGED_USER_COLUMNS: UserColumn[] = [
-  { table: "user_accounts", column: "user_id", label: "用户名和用户 ID（保留旧的）" },
-  { table: "creator_profiles", column: "user_id", label: "创作者名片（旧的优先）" },
-  { table: "user_code_credits", column: "user_id", label: "积分余额（相加）" },
-  { table: "ai_wallets", column: "user_id", label: "AI 点数（相加）" },
-  { table: "ai_daily_usage", column: "user_id", label: "每日免费 AI 次数（取较大值）" },
-  { table: "creator_subscriptions", column: "user_id", label: "阅读订阅（订阅的）" },
-  { table: "creator_subscriptions", column: "creator_id", label: "阅读订阅（被订阅的）" },
-  { table: "user_friends", column: "user_id", label: "好友（我加的）" },
-  { table: "user_friends", column: "friend_id", label: "好友（加我的）" },
-  { table: "user_feedback", column: "user_id", label: "反馈" },
-  { table: "user_referrals", column: "invitee_user_id", label: "邀请记录（被邀请，旧的优先）" },
-  { table: "announcement_reads", column: "user_id", label: "公告已读（取较新版本）" },
-  { table: "route_stamps", column: "user_id", label: "到过章（两边合并）" },
-];
-
-const ALL_USER_COLUMNS = [...PLAIN_USER_COLUMNS, ...MERGED_USER_COLUMNS];
+// Which tables move, and how rows are merged, is in lib/account-merge.ts.
 
 function readAuthId(raw: unknown): string | null {
   const id = typeof raw === "string" ? raw.trim() : "";
@@ -742,151 +697,6 @@ async function accountSummary(manager: EntityManager, userId: string) {
     [userId]
   );
   return { userId, uid: row?.uid ?? null, username: row?.username ?? null, email: row?.email ?? null };
-}
-
-/** How many rows of each table reference this Auth0 ID. Table and column names are constants above. */
-async function countUserRows(manager: EntityManager, userId: string) {
-  const rows = await manager.query(
-    ALL_USER_COLUMNS.map(
-      ({ table, column }, index) =>
-        `SELECT ${index} AS "index", COUNT(*)::int AS "rows" FROM ${table} WHERE ${column} = $1`
-    ).join(" UNION ALL "),
-    [userId]
-  );
-  const byIndex = new Map<number, number>(rows.map((row: any) => [Number(row.index), Number(row.rows)]));
-  return ALL_USER_COLUMNS.map((col, index) => ({ ...col, rows: byIndex.get(index) ?? 0 }));
-}
-
-/** Moves the rows that sit under a unique key, merging them with what the new account already has */
-async function mergeUserRows(manager: EntityManager, from: string, to: string, adminEmail: string) {
-  // Keep the old username and user ID; every sign-in of the new account now points at the old user ID
-  const [oldAccount] = await manager.query(`SELECT uid FROM user_accounts WHERE user_id = $1 FOR UPDATE`, [from]);
-  if (oldAccount?.uid != null) {
-    await manager.query(
-      `UPDATE user_identities SET uid = $1
-       WHERE (provider = 'auth0' AND provider_user_id = $2)
-          OR uid = (SELECT uid FROM user_accounts WHERE user_id = $2)`,
-      [oldAccount.uid, to]
-    );
-    await manager.query(`DELETE FROM user_accounts WHERE user_id = $1`, [to]);
-    await manager.query(`UPDATE user_accounts SET user_id = $1, updated_at = NOW() WHERE user_id = $2`, [to, from]);
-  }
-
-  // The old creator profile wins when there is one
-  await manager.query(
-    `DELETE FROM creator_profiles WHERE user_id = $2 AND EXISTS (SELECT 1 FROM creator_profiles WHERE user_id = $1)`,
-    [from, to]
-  );
-  await manager.query(`UPDATE creator_profiles SET user_id = $2, updated_at = NOW() WHERE user_id = $1`, [from, to]);
-
-  // Balances add up
-  await manager.query(
-    `INSERT INTO user_code_credits (user_id, day_credits, perm_credits, total_day_purchased, total_perm_purchased, updated_at)
-     SELECT $2, day_credits, perm_credits, total_day_purchased, total_perm_purchased, NOW()
-     FROM user_code_credits WHERE user_id = $1
-     ON CONFLICT (user_id) DO UPDATE SET
-       day_credits = user_code_credits.day_credits + EXCLUDED.day_credits,
-       perm_credits = user_code_credits.perm_credits + EXCLUDED.perm_credits,
-       total_day_purchased = user_code_credits.total_day_purchased + EXCLUDED.total_day_purchased,
-       total_perm_purchased = user_code_credits.total_perm_purchased + EXCLUDED.total_perm_purchased,
-       updated_at = NOW()`,
-    [from, to]
-  );
-  await manager.query(`DELETE FROM user_code_credits WHERE user_id = $1`, [from]);
-  await manager.query(
-    `INSERT INTO ai_wallets (user_id, points, total_points_added, updated_at)
-     SELECT $2, points, total_points_added, NOW() FROM ai_wallets WHERE user_id = $1
-     ON CONFLICT (user_id) DO UPDATE SET
-       points = ai_wallets.points + EXCLUDED.points,
-       total_points_added = ai_wallets.total_points_added + EXCLUDED.total_points_added,
-       updated_at = NOW()`,
-    [from, to]
-  );
-  await manager.query(`DELETE FROM ai_wallets WHERE user_id = $1`, [from]);
-
-  // Free AI rounds used on the same day: the larger count
-  await manager.query(
-    `INSERT INTO ai_daily_usage (user_id, day, free_used)
-     SELECT $2, day, free_used FROM ai_daily_usage WHERE user_id = $1
-     ON CONFLICT (user_id, day) DO UPDATE SET free_used = GREATEST(ai_daily_usage.free_used, EXCLUDED.free_used)`,
-    [from, to]
-  );
-  await manager.query(`DELETE FROM ai_daily_usage WHERE user_id = $1`, [from]);
-
-  // Reading subscriptions: the later expiry wins; a subscription to oneself is dropped
-  await manager.query(
-    `INSERT INTO creator_subscriptions (user_id, creator_id, started_at, expires_at)
-     SELECT $2, creator_id, started_at, expires_at FROM creator_subscriptions
-     WHERE user_id = $1 AND creator_id NOT IN ($1, $2)
-     ON CONFLICT (user_id, creator_id) DO UPDATE SET
-       started_at = LEAST(creator_subscriptions.started_at, EXCLUDED.started_at),
-       expires_at = GREATEST(creator_subscriptions.expires_at, EXCLUDED.expires_at)`,
-    [from, to]
-  );
-  await manager.query(`DELETE FROM creator_subscriptions WHERE user_id = $1`, [from]);
-  await manager.query(
-    `INSERT INTO creator_subscriptions (user_id, creator_id, started_at, expires_at)
-     SELECT user_id, $2, started_at, expires_at FROM creator_subscriptions
-     WHERE creator_id = $1 AND user_id <> $2
-     ON CONFLICT (user_id, creator_id) DO UPDATE SET
-       started_at = LEAST(creator_subscriptions.started_at, EXCLUDED.started_at),
-       expires_at = GREATEST(creator_subscriptions.expires_at, EXCLUDED.expires_at)`,
-    [from, to]
-  );
-  await manager.query(`DELETE FROM creator_subscriptions WHERE creator_id = $1`, [from]);
-
-  // Friends: duplicates and friending oneself are dropped
-  await manager.query(
-    `INSERT INTO user_friends (user_id, friend_id, created_at)
-     SELECT $2, friend_id, created_at FROM user_friends WHERE user_id = $1 AND friend_id NOT IN ($1, $2)
-     ON CONFLICT (user_id, friend_id) DO NOTHING`,
-    [from, to]
-  );
-  await manager.query(`DELETE FROM user_friends WHERE user_id = $1`, [from]);
-  await manager.query(
-    `INSERT INTO user_friends (user_id, friend_id, created_at)
-     SELECT user_id, $2, created_at FROM user_friends WHERE friend_id = $1 AND user_id <> $2
-     ON CONFLICT (user_id, friend_id) DO NOTHING`,
-    [from, to]
-  );
-  await manager.query(`DELETE FROM user_friends WHERE friend_id = $1`, [from]);
-
-  // One unresolved feedback per user: if both have one, the old one is marked resolved first
-  await manager.query(
-    `UPDATE user_feedback SET status = 'resolved', resolved_at = COALESCE(resolved_at, NOW()), updated_by = $3
-     WHERE user_id = $1 AND status <> 'resolved'
-       AND EXISTS (SELECT 1 FROM user_feedback WHERE user_id = $2 AND status <> 'resolved')`,
-    [from, to, adminEmail]
-  );
-  await manager.query(`UPDATE user_feedback SET user_id = $2 WHERE user_id = $1`, [from, to]);
-
-  // Who invited this account: the old binding wins; an account that ends up inviting itself is dropped
-  await manager.query(
-    `DELETE FROM user_referrals WHERE invitee_user_id = $2 AND EXISTS (SELECT 1 FROM user_referrals WHERE invitee_user_id = $1)`,
-    [from, to]
-  );
-  await manager.query(`UPDATE user_referrals SET invitee_user_id = $2 WHERE invitee_user_id = $1`, [from, to]);
-  await manager.query(`DELETE FROM user_referrals WHERE invitee_user_id = $1 AND inviter_user_id = $1 AND rewarded_at IS NULL`, [to]);
-
-  // Announcements already read on either account stay read
-  await manager.query(
-    `INSERT INTO announcement_reads (user_id, version, read_at)
-     SELECT $2, version, read_at FROM announcement_reads WHERE user_id = $1
-     ON CONFLICT (user_id) DO UPDATE SET version = GREATEST(announcement_reads.version, EXCLUDED.version)`,
-    [from, to]
-  );
-  await manager.query(`DELETE FROM announcement_reads WHERE user_id = $1`, [from]);
-
-  // Stops stamped on either account stay stamped
-  await manager.query(
-    `INSERT INTO route_stamps (packet_id, user_id, stop_ids, updated_at)
-     SELECT packet_id, $2, stop_ids, updated_at FROM route_stamps WHERE user_id = $1
-     ON CONFLICT (packet_id, user_id) DO UPDATE SET
-       stop_ids = ARRAY(SELECT DISTINCT x FROM unnest(route_stamps.stop_ids || EXCLUDED.stop_ids) AS x),
-       updated_at = GREATEST(route_stamps.updated_at, EXCLUDED.updated_at)`,
-    [from, to]
-  );
-  await manager.query(`DELETE FROM route_stamps WHERE user_id = $1`, [from]);
 }
 
 // POST /api/admin/account-migration/preview — { fromUserId, toUserId } (super admins only). Changes nothing.
@@ -919,7 +729,7 @@ router.post(
 
     const outcome = await AppDataSource.transaction(async (manager) => {
       // One migration at a time
-      await manager.query(`SELECT pg_advisory_xact_lock(hashtext('admin_account_migration'))`);
+      await lockAccountMerges(manager);
       const [target] = await manager.query(`SELECT 1 FROM user_accounts WHERE user_id = $1`, [ids.to]);
       if (!target) return { error: "TARGET_NOT_READY" as const };
 
@@ -928,10 +738,7 @@ router.post(
       const total = counts.reduce((sum, item) => sum + item.rows, 0);
       if (total === 0) return { counts, total };
 
-      for (const { table, column } of PLAIN_USER_COLUMNS) {
-        await manager.query(`UPDATE ${table} SET ${column} = $2 WHERE ${column} = $1`, [ids.from, ids.to]);
-      }
-      await mergeUserRows(manager, ids.from, ids.to, req.admin!.email);
+      await moveUserRows(manager, ids.from, ids.to, { keep: "from", actor: req.admin!.email });
 
       await audit(manager, req, {
         action: "account_migrate",

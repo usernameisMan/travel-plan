@@ -26,6 +26,8 @@ const IP_BURST_SENDS = 10;
 const SITE_BURST_SENDS = 30;
 const MAX_CHECKS = 5;
 const CHECK_WINDOW_MINUTES = 10;
+/** Password guesses from one IP, so one machine cannot walk through many usernames; mild, as above */
+const IP_PASSWORD_CHECKS = 30;
 
 const HASH_KEY_NAME = "phone_hash";
 let cachedHashKey: string | null = null;
@@ -56,12 +58,15 @@ async function getHashKey(): Promise<string> {
   return key;
 }
 
-async function keyedHash(kind: "phone" | "ip", value: string): Promise<string> {
+async function keyedHash(kind: "phone" | "ip" | "login", value: string): Promise<string> {
   return crypto.createHmac("sha256", await getHashKey()).update(`${kind}:${value}`).digest("hex");
 }
 
 /** The only form in which a phone number is stored */
 export const hashPhone = (phone: string) => keyedHash("phone", phone);
+
+/** Counts password guesses for a username the way hashPhone does codes for a number */
+export const hashLoginName = (username: string) => keyedHash("login", username.toLowerCase());
 
 /** Vercel sets these headers itself, so a client cannot fake them */
 export function hashClientIp(req: Request): Promise<string> {
@@ -122,15 +127,18 @@ export async function releaseSend(id: number): Promise<void> {
   await AppDataSource.query(`DELETE FROM phone_code_events WHERE id = $1`, [id]);
 }
 
-/** Counts one guess of a code. False when this number has used up its guesses for now. */
-export function reserveCheck(phoneHash: string, ipHash: string): Promise<boolean> {
+/** Counts one guess of a code or password. False when this number or username has used up its guesses for now. */
+export function reserveCheck(phoneHash: string, ipHash: string, limitIp = false): Promise<boolean> {
   return withLock(async (manager) => {
+    await manager.query(`DELETE FROM phone_code_events WHERE created_at < NOW() - INTERVAL '1 day'`);
     const [n] = await manager.query(
-      `SELECT COUNT(*)::int AS "count" FROM phone_code_events
-       WHERE kind = 'check' AND phone_hash = $1 AND created_at > NOW() - make_interval(mins => $2::int)`,
-      [phoneHash, CHECK_WINDOW_MINUTES]
+      `SELECT COUNT(*) FILTER (WHERE phone_hash = $1)::int AS "count",
+              COUNT(*) FILTER (WHERE ip_hash = $3)::int AS "ip"
+       FROM phone_code_events
+       WHERE kind = 'check' AND created_at > NOW() - make_interval(mins => $2::int)`,
+      [phoneHash, CHECK_WINDOW_MINUTES, ipHash]
     );
-    if (n.count >= MAX_CHECKS) return false;
+    if (n.count >= MAX_CHECKS || (limitIp && n.ip >= IP_PASSWORD_CHECKS)) return false;
     await manager.query(`INSERT INTO phone_code_events (kind, phone_hash, ip_hash) VALUES ('check', $1, $2)`, [
       phoneHash,
       ipHash,

@@ -58,6 +58,20 @@ export async function readSessionIdentity(req: Request): Promise<number | null> 
   return row ? Number(row.identityId) : null;
 }
 
+/** Ends the request's own session, once another one has taken its place */
+export async function endSession(req: Request): Promise<void> {
+  const token = readSessionToken(req);
+  if (token) await AppDataSource.query(`DELETE FROM login_sessions WHERE token_hash = $1`, [hashToken(token)]);
+}
+
+/** How the request's own session was signed in to (user_identities), or null for Auth0 tokens */
+export async function readSessionSignIn(req: Request): Promise<{ identityId: number; provider: string } | null> {
+  const identityId = await readSessionIdentity(req);
+  if (identityId === null) return null;
+  const [row] = await AppDataSource.query(`SELECT provider FROM user_identities WHERE id = $1`, [identityId]);
+  return row ? { identityId, provider: row.provider } : null;
+}
+
 /** The account the token signs in to. Throws SessionInvalidError when it signs in to none. */
 export async function resolveSessionUser(token: string): Promise<{ sub: string }> {
   // Runs before the routes' own database check, so a cold start has to connect here

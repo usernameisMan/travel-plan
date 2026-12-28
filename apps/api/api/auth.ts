@@ -1,17 +1,19 @@
 import { Router, Request, Response } from "express";
 import type { Router as ExpressRouter } from "express";
 import { AppDataSource } from "../lib/data-source";
+import { checkPassword } from "../lib/passwords";
 import { CODE_LENGTH, checkSmsCode, getMissingSmsConfig, getSmsSignName, sendSmsCode } from "../lib/aliyun-sms";
 import {
   PHONE_PROVIDER,
   clearChecks,
   hashClientIp,
+  hashLoginName,
   hashPhone,
   releaseSend,
   reserveCheck,
   reserveSend,
 } from "../lib/phone-limits";
-import { signInIdentity } from "../lib/user-accounts";
+import { normalizeUsername, signInIdentity } from "../lib/user-accounts";
 import {
   SessionInvalidError,
   WEB_SESSION_TTL_SECONDS,
@@ -19,8 +21,9 @@ import {
   readSessionIdentity,
 } from "../lib/user-sessions";
 
-// The website's own sign-in (/api/auth): a mainland China phone number and a texted code. The first
-// sign-in of a number makes its account; there is no password.
+// Our own sign-in (/api/auth): a mainland China phone number and a texted code, on the website and in the
+// mini program. The first sign-in of a number makes its account. The mini program also takes a username
+// with the password set on the website (lib/passwords.ts).
 
 const router: ExpressRouter = Router();
 
@@ -120,6 +123,27 @@ router.post("/phone/session", async (req: Request, res: Response) => {
     return res.json(await sessionResponse(identityId));
   } catch (error) {
     console.error("Error in POST /auth/phone/session:", error);
+    return fail(res, 500, "INTERNAL", "Internal server error");
+  }
+});
+
+// POST /api/auth/password/session — { username, password } → { token, expiresAt, user }
+router.post("/password/session", async (req: Request, res: Response) => {
+  // One answer for an unknown name, no password and a wrong one, so it does not tell which accounts have one
+  const refuse = () => fail(res, 400, "WRONG_PASSWORD", "用户名或密码不对");
+  const username = normalizeUsername(req.body?.username).slice(0, 100);
+  if (!username) return refuse();
+  try {
+    const nameHash = await hashLoginName(username);
+    if (!(await reserveCheck(nameHash, await hashClientIp(req), true))) {
+      return fail(res, 429, "TOO_MANY_CHECKS", "输错次数太多，请 10 分钟后再试");
+    }
+    const identityId = await checkPassword(username, req.body?.password);
+    if (identityId === null) return refuse();
+    await clearChecks(nameHash);
+    return res.json(await sessionResponse(identityId));
+  } catch (error) {
+    console.error("Error in POST /auth/password/session:", error);
     return fail(res, 500, "INTERNAL", "Internal server error");
   }
 });

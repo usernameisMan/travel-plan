@@ -29,6 +29,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   feedback_accept: "受理反馈",
   feedback_resolve: "解决反馈",
   account_migrate: "账号迁移",
+  account_bind: "小程序账号并入（用户自己绑定）",
   announcement_publish: "发布公告",
   announcement_withdraw: "撤下公告",
 };
