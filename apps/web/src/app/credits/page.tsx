@@ -8,6 +8,8 @@ import { getCodeTypeName, getPassDescription, type PassType } from "@/lib/access
 import {
   formatPrice,
   getPackCopy,
+  getTestPack,
+  getTestPackError,
   isPhoneDevice,
   paysWithAlipay,
   startCreditCheckout,
@@ -33,6 +35,8 @@ import { AI_QUOTA_CHANGED_EVENT, exchangeCreditsForAiPoints, fetchAiQuota, type 
 interface CreditAccount {
   balance: number;
   transactions: CreditTransaction[];
+  /** This account already made the ¥0.01 test purchase; older backends do not send it */
+  testPackUsed?: boolean;
 }
 
 const AI_EXCHANGE_OPTIONS = [1, 5, 10];
@@ -61,6 +65,7 @@ export default function CreditsPage() {
   const [checkoutStage, setCheckoutStage] = useCheckoutStage();
   const [alipayQr, setAlipayQr] = useState<AlipayQrPayment | null>(null);
   const payWithAlipay = paysWithAlipay(store, isZh);
+  const testPack = getTestPack(store, isZh);
   // Credits one 7-day pass uses; a backend from before the 7-day pass does not send it
   const passCost = store?.codeCosts["7day"] || 1;
   const canBuy = Boolean(store?.creemEnabled) || payWithAlipay;
@@ -198,7 +203,7 @@ export default function CreditsPage() {
   const signIn = () =>
     login({ returnTo: "/credits" });
 
-  const handleBuy = async (pack: CreditPack) => {
+  const handleBuy = async (pack: Pick<CreditPack, "id" | "credits">) => {
     if (!isAuthenticated) {
       signIn();
       return;
@@ -224,7 +229,10 @@ export default function CreditsPage() {
     } catch (err) {
       console.error("Failed to create checkout:", err);
       setCheckoutStage(null);
-      toast.error(isZh ? "无法创建订单，请稍后重试" : "Could not start checkout, please try again");
+      toast.error(
+        getTestPackError(err, isZh) ??
+          (isZh ? "无法创建订单，请稍后重试" : "Could not start checkout, please try again")
+      );
       setBuyingPackId(null);
     }
   };
@@ -422,6 +430,27 @@ export default function CreditsPage() {
                   );
                 })}
               </ul>
+              {/* Temporary ¥0.01 test purchase (travel-plan#242); only ever set on Chinese pages */}
+              {testPack && (
+                <div className="mt-4 rounded-card border-[1.5px] border-dashed border-ink/30 bg-paper p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-ink">
+                      测试支付 <Num>{formatPrice({ cny: testPack.priceCny, usd: 0 }, true)}</Num>
+                    </p>
+                    <p className="mt-1 text-xs text-ink-muted leading-relaxed">
+                      用支付宝付 1 分钱走一遍支付流程，到账 <Num>{testPack.credits}</Num> 积分。每个账号只能付一次。
+                    </p>
+                  </div>
+                  <JournalButton
+                    variant="paper"
+                    disabled={buyingPackId !== null || isLoading || Boolean(account?.testPackUsed)}
+                    loading={buyingPackId === testPack.id}
+                    onClick={() => handleBuy(testPack)}
+                  >
+                    {account?.testPackUsed ? "已付过" : "测试支付"}
+                  </JournalButton>
+                </div>
+              )}
               {payWithAlipay ? (
                 <p className="mt-4 text-xs text-ink-muted leading-relaxed">
                   使用支付宝付款，按人民币标价实付。电脑上会弹出二维码，用手机支付宝扫码；手机上直接跳到支付宝。需要用国际信用卡付款时，把页面切换到英文再购买。

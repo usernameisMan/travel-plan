@@ -22,7 +22,11 @@ export interface CreditStore {
   /** The types that can still be created; older backends do not send it */
   mintablePassTypes?: PassType[];
   packs: CreditPack[];
+  /** Temporary ¥0.01 test purchase (travel-plan#242); older backends do not send it */
+  testPack?: TestPack | null;
 }
+
+export type TestPack = Pick<CreditPack, "id" | "credits" | "priceCny">;
 
 export interface CreditTransaction {
   id: number;
@@ -60,6 +64,23 @@ export function formatPrice(price: { cny: number; usd: number }, isZh: boolean):
 /** Chinese pages pay with Alipay when the backend has it; otherwise Creem charges in USD */
 export function paysWithAlipay(store: Pick<CreditStore, "alipayEnabled"> | null, isZh: boolean): boolean {
   return isZh && Boolean(store?.alipayEnabled);
+}
+
+/** The ¥0.01 test purchase, where it can be paid: Alipay only, so Chinese pages only */
+export function getTestPack(store: CreditStore | null, isZh: boolean): TestPack | null {
+  return paysWithAlipay(store, isZh) ? store?.testPack ?? null : null;
+}
+
+/** Why the backend refused a test purchase, or null when the error is about something else */
+export function getTestPackError(err: unknown, isZh: boolean): string | null {
+  const code = err instanceof HttpError ? err.body?.code : undefined;
+  if (code === "TEST_PACK_USED") {
+    return isZh ? "每个账号只能测试支付一次，你已经付过了" : "Each account can make the test payment once, and yours already has";
+  }
+  if (code === "TEST_PACK_ALIPAY_ONLY") {
+    return isZh ? "测试支付只能用支付宝，目前没有开通" : "The test payment needs Alipay. Switch the page to Chinese to pay";
+  }
+  return null;
 }
 
 export type CheckoutResult =
