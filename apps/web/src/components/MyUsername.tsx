@@ -26,6 +26,8 @@ export interface MyAccount {
   displayName?: string;
   /** Name from the sign-in provider, empty when it looked like an email */
   providerName?: string;
+  /** The ways this account can be signed in to: auth0, phone, password, wechat_mp */
+  signIns?: string[];
 }
 
 const MAX_DISPLAY_NAME_LENGTH = 40;
