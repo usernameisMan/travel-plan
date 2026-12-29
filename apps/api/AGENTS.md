@@ -152,7 +152,7 @@ lib/
   GET  /api/marketplace/:id/extras # 路线评价和创作者名片
   GET  /api/announcements/current  # 当前公告 { version, titleZh, contentZh, titleEn, contentEn, publishedAt, read }，没有或已撤下时 data 为 null；英文没填时为 null；read 只对登录用户有意义，未登录恒为 false
   # 以上精选路线 / 创作者接口：联系方式（creatorContact / contactInfo）只返回给登录用户，未登录时为空并带 contactRequiresLogin: true
-  GET  /api/credits/packs          # 积分包、每种码消耗的积分（codeCosts，含已下架的码型）、还能生成的码型（mintablePassTypes，目前只有 7day）、支付是否开通（missingConfig 列出缺少的变量）；alipayEnabled / alipayMissingConfig 是虎皮椒支付宝；testPack 是 0.01 元测试支付（临时），支付宝没开通时为 null
+  GET  /api/credits/packs          # 积分包、每种码消耗的积分（codeCosts，含已下架的码型）、还能生成的码型（mintablePassTypes，目前只有 7day）、支付是否开通（missingConfig 列出缺少的变量）；alipayEnabled / alipayMissingConfig 是虎皮椒支付宝；maxPacksPerOrder 是一单最多买几份；testPack 是 0.01 元测试支付（临时），支付宝没开通时为 null
   POST /api/payments/creem/webhook # Creem 回调，验签后发放积分
   POST /api/payments/xunhupay/notify # 虎皮椒支付宝异步通知（表单），验签、核对 appid 和金额后发放积分，回纯文本 success；退款状态只记日志
   POST /api/wechat/session         # 微信小程序登录（body: { code }，来自 wx.login），返回 { token, expiresAt }，第一次登录自动建账号；没配环境变量返回 503 WECHAT_NOT_CONFIGURED，code 无效 400 INVALID_CODE，微信接口不可用 502 UNAVAILABLE
@@ -174,9 +174,9 @@ lib/
   DELETE /api/packets/:id/share    # 停止分享；不会把 code_gated 改回 private
   PATCH  /api/packets/:id/publish  # 访问权限（publishMode: private | free | code_gated）；可带 name 顺便改标题（分享弹窗给副本改名用）。改成免费公开或凭码解锁后 2 小时内不能再改成另一种公开方式（返回 429 { code: 'SHARE_MODE_COOLDOWN', retryAt }，整个请求不生效）；改回私密随时可以，但不重置冷却；访问方式不变时简介等照常保存
   GET    /api/credits/me                 # 积分余额和记录；testPackUsed 表示这个账号已经付过 0.01 元测试支付（临时）
-  POST   /api/credits/checkout         # 购买积分包（body: { packId, locale: zh | en }）：locale 是 zh 且配了虎皮椒时走支付宝（人民币，订单号 ALI-），否则走 Creem（美元，订单号 CRD-）。返回 provider: alipay | creem 和 url；支付宝另有 qrcodeUrl（电脑扫码用，url 只给手机用）。packId 是 test_pack 时（临时）：不能走支付宝返回 400 TEST_PACK_ALIPAY_ONLY，已付过返回 409 TEST_PACK_USED；/orders/:id/resume 同样
+  POST   /api/credits/checkout         # 购买积分包（body: { packId, locale: zh | en, quantity? }，quantity 是份数，不传为 1，超出 1–maxPacksPerOrder 返回 400）：locale 是 zh 且配了虎皮椒时走支付宝（人民币，订单号 ALI-），否则走 Creem（美元，订单号 CRD-）。返回 provider: alipay | creem 和 url；支付宝另有 qrcodeUrl（电脑扫码用，url 只给手机用）。packId 是 test_pack 时（临时）：不能走支付宝返回 400 TEST_PACK_ALIPAY_ONLY，已付过返回 409 TEST_PACK_USED；/orders/:id/resume 同样
   POST   /api/credits/creem-checkout     # 旧接口，只走 Creem（body: { packId, locale }），预填买家邮箱，结账页语言跟随 locale
-  POST   /api/credits/orders/:id/resume  # 继续支付本人待支付的积分订单（body: { locale }）：按同一积分包、按 locale 选渠道新建订单，返回同 /credits/checkout，旧订单标为 cancelled
+  POST   /api/credits/orders/:id/resume  # 继续支付本人待支付的积分订单（body: { locale }）：按同一积分包和份数、按 locale 选渠道新建订单，返回同 /credits/checkout，旧订单标为 cancelled
   POST   /api/credits/orders/:id/sync    # 本人支付宝订单向虎皮椒查询一次，已付款就发放积分；返回 { orderId, status }（扫码弹窗轮询、付款跳回时调用，兜底异步通知）
   DELETE /api/credits/orders/:id         # 删除本人待支付的积分订单：标为 cancelled（不物理删除），活动列表不再返回；之后若仍付款，webhook 照常发放积分
   GET    /api/creator/dashboard          # 解锁码管理页数据
@@ -340,6 +340,7 @@ pnpm start  # node dist/api/index.js
 - 虎皮椒下单的商品标题固定为「PlanPinGo 行程规划工具服务」（`lib/xunhupay.ts` 的 `XUNHUPAY_ORDER_TITLE`，调用方不能传标题）；发给虎皮椒的参数里不能出现积分、点数、充值、码、卡等字眼
 - 平台只售卖积分；路线没有价格，不做分成、提现和收款码
 - 积分发放统一走 `grantCreditPackOrder`（Creem webhook、虎皮椒通知、订单同步共用，按订单加锁，只发一次）。虎皮椒退款暂无入口，在虎皮椒后台人工处理，积分不自动扣回
+- 一单可以买多份同一个积分包（最多 `MAX_PACKS_PER_ORDER` 份，单价不打折，travel-plan#245）：`orders.quantity` 存总积分（单包积分 × 份数），`total_price` 存总价；份数用 `getOrderPackCount` 从 `quantity` 反推，发放、订单列表和继续支付都用它。Creem 用 `units` 传份数。测试支付固定 1 份
 - 0.01 元测试支付（`test_pack`，travel-plan#242）是临时功能：所有账号可买、只走支付宝、给 1 积分。每个账号只发一次积分，下单时查一次，`grantCreditPackOrder` 里加账号锁再查一次；多付的测试订单只标为已支付、不给积分。需求方测通后删除，步骤写在 `lib/test-payment.ts` 开头
 - 凭码路线（`code_gated`）不能有免费分享链接；返回内容前先用 `lib/access.ts` 判断权限
 - 阅读订阅存在 `creator_subscriptions`，只覆盖该创作者的公开路线；订阅码的 `guide_redeem_codes.packet_id` 为空

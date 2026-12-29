@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { PageGuide } from "@/components/PageGuide";
 import { CreatorProtectionNote } from "@/components/CreatorProtectionNote";
 import { InviteCard } from "@/components/InviteFriends";
+import { PackQuantityDialog } from "@/components/PackQuantityDialog";
 import { CheckoutProgress, useCheckoutStage } from "@/components/CheckoutProgress";
 import { KeyRound, Sparkles } from "lucide-react";
 import { PASS_TYPES, PASS_TYPE_ICONS } from "@/lib/passTypeIcons";
@@ -62,12 +63,15 @@ export default function CreditsPage() {
   const [account, setAccount] = useState<CreditAccount | null>(null);
   const [accountFailed, setAccountFailed] = useState(false);
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  /** Pack whose quantity is being chosen, before any order exists */
+  const [quantityPack, setQuantityPack] = useState<CreditPack | null>(null);
   const [checkoutStage, setCheckoutStage] = useCheckoutStage();
   const [alipayQr, setAlipayQr] = useState<AlipayQrPayment | null>(null);
   const payWithAlipay = paysWithAlipay(store, isZh);
   const testPack = getTestPack(store, isZh);
   // Credits one 7-day pass uses; a backend from before the 7-day pass does not send it
   const passCost = store?.codeCosts["7day"] || 1;
+  const maxPacks = store?.maxPacksPerOrder ?? 1;
   const canBuy = Boolean(store?.creemEnabled) || payWithAlipay;
 
   // Coming back from the payment page closes the progress dialog; the pack buttons follow it
@@ -203,7 +207,13 @@ export default function CreditsPage() {
   const signIn = () =>
     login({ returnTo: "/credits" });
 
-  const handleBuy = async (pack: Pick<CreditPack, "id" | "credits">) => {
+  /** Asks how many packs first; a backend that sells one at a time goes straight to checkout */
+  const chooseQuantity = (pack: CreditPack) => {
+    if (isAuthenticated && maxPacks > 1) setQuantityPack(pack);
+    else handleBuy(pack);
+  };
+
+  const handleBuy = async (pack: Pick<CreditPack, "id" | "credits">, quantity = 1) => {
     if (!isAuthenticated) {
       signIn();
       return;
@@ -213,13 +223,13 @@ export default function CreditsPage() {
     try {
       await ensureToken();
       // The backend picks Alipay (Chinese pages) or Creem, in this page's language
-      const result = await startCreditCheckout(pack.id, language);
+      const result = await startCreditCheckout(pack.id, language, quantity);
       if (result.provider === "alipay" && (!isPhoneDevice() || !result.url) && result.qrcodeUrl) {
         setCheckoutStage(null);
         setAlipayQr({
           orderId: result.orderId,
           qrcodeUrl: result.qrcodeUrl,
-          credits: pack.credits,
+          credits: pack.credits * quantity,
           priceCny: result.priceCny,
         });
         return;
@@ -414,7 +424,7 @@ export default function CreditsPage() {
                         variant={pack.featured ? "primary" : "paper"}
                         disabled={!canBuy || buyingPackId !== null || isLoading}
                         loading={buyingPackId === pack.id}
-                        onClick={() => handleBuy(pack)}
+                        onClick={() => chooseQuantity(pack)}
                         aria-label={
                           isZh
                             ? payWithAlipay
@@ -658,6 +668,17 @@ export default function CreditsPage() {
           </section>
         )}
       </div>
+      <PackQuantityDialog
+        pack={quantityPack}
+        max={maxPacks}
+        isZh={isZh}
+        showCheckoutUsd={isZh && !payWithAlipay}
+        onClose={() => setQuantityPack(null)}
+        onConfirm={(pack, quantity) => {
+          setQuantityPack(null);
+          handleBuy(pack, quantity);
+        }}
+      />
       <CheckoutProgress stage={checkoutStage} isZh={isZh} provider={payWithAlipay ? "alipay" : "creem"} />
       <AlipayQrDialog
         payment={alipayQr}
