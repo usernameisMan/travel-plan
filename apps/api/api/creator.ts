@@ -77,18 +77,51 @@ const LEGACY_PACK_CREDITS: Record<string, number> = {
   perm_20: 20 * CODE_CREDIT_COST.permanent,
 };
 
+/** Most packs one order may contain, so a typo cannot create a huge payment */
+const MAX_PACKS_PER_ORDER = 20;
+
+/** Packs asked for by a checkout request: 1 when not sent (older clients), null when invalid */
+function parsePackCount(raw: unknown): number | null {
+  if (raw === undefined || raw === null) return 1;
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= MAX_PACKS_PER_ORDER ? raw : null;
+}
+
 /** Current packs have a fixed USD price; older orders only stored the CNY price */
-function getOrderPriceUsd(itemType: string, itemId: string, totalPriceCny: number, rate: number): number {
+function getOrderPriceUsd(
+  itemType: string,
+  itemId: string,
+  quantity: number,
+  totalPriceCny: number,
+  rate: number
+): number {
   // Never sold in USD, and the USD floor below would show ¥0.01 as $1.00
   if (itemType === "credit_pack" && itemId === TEST_PACK.id) return 0;
   const pack = itemType === "credit_pack" ? CREDIT_PACKS.find((p) => p.id === itemId) : undefined;
-  if (pack && totalPriceCny === pack.priceCny) return pack.priceUsdCents / 100;
+  const count = getOrderPackCount(itemId, quantity);
+  if (pack && totalPriceCny === pack.priceCny * count) return (pack.priceUsdCents * count) / 100;
   return totalPriceCny > 0 ? cnyToUsdCents(totalPriceCny, rate) / 100 : 0;
 }
 
 function getPackCredits(packId: string): number | null {
   if (packId === TEST_PACK.id) return TEST_PACK.credits;
   return CREDIT_PACKS.find((p) => p.id === packId)?.credits ?? LEGACY_PACK_CREDITS[packId] ?? null;
+}
+
+/**
+ * How many packs a credit-pack order contains. orders.quantity holds the order's total credits, so
+ * several packs show as a multiple of the pack size. Anything else (some old orders) is one pack.
+ */
+function getOrderPackCount(packId: string, quantity: unknown): number {
+  const unit = getPackCredits(packId);
+  const total = Number(quantity);
+  if (packId === TEST_PACK.id || !unit || !Number.isInteger(total) || total < unit || total % unit !== 0) return 1;
+  return total / unit;
+}
+
+/** Total credits of a credit-pack order, or null when its pack is unknown */
+function getOrderCredits(packId: string, quantity: unknown): number | null {
+  const unit = getPackCredits(packId);
+  return unit === null ? null : unit * getOrderPackCount(packId, quantity);
 }
 
 const CREEM_MIN_PRICE_CENTS = 100;
@@ -305,6 +338,7 @@ publicRouter.get("/credits/packs", async (_req: Request, res: Response) => {
       codeCosts: CODE_CREDIT_COST,
       mintablePassTypes: MINTABLE_PASS_TYPES,
       packs: CREDIT_PACKS.map(formatPack),
+      maxPacksPerOrder: MAX_PACKS_PER_ORDER,
       // Kept out of packs so it never counts towards the price per credit. Alipay only
       testPack: alipay.enabled ? TEST_PACK : null,
     },
@@ -442,7 +476,7 @@ async function grantCreditPackOrder(orderId: number, note: (packId: string) => s
   return AppDataSource.transaction<GrantResult>(async (manager) => {
     // Lock the order so concurrent deliveries cannot grant credits twice
     const [order] = await manager.query(
-      `SELECT id, buyer_id AS "buyerId", item_id AS "itemId", item_type AS "itemType", status
+      `SELECT id, buyer_id AS "buyerId", item_id AS "itemId", item_type AS "itemType", quantity, status
        FROM orders
        WHERE id = $1
        FOR UPDATE`,
@@ -456,7 +490,7 @@ async function grantCreditPackOrder(orderId: number, note: (packId: string) => s
     if (order.status !== "pending" && order.status !== "cancelled") return "duplicate";
 
     const packId = String(order.itemId);
-    const credits = getPackCredits(packId);
+    const credits = getOrderCredits(packId, order.quantity);
     if (credits === null) {
       // Roll back and return 500 so a paid order is retried instead of silently dropped
       throw new Error(`Unknown credit pack "${packId}" on order ${orderId}`);
@@ -565,8 +599,13 @@ type CheckoutResult =
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; status: number; body: Record<string, unknown> };
 
-/** Creates a pending credit-pack order and a Creem checkout for it */
-async function createCreditCheckout(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
+/** Creates a pending order for `count` packs and a Creem checkout for it */
+async function createCreditCheckout(
+  req: Request,
+  userId: string,
+  pack: CreditPackDef,
+  count: number
+): Promise<CheckoutResult> {
   const creem = getCreemConfig();
   if (!creem.enabled) {
     return {
@@ -653,8 +692,9 @@ async function createCreditCheckout(req: Request, userId: string, pack: CreditPa
       sellerId: "planpingo_saas",
       itemId: pack.id,
       itemType: "credit_pack",
-      quantity: pack.credits,
-      totalPrice: pack.priceCny.toFixed(2),
+      // Total credits; getOrderPackCount reads the number of packs back from it
+      quantity: pack.credits * count,
+      totalPrice: (pack.priceCny * count).toFixed(2),
       status: "pending",
     })
   );
@@ -671,13 +711,15 @@ async function createCreditCheckout(req: Request, userId: string, pack: CreditPa
     },
     body: JSON.stringify({
       product_id: creemProductId,
+      // Creem charges the product price times units
+      units: count,
       request_id: String(pendingOrder.id),
       success_url: successUrl,
       ...(customer ? { customer } : {}),
       metadata: {
         orderId: String(pendingOrder.id),
         packId: pack.id,
-        credits: String(pack.credits),
+        credits: String(pack.credits * count),
         buyerId: userId,
       },
     }),
@@ -702,8 +744,8 @@ async function createCreditCheckout(req: Request, userId: string, pack: CreditPa
       url: withCheckoutLocale(checkoutData.checkout_url, req.body?.locale),
       checkoutId: checkoutData.id,
       orderId: pendingOrder.id,
-      chargedUsd: (priceCents / 100).toFixed(2),
-      priceCny: pack.priceCny.toFixed(2),
+      chargedUsd: ((priceCents * count) / 100).toFixed(2),
+      priceCny: (pack.priceCny * count).toFixed(2),
     },
   };
 }
@@ -718,11 +760,12 @@ function getXunhupayNotifyUrl(req: Request): string {
   return `${proto}://${host}/api/payments/xunhupay/notify`;
 }
 
-/** Creates a pending credit-pack order and a Xunhupay Alipay payment for it, charged in CNY */
+/** Creates a pending order for `count` packs and a Xunhupay Alipay payment for it, charged in CNY */
 async function createAlipayCheckout(
   req: Request,
   userId: string,
-  pack: Pick<CreditPackDef, "id" | "credits" | "priceCny">
+  pack: Pick<CreditPackDef, "id" | "credits" | "priceCny">,
+  count: number
 ): Promise<CheckoutResult> {
   const orderRepo = AppDataSource.getRepository(Orders);
   const pendingOrder = await orderRepo.save(
@@ -733,8 +776,9 @@ async function createAlipayCheckout(
       sellerId: "planpingo_saas",
       itemId: pack.id,
       itemType: "credit_pack",
-      quantity: pack.credits,
-      totalPrice: pack.priceCny.toFixed(2),
+      // Total credits; getOrderPackCount reads the number of packs back from it
+      quantity: pack.credits * count,
+      totalPrice: (pack.priceCny * count).toFixed(2),
       status: "pending",
     })
   );
@@ -742,7 +786,7 @@ async function createAlipayCheckout(
   const safeOrigin = sanitizeReturnOrigin(req.headers.origin);
   const result = await createXunhupayPayment({
     tradeOrderId: pendingOrder.orderNumber,
-    totalFeeCny: pack.priceCny.toFixed(2),
+    totalFeeCny: pendingOrder.totalPrice,
     notifyUrl: getXunhupayNotifyUrl(req),
     returnUrl: `${safeOrigin}/credits?paid=1&order=${pendingOrder.id}`,
     callbackUrl: `${safeOrigin}/credits`,
@@ -762,7 +806,7 @@ async function createAlipayCheckout(
       url: result.payment.url,
       qrcodeUrl: result.payment.qrcodeUrl,
       orderId: pendingOrder.id,
-      priceCny: pack.priceCny.toFixed(2),
+      priceCny: pendingOrder.totalPrice,
     },
   };
 }
@@ -774,8 +818,15 @@ function paysWithAlipay(req: Request): boolean {
   return lang === "zh" && getXunhupayConfig().enabled;
 }
 
-function createCheckoutForLocale(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
-  return paysWithAlipay(req) ? createAlipayCheckout(req, userId, pack) : createCreemCheckout(req, userId, pack);
+function createCheckoutForLocale(
+  req: Request,
+  userId: string,
+  pack: CreditPackDef,
+  count: number
+): Promise<CheckoutResult> {
+  return paysWithAlipay(req)
+    ? createAlipayCheckout(req, userId, pack, count)
+    : createCreemCheckout(req, userId, pack, count);
 }
 
 /** The ¥0.01 test purchase: Alipay only, once per account (enforced again when the credit is granted) */
@@ -794,18 +845,28 @@ async function createTestPackCheckout(req: Request, userId: string): Promise<Che
       body: { success: false, code: "TEST_PACK_USED", message: "每个账号只能测试支付一次" },
     };
   }
-  return createAlipayCheckout(req, userId, TEST_PACK);
+  return createAlipayCheckout(req, userId, TEST_PACK, 1);
 }
 
-/** Checkout for a pack on sale or the test pack; null when the pack is not sold */
-async function createPackCheckout(req: Request, userId: string, packId: string): Promise<CheckoutResult | null> {
+/** Checkout for `count` packs on sale, or for the test pack (always one); null when the pack is not sold */
+async function createPackCheckout(
+  req: Request,
+  userId: string,
+  packId: string,
+  count: number
+): Promise<CheckoutResult | null> {
   if (packId === TEST_PACK.id) return createTestPackCheckout(req, userId);
   const pack = CREDIT_PACKS.find((p) => p.id === packId);
-  return pack ? createCheckoutForLocale(req, userId, pack) : null;
+  return pack ? createCheckoutForLocale(req, userId, pack, count) : null;
 }
 
-async function createCreemCheckout(req: Request, userId: string, pack: CreditPackDef): Promise<CheckoutResult> {
-  const result = await createCreditCheckout(req, userId, pack);
+async function createCreemCheckout(
+  req: Request,
+  userId: string,
+  pack: CreditPackDef,
+  count: number
+): Promise<CheckoutResult> {
+  const result = await createCreditCheckout(req, userId, pack, count);
   return result.ok ? { ok: true, data: { provider: "creem", ...result.data } } : result;
 }
 
@@ -843,7 +904,7 @@ authRouter.post("/credits/creem-checkout", async (req: Request, res: Response) =
       return res.status(400).json({ success: false, message: "无效的积分包选项" });
     }
 
-    const result = await createCreditCheckout(req, userId, pack);
+    const result = await createCreditCheckout(req, userId, pack, 1);
     if (!result.ok) return res.status(result.status).json(result.body);
     res.json({ success: true, data: result.data });
   } catch (error) {
@@ -860,7 +921,11 @@ authRouter.post("/credits/checkout", async (req: Request, res: Response) => {
     if (!userId) return res.status(401).json({ success: false, message: "User not authenticated" });
 
     const packId = typeof req.body?.packId === "string" ? req.body.packId.trim() : "";
-    const result = await createPackCheckout(req, userId, packId);
+    const count = parsePackCount(req.body?.quantity);
+    if (count === null) {
+      return res.status(400).json({ success: false, message: `购买份数必须是 1 到 ${MAX_PACKS_PER_ORDER} 的整数` });
+    }
+    const result = await createPackCheckout(req, userId, packId, count);
     if (!result) {
       return res.status(400).json({ success: false, message: "无效的积分包选项" });
     }
@@ -906,8 +971,8 @@ authRouter.post("/credits/orders/:id/sync", async (req: Request, res: Response) 
 });
 
 // ─── AUTH: POST /api/credits/orders/:id/resume — Pay an unpaid credit order again ─
-// Opens a fresh checkout for the same pack under a new order and hides the old one, so paying
-// both the old and the new checkout page still grants credits for each payment.
+// Opens a fresh checkout for the same pack and number of packs under a new order and hides the old
+// one, so paying both the old and the new checkout page still grants credits for each payment.
 authRouter.post("/credits/orders/:id/resume", async (req: Request, res: Response) => {
   try {
     await ensureCreatorTables();
@@ -918,7 +983,8 @@ authRouter.post("/credits/orders/:id/resume", async (req: Request, res: Response
     if (!order) {
       return res.status(404).json({ success: false, message: "订单不存在或已支付" });
     }
-    const result = await createPackCheckout(req, userId, String(order.itemId));
+    const packId = String(order.itemId);
+    const result = await createPackCheckout(req, userId, packId, getOrderPackCount(packId, order.quantity));
     if (!result) {
       return res.status(410).json({ success: false, message: "该积分包已下架，请重新选择积分包" });
     }
@@ -1932,14 +1998,14 @@ authRouter.get("/me/activity", async (req: Request, res: Response) => {
             packetId: isRoute ? Number(o.itemId) || null : null,
             subscribedCreator: isSubscription ? creators.get(o.sellerId) || null : null,
             guideName: isCreditOrder
-              ? `${getPackCredits(String(o.itemId)) ?? o.quantity} 积分`
+              ? `${getOrderCredits(String(o.itemId), o.quantity) ?? o.quantity} 积分`
               : isSubscription
               ? PASS_NAMES.creator_month
               : pkt?.name || `路线 #${o.itemId}`,
-            credits: isCreditOrder ? getPackCredits(String(o.itemId)) ?? o.quantity : null,
+            credits: isCreditOrder ? getOrderCredits(String(o.itemId), o.quantity) ?? o.quantity : null,
             isPublic: Boolean(pkt?.isPublic),
             totalPrice,
-            totalPriceUsd: getOrderPriceUsd(o.itemType, String(o.itemId), totalPrice, cnyToUsdRate),
+            totalPriceUsd: getOrderPriceUsd(o.itemType, String(o.itemId), o.quantity, totalPrice, cnyToUsdRate),
             status: o.status || "pending",
             channel: o.orderNumber?.startsWith("CRD-")
               ? "creem"

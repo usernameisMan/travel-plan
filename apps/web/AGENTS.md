@@ -68,6 +68,7 @@ src/components/
 ├── MyUsername.tsx              # 个人中心头部：可编辑的名字（同创作者昵称）、「@用户名」（可复制、可改）、只读的数字用户 ID；useMyAccount 读 /api/me/account（旧后端只回 username 时，名字不可编辑、不显示用户 ID）
 ├── FavoriteHeart.tsx           # 收藏心形，点亮时跳一下；所有收藏按钮都用它
 ├── CheckoutProgress.tsx        # 打开支付页（Creem 或支付宝）前的分步进度弹窗（useCheckoutStage），用在购买积分和个人中心「继续支付」；所有跳转支付页的地方都用它
+├── PackQuantityDialog.tsx      # 购买积分前选份数的弹窗，实时算总积分和总价；上限读后端的 maxPacksPerOrder，旧后端没有这个字段时不弹、直接买 1 份；测试支付不弹
 ├── AlipayQrDialog.tsx          # 电脑上的支付宝（虎皮椒）扫码弹窗，每 5 秒同步一次订单直到到账；手机直接跳支付宝，不用它
 ├── FeedbackDialog.tsx          # 意见反馈弹窗（FeedbackDialogHost 挂在 layout 里，全站只有一个）；入口一律调 lib/feedback.ts 的 openFeedback()：桌面顶栏「意见反馈」、手机菜单、账户菜单、个人中心
 ├── InviteFriends.tsx           # 邀请好友：InviteHost（挂在 layout 里：登录后绑定已接受的邀请、新账号首次进入弹一次、账户菜单 openInvite() 打开）和积分页的 InviteCard

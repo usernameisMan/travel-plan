@@ -22,6 +22,8 @@ export interface CreditStore {
   /** The types that can still be created; older backends do not send it */
   mintablePassTypes?: PassType[];
   packs: CreditPack[];
+  /** Most packs one order may contain; older backends do not send it and sell one at a time */
+  maxPacksPerOrder?: number;
   /** Temporary ¥0.01 test purchase (travel-plan#242); older backends do not send it */
   testPack?: TestPack | null;
 }
@@ -101,15 +103,15 @@ function toCheckoutResult(data: Record<string, unknown> | undefined): CheckoutRe
 }
 
 /**
- * Starts a credit-pack checkout. The backend picks Alipay or Creem from the language. Until the
- * backend with /credits/checkout is live, fall back to the Creem-only endpoint.
+ * Starts a checkout for `quantity` packs. The backend picks Alipay or Creem from the language. Until the
+ * backend with /credits/checkout is live, fall back to the Creem-only endpoint, which sells one pack.
  */
-export async function startCreditCheckout(packId: string, locale: string): Promise<CheckoutResult> {
+export async function startCreditCheckout(packId: string, locale: string, quantity = 1): Promise<CheckoutResult> {
   try {
-    const res = await http.post<{ data?: Record<string, unknown> }>("/api/credits/checkout", { packId, locale });
+    const res = await http.post<{ data?: Record<string, unknown> }>("/api/credits/checkout", { packId, locale, quantity });
     return toCheckoutResult(res.data);
   } catch (err) {
-    if (!(err instanceof HttpError && err.status === 404)) throw err;
+    if (quantity > 1 || !(err instanceof HttpError && err.status === 404)) throw err;
     const res = await http.post<{ data?: Record<string, unknown> }>("/api/credits/creem-checkout", { packId, locale });
     return toCheckoutResult({ ...res.data, provider: "creem" });
   }
